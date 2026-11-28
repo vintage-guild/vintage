@@ -76,7 +76,8 @@ chasing people for it.
 
 ### J09 · See why the bot pinged me
 **When** the bot pings me, **I (member) want** to see why, **so I can** trust it.
-- [ ] `coordinator-log` for the raid lists each reminder and DM with its rule and target.
+- [ ] `coordinator-log` for the raid lists each reminder and DM with its rule and target. A sent
+  channel reminder's `detail` names who it pinged and the channel.
 
 ### J10 · Discord roles decide who can sign up
 **When** someone's rank changes in Discord, **I (officer) want** their permissions to follow,

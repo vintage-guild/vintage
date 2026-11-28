@@ -191,6 +191,25 @@ describe('runTick', () => {
     expect((await statuses())[`remind-72h|${SIGNUPS}`]).toBe('sent');
   });
 
+  it('logs who a reminder pinged and in which channel', async () => {
+    discord.channelNames.set(SIGNUPS, 'raid-signups');
+    await tick(START - 100 * HOUR);
+    await tick(START - 72 * HOUR);
+    const logged = (await store.listActions(G)).find((a) => a.rule === 'remind-72h');
+    expect(logged?.detail).toBe('Pinged bram and cade in #raid-signups.');
+  });
+
+  it('logs the signup channel in words when Discord won’t name it', async () => {
+    discord.channelName = async () => {
+      throw new Error('Missing Access');
+    };
+    await tick(START - 100 * HOUR);
+    await tick(START - 72 * HOUR);
+    const logged = (await store.listActions(G)).find((a) => a.rule === 'remind-72h');
+    expect(logged?.status).toBe('sent');
+    expect(logged?.detail).toBe('Pinged bram and cade in the signup channel.');
+  });
+
   it('at 24h also DMs non-responders who allow DMs, and posts the officer digest', async () => {
     await tick(START - 100 * HOUR);
     await tick(START - 72 * HOUR);
@@ -226,6 +245,17 @@ describe('runTick', () => {
     expect(reminder?.message.content).toMatch(/Still waiting on 2: bram, cade/);
     expect(reminder?.message.content).not.toContain('<@2');
     expect(reminder?.message.allowed_mentions).toEqual({ parse: [], roles: [ROLE] });
+  });
+
+  it('logs the roles a reminder pinged and who it is still waiting on', async () => {
+    const ROLE = '300000000000000001';
+    await store.setConfig(G, { reminderRoleIds: [ROLE] }, 0);
+    discord.channelNames.set(SIGNUPS, 'raid-signups');
+    discord.roleNameMap.set(ROLE, 'Raider');
+    await tick(START - 100 * HOUR);
+    await tick(START - 72 * HOUR);
+    const logged = (await store.listActions(G)).find((a) => a.rule === 'remind-72h');
+    expect(logged?.detail).toBe('Pinged @Raider in #raid-signups. Still waiting on bram and cade.');
   });
 
   it('DMs nobody when no non-responder has a dmRanks rank', async () => {

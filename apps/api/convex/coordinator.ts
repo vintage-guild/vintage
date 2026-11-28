@@ -269,6 +269,11 @@ function discordPorts(token: string, discordGuildId: string | undefined): Coordi
     editEvent: async (discordEventId, patch) => {
       await rest.editScheduledEvent(guild(), discordEventId, patch);
     },
+    channelName: async (channelId) => (await rest.getChannel(channelId)).name ?? null,
+    roleNames: async (roleIds) => {
+      const roles = await rest.getGuildRoles(guild());
+      return new Map(roles.filter((r) => roleIds.includes(r.id)).map((r) => [r.id, r.name]));
+    },
   };
 }
 

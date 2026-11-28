@@ -97,6 +97,42 @@ export function renderReminder(
   };
 }
 
+/** How many names a log line lists before "and N more". */
+const LOG_NAMES = 30;
+
+/** "Bram, Cade and Pip", or "… and 12 more" past `LOG_NAMES`. */
+function nameList(names: string[]): string {
+  if (names.length <= 1) return names.join('');
+  if (names.length > LOG_NAMES) {
+    return `${names.slice(0, LOG_NAMES).join(', ')} and ${names.length - LOG_NAMES} more`;
+  }
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/**
+ * The log's note for a sent reminder: who it pinged and where. "Pinged Bram and Cade in
+ * #raid-signups." With roles: "Pinged @Raider in #raid-signups. Still waiting on Bram and Cade."
+ * A channel or role Discord wouldn't name falls back to plain words.
+ */
+export function reminderDetail(
+  waiting: TickMember[],
+  roleIds: string[],
+  channelName: string | null,
+  roleNames: ReadonlyMap<string, string> = new Map(),
+): string {
+  const where = channelName ? `#${channelName}` : 'the signup channel';
+  const names = nameList(waiting.map((m) => m.displayName));
+  if (!roleIds.length) return `Pinged ${names} in ${where}.`;
+  const named = roleIds.map((id) => roleNames.get(id)).filter((n): n is string => !!n);
+  const roles =
+    named.length === roleIds.length
+      ? nameList(named.map((n) => `@${n}`))
+      : roleIds.length === 1
+        ? 'the reminder role'
+        : `${roleIds.length} reminder roles`;
+  return `Pinged ${roles} in ${where}. Still waiting on ${names}.`;
+}
+
 /** Trim to Discord's limit, keeping the closing line. */
 function fit(content: string, foot: string): string {
   if (content.length <= MAX_CONTENT) return content;

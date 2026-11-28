@@ -2,8 +2,13 @@ import { decodeRaidImport } from '@vintage/bridge-format';
 import { DEFAULT_TIMINGS, type RaidEvent, type Signup } from '@vintage/raids/contract';
 import type { WowClass } from '@vintage/wow-data';
 import { describe, expect, it } from 'vitest';
-import { benchReason, buildImportString, renderImportString } from '../src/domain/render';
-import type { TickEvent } from '../src/store';
+import {
+  benchReason,
+  buildImportString,
+  reminderDetail,
+  renderImportString,
+} from '../src/domain/render';
+import type { TickEvent, TickMember } from '../src/store';
 
 const NOW = Date.UTC(2026, 9, 29);
 
@@ -149,5 +154,33 @@ describe('buildImportString', () => {
     const { encoded } = buildImportString(tick, [], 'guild-test', NOW);
     const decoded = decodeRaidImport(encoded.ok ? encoded.value : '');
     expect(decoded).toMatchObject({ ok: true, value: { bench: [] } });
+  });
+});
+
+describe('reminderDetail', () => {
+  const who = (name: string): TickMember => ({
+    memberId: name,
+    discordId: `2000000000000000${name.length}`,
+    displayName: name,
+    rank: 'raider',
+    dmOptOut: false,
+  });
+
+  it('names one person without a list', () => {
+    expect(reminderDetail([who('Bram')], [], 'raid-signups')).toBe('Pinged Bram in #raid-signups.');
+  });
+
+  it('cuts a long list off after 30 names', () => {
+    const many = Array.from({ length: 33 }, (_, i) => who(`m${i}`));
+    const detail = reminderDetail(many, [], 'raid-signups');
+    expect(detail).toMatch(/m28, m29 and 3 more in #raid-signups\.$/);
+    expect(detail).not.toContain('m30');
+  });
+
+  it('says how many roles when Discord would not name them', () => {
+    const ids = ['300000000000000001', '300000000000000002'];
+    expect(reminderDetail([who('Bram')], ids, null, new Map([[ids[0]!, 'Raider']]))).toBe(
+      'Pinged 2 reminder roles in the signup channel. Still waiting on Bram.',
+    );
   });
 });

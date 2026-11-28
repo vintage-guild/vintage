@@ -177,6 +177,14 @@ export function createDiscordRest(options: DiscordRestOptions = {}) {
     createFollowup: (applicationId: string, interactionToken: string, data: MessageData) =>
       request('POST', webhook(applicationId, interactionToken), { body: data, auth: false }),
 
+    /** A channel the bot can see, with its name (DM channels have none). */
+    getChannel: (channelId: string) =>
+      request<{ id: string; name?: string | null; type: number }>('GET', `/channels/${channelId}`),
+
+    /** The server's roles, with their names. */
+    getGuildRoles: (guildId: string) =>
+      request<{ id: string; name: string }[]>('GET', `/guilds/${guildId}/roles`),
+
     /** Post a message to a channel as the bot. */
     createMessage: (channelId: string, data: MessageData) =>
       request('POST', `/channels/${channelId}/messages`, { body: data }),

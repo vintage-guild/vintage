@@ -46,6 +46,7 @@ import {
 import {
   digestNotes,
   hashMessage,
+  reminderDetail,
   renderApprovalHoldNotice,
   renderDigest,
   renderDm,
@@ -165,8 +166,10 @@ async function perform(
           state.members.find((m) => m.memberId === action.signup.memberId),
         ),
       );
-    case 'remind':
-      return send(renderReminder(tick, action.waiting, action.roleIds));
+    case 'remind': {
+      const sent = await send(renderReminder(tick, action.waiting, action.roleIds));
+      return { ...sent, detail: await remindedWhere(action, ports) };
+    }
     case 'dm':
       try {
         const link = signupLink(ports.links, {
@@ -260,6 +263,28 @@ async function perform(
     case 'skip':
       return { status: 'skipped', detail: action.reason };
   }
+}
+
+/**
+ * Who a sent reminder pinged and in which channel, for the log. A lookup that fails only drops
+ * the name: the reminder is already out, so it must not fail (and be sent again) over this.
+ */
+async function remindedWhere(
+  action: Extract<PlannedAction, { kind: 'remind' }>,
+  ports: TickPorts,
+): Promise<string> {
+  const quietly = <T>(lookup: (() => Promise<T>) | undefined, fallback: T) =>
+    lookup ? lookup().catch(() => fallback) : Promise.resolve(fallback);
+  const [channel, roles] = await Promise.all([
+    quietly(ports.discord.channelName && (() => ports.discord.channelName!(action.target)), null),
+    action.roleIds.length
+      ? quietly(
+          ports.discord.roleNames && (() => ports.discord.roleNames!(action.roleIds)),
+          new Map<string, string>(),
+        )
+      : new Map<string, string>(),
+  ]);
+  return reminderDetail(action.waiting, action.roleIds, channel, roles);
 }
 
 /** Edit the signup post in place; failures are retried next tick and never logged as actions. */

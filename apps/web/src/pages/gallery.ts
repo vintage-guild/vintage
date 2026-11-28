@@ -147,7 +147,7 @@ const GALLERY_COORDINATOR_RAIDS: CoordinatorDeskRaid[] = [
 /** Random's log for those raids: DMs named, and a skip and a failure, each with its reason. */
 const GALLERY_COORDINATOR_LOG: CoordinatorDeskEntry[] = [
   ['post', 'sent', null, 22, null],
-  ['remind-72h', 'sent', null, 25, null],
+  ['remind-72h', 'sent', 'Pinged Bram, Cade and Pip in #raid-signups.', 25, null],
   ['digest', 'sent', null, 25, null],
   ['dm-24h', 'sent', null, 27, 'Aeryn'],
   ['dm-24h', 'skipped', 'Thistle turned reminder DMs off', 27, 'Thistle'],

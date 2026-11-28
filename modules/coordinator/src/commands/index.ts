@@ -148,8 +148,7 @@ export const coordinatorConfigSet = command({
   description:
     'Set where the coordinator posts (signup and officer channels), whose answers it chases ' +
     '(expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM ' +
-    '(dmRanks; null for every rank), which Discord roles the reminder pings instead of each ' +
-    'non-responder (reminderRoleIds; empty pings people), whether it posts the weekly roster ' +
+    '(dmRanks; null for every rank), whether it posts the weekly roster ' +
     'and recruitment check (weeklyAssessment), whether each posted raid also gets a ' +
     'Discord server event (serverEvents; the bot needs the Create Events permission), and ' +
     'whether Tentative signups get a DM asking if they can make it once the leads get the ' +
@@ -164,7 +163,6 @@ export const coordinatorConfigSet = command({
     expectedRanks: z.array(z.enum(GUILD_RANKS)).min(1).optional(),
     dmReminders: z.boolean().optional(),
     dmRanks: z.array(z.enum(GUILD_RANKS)).min(1).nullable().optional(),
-    reminderRoleIds: z.array(snowflake).max(10).optional(),
     serverEvents: z.boolean().optional(),
     weeklyAssessment: z.boolean().optional(),
     postRaidFeedbackSurvey: z.boolean().optional(),

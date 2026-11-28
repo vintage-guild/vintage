@@ -395,7 +395,8 @@ export class VintageCoordinatorDesk extends FASTElement {
         return {
           entry,
           when: formatWhen(entry.at, this.zone),
-          what: `${ruleWords(entry.rule)}${lead ? ` (${lead})` : ''} · ${entry.raidName}${entry.who ? ` · ${entry.who}` : ''}`,
+          // A note that already names the member (a DM's "Sent to …") keeps the line short.
+          what: `${ruleWords(entry.rule)}${lead ? ` (${lead})` : ''} · ${entry.raidName}${entry.who && !entry.detail?.includes(entry.who) ? ` · ${entry.who}` : ''}`,
           flag: entry.status === 'sent' ? '' : entry.status,
         };
       });

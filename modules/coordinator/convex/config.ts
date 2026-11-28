@@ -5,7 +5,8 @@ import { mutation, query } from './_generated/server';
 import { configFields } from './schema';
 
 const toConfig = (doc: Doc<'config'>) => {
-  const { _id, _creationTime, ...rest } = doc;
+  // reminderRoleIds is retired (reminders ping each person); old rows may still carry it.
+  const { _id, _creationTime, reminderRoleIds: _retired, ...rest } = doc;
   return {
     ...rest,
     openSignupChannelId: rest.openSignupChannelId ?? null,
@@ -13,7 +14,6 @@ const toConfig = (doc: Doc<'config'>) => {
     weeklyAssessment: rest.weeklyAssessment ?? false,
     postRaidFeedbackSurvey: rest.postRaidFeedbackSurvey ?? false,
     tentativeCheck: rest.tentativeCheck ?? false,
-    reminderRoleIds: rest.reminderRoleIds ?? [],
     dmRanks: rest.dmRanks ?? null,
   };
 };

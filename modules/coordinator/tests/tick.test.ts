@@ -196,18 +196,79 @@ describe('runTick', () => {
     await tick(START - 100 * HOUR);
     await tick(START - 72 * HOUR);
     const logged = (await store.listActions(G)).find((a) => a.rule === 'remind-72h');
-    expect(logged?.detail).toBe('Pinged bram and cade in #raid-signups.');
+    expect(logged?.detail).toBe(
+      'Pinged bram and cade in #raid-signups, as a reply to the signup post.',
+    );
+  });
+
+  it('sends the reminder as a reply to the signup post', async () => {
+    await tick(START - 100 * HOUR);
+    await tick(START - 72 * HOUR);
+    const post = discord.sent.find((s) => s.to === SIGNUPS && s.kind === 'post');
+    const [reminder] = discord.sent.filter((s) => s.message.content?.includes('Still waiting'));
+    expect(reminder?.message.message_reference).toEqual({
+      message_id: post?.messageId,
+      channel_id: SIGNUPS,
+      fail_if_not_exists: false,
+    });
+    expect(reminder?.message.allowed_mentions?.replied_user).toBe(false);
+  });
+
+  it('deletes each reminder once a newer one is out, and the last once signups close', async () => {
+    await tick(START - 100 * HOUR);
+    await tick(START - 72 * HOUR);
+    await tick(START - 30 * HOUR);
+    const [first, second] = discord.sent.filter((s) =>
+      s.message.content?.includes('Still waiting'),
+    );
+    expect(discord.sent.some((s) => s.kind === 'remove')).toBe(false); // the 30h one just went out
+    await tick(START - 29 * HOUR);
+    expect(discord.sent.filter((s) => s.kind === 'remove').map((s) => s.messageId)).toEqual([
+      first?.messageId,
+    ]);
+    await tick(START - 2 * HOUR);
+    expect(discord.sent.filter((s) => s.kind === 'remove').map((s) => s.messageId)).toEqual([
+      first?.messageId,
+      second?.messageId,
+    ]);
+    await tick(START - 1 * HOUR);
+    expect(discord.sent.filter((s) => s.kind === 'remove')).toHaveLength(2); // never twice
+    const notes = (await store.listActions(G))
+      .filter((a) => a.rule === 'tidy-reminder')
+      .map((a) => [a.status, a.detail]);
+    expect(notes).toEqual(
+      expect.arrayContaining([
+        ['sent', 'Deleted the 72h reminder because the 30h one went out.'],
+        ['sent', 'Deleted the 30h reminder because signups closed.'],
+      ]),
+    );
+  });
+
+  it('logs a reminder someone already deleted as skipped', async () => {
+    discord.remove = async () => {
+      throw new DiscordRestError('DELETE', '/channels/x/messages/y', 404, {
+        code: 10008,
+        message: 'Unknown Message',
+      });
+    };
+    await tick(START - 100 * HOUR);
+    await tick(START - 72 * HOUR);
+    await tick(START - 2 * HOUR);
+    const tidy = (await store.listActions(G)).find((a) => a.rule === 'tidy-reminder');
+    expect(tidy).toMatchObject({ status: 'skipped', detail: 'it was already deleted in Discord' });
   });
 
   it('logs the signup channel in words when Discord won’t name it', async () => {
-    discord.channelName = async () => {
+    discord.channel = async () => {
       throw new Error('Missing Access');
     };
     await tick(START - 100 * HOUR);
     await tick(START - 72 * HOUR);
     const logged = (await store.listActions(G)).find((a) => a.rule === 'remind-72h');
     expect(logged?.status).toBe('sent');
-    expect(logged?.detail).toBe('Pinged bram and cade in the signup channel.');
+    expect(logged?.detail).toBe(
+      'Pinged bram and cade in the signup channel, as a reply to the signup post.',
+    );
   });
 
   it('at 24h also DMs non-responders who allow DMs, and posts the officer digest', async () => {
@@ -235,27 +296,25 @@ describe('runTick', () => {
     );
   });
 
-  it('pings the configured roles instead of each non-responder', async () => {
-    const ROLE = '300000000000000001';
-    await store.setConfig(G, { reminderRoleIds: [ROLE] }, 0);
+  it('links the DM to the signup post through its channel when no server is configured', async () => {
+    const DISCORD_GUILD = '600000000000000002';
+    discord.guildId = DISCORD_GUILD;
     await tick(START - 100 * HOUR);
-    await tick(START - 72 * HOUR);
-    const [reminder] = discord.sent.filter((s) => s.message.content?.includes('Still waiting'));
-    expect(reminder?.message.content).toContain(`<@&${ROLE}>`);
-    expect(reminder?.message.content).toMatch(/Still waiting on 2: bram, cade/);
-    expect(reminder?.message.content).not.toContain('<@2');
-    expect(reminder?.message.allowed_mentions).toEqual({ parse: [], roles: [ROLE] });
+    await tick(START - 24 * HOUR);
+    const post = discord.sent.find((s) => s.to === SIGNUPS && s.kind === 'post');
+    const [dm] = discord.sent.filter((s) => s.kind === 'dm');
+    expect(dm?.message.content).toContain(
+      `https://discord.com/channels/${DISCORD_GUILD}/${SIGNUPS}/${post?.messageId}`,
+    );
+    const logged = (await store.listActions(G)).find((a) => a.rule === 'dm-30h');
+    expect(logged?.detail).toBe('Sent to bram with a link to the signup post.');
   });
 
-  it('logs the roles a reminder pinged and who it is still waiting on', async () => {
-    const ROLE = '300000000000000001';
-    await store.setConfig(G, { reminderRoleIds: [ROLE] }, 0);
-    discord.channelNames.set(SIGNUPS, 'raid-signups');
-    discord.roleNameMap.set(ROLE, 'Raider');
+  it('logs a DM that could not link the signup post', async () => {
     await tick(START - 100 * HOUR);
-    await tick(START - 72 * HOUR);
-    const logged = (await store.listActions(G)).find((a) => a.rule === 'remind-72h');
-    expect(logged?.detail).toBe('Pinged @Raider in #raid-signups. Still waiting on bram and cade.');
+    await tick(START - 24 * HOUR);
+    const logged = (await store.listActions(G)).find((a) => a.rule === 'dm-30h');
+    expect(logged?.detail).toBe('Sent to bram without a link to the signup post.');
   });
 
   it('DMs nobody when no non-responder has a dmRanks rank', async () => {

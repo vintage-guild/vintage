@@ -210,10 +210,11 @@ export interface CoordinatorDiscord {
   createEvent(event: ScheduledEventData): Promise<{ id: string }>;
   /** Change a server event: new details, or `status` to cancel it. */
   editEvent(discordEventId: string, patch: Partial<ScheduledEventData>): Promise<void>;
-  /** A channel's name, for the log. Null when Discord won't say; without it the log names no channel. */
-  channelName?(channelId: string): Promise<string | null>;
-  /** Names for role ids, for the log. Ids Discord doesn't know are left out. */
-  roleNames?(roleIds: string[]): Promise<Map<string, string>>;
+  /**
+   * A channel's name, for the log, and its server, for links to a message in it. Without it the
+   * log names no channel and links need `links.discordGuildId`.
+   */
+  channel?(channelId: string): Promise<{ name: string | null; guildId: string | null }>;
 }
 
 /** What a tick asks raids to do; apps/api runs these as raids commands with the system caller. */

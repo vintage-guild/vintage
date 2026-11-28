@@ -5,8 +5,11 @@ import { describe, expect, it } from 'vitest';
 import {
   benchReason,
   buildImportString,
+  dmDetail,
   reminderDetail,
   renderImportString,
+  renderReminder,
+  tidyDetail,
 } from '../src/domain/render';
 import type { TickEvent, TickMember } from '../src/store';
 
@@ -157,7 +160,7 @@ describe('buildImportString', () => {
   });
 });
 
-describe('reminderDetail', () => {
+describe('reminder notes and replies', () => {
   const who = (name: string): TickMember => ({
     memberId: name,
     discordId: `2000000000000000${name.length}`,
@@ -167,20 +170,45 @@ describe('reminderDetail', () => {
   });
 
   it('names one person without a list', () => {
-    expect(reminderDetail([who('Bram')], [], 'raid-signups')).toBe('Pinged Bram in #raid-signups.');
+    expect(reminderDetail([who('Bram')], 'raid-signups', true)).toBe(
+      'Pinged Bram in #raid-signups, as a reply to the signup post.',
+    );
   });
 
   it('cuts a long list off after 30 names', () => {
     const many = Array.from({ length: 33 }, (_, i) => who(`m${i}`));
-    const detail = reminderDetail(many, [], 'raid-signups');
-    expect(detail).toMatch(/m28, m29 and 3 more in #raid-signups\.$/);
+    const detail = reminderDetail(many, null, false);
+    expect(detail).toMatch(/m28, m29 and 3 more in the signup channel.$/);
     expect(detail).not.toContain('m30');
   });
 
-  it('says how many roles when Discord would not name them', () => {
-    const ids = ['300000000000000001', '300000000000000002'];
-    expect(reminderDetail([who('Bram')], ids, null, new Map([[ids[0]!, 'Raider']]))).toBe(
-      'Pinged 2 reminder roles in the signup channel. Still waiting on Bram.',
+  it('says whether a DM linked the signup post', () => {
+    expect(dmDetail(who('Bram'), true)).toBe('Sent to Bram with a link to the signup post.');
+    expect(dmDetail(who('Bram'), false)).toBe('Sent to Bram without a link to the signup post.');
+  });
+
+  it('says which reminder came down and why', () => {
+    expect(tidyDetail({ rule: 'remind-72h' }, { rule: 'remind-30h' })).toBe(
+      'Deleted the 72h reminder because the 30h one went out.',
     );
+    expect(tidyDetail({ rule: 'remind-30h' }, null)).toBe(
+      'Deleted the 30h reminder because signups closed.',
+    );
+  });
+
+  it('pings people, not roles, and leaves out the reply when the post has no message', () => {
+    const event = {
+      id: 'raid-1',
+      name: 'Raid night',
+      startsAt: Date.UTC(2026, 10, 12, 1),
+    } as unknown as TickEvent['event'];
+    const tick = { event } as TickEvent;
+    const message = renderReminder(tick, [who('Bram')], { channelId: 'c1', messageId: null });
+    expect(message.allowed_mentions).toEqual({
+      users: [who('Bram').discordId],
+      replied_user: false,
+    });
+    expect(message.message_reference).toBeUndefined();
+    expect(message.content).toContain('Answer on the signup post.');
   });
 });

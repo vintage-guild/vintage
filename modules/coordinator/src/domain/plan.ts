@@ -3,7 +3,10 @@
 //   post           once, as soon as the raid exists (events exist only inside the lead window)
 //   refresh        edit the post when what it would show has changed (not logged as an action)
 //   promoted-…     when someone moves up from the queue, tell them in the signup channel
-//   remind-<h>h    at each reminder offset before lock, ping only the non-responders
+//   remind-<h>h    at each reminder offset before lock, ping only the non-responders, as a reply
+//                  to the signup post
+//   tidy-reminder  delete a sent reminder once a newer one is out, and the last one once signups
+//                  close, so the signup channel keeps only the posts
 //   dm-<h>h        at the last reminder, DM non-responders who haven't opted out (if enabled)
 //   digest         at the last reminder, comp gaps and non-responders to the officer channel
 //   tentative-check  if `tentativeCheck`, once the party draft is out and before lock: DM each
@@ -61,8 +64,18 @@ export type PlannedAction =
       rule: string;
       target: string;
       waiting: TickMember[];
-      /** Roles to ping instead of the non-responders; empty pings the people. */
-      roleIds: string[];
+      /** The signup post the reminder replies to. */
+      post: CoordinatorAction;
+    }
+  | {
+      kind: 'tidy-reminder';
+      tick: TickEvent;
+      rule: 'tidy-reminder';
+      /** The reminder's message id. */
+      target: string;
+      reminder: CoordinatorAction;
+      /** The reminder that replaced it; null when signups closed. */
+      replacedBy: CoordinatorAction | null;
     }
   | {
       kind: 'dm';
@@ -221,7 +234,7 @@ function planReminders(
           rule: `remind-${current}h`,
           target: channel,
           waiting,
-          roleIds: state.config.reminderRoleIds,
+          post,
         }
       : {
           kind: 'skip',
@@ -234,6 +247,45 @@ function planReminders(
   if (state.config.dmReminders && current === lastReminderHours(tick)) {
     out.push(...planDms(state, tick, done, current, waiting, post));
   }
+  return out;
+}
+
+/**
+ * Sent reminders come down so the signup channel keeps only the posts: each once a newer one is
+ * out, and the last once signups close (locked, or past the lock time while a roster waits for
+ * approval). Logged, so the Bot tab shows what was removed and why.
+ */
+function planReminderCleanup(
+  tick: TickEvent,
+  actions: CoordinatorAction[],
+  done: Set<string>,
+  now: number,
+): PlannedAction[] {
+  const sent = actions
+    .filter(
+      (a) =>
+        a.eventId === tick.event.id &&
+        /^remind-\d+h$/.test(a.rule) &&
+        a.status === 'sent' &&
+        a.discordMessageId,
+    )
+    .sort((a, b) => a.claimedAt - b.claimedAt);
+  const closed =
+    tick.event.status === 'locked' || now >= tick.event.startsAt - tick.timings.lockHours * HOUR;
+  const out: PlannedAction[] = [];
+  sent.forEach((reminder, i) => {
+    const replacedBy = sent[i + 1] ?? null;
+    const messageId = reminder.discordMessageId as string;
+    if ((!replacedBy && !closed) || done.has(`tidy-reminder|${messageId}`)) return;
+    out.push({
+      kind: 'tidy-reminder',
+      tick,
+      rule: 'tidy-reminder',
+      target: messageId,
+      reminder,
+      replacedBy,
+    });
+  });
   return out;
 }
 
@@ -645,6 +697,7 @@ function planEvent(
   out.push(
     ...planPromotions(state, tick, done),
     ...planReminders(state, tick, done, now, post),
+    ...planReminderCleanup(tick, state.actions, done, now),
     ...planDigest(state, tick, done, now),
     ...planChanges(state, tick, done, now),
     ...planParties(state, tick, done, now, partyDraftHash, partyPostHash),

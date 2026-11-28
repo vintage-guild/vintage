@@ -45,6 +45,7 @@ import {
 } from './domain/raid-night';
 import {
   digestNotes,
+  dmDetail,
   hashMessage,
   reminderDetail,
   renderApprovalHoldNotice,
@@ -58,10 +59,11 @@ import {
   renderReminder,
   renderStepFailure,
   renderTentativeCheck,
+  tidyDetail,
 } from './domain/render';
 import { hashServerEvent, renderServerEvent, signupLink } from './domain/server-event';
 import { renderRaidSummary } from './domain/summary';
-import type { TickEvent, TickFailure, TickPorts, TickState } from './store';
+import type { TickEvent, TickFailure, TickMember, TickPorts, TickState } from './store';
 
 /** A claim older than this is treated as abandoned (the tick that took it crashed). */
 export const CLAIM_STALE_MS = 10 * 60 * 1000;
@@ -166,41 +168,26 @@ async function perform(
           state.members.find((m) => m.memberId === action.signup.memberId),
         ),
       );
-    case 'remind': {
-      const sent = await send(renderReminder(tick, action.waiting, action.roleIds));
-      return { ...sent, detail: await remindedWhere(action, ports) };
+    case 'remind':
+      return sendReminder(action, ports);
+    case 'tidy-reminder':
+      return tidyReminder(action, ports);
+    case 'dm': {
+      const link = await postLink(ports, action.post);
+      return dmMember(
+        ports,
+        action.member,
+        renderDm(tick, action.member, link),
+        dmDetail(action.member, !!link?.startsWith(DISCORD_MESSAGE_LINK)),
+      );
     }
-    case 'dm':
-      try {
-        const link = signupLink(ports.links, {
-          channelId: action.post.target,
-          messageId: action.post.discordMessageId,
-        });
-        const { id } = await ports.discord.dm(
-          action.member.discordId,
-          renderDm(tick, action.member, link),
-        );
-        return { status: 'sent', messageId: id };
-      } catch (err) {
-        // 50007: the member doesn't accept DMs from this server. Not worth retrying.
-        if (err instanceof DiscordRestError && err.code === 50007) {
-          return { status: 'skipped', detail: 'member does not accept DMs' };
-        }
-        throw err;
-      }
     case 'tentative-check':
-      try {
-        const { id } = await ports.discord.dm(
-          action.member.discordId,
-          renderTentativeCheck(tick, action.member, action.signup),
-        );
-        return { status: 'sent', messageId: id };
-      } catch (err) {
-        if (err instanceof DiscordRestError && err.code === 50007) {
-          return { status: 'skipped', detail: 'member does not accept DMs' };
-        }
-        throw err;
-      }
+      return dmMember(
+        ports,
+        action.member,
+        renderTentativeCheck(tick, action.member, action.signup),
+        `Sent to ${action.member.displayName}.`,
+      );
     case 'digest': {
       const labels = await triageNotes(ports.decisions, state.guildId, digestNotes(tick));
       const sent = await send(renderDigest(tick, state.members, action.waiting, labels));
@@ -265,26 +252,96 @@ async function perform(
   }
 }
 
-/**
- * Who a sent reminder pinged and in which channel, for the log. A lookup that fails only drops
- * the name: the reminder is already out, so it must not fail (and be sent again) over this.
- */
-async function remindedWhere(
+/** The channel reminder, as a reply to the signup post; its log note says who and where. */
+async function sendReminder(
   action: Extract<PlannedAction, { kind: 'remind' }>,
   ports: TickPorts,
-): Promise<string> {
-  const quietly = <T>(lookup: (() => Promise<T>) | undefined, fallback: T) =>
-    lookup ? lookup().catch(() => fallback) : Promise.resolve(fallback);
-  const [channel, roles] = await Promise.all([
-    quietly(ports.discord.channelName && (() => ports.discord.channelName!(action.target)), null),
-    action.roleIds.length
-      ? quietly(
-          ports.discord.roleNames && (() => ports.discord.roleNames!(action.roleIds)),
-          new Map<string, string>(),
-        )
-      : new Map<string, string>(),
-  ]);
-  return reminderDetail(action.waiting, action.roleIds, channel, roles);
+): Promise<Performed> {
+  const post = { channelId: action.post.target, messageId: action.post.discordMessageId };
+  const { id } = await ports.discord.post(
+    action.target,
+    renderReminder(action.tick, action.waiting, post),
+  );
+  const channel = await channelOf(ports, action.target);
+  return {
+    status: 'sent',
+    messageId: id,
+    detail: reminderDetail(action.waiting, channel?.name ?? null, !!post.messageId),
+  };
+}
+
+/** Delete a reminder that's done its job. One someone already deleted is skipped. */
+async function tidyReminder(
+  action: Extract<PlannedAction, { kind: 'tidy-reminder' }>,
+  ports: TickPorts,
+): Promise<Performed> {
+  try {
+    await ports.discord.remove(action.reminder.target, action.target);
+  } catch (err) {
+    // 10008: someone already deleted it in Discord.
+    if (err instanceof DiscordRestError && err.code === 10008) {
+      return { status: 'skipped', detail: 'it was already deleted in Discord' };
+    }
+    throw err;
+  }
+  return { status: 'sent', detail: tidyDetail(action.reminder, action.replacedBy) };
+}
+
+/** DM a member, with the log's note. 50007 (they don't accept DMs here) is skipped, not retried. */
+async function dmMember(
+  ports: TickPorts,
+  member: TickMember,
+  message: MessageData,
+  detail: string,
+): Promise<Performed> {
+  try {
+    const { id } = await ports.discord.dm(member.discordId, message);
+    return { status: 'sent', messageId: id, detail };
+  } catch (err) {
+    if (err instanceof DiscordRestError && err.code === 50007) {
+      return { status: 'skipped', detail: 'member does not accept DMs' };
+    }
+    throw err;
+  }
+}
+
+const DISCORD_MESSAGE_LINK = 'https://discord.com/channels/';
+
+type ChannelInfo = { name: string | null; guildId: string | null };
+const channelLookups = new WeakMap<TickPorts, Map<string, Promise<ChannelInfo | null>>>();
+
+/**
+ * A channel's name and server, asked once per channel per set of ports (a tick's DMs share one
+ * lookup). A failed lookup is null: it only costs the log a name or a DM its link, and never
+ * fails (and so resends) a message that already went out.
+ */
+function channelOf(ports: TickPorts, channelId: string): Promise<ChannelInfo | null> {
+  const { discord } = ports;
+  if (!discord.channel) return Promise.resolve(null);
+  let byId = channelLookups.get(ports);
+  if (!byId) {
+    byId = new Map();
+    channelLookups.set(ports, byId);
+  }
+  let found = byId.get(channelId);
+  if (!found) {
+    found = discord.channel(channelId).catch(() => null);
+    byId.set(channelId, found);
+  }
+  return found;
+}
+
+/**
+ * A link straight to the signup post. The server comes from `links.discordGuildId`, else from
+ * the post's channel; with neither, the site (or null).
+ */
+async function postLink(ports: TickPorts, post: CoordinatorAction): Promise<string | null> {
+  const guildId =
+    ports.links?.discordGuildId ?? (await channelOf(ports, post.target))?.guildId ?? null;
+  return signupLink(
+    { discordGuildId: guildId, siteUrl: ports.links?.siteUrl ?? null },
+    { channelId: post.target, messageId: post.discordMessageId },
+  );
 }
 
 /** Edit the signup post in place; failures are retried next tick and never logged as actions. */

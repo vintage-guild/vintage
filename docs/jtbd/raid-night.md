@@ -36,8 +36,9 @@ stop posting signups by hand.
 ### J03 · Only the people who haven't answered get pinged
 **When** a raid is three days out, **I (raider who answered) want** not to be pinged, **so I can**
 keep notifications for things that need me.
-- [ ] At T-72h, one reminder in `#raid-signups` mentions only expected ranks with no answer (not
-  recruits or members). A second tick sends nothing.
+- [ ] At T-72h, one reminder in `#raid-signups`, as a reply to the signup post, mentions only
+  expected ranks with no answer (not recruits or members). A second tick sends nothing. Once the
+  T-30h reminder is out, the T-72h one is deleted; the last is deleted when signups close.
 
 ### J04 · A last nudge by DM, and a digest for officers
 **When** a raid is a day out, **I (raider who forgot) want** a DM, **so I can** answer in time;

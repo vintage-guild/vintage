@@ -72,28 +72,29 @@ export function hashJson(value: unknown): string {
 }
 
 /**
- * Channel reminder. By default it pings only the people who haven't answered. Given `roleIds`,
- * it pings those roles instead and lists who hasn't answered as plain names (no user pings).
+ * Channel reminder: pings only the people who haven't answered, as a reply to the signup post so
+ * Discord shows the post above it and one click jumps there.
  */
 export function renderReminder(
   tick: TickEvent,
   waiting: TickMember[],
-  roleIds: string[] = [],
+  post: { channelId: string; messageId: string | null },
 ): MessageData {
   const head = `**${eventTitle(tick.event)}** starts ${when(tick.event.startsAt)}.`;
-  const foot = 'Answer on the signup post above.';
-  if (roleIds.length) {
-    const roles = roleIds.map((id) => `<@&${id}>`).join(' ');
-    const names = waiting.map((m) => m.displayName).join(', ');
-    return {
-      content: fit(`${roles} ${head} Still waiting on ${waiting.length}: ${names}\n${foot}`, foot),
-      allowed_mentions: { parse: [], roles: [...roleIds] },
-    };
-  }
+  const foot = 'Answer on the signup post.';
   const names = waiting.map(mention).join(' ');
   return {
     content: fit(`${head} Still waiting on: ${names}\n${foot}`, foot),
-    allowed_mentions: { users: waiting.map((m) => m.discordId) },
+    allowed_mentions: { users: waiting.map((m) => m.discordId), replied_user: false },
+    ...(post.messageId
+      ? {
+          message_reference: {
+            message_id: post.messageId,
+            channel_id: post.channelId,
+            fail_if_not_exists: false,
+          },
+        }
+      : {}),
   };
 }
 
@@ -111,26 +112,34 @@ function nameList(names: string[]): string {
 
 /**
  * The log's note for a sent reminder: who it pinged and where. "Pinged Bram and Cade in
- * #raid-signups." With roles: "Pinged @Raider in #raid-signups. Still waiting on Bram and Cade."
- * A channel or role Discord wouldn't name falls back to plain words.
+ * #raid-signups, as a reply to the signup post." A channel Discord wouldn't name reads as "the
+ * signup channel".
  */
 export function reminderDetail(
   waiting: TickMember[],
-  roleIds: string[],
   channelName: string | null,
-  roleNames: ReadonlyMap<string, string> = new Map(),
+  replied: boolean,
 ): string {
   const where = channelName ? `#${channelName}` : 'the signup channel';
   const names = nameList(waiting.map((m) => m.displayName));
-  if (!roleIds.length) return `Pinged ${names} in ${where}.`;
-  const named = roleIds.map((id) => roleNames.get(id)).filter((n): n is string => !!n);
-  const roles =
-    named.length === roleIds.length
-      ? nameList(named.map((n) => `@${n}`))
-      : roleIds.length === 1
-        ? 'the reminder role'
-        : `${roleIds.length} reminder roles`;
-  return `Pinged ${roles} in ${where}. Still waiting on ${names}.`;
+  return `Pinged ${names} in ${where}${replied ? ', as a reply to the signup post' : ''}.`;
+}
+
+/** The log's note for a reminder DM: who got it, and whether it links to the signup post. */
+export function dmDetail(member: TickMember, linked: boolean): string {
+  return `Sent to ${member.displayName} ${linked ? 'with' : 'without'} a link to the signup post.`;
+}
+
+/** The log's note for a reminder taken down: which one, and why. */
+export function tidyDetail(
+  reminder: { rule: string },
+  replacedBy: { rule: string } | null,
+): string {
+  const hours = (rule: string) => /^remind-(\d+)h$/.exec(rule)?.[1] ?? '?';
+  const which = `the ${hours(reminder.rule)}h reminder`;
+  return replacedBy
+    ? `Deleted ${which} because the ${hours(replacedBy.rule)}h one went out.`
+    : `Deleted ${which} because signups closed.`;
 }
 
 /** Trim to Discord's limit, keeping the closing line. */

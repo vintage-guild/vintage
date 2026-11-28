@@ -166,9 +166,10 @@ export function createFakeDiscord(): CoordinatorDiscord & {
   serverEvents: Map<string, FakeServerEvent>;
   eventCalls: { kind: 'create' | 'edit'; id: string; data: Partial<ScheduledEventData> }[];
   deleteEvent(id: string): void;
-  /** Channel and role names the fake server knows; anything else has no name. */
+  /** Channel names the fake server knows; anything else has no name. */
   channelNames: Map<string, string>;
-  roleNameMap: Map<string, string>;
+  /** The server every channel is in; null when it won't say. */
+  guildId: string | null;
 } {
   let seq = 0;
   const fake = {
@@ -180,17 +181,9 @@ export function createFakeDiscord(): CoordinatorDiscord & {
       fake.serverEvents.delete(id);
     },
     channelNames: new Map<string, string>(),
-    roleNameMap: new Map<string, string>(),
-    async channelName(channelId: string) {
-      return fake.channelNames.get(channelId) ?? null;
-    },
-    async roleNames(roleIds: string[]) {
-      return new Map(
-        roleIds.flatMap((id) => {
-          const name = fake.roleNameMap.get(id);
-          return name ? [[id, name] as const] : [];
-        }),
-      );
+    guildId: null as string | null,
+    async channel(channelId: string) {
+      return { name: fake.channelNames.get(channelId) ?? null, guildId: fake.guildId };
     },
     async createEvent(data: ScheduledEventData) {
       if (fake.failWith) throw fake.failWith;

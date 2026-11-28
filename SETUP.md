@@ -295,9 +295,8 @@ npx convex run coordinator:tick   # run one tick now instead of waiting
 `coordinator-pause` / `coordinator-resume` stop and restart it; `coordinator-status` shows what
 it did and what is due. DMs to non-responders are on by default (`dmReminders`); `dmRanks`
 limits them to some ranks (`["officer"]` while testing, `null` for everyone). Reminders ping each
-non-responder unless `reminderRoleIds` lists Discord roles to ping instead (the reminder then
-names who hasn't answered without notifying them). The bot's Mention Everyone permission lets it
-ping roles that aren't mentionable. With `tentativeCheck` on (off by default; the quarters' Vintage
+non-responder by name, as a reply to the signup post, and are deleted once a newer one goes out
+or signups close. With `tentativeCheck` on (off by default; the quarters' Vintage
 tab has the checkbox), members signed up as Tentative get a DM once the leads have the party draft,
 with buttons that answer Going or Absent, or leave them Tentative.
 

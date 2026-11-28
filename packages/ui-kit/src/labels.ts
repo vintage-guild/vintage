@@ -33,6 +33,7 @@ const RULE_WORDS: [prefix: string, done: string, todo: string][] = [
   ['post', 'Posted the signups', 'Post the signups'],
   ['refresh', 'Updated the signup post', 'Update the signup post'],
   ['remind', 'Reminded the people who haven’t answered', 'Remind the people who haven’t answered'],
+  ['tidy-reminder', 'Cleaned up a reminder', 'Clean up a reminder'],
   ['dm', 'Sent reminder DMs', 'Send reminder DMs'],
   ['digest', 'Sent officers the comp digest', 'Send officers the comp digest'],
   [

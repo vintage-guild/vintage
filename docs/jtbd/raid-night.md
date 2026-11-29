@@ -511,6 +511,15 @@ to change this raid's role targets without changing the schedule.
   signup post updates its role header within a tick; a raider calling `raid-update` gets
   `COMMAND_NOT_FOUND`.
 
+### J83 · Swap this week's instance without touching the schedule
+**When** demand or comp means Wednesday's raid should run a different instance than usual,
+**I (leader) want** to change just that raid's instance, leaving the recurring schedule (and every
+other night it makes) alone.
+- [x] `raid-update` updates `instance` on the raid and the signup post's title follows on the
+  next tick; an empty instance is refused unless the kind allows it (`other`), and leaving
+  `instance` out of the call keeps the raid's current one. The schedule and Thursday's raid keep
+  Molten Core, and next week's raids still materialize with it; a raider gets `COMMAND_NOT_FOUND`.
+
 ### J72 · Grow or shrink a raid before and after approval
 **When** a raid's size changes before or after roster approval, **I (leader) want** the draft to
 re-seat before approval and never unseat anyone after approval.

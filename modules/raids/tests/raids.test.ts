@@ -317,6 +317,36 @@ describe('raids commands', () => {
       ).toMatchObject({ error: { code: 'COMMAND_NOT_FOUND' } });
     });
 
+    it('changes instance, refusing empty for a raid and allowing it for kind other', async () => {
+      const raid = await createRaid({ instance: 'Molten Core' });
+      const moved = await ok<RaidEvent>(
+        'raid-update',
+        { eventId: raid.id, instance: 'Blackwing Lair' },
+        leader,
+      );
+      expect(moved).toMatchObject({ instance: 'Blackwing Lair', startsAt: raid.startsAt });
+
+      expect(await run('raid-update', { eventId: raid.id, instance: '' }, leader)).toMatchObject({
+        error: { code: 'INSTANCE_REQUIRED' },
+      });
+
+      const other = await createRaid({ kind: 'other', instance: 'Fishing contest', size: 5 });
+      const cleared = await ok<RaidEvent>(
+        'raid-update',
+        { eventId: other.id, instance: '' },
+        leader,
+      );
+      expect(cleared.instance).toBe('');
+
+      // Omitting it leaves the instance as is.
+      const untouched = await ok<RaidEvent>(
+        'raid-update',
+        { eventId: raid.id, notes: 'bring flasks' },
+        leader,
+      );
+      expect(untouched.instance).toBe('Blackwing Lair');
+    });
+
     it('updates size and roleTargets (including after start), clears out-of-range groups before approval, and preserves seats after approval', async () => {
       const raid = await createRaid({ size: 40 });
       // Invalid size for raid and targets exceeding size are refused.

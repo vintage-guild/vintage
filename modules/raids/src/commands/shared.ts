@@ -86,6 +86,9 @@ export const notesSchema = z
 /** Instance for create inputs: free text, left out (empty) only for `other` (`kindRules`). */
 export const optionalInstanceSchema = z.string().trim().max(60).default('');
 
+/** Instance for update inputs; no `.default()`, or an omitted instance would clear it to `''`. */
+export const instanceUpdateSchema = z.string().trim().max(60).optional();
+
 /** What the kind requires on create (comp-solver's, shared with raid-night-poll). */
 export { kindRules } from '../contract';
 

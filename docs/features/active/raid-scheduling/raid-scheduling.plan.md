@@ -39,11 +39,12 @@ other) stays as created.
 
 - **The command:** rename `raid-reschedule` to `raid-update` (`breaking-contract` label; Bloodfen,
   2026-11-22) to match `schedule-update` / `character-update` and keep AFD command discovery clear
-  before `/mcp` ships. Takes optional `startsAt`, `notes`, `size` (nullable for `kind: 'other'`),
-  and `roleTargets` (nullable to reset back to the kind's default); at least one of the four is
-  required. Update `TICK_TRIGGERS` in `apps/api/convex/commands.ts` from `'raid-reschedule'` to
-  `'raid-update'` (plus `ui-kit` `@command('vintage.raid-update')`, `commands.manifest.json`, and
-  `modules/raids/AGENTS.md`).
+  before `/mcp` ships. Takes optional `startsAt`, `notes`, `instance` (empty only for `kind:
+  'other'`, added 2026-11-29 so a single occurrence can run a different instance than its
+  schedule, J83), `size` (nullable for `kind: 'other'`), and `roleTargets` (nullable to reset back
+  to the kind's default); at least one of the five is required. Update `TICK_TRIGGERS` in
+  `apps/api/convex/commands.ts` from `'raid-reschedule'` to `'raid-update'` (plus `ui-kit`
+  `@command('vintage.raid-update')`, `commands.manifest.json`, and `modules/raids/AGENTS.md`).
 - **Checks:** the same as `raid-create`: the size must fit the kind (`SIZE_NOT_ALLOWED`) and the
   targets must fit the size (`ROLE_TARGETS_TOO_BIG`). Allowed locked or not, as leaders can
   change locked raids today, and after the raid starts too: time, notes, size and comp can all
@@ -168,6 +169,11 @@ Added to [raid-night.md](../../../jtbd/raid-night.md) when the work lands.
   healers. Rook opens it in the quarters, sets Healers to 11, and saves. The signup post reads
   "Healers 9/11" within a tick; the schedule's next raid still asks for 10. A raider calling
   `raid-update` with `roleTargets` gets `COMMAND_NOT_FOUND`.
+- **J83 · Swap this week's instance without touching the schedule.** Wednesday's raid usually
+  runs Molten Core, but demand says Blackwing Lair this week. Rook opens it in the quarters, sets
+  Instance to Blackwing Lair, and saves. The signup post's title reads Blackwing Lair within a
+  tick; next Wednesday's raid still materializes as Molten Core.
+  Clearing the instance on a raid refuses (`INSTANCE_REQUIRED`); kind `other` may leave it blank.
 - **J72 · Grow a raid from 20 to 40.** Before the roster is approved, Rook changes Zul'Gurub's
   size to 40: raiders the draft had on Standby for size are seated, and the post shows the new
   counts. After approval, Rook shrinks it back to 20 with 24 seated: the change saves, nobody
@@ -206,6 +212,7 @@ TJ decides how it behaves; Bloodfen makes the technical calls. Dated rows are de
 | 15 | Length lives as a `stringSelect` (0.5h–8h in half-hour steps, default 3h) on the preview message alongside the `Open to pugs` toggle, freeing Stage 2 for Size, Tanks, Healers, Melee, and Ranged (shared by events #323 and schedules) | Avoids a 3rd modal step and fits in 2 of Discord's 5 message action rows | Bloodfen, 2026-11-22 |
 | 17 | A raid never locks or posts its final roster until a raid leader or officer approves it in the leads channel (the party draft's **Approve and post**, `roster-approve`). At its lock time an unapproved raid stays open and the leads get one notice (`approval-hold`, with the recommended sits or the over-size count); the next check after approval locks it and posts. A leader can still lock it by hand. Dungeons, battlegrounds, and other events keep locking on their own | Nobody should be sat, or have the roster posted, without someone choosing it | TJ, 2026-11-27 |
 | 16 | `/vintage schedule create` is form-only, like the event form, with no inline slash options | One way in, and the form checks every field | TJ (proposed) |
+| 18 | `raid-update` also takes `instance` (empty only for `kind: 'other'`), so one occurrence of a recurring schedule can run a different instance without changing the schedule or any other night it makes; the quarters' raid Edit form gains an Instance box to match | A schedule's weekly time can move for one night (`startsAt` already did this); the instance needs the same per-occurrence override for comp/demand-driven swaps | TJ, 2026-11-29 |
 
 ## Open questions
 
@@ -242,5 +249,10 @@ approved seats).
   signup post's subtext line, Raid page button, party post (`renderPartyPost`), final roster
   (`renderFinalRoster`), and server event (`renderServerEvent`, leaving reminder DMs on
   `signupLink()`). Job J74.
+- [x] **Instance per occurrence** (raids, ui-kit): `raid-update` takes `instance` (`instanceUpdateSchema`,
+  distinct from create's defaulted `optionalInstanceSchema` so "omitted" and "cleared" don't
+  collide), checked with the existing `instanceForKind`; quarters raid Edit form gets an Instance
+  box (`VintageRaidForm.editProblem()`), `@command('vintage.raid-update')` parameters updated.
+  Job J83.
 - [ ] **Production setup (human step):** verify `VINTAGE_SITE_URL` is set in production Convex and
   run `npx convex run coordinator:backfillRaidShortCodes` once to assign codes to existing raids.

@@ -401,6 +401,31 @@ describe('vintage-calendar-desk actions', () => {
       },
     });
   });
+
+  it("edits a raid's instance through raid-update, and refuses to clear it for a raid", async () => {
+    const el = await desk({ raids: [raid({ instance: "Onyxia's Lair" })] });
+    button(el, 'Edit')?.click();
+    await settle();
+    const form = $<VintageRaidForm>(el, 'vintage-raid-form');
+    const submitted = vi.fn();
+    form.addEventListener('form-submit', (e) => submitted((e as CustomEvent).detail));
+    const box = form.shadowRoot?.querySelector<HTMLInputElement>('input#instance');
+    expect(box?.value).toBe("Onyxia's Lair");
+    const send = () => form.shadowRoot?.querySelector('form')?.requestSubmit();
+
+    box!.value = 'Blackwing Lair';
+    box!.dispatchEvent(new Event('input'));
+    send();
+    expect(submitted).toHaveBeenLastCalledWith({
+      command: 'raid-update',
+      input: { eventId: 'r1', instance: 'Blackwing Lair' },
+    });
+
+    box!.value = '';
+    box!.dispatchEvent(new Event('input'));
+    send();
+    expect(form.problem).toBe('Say which instance it runs.');
+  });
 });
 
 describe('vintage-schedule-form', () => {

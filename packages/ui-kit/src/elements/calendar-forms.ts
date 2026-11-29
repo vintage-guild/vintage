@@ -696,6 +696,13 @@ const raidTemplate = html<VintageRaidForm>`
       (x) => x.raid,
       html<VintageRaidForm>`
         <p class="note">Now ${(x) => (x.raid ? formatWhen(x.raid.startsAt, x.zone) : '')}. Signups and the roster come along.</p>
+        <div class="field">
+          <label for="instance">${(x) => x.instanceLabel()}</label>
+          <input id="instance" maxlength="60" ?required="${(x) => !instanceOptional(x.kind)}"
+            placeholder="${(x) => (instanceOptional(x.kind) ? 'Westfall, levels 10–20' : "Onyxia's Lair")}"
+            :value="${(x) => x.instance}"
+            @input="${(x, c) => x.set('instance', (c.event.target as HTMLInputElement).value)}" />
+        </div>
         <fieldset>
           <legend>Size and comp</legend>
           <div class="grid comp">${sizeAndCompFields}</div>
@@ -758,9 +765,9 @@ const raidTemplate = html<VintageRaidForm>`
 `;
 
 /**
- * Adds a one-off raid (`raid-create`) or edits one (`raid-update` with its new time, notes, size,
- * or comp targets: only what changed), reading the date and time in the chosen zone. Raises
- * `form-submit` / `form-cancel` like the schedule form.
+ * Adds a one-off raid (`raid-create`) or edits one (`raid-update` with its new time, notes,
+ * instance, size, or comp targets: only what changed), reading the date and time in the chosen
+ * zone. Raises `form-submit` / `form-cancel` like the schedule form.
  *
  * @tagname vintage-raid-form
  */
@@ -797,6 +804,8 @@ export class VintageRaidForm extends KindedForm {
       this.name = '';
       this.instance = '';
       this.durationMinutes = 180;
+    } else {
+      this.instance = r.instance;
     }
     this.loadKind(r);
     this.notes = r?.notes ?? '';
@@ -820,6 +829,12 @@ export class VintageRaidForm extends KindedForm {
     return '';
   }
 
+  /** What's wrong with an existing raid's fields (instance, size, counts), or empty. */
+  editProblem(): string {
+    if (!this.instance.trim() && !instanceOptional(this.kind)) return 'Say which instance it runs.';
+    return this.kindProblem();
+  }
+
   private emitRaidUpdate(
     raid: CalendarRaid,
     startsAt: number,
@@ -828,9 +843,11 @@ export class VintageRaidForm extends KindedForm {
   ) {
     const nextTargets = this.roleTargets();
     const prevTargets = raid.roleTargets ?? null;
+    const instance = this.instance.trim();
     const changed = {
       ...(moved ? { startsAt } : {}),
       ...(notes === raid.notes ? {} : { notes }),
+      ...(instance === raid.instance ? {} : { instance }),
       ...(this.size === raid.size ? {} : { size: this.size }),
       ...(JSON.stringify(nextTargets) === JSON.stringify(prevTargets)
         ? {}
@@ -849,7 +866,7 @@ export class VintageRaidForm extends KindedForm {
   submit(event: Event): void {
     event.preventDefault();
     const zone = this.zone.trim();
-    this.problem = this.raid ? this.kindProblem() : this.oneOffProblem();
+    this.problem = this.raid ? this.editProblem() : this.oneOffProblem();
     if (this.problem) return;
     if (!isTimeZone(zone)) {
       this.problem = 'Use a time zone from the list, like America/Chicago.';

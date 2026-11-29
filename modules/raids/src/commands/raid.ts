@@ -15,6 +15,8 @@ import { locksAt, timingsFor } from '../domain/timings';
 import { command } from '../store';
 import {
   eventNotFound,
+  instanceForKind,
+  instanceUpdateSchema,
   instantSchema,
   isLive,
   kindRules,
@@ -115,25 +117,50 @@ async function clearOutOfRangeGroups(
 }
 
 function raidUpdateReasoning(
-  updated: { name: string; kind: RaidEvent['kind']; size: number | null },
-  input: { startsAt?: number; notes?: string | null; size?: number | null; roleTargets?: unknown },
+  updated: { name: string; kind: RaidEvent['kind']; size: number | null; instance: string },
+  input: {
+    startsAt?: number;
+    notes?: string | null;
+    instance?: string;
+    size?: number | null;
+    roleTargets?: unknown;
+  },
 ): string {
   const what = [
     input.startsAt === undefined ? null : 'moved',
     input.notes === undefined ? null : 'notes saved',
+    input.instance === undefined ? null : `instance set (${updated.instance || 'none'})`,
     input.size === undefined ? null : `resized (${sizeLabel(updated.kind, updated.size)})`,
     input.roleTargets === undefined ? null : 'comp updated',
   ];
   return `${updated.name} ${what.filter(Boolean).join(', ')}; signups kept`;
 }
 
+/** Only the fields actually given, so an omitted one leaves the raid's own value alone. */
+function raidUpdatePatch(input: {
+  startsAt?: number;
+  notes?: string | null;
+  instance?: string;
+  size?: number | null;
+  roleTargets?: RaidEvent['roleTargets'];
+}): Partial<RaidEvent> {
+  return {
+    ...(input.startsAt === undefined ? {} : { startsAt: input.startsAt }),
+    ...(input.notes === undefined ? {} : { notes: input.notes }),
+    ...(input.instance === undefined ? {} : { instance: input.instance }),
+    ...(input.size === undefined ? {} : { size: input.size }),
+    ...(input.roleTargets === undefined ? {} : { roleTargets: input.roleTargets }),
+  };
+}
+
 export const raidUpdate = command({
   name: 'raid-update',
   description:
     'Update a raid after it exists: move its start time, change its notes (what to bring, when to ' +
-    'be on; empty or null clears them), change its size (nullable for kind other), or change its ' +
-    'comp roleTargets (null resets to the kind default). Give at least one. Allowed while open or ' +
-    'locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.',
+    'be on; empty or null clears them), change its instance (empty only for kind other), change its ' +
+    'size (nullable for kind other), or change its comp roleTargets (null resets to the kind ' +
+    'default). Give at least one. Allowed while open or locked, including after start; completed ' +
+    'and cancelled raids refuse. Signups and approved seats are kept.',
   tier: 'leader',
   mutation: true,
   input: z
@@ -141,6 +168,7 @@ export const raidUpdate = command({
       eventId: z.string().min(1),
       startsAt: instantSchema.optional(),
       notes: notesSchema.optional(),
+      instance: instanceUpdateSchema,
       size: optionalSizeSchema.optional(),
       roleTargets: roleTargetsSchema.nullable().optional(),
     })
@@ -148,28 +176,30 @@ export const raidUpdate = command({
       (i) =>
         i.startsAt !== undefined ||
         i.notes !== undefined ||
+        i.instance !== undefined ||
         i.size !== undefined ||
         i.roleTargets !== undefined,
       {
-        message: 'Give at least one of startsAt, notes, size, or roleTargets',
+        message: 'Give at least one of startsAt, notes, instance, size, or roleTargets',
       },
     ),
   handler: async (input, { caller, guildId, deps, now }) => {
-    const { eventId, startsAt, notes, size, roleTargets } = input;
+    const { eventId, startsAt, instance, size, roleTargets } = input;
     const event = await deps.raids.getEvent(guildId, eventId);
     if (!event) return eventNotFound();
     if (!isLive(event)) return raidClosed(event);
     if (startsAt !== undefined && startsAt <= now()) return inPast();
     const nextSize = size === undefined ? event.size : size;
     const nextTargets = roleTargets === undefined ? event.roleTargets : roleTargets;
-    const invalid = sizeForKind(event.kind, nextSize) ?? targetsTooBig(nextSize, nextTargets);
+    const nextInstance = instance === undefined ? event.instance : instance;
+    const invalid =
+      sizeForKind(event.kind, nextSize) ??
+      instanceForKind(event.kind, nextInstance) ??
+      targetsTooBig(nextSize, nextTargets);
     if (invalid) return invalid;
 
     const updated = await deps.raids.updateEvent(guildId, eventId, {
-      ...(startsAt === undefined ? {} : { startsAt }),
-      ...(notes === undefined ? {} : { notes }),
-      ...(size === undefined ? {} : { size }),
-      ...(roleTargets === undefined ? {} : { roleTargets }),
+      ...raidUpdatePatch(input),
       updatedAt: now(),
       updatedBy: caller.memberId ?? caller.discordId ?? null,
     });

@@ -3912,7 +3912,7 @@
     },
     {
       "name": "raid-update",
-      "description": "Update a raid after it exists: move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its size (nullable for kind other), or change its comp roleTargets (null resets to the kind default). Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.",
+      "description": "Update a raid after it exists: move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), or change its comp roleTargets (null resets to the kind default). Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -3948,6 +3948,10 @@
                 "type": "null"
               }
             ]
+          },
+          "instance": {
+            "type": "string",
+            "maxLength": 60
           },
           "size": {
             "anyOf": [

@@ -73,16 +73,19 @@ directly. Maturity: **core**.
   unique per guild with collision retry on insert (`by_guild_short_code` index; optional in Convex
   until backfilled via `coordinator:backfillRaidShortCodes`). `raid-get` accepts `eventId` or
   case-insensitive `shortCode` and enforces the same `access` / `friend`-tier visibility check.
-- **Raid notes and post-creation edits** ("what to bring", J19, J78, J72): `notes` on events and
-  schedules, at most `RAID_NOTES_MAX` (500) characters, trimmed, blank or null for none
-  (`notesSchema`). Set by `raid-create`, changed by `raid-update` (`startsAt`, `notes`, `size`,
-  `roleTargets`; at least one; allowed open or locked, including after start; only completed or
-  cancelled raids refuse; records `updatedAt`/`updatedBy`), and a schedule's `notes` are the
-  default `schedule-materialize` copies to each new raid. Editing a raid's size or comp leaves
-  its schedule untouched; before approval, shrinking clears manual `group > Math.ceil(size / 5)`
-  to `null`; after approval, shrinking never unseats anyone. Editing a schedule leaves raids
-  already created alone. Rows from before notes read as null (the field is optional in the
-  schema; the mappers fill it). Surfaces split paragraphs on blank lines.
+- **Raid notes and post-creation edits** ("what to bring", J19, J78, J72, J83): `notes` on events
+  and schedules, at most `RAID_NOTES_MAX` (500) characters, trimmed, blank or null for none
+  (`notesSchema`). Set by `raid-create`, changed by `raid-update` (`startsAt`, `notes`, `instance`,
+  `size`, `roleTargets`; at least one; allowed open or locked, including after start; only
+  completed or cancelled raids refuse; records `updatedAt`/`updatedBy`), and a schedule's `notes`
+  are the default `schedule-materialize` copies to each new raid. `instance` empty is refused
+  unless the kind allows it (`instanceForKind`, same rule as create); omitting it leaves the raid's
+  instance as is (`instanceUpdateSchema` carries no `.default()`, unlike create's
+  `optionalInstanceSchema`, so "not given" and "given empty" stay distinct). Editing a raid's
+  instance, size, or comp leaves its schedule untouched; before approval, shrinking clears manual
+  `group > Math.ceil(size / 5)` to `null`; after approval, shrinking never unseats anyone. Editing
+  a schedule leaves raids already created alone. Rows from before notes read as null (the field is
+  optional in the schema; the mappers fill it). Surfaces split paragraphs on blank lines.
 - **Identity is read through `RaidsMembers`** (`getCharacter`, `listCharacters`, `getMember`),
   never its tables. Signups snapshot the character's name, class, spec, and role at signup time.
 - **A spec for one raid** (#148): `signup-set`'s optional `spec` must be one of the character's

@@ -1781,6 +1781,44 @@ describe('JTBD: raid night', () => {
     ).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
   });
 
+  it("J83 · swap this week's instance without touching the schedule", async () => {
+    const { wed, thu } = await scheduleRaidNights(g);
+    // Demand says run Blackwing Lair instead of Molten Core, just for Wednesday.
+    const updated = await g.host.ok<RaidEvent>(g.rook, 'raid-update', {
+      eventId: wed.id,
+      instance: 'Blackwing Lair',
+    });
+    expect(updated.instance).toBe('Blackwing Lair');
+    await g.host.tick();
+    const edited = g.host
+      .editsTo(SIGNUP_CHANNEL)
+      .map((m) => m.message.embeds?.[0]?.title ?? '')
+      .at(-1);
+    expect(edited).toContain('Blackwing Lair');
+
+    // Thursday's raid, already materialized from the same schedule, keeps Molten Core.
+    const thuAfter = await g.host.ok<{ event: RaidEvent }>(g.aeryn, 'raid-get', {
+      eventId: thu.id,
+    });
+    expect(thuAfter.event.instance).toBe('Molten Core');
+
+    // So does the schedule: a week on, next week's raids materialize with Molten Core.
+    const schedules = await g.host.ok<{ instance: string }[]>(g.rook, 'schedule-list', {});
+    expect(schedules[0]?.instance).toBe('Molten Core');
+    g.host.clock.advance(7 * DAY);
+    const made = await g.host.ok<{ created: RaidEvent[] }>(g.rook, 'schedule-materialize', {});
+    expect(made.created.length).toBeGreaterThan(0);
+    expect(made.created.map((e) => e.instance)).toEqual(made.created.map(() => 'Molten Core'));
+
+    // Clearing it is refused for a raid (needs an instance); a raider can't change it at all.
+    expect(
+      await g.host.run(g.rook, 'raid-update', { eventId: wed.id, instance: '' }),
+    ).toMatchObject({ success: false, error: { code: 'INSTANCE_REQUIRED' } });
+    expect(
+      await g.host.run(g.aeryn, 'raid-update', { eventId: wed.id, instance: 'Ragnaros again' }),
+    ).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
+  });
+
   it('J72 · grow a raid before approval and shrink after approval without unseating anyone', async () => {
     await g.host.configureCoordinator();
     const startsAt = WED;

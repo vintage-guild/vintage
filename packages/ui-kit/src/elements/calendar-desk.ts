@@ -878,7 +878,7 @@ export class VintageCalendarDesk extends FASTElement {
   @command('vintage.raid-update', {
     label: 'Update a raid',
     description:
-      'Update a raid after it exists: move its start time, edit notes, resize, or change comp targets; signups and approved seats are kept.',
+      'Update a raid after it exists: move its start time, edit notes, change its instance, resize, or change comp targets; signups and approved seats are kept.',
     category: 'Officers',
     parameters: {
       type: 'object',
@@ -886,6 +886,7 @@ export class VintageCalendarDesk extends FASTElement {
         eventId: { type: 'string' },
         startsAt: { type: 'number', description: 'Epoch ms' },
         notes: { type: ['string', 'null'] },
+        instance: { type: 'string' },
         size: { type: ['integer', 'null'], minimum: 1, maximum: 40 },
         roleTargets: { type: ['object', 'null'] },
       },

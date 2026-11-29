@@ -13,7 +13,7 @@ import {
   createStateSource,
   messageText,
 } from '../src/testing';
-import { runTick } from '../src/tick';
+import { runTick, sendTestDms } from '../src/tick';
 
 const HOUR = 3600 * 1000;
 const G = 'guild-test';
@@ -308,6 +308,63 @@ describe('runTick', () => {
     );
     const logged = (await store.listActions(G)).find((a) => a.rule === 'dm-30h');
     expect(logged?.detail).toBe('Sent to bram with a link to the signup post.');
+  });
+
+  it('sends the test DMs: marked as a test, buttons off, linked, and logged on the raid', async () => {
+    discord.guildId = '600000000000000002';
+    await tick(START - 100 * HOUR);
+    // cade turned DMs off and has no signup; the test goes anyway, since they asked for it.
+    const outcomes = await sendTestDms(ports, G, 'cade', START - 90 * HOUR);
+    expect(outcomes.map((o) => [o.rule, o.status])).toEqual([
+      ['test-dm', 'sent'],
+      ['test-tentative-check', 'sent'],
+    ]);
+    const post = discord.sent.find((s) => s.to === SIGNUPS && s.kind === 'post');
+    const [reminder, check] = discord.sent.filter((s) => s.kind === 'dm');
+    expect(reminder?.to).toBe(MEMBERS[2]?.discordId);
+    expect(reminder?.message.content).toMatch(/^-# Test from the Bot tab\nHi cade, /);
+    expect(reminder?.message.content).toContain(
+      `https://discord.com/channels/600000000000000002/${SIGNUPS}/${post?.messageId}`,
+    );
+    expect(check?.message.content).toMatch(
+      /^-# Test from the Bot tab\nHi cade, you're Tentative on cade/,
+    );
+    const buttons = (check?.message.components ?? []).flatMap(
+      (row) => (row as { components: { disabled?: boolean }[] }).components,
+    );
+    expect(buttons).toHaveLength(3);
+    expect(buttons.every((b) => b.disabled)).toBe(true);
+    const logged = (await store.listActions(G))
+      .filter((a) => a.rule.startsWith('test-'))
+      .map((a) => [a.eventId, a.rule, a.status, a.detail]);
+    expect(logged).toEqual(
+      expect.arrayContaining([
+        ['raid-1', 'test-dm', 'sent', 'Sent to cade with a link to the signup post.'],
+        ['raid-1', 'test-tentative-check', 'sent', 'Sent to cade.'],
+      ]),
+    );
+    // Each press is new; and the raid's own reminders aren't touched by it.
+    await sendTestDms(ports, G, 'cade', START - 89 * HOUR);
+    expect(discord.sent.filter((s) => s.kind === 'dm')).toHaveLength(4);
+    await tick(START - 30 * HOUR);
+    expect(
+      discord.sent.filter((s) => s.kind === 'dm' && s.to === MEMBERS[1]?.discordId),
+    ).toHaveLength(1);
+  });
+
+  it('logs a test DM Discord refused, and does nothing for someone not on the rolls', async () => {
+    discord.dm = async () => {
+      throw new DiscordRestError('POST', '/channels/x/messages', 403, {
+        code: 50007,
+        message: 'Cannot send messages to this user',
+      });
+    };
+    expect(await sendTestDms(ports, G, 'nobody', START - 90 * HOUR)).toEqual([]);
+    const outcomes = await sendTestDms(ports, G, 'aeryn', START - 90 * HOUR);
+    expect(outcomes.map((o) => [o.rule, o.status, o.detail])).toEqual([
+      ['test-dm', 'skipped', 'member does not accept DMs'],
+      ['test-tentative-check', 'skipped', 'member does not accept DMs'],
+    ]);
   });
 
   it('logs a DM that could not link the signup post', async () => {

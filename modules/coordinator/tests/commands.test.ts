@@ -268,8 +268,80 @@ describe('coordinator commands', () => {
     );
   });
 
+  it('keeps test DMs out of members’ log and the raid’s progress', async () => {
+    for (const rule of ['post', 'test-dm']) {
+      const claimed = await deps.coordinator.claimAction(
+        { guildId: 'guild-test', eventId: 'raid-1', rule, target: CHANNEL },
+        1,
+        1000,
+      );
+      await deps.coordinator.completeAction(
+        'guild-test',
+        claimed!.action.id,
+        { status: 'sent' },
+        2,
+      );
+    }
+    const rules = async (caller = leader) => {
+      const log = await run('coordinator-log', { eventId: 'raid-1' }, caller);
+      return (log.data as { rule: string }[]).map((a) => a.rule).sort();
+    };
+    expect(await rules(makeCaller('member'))).toEqual(['post']);
+    expect(await rules(leader)).toEqual(['post', 'test-dm']);
+    const status = await run('coordinator-status', {});
+    expect(
+      (status.data as { upcoming: { done: { rule: string }[] }[] }).upcoming[0]?.done.map(
+        (d) => d.rule,
+      ),
+    ).toEqual(['post']);
+  });
+
+  describe('coordinator-test-dm', () => {
+    const me = {
+      memberId: 'member-leader',
+      discordId: '200000000000000001',
+      displayName: 'Tj',
+      rank: 'officer' as const,
+      dmOptOut: true,
+    };
+
+    it('sends the caller the test DMs, even while paused', async () => {
+      deps = createMemoryCoordinatorDeps(() => ({
+        guildId: 'guild-test',
+        events: [{ event, timings: DEFAULT_TIMINGS, signups: [] }],
+        members: [me],
+      }));
+      await run('coordinator-pause', {});
+      expect(await run('coordinator-test-dm', {})).toMatchObject({
+        success: true,
+        data: { eventId: 'raid-1', raidName: 'MC', to: 'Tj' },
+      });
+      expect(deps.testDms).toEqual([{ guildId: 'guild-test', memberId: 'member-leader' }]);
+    });
+
+    it('needs the caller on Discord and an upcoming raid', async () => {
+      expect(await run('coordinator-test-dm', {})).toMatchObject({
+        error: { code: 'NOT_ON_DISCORD' },
+      });
+      deps = createMemoryCoordinatorDeps(() => ({
+        guildId: 'guild-test',
+        events: [],
+        members: [me],
+      }));
+      expect(await run('coordinator-test-dm', {})).toMatchObject({
+        error: { code: 'NO_UPCOMING_RAID' },
+      });
+      expect(deps.testDms).toEqual([]);
+    });
+  });
+
   it('keeps control commands from raiders', async () => {
-    for (const name of ['coordinator-status', 'coordinator-pause', 'coordinator-run']) {
+    for (const name of [
+      'coordinator-status',
+      'coordinator-pause',
+      'coordinator-run',
+      'coordinator-test-dm',
+    ]) {
       expect(await run(name, {}, makeCaller('raider'))).toMatchObject({
         error: { code: 'COMMAND_NOT_FOUND' },
       });

@@ -618,6 +618,7 @@ export function tickSource(ctx: Ctx): TickSource {
 
 // Referenced by name to avoid a type cycle between this file and the generated api.
 const tickNow = makeFunctionReference<'action', Record<string, never>>('coordinator:tick');
+const testDm = makeFunctionReference<'action', { memberId: string }>('coordinator:testDm');
 const postPoll = makeFunctionReference<'action', { pollId: string; channelId: string }>(
   'pollPosts:post',
 );
@@ -658,6 +659,9 @@ export function coordinatorScheduler(ctx: Ctx): CoordinatorDeps['scheduler'] {
   return {
     runTickNow: async () => {
       await writable(ctx).scheduler.runAfter(0, tickNow, {});
+    },
+    sendTestDms: async (_guildId, memberId) => {
+      await writable(ctx).scheduler.runAfter(0, testDm, { memberId });
     },
   };
 }

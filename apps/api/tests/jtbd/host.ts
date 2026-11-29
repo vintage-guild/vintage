@@ -182,7 +182,10 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     },
     coordinator,
     tickSource,
-    scheduler: { runTickNow: async (g) => void ticksRequested.push(g) },
+    scheduler: {
+      runTickNow: async (g) => void ticksRequested.push(g),
+      sendTestDms: async () => {},
+    },
     polls,
     pollMembers: {
       getMember: (g, id) => identity.getMember(g, id),

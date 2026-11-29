@@ -174,9 +174,11 @@ export interface TickSource {
   load(guildId: string, now: number): Promise<TickState>;
 }
 
-/** Starts a tick outside the current transaction (it calls Discord). */
+/** Starts work that calls Discord outside the current transaction. */
 export interface TickScheduler {
   runTickNow(guildId: string): Promise<void>;
+  /** Send a member the Bot tab's test DMs (`sendTestDms`). */
+  sendTestDms(guildId: string, memberId: string): Promise<void>;
 }
 
 /**

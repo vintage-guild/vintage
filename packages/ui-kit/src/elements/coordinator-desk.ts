@@ -117,6 +117,7 @@ const template = html<VintageCoordinatorDesk>`
                   ?disabled="${(x) => x.busy || x.state !== 'running'}"
                   @click="${(x) => x.run()}"
                 >Run a check now</button>
+                <button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.testDm()}">Send me test DMs</button>
                 <button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.$emit('coordinator-changed')}">Refresh</button>
               </p>
             `,
@@ -310,7 +311,7 @@ const styles = css`
  * then its log with the reason for every entry. Each raid's progress (what it did, what is due,
  * who it is chasing, replacing a signup post) is on the Calendar tab's raids instead. Feed it
  * `coordinator-status` → `config` and the `coordinator-log` rows for the recent raids. Pause,
- * resume, and run a check need `can-act` (leaders); saving the settings needs `can-configure`
+ * resume, run a check, and send yourself test DMs need `can-act` (leaders); saving the settings needs `can-configure`
  * (officers). After every change it emits `coordinator-changed` so the page reads again.
  *
  * @tagname vintage-coordinator-desk
@@ -328,7 +329,7 @@ export class VintageCoordinatorDesk extends FASTElement {
   @observable entries: CoordinatorDeskEntry[] = [];
   /** Optional IANA zone for times; the viewer's zone when empty. */
   @attr({ attribute: 'time-zone' }) timeZone = '';
-  /** Pause, resume, and run a check (leader tier). */
+  /** Pause, resume, run a check, and send test DMs (leader tier). */
   @attr({ attribute: 'can-act', mode: 'boolean' }) canAct = false;
   /** Save the settings (officer tier). */
   @attr({ attribute: 'can-configure', mode: 'boolean' }) canConfigure = false;
@@ -534,6 +535,24 @@ export class VintageCoordinatorDesk extends FASTElement {
       'coordinator-run',
       {},
       'Vintage is checking now. The log catches up in a few seconds.',
+      () => {
+        clearTimeout(this.reread);
+        this.reread = setTimeout(() => this.$emit('coordinator-changed'), RUN_REREAD_MS);
+      },
+    );
+  }
+
+  @command('vintage.coordinator-test-dm', {
+    label: 'Send me test DMs',
+    description:
+      'DM yourself the next raid’s reminder DM and Tentative check, marked as a test, to see what members get.',
+    category: 'Officers',
+  })
+  async testDm(): Promise<ElementResult<unknown>> {
+    return this.act(
+      'coordinator-test-dm',
+      {},
+      'Check your Discord DMs in a few seconds. The log shows them too.',
       () => {
         clearTimeout(this.reread);
         this.reread = setTimeout(() => this.$emit('coordinator-changed'), RUN_REREAD_MS);

@@ -14,7 +14,12 @@ import {
 import { tierAllows } from '@vintage/guild-kit';
 import { RANK_TIER } from '@vintage/identity/contract';
 import type { Poll, Survey } from '@vintage/polls/contract';
-import type { CoordinatorAction, CoordinatorConfig, RaidNight } from './contract';
+import {
+  type CoordinatorAction,
+  type CoordinatorConfig,
+  type RaidNight,
+  TEST_RULE_PREFIX,
+} from './contract';
 import {
   assessmentFacts,
   assessmentRule,
@@ -44,6 +49,7 @@ import {
   renderRaidNightUnresolved,
 } from './domain/raid-night';
 import {
+  asTestDm,
   digestNotes,
   dmDetail,
   hashMessage,
@@ -342,6 +348,71 @@ async function postLink(ports: TickPorts, post: CoordinatorAction): Promise<stri
     { discordGuildId: guildId, siteUrl: ports.links?.siteUrl ?? null },
     { channelId: post.target, messageId: post.discordMessageId },
   );
+}
+
+/**
+ * The Bot tab's test (`coordinator-test-dm`): DM one member the next raid's reminder DM and its
+ * Tentative check, worded as the raid would send them, marked as a test with the buttons off.
+ * Both are logged on that raid so the Bot tab shows them. Each press logs new rows, and it runs
+ * whether or not the coordinator is paused or the member turned DMs off: they asked for it.
+ */
+export async function sendTestDms(
+  ports: TickPorts,
+  guildId: string,
+  memberId: string,
+  now: number,
+): Promise<TickOutcome[]> {
+  const state = await ports.source.load(guildId, now);
+  const member = state.members.find((m) => m.memberId === memberId);
+  const [tick] = state.events;
+  // coordinator-test-dm checked both; the raid or the member may have gone since.
+  if (!member || !tick) return [];
+  const post = state.actions.find(
+    (a) => a.eventId === tick.event.id && a.rule === 'post' && a.status === 'sent',
+  );
+  const link = post ? await postLink(ports, post) : null;
+  const signup = tick.signups.find((s) => s.memberId === memberId) ?? {
+    characterName: member.displayName,
+  };
+  const tests = [
+    {
+      rule: `${TEST_RULE_PREFIX}dm`,
+      message: renderDm(tick, member, link),
+      detail: dmDetail(member, !!link?.startsWith(DISCORD_MESSAGE_LINK)),
+    },
+    {
+      rule: `${TEST_RULE_PREFIX}tentative-check`,
+      message: renderTentativeCheck(tick, member, signup),
+      detail: `Sent to ${member.displayName}.`,
+    },
+  ];
+  const outcomes: TickOutcome[] = [];
+  for (const test of tests) {
+    const key = { guildId, eventId: tick.event.id, rule: test.rule, target: `${memberId}:${now}` };
+    const claimed = await ports.store.claimAction(key, now, CLAIM_STALE_MS);
+    if (!claimed) {
+      outcomes.push({ ...key, status: 'busy' });
+      continue;
+    }
+    let done: Omit<Performed, 'status'> & { status: Performed['status'] | 'failed' };
+    try {
+      done = await dmMember(ports, member, asTestDm(test.message), test.detail);
+    } catch (err) {
+      done = { status: 'failed', detail: describe(err) };
+    }
+    await ports.store.completeAction(
+      guildId,
+      claimed.action.id,
+      {
+        status: done.status,
+        discordMessageId: done.messageId ?? null,
+        detail: done.detail ?? null,
+      },
+      now,
+    );
+    outcomes.push({ ...key, status: done.status, ...(done.detail ? { detail: done.detail } : {}) });
+  }
+  return outcomes;
 }
 
 /** Edit the signup post in place; failures are retried next tick and never logged as actions. */

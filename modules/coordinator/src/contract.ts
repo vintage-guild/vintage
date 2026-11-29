@@ -127,6 +127,11 @@ export type CoordinatorCommandName = (typeof COORDINATOR_COMMANDS)[number];
 export const TENTATIVE_CHECK_PREFIX = 'tentative-check';
 /** The log rule for a member's answer to the tentative-check DM; its detail says what they chose. */
 export const TENTATIVE_ANSWER_RULE = 'tentative-answer';
+/**
+ * Log rules for the Bot tab's test DMs (`coordinator-test-dm`) start with this. They're logged on
+ * the next raid so the Bot tab shows them, but a raid's progress and members' feeds leave them out.
+ */
+export const TEST_RULE_PREFIX = 'test-';
 export const TENTATIVE_ANSWERS = ['yes', 'no', 'unsure'] as const;
 export type TentativeAnswer = (typeof TENTATIVE_ANSWERS)[number];
 

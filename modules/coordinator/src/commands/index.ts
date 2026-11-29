@@ -11,9 +11,10 @@ export {
   WORDING_INSTRUCTIONS,
 } from '../domain/assessment';
 
-import { error, success } from '@vintage/guild-kit';
+import { error, success, tierAllows } from '@vintage/guild-kit';
 import { GUILD_RANKS } from '@vintage/identity/contract';
 import { z } from 'zod';
+import { TEST_RULE_PREFIX } from '../contract';
 import { renderSignupPost } from '../domain/card';
 import { nonResponders, planTick } from '../domain/plan';
 import { buildImportString, hashMessage } from '../domain/render';
@@ -51,7 +52,7 @@ export type {
   TickState,
   TickUsuallyLate,
 } from '../store';
-export { runTick, type TickReport } from '../tick';
+export { runTick, sendTestDms, type TickReport } from '../tick';
 
 /** A Discord snowflake id (channel, user, role). */
 const snowflake = z.string().regex(/^\d{17,20}$/, 'a Discord id: 17–20 digits');
@@ -72,8 +73,14 @@ export const coordinatorStatus = command({
       name: tick.event.name,
       startsAt: tick.event.startsAt,
       status: tick.event.status,
+      // The Bot tab's test DMs aren't part of a raid's progress.
       done: state.actions
-        .filter((a) => a.eventId === tick.event.id && a.status !== 'pending')
+        .filter(
+          (a) =>
+            a.eventId === tick.event.id &&
+            a.status !== 'pending' &&
+            !a.rule.startsWith(TEST_RULE_PREFIX),
+        )
         .map((a) => ({ rule: a.rule, status: a.status, at: a.finishedAt })),
       dueNow: due
         .filter((a) => a.tick.event.id === tick.event.id)
@@ -184,8 +191,49 @@ export const coordinatorLog = command({
     eventId: z.string().min(1),
     limit: z.number().int().min(1).max(200).default(50),
   }),
-  handler: async ({ eventId, limit }, { guildId, deps }) =>
-    success(await deps.coordinator.listActions(guildId, { eventIds: [eventId], limit })),
+  handler: async ({ eventId, limit }, { caller, guildId, deps }) => {
+    const actions = await deps.coordinator.listActions(guildId, { eventIds: [eventId], limit });
+    // Test DMs (coordinator-test-dm) are for the leads on the Bot tab, not members' feeds.
+    return success(
+      tierAllows(caller.tier, 'leader')
+        ? actions
+        : actions.filter((a) => !a.rule.startsWith(TEST_RULE_PREFIX)),
+    );
+  },
+});
+
+export const coordinatorTestDm = command({
+  name: 'coordinator-test-dm',
+  description:
+    "DM yourself the next raid's reminder DM and Tentative check, marked as a test with the " +
+    'buttons off, to see what members get. Both show in the coordinator log on that raid.',
+  tier: 'leader',
+  mutation: true,
+  input: z.object({}),
+  handler: async (_input, { caller, guildId, deps, now }) => {
+    const state = await deps.tickSource.load(guildId, now());
+    const member = caller.memberId
+      ? state.members.find((m) => m.memberId === caller.memberId)
+      : undefined;
+    if (!member) {
+      return error('NOT_ON_DISCORD', 'Vintage has no Discord account for you', {
+        suggestion: 'Sign in to the site with Discord, then try again',
+        retryable: false,
+      });
+    }
+    const [next] = state.events;
+    if (!next) {
+      return error('NO_UPCOMING_RAID', 'There is no upcoming raid to word the DMs from', {
+        suggestion: 'Create a raid with raid-create, or wait for the schedule to make one',
+        retryable: false,
+      });
+    }
+    await deps.scheduler.sendTestDms(guildId, member.memberId);
+    return success(
+      { eventId: next.event.id, raidName: next.event.name, to: member.displayName },
+      { reasoning: `Test DMs for ${next.event.name} are on their way to ${member.displayName}` },
+    );
+  },
 });
 
 export const coordinatorRepost = command({
@@ -258,6 +306,7 @@ export const coordinatorCommands = [
   coordinatorConfigSet,
   coordinatorLog,
   coordinatorRepost,
+  coordinatorTestDm,
   raidNightPoll,
   addonImportGet,
 ] as const;

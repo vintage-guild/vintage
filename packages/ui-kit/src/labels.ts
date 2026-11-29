@@ -66,6 +66,8 @@ const RULE_WORDS: [prefix: string, done: string, todo: string][] = [
   ],
   ['import', 'Sent officers the addon import string', 'Send officers the addon import string'],
   ['promote', 'Told the next in line a spot opened', 'Tell the next in line a spot opened'],
+  ['test-dm', 'Sent a test reminder DM', 'Send a test reminder DM'],
+  ['test-tentative-check', 'Sent a test Tentative check', 'Send a test Tentative check'],
 ];
 
 /**

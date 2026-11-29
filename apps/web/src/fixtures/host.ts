@@ -16,6 +16,8 @@ import {
   type CoordinatorDeps,
   coordinatorCommands,
   runTick,
+  sendTestDms,
+  type TickPorts,
   type TickSource,
 } from '@vintage/coordinator/commands';
 import { createFakeDiscord, createMemoryCoordinatorStore } from '@vintage/coordinator/testing';
@@ -167,6 +169,32 @@ export function createFixtureHost(
     deps: () => deps,
     member: (g, id) => identity.getMember(g, id),
   });
+  // What a tick and the test DMs act through; `run` is the registry below.
+  const tickPorts: TickPorts = {
+    store: coordinator,
+    source: tickSource,
+    discord,
+    raids: {
+      materialize: async () => {
+        await run(system, 'schedule-materialize', {});
+      },
+      lock: async (_g, eventId) => {
+        await run(system, 'roster-lock', { eventId });
+      },
+      createForRaidNight: async (g, raidNightId, raid, detail) => {
+        const created = await run(system, 'raid-create', raid);
+        if (!created.success) throw new Error(created.error?.message ?? 'raid-create failed');
+        const { id } = created.data as { id: string };
+        await coordinator.updateRaidNight(g, raidNightId, {
+          outcome: 'created',
+          raidEventId: id,
+          detail,
+        });
+        return { id };
+      },
+    },
+    polls: { get: (g, id) => polls.getPoll(g, id) },
+  };
   const deps: FixtureDeps = {
     armory,
     armoryRoster,
@@ -340,38 +368,13 @@ export function createFixtureHost(
     coordinator,
     tickSource,
     scheduler: {
-      // apps/api schedules a Convex action; here the tick runs at once against the fake Discord.
+      // apps/api schedules Convex actions; here they run at once against the fake Discord.
       runTickNow: async (g) => {
-        await runTick(
-          {
-            store: coordinator,
-            source: tickSource,
-            discord,
-            raids: {
-              materialize: async () => {
-                await run(system, 'schedule-materialize', {});
-              },
-              lock: async (_g, eventId) => {
-                await run(system, 'roster-lock', { eventId });
-              },
-              createForRaidNight: async (g, raidNightId, raid, detail) => {
-                const created = await run(system, 'raid-create', raid);
-                if (!created.success)
-                  throw new Error(created.error?.message ?? 'raid-create failed');
-                const { id } = created.data as { id: string };
-                await coordinator.updateRaidNight(g, raidNightId, {
-                  outcome: 'created',
-                  raidEventId: id,
-                  detail,
-                });
-                return { id };
-              },
-            },
-            polls: { get: (g, id) => polls.getPoll(g, id) },
-          },
-          g,
-          Date.now(),
-        );
+        await runTick(tickPorts, g, Date.now());
+      },
+      // On the demo's clock, like the command that asked, so it finds the same next raid.
+      sendTestDms: async (g, memberId) => {
+        await sendTestDms(tickPorts, g, memberId, (options.now ?? (() => FIXTURE_NOW))());
       },
     },
   };

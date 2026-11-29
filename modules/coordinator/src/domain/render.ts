@@ -6,6 +6,7 @@ import {
   actionRow,
   ButtonStyle,
   button,
+  ComponentType,
   discordTimestamp,
   type MessageData,
   TimestampStyle,
@@ -191,7 +192,7 @@ export function renderDm(
 export function renderTentativeCheck(
   tick: TickEvent,
   member: TickMember,
-  signup: Signup,
+  signup: Pick<Signup, 'characterName'>,
 ): MessageData {
   const id = (answer: string) => `${TENTATIVE_CHECK_PREFIX}:${tick.event.id}:${answer}`;
   return {
@@ -208,6 +209,26 @@ export function renderTentativeCheck(
         button(id('unsure'), "Still don't know", ButtonStyle.SECONDARY),
       ),
     ],
+  };
+}
+
+/**
+ * A DM marked as a test from the Bot tab (`coordinator-test-dm`), with its buttons turned off so
+ * clicking one can't answer for the member.
+ */
+export function asTestDm(message: MessageData): MessageData {
+  return {
+    ...message,
+    content: `-# Test from the Bot tab\n${message.content ?? ''}`,
+    ...(message.components
+      ? {
+          components: message.components.map((row) =>
+            row.type === ComponentType.ACTION_ROW
+              ? { ...row, components: row.components.map((c) => ({ ...c, disabled: true })) }
+              : row,
+          ),
+        }
+      : {}),
   };
 }
 

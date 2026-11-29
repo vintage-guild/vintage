@@ -2062,6 +2062,18 @@
       }
     },
     {
+      "name": "coordinator-test-dm",
+      "description": "DM yourself the next raid's reminder DM and Tentative check, marked as a test with the buttons off, to see what members get. Both show in the coordinator log on that raid.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
       "name": "guild-profile-get",
       "description": "The guild’s own words on the public pages: the hero’s pills (ruleset, raid nights, sizes, style) and intro, the About page’s lead and sections, the public Discord invite, and the contact email for privacy and terms questions. `updatedAt` is null while it shows the starter text no officer has saved.",
       "tier": "public",

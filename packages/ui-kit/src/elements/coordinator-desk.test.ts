@@ -98,6 +98,8 @@ describe('rule words', () => {
     expect(ruleWords('final-roster', 'todo')).toBe('Post the final roster');
     expect(ruleWords('tentative-check')).toBe('Asked Tentative signups if they can make it');
     expect(ruleWords('tentative-answer')).toBe('Got an answer to the Tentative check');
+    expect(ruleWords('test-dm')).toBe('Sent a test reminder DM');
+    expect(ruleWords('test-tentative-check')).toBe('Sent a test Tentative check');
   });
 
   it('summarizes a raid’s sends by kind, with lead times and per-member counts', () => {
@@ -182,6 +184,22 @@ describe('vintage-coordinator-desk', () => {
     await el.run();
     expect(client.run).toHaveBeenCalledWith('coordinator-run', {});
     expect(changed).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(RUN_REREAD_MS);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends the leader test DMs, even while paused, and reads again once they’ve gone', async () => {
+    vi.useFakeTimers();
+    const client = useClient();
+    const el = await desk({ config: config({ paused: true }) });
+    const changed = vi.fn();
+    el.addEventListener('coordinator-changed', changed);
+    const send = button(el, 'Send me test DMs');
+    expect(send?.disabled).toBe(false);
+    send?.click();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    expect(client.run).toHaveBeenCalledWith('coordinator-test-dm', {});
+    expect(text($(el, '.status'))).toContain('Check your Discord DMs');
     vi.advanceTimersByTime(RUN_REREAD_MS);
     expect(changed).toHaveBeenCalledTimes(2);
   });

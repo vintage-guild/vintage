@@ -7,7 +7,7 @@ import {
   volatile,
   when,
 } from '@lushly-dev/fast-element';
-import type { CoordinatorAction } from '@vintage/coordinator/contract';
+import { type CoordinatorAction, TEST_RULE_PREFIX } from '@vintage/coordinator/contract';
 import { featureOn } from '@vintage/features';
 import type { Character } from '@vintage/identity/contract';
 import {
@@ -1335,7 +1335,10 @@ export class Page extends FASTElement {
           eventId: row.event.id,
           limit: 20,
         });
-        return (result.success ? (result.data ?? []) : []).map((a) => describeAction(a, row));
+        // A leader's test DMs belong on the Bot tab, not their home feed.
+        return (result.success ? (result.data ?? []) : [])
+          .filter((a) => !a.rule.startsWith(TEST_RULE_PREFIX))
+          .map((a) => describeAction(a, row));
       }),
     );
     this.feed = logs

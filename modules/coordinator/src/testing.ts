@@ -366,17 +366,23 @@ export function createMemoryCoordinatorDeps(
   coordinator: ReturnType<typeof createMemoryCoordinatorStore>;
   coordinatorPolls: ReturnType<typeof createFakePolls>;
   ticks: string[];
+  testDms: { guildId: string; memberId: string }[];
 } {
   const coordinator = createMemoryCoordinatorStore();
   const ticks: string[] = [];
+  const testDms: { guildId: string; memberId: string }[] = [];
   return {
     coordinator,
     ticks,
+    testDms,
     tickSource: createStateSource(state, coordinator),
     coordinatorPolls: createFakePolls(),
     scheduler: {
       runTickNow: async (guildId) => {
         ticks.push(guildId);
+      },
+      sendTestDms: async (guildId, memberId) => {
+        testDms.push({ guildId, memberId });
       },
     },
   };

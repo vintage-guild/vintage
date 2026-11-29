@@ -165,6 +165,7 @@ const GALLERY_COORDINATOR_LOG: CoordinatorDeskEntry[] = [
     27,
     'Elowen',
   ],
+  ['test-dm', 'sent', 'Sent to Aeryn with a link to the signup post.', 27, 'Aeryn'],
   ['lock', 'sent', null, 28, null],
 ].map(([rule, status, detail, day, who], i) => ({
   id: `a${i}`,

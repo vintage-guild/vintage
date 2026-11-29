@@ -45,7 +45,7 @@ roster stops sending an empty field. Small enough to land before anything below.
 ### 1. The card
 
 Decided: while signups are open, four role columns with everyone shown (TJ, 2026-11-20).
-Parties come later, at T-24h (§1a).
+Parties come later, at T-12h (§1a).
 
 - **Four role columns:** Tanks and Healers on the first row, Melee and Ranged on the second.
   Discord fits three inline fields per row, so each row ends with an empty inline field to keep
@@ -93,13 +93,13 @@ The private reply to an answer is at Discord's limit of 5 action rows: Switch ch
 spec, Role, Can also play (§5) and On time this week (absences plan §3). Anything new there has
 to replace something (Bloodfen).
 
-### 1a. Parties at T-24h, approved by leads
+### 1a. Parties at T-12h, approved by leads
 
 Decided: the bot drafts the parties, raid leaders and officers adjust and approve them, and
 only then does the party post go to the signup channel (TJ, 2026-11-20). Raids only: dungeons,
 battlegrounds and other events get no party draft or approval (TJ, 2026-11-20).
 
-- **The draft:** at the digest (T-24h, §1c), the leads channel gets the seated roster laid
+- **The draft:** at the digest (T-12h, §1c), the leads channel gets the seated roster laid
   out as Group 1 to 8, with **Approve and post**, **Edit in the quarters** (a link to the raid's
   roster desk) and **Redraft**. Empty seats show as open in their group.
 - **How it drafts: to be solved later** (TJ, 2026-11-20). WoW Forever changed buffs: some are
@@ -145,23 +145,24 @@ Decided: melee and ranged get their own targets, and targets are suggestions a r
 
 ### 1c. Reminder timing
 
-Decided: the last reminder moves from T-24h to T-30h, so answers are in before raid leaders
-decide at T-24h (TJ, 2026-11-20).
+Decided: the last reminder and DM go out at T-24h and the digest and party draft at T-12h
+(TJ, 2026-11-29, row 49). This replaces T-30h and T-24h (TJ, 2026-11-20, row 28).
 
 | When | What | Where |
 |---|---|---|
 | T-72h | Reminder, pinging guild raid non-responders | Signup channel |
-| T-30h | Last reminder, and the DM to non-responders who allow DMs | Signup channel, DM |
-| T-24h | Digest and party draft (§1a); from here every seat and Standby change goes to leads straight away (§4) | Leads channel |
+| T-24h | Last reminder, and the DM to non-responders who allow DMs | Signup channel, DM |
+| T-12h | Digest and party draft (§1a); from here every seat and Standby change goes to leads straight away (§4) | Leads channel |
 | T-2h | Lock; the approved party post becomes the final roster (§1a) | Signup and leads channels |
 
 - **The digest stops following the last reminder.** Today it goes out at the smallest
   `reminderHours`; it gets its own `digestHours` so the reminder can move without dragging it
-  along. `digestHours` is optional in Convex and reads as 24 when missing, and must be at least
-  `lockHours` (Bloodfen).
+  along. `digestHours` is optional in Convex and reads as 12 when missing (24 before row 49),
+  and must be at least `lockHours` (Bloodfen). Officers set it per schedule on the Calendar page.
 - `DEFAULT_TIMINGS.reminderHours` becomes `[72, 30]`. Schedules saved with `[72, 24]` move to
   `[72, 30]` in a one-time migration, not in the mapper; any other custom offsets stay as they
-  are (Bloodfen).
+  are (Bloodfen). Row 49 moves the defaults to `[72, 24]` and a 12h digest; the same one-time
+  migration, rewritten, moves schedules still on `[72, 30]` or a 24h digest.
 
 ### 2. How late
 
@@ -208,7 +209,7 @@ How it works:
   and above who answer going (in an open raid, everyone who answers going, §3a) all show as
   going on the signup post, however many there are — the role columns just read past their
   target ("12/10") as §1b already does for target overflow. The bot's draft (`comp-solver`: role
-  targets, buffs, then rank) still runs continuously underneath, and leads see it at T-24h as the
+  targets, buffs, then rank) still runs continuously underneath, and leads see it at T-12h as the
   party draft and the digest's recommended sits (§1a, §4) — that draft is how leaders and
   officers review a proposed roster before anyone sits out. Nobody moves to Standby on the card
   or in their private reply for capacity alone until a leader or officer actually decides: they
@@ -274,7 +275,7 @@ Decided: a raid is either a **guild raid** (usually recurring, the guild's own n
 | Members | See it, can't sign up ("needs the Recruit rank") | Full signup |
 | Friends | Don't see it | Full signup |
 | Signup channel | The guild signup channel | A separate open-raid channel |
-| Reminders and DMs | T-72h ping and T-30h DM to non-responders | None. Nobody is expected; leaders can ping a role themselves |
+| Reminders and DMs | T-72h ping and T-24h DM to non-responders | None. Nobody is expected; leaders can ping a role themselves |
 | Absences | Cover it (absences plan) | Don't apply |
 | Seating, Standby order, parties, leads alerts | Same rules for both: comp draft, Standby ordered Raiders, Recruits, Flex Raiders, Members, Friends, T-24h party draft for leads | Same |
 
@@ -291,7 +292,7 @@ Decided: a raid is either a **guild raid** (usually recurring, the guild's own n
 ### 4. Change alerts and the leads channel
 
 Decided: a new channel for officers and raid leaders, and it gets everything a raid lead needs
-(TJ, 2026-11-20). Once the T-24h digest is out, seat and Standby changes go there straight away,
+(TJ, 2026-11-20). Once the T-12h digest is out, seat and Standby changes go there straight away,
 new signups included (TJ, 2026-11-20). Raids only (TJ, 2026-11-20).
 
 - **The channel** is a human step: create it in the Vintage server (officers and raid leaders
@@ -376,7 +377,7 @@ absences plan's.)
 - **J60 · Flex raiders wait on Standby.** Bram (flex raider) presses Accept with seats open: he's
   on Standby, after the raiders and recruits there, and the private reply says so and why.
   Rook seats him from the quarters; the bot mentions him once.
-- **J61 · A tank drops the night before.** Aeryn declines at T-20h. The leads channel gets the
+- **J61 · A tank drops the day of the raid.** Aeryn declines at T-10h. The leads channel gets the
   dropout post with Seat buttons for Ironhide and Moonglade and Thorgrim listed as text. Rook
   presses Seat Moonglade: she's in Aeryn's group as a tank, and her mention says "as **tank**".
   A raider pressing the button is refused. No seat goes to anyone automatically.
@@ -385,7 +386,7 @@ absences plan's.)
   is seated without a leader.
 - **J63 · A druid who can also heal.** Moonglade saves "can also heal" on her character. A healer
   gap's digest and dropout post name her; the public card doesn't.
-- **J64 · Approve the parties the night before.** At T-24h the leads channel gets Molten Core's
+- **J64 · Approve the parties the day of the raid.** At T-12h the leads channel gets Molten Core's
   draft in 8 groups. Rook moves Stormfist into the rogues' group in the quarters; the leads
   draft updates in place, and the move doesn't post in the change feed. Rook presses Approve
   and post on the roster desk. The party post appears in the signup channel. Aeryn drops later:
@@ -407,7 +408,7 @@ absences plan's.)
   who adds a character first) all press Accept and count as going; the comp draft seats them.
   No T-72h ping and no DMs go out. Standby, if any, reads Raiders, Recruits, Flex Raiders,
   Members, Friends.
-- **J69 · Leads see seat and Standby changes after T-24h.** The digest is out for Wednesday's
+- **J69 · Leads see seat and Standby changes after T-12h.** The digest is out for Wednesday's
   Molten Core. Within seconds of each, the leads channel shows "Kestrel signed up (Friend): Holy
   Priest, on Standby.", "Gorrak is now Late, 15 minutes." and, when Rook seats Ironhide,
   "Rook seated Ironhide." Rook seating ten people on the site arrives as one post. Before the
@@ -470,6 +471,7 @@ calls. Dated rows are decided; "(proposed)" rows wait on their owner.
 | 46 | The check is off until an officer turns it on. One DM per raid, before lock, only to members who were Tentative when the draft went out; DM opt-outs and `dmRanks` apply as for reminder DMs. Going clears the Tentative reason; Absent keeps it | Nobody gets a DM they didn't expect, and a locked raid can't take the answer | TJ, 2026-11-25 |
 | 47 | Reverses rows 12, 20, and 35: the bot never overrides a signup's answer to Standby. Flex Raiders answer and compete for seats in guild raids the same as Raiders and Recruits (full signup, not Standby-only); `RANK_PRIORITY` still ranks them behind Raiders and Recruits, so the comp is more likely to leave one on Standby when the raid is full. Separately, a new signup after the roster is approved now stays `roster: 'pending'` instead of defaulting to `'benched'` | Standby is only ever self-selected (pressing the Standby button) or an officer's explicit call when seating or approving the roster — never automatic, including for an officer who signs up after the roster fills | TJ, 2026-11-27 |
 | 48 | Reverses the part of row 19 (and §3's "who's seated before any leader acts") that put overflow on Standby on its own: the signup card and private reply never put a going signup on Standby for capacity alone. The comp draft keeps running underneath and still drives the leads-only party draft, digest recommended sits, and dropout/open-seat suggestions (§1a, §4) — that's the officer reviewing the proposed roster. Standby only shows once a real decision exists: a self-selected Standby, an explicit leader bench or seat (`roster-move`), an approved roster, or (for kinds with no approval step) lock | A sign-up has no cap; the cap isn't in place until an officer reviews the proposed roster and approves it. Capacity math alone was blocking people from signing up and defaulting them to Standby, including an officer signing themselves up | TJ, 2026-11-27 |
+| 49 | Reverses row 28: the last reminder and DM go out at T-24h, and the digest and party draft at T-12h. New defaults are `[72, 24]` and `digestHours` 12; officers can change both per schedule on the Calendar page | TJ moved both after the first T-30h reminder went out under the new reminder rules | TJ, 2026-11-29 |
 
 ## Open questions
 

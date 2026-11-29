@@ -251,7 +251,7 @@ Added to [raid-night.md](../../../jtbd/raid-night.md) when the work lands.
 - **J50 · Mark myself absent before the raids are up.** Cade picks Dec 3 to Dec 7 on the
   Absences calendar with "work trip". The Wednesday and Thursday raids get posted later: he
   shows as absent on both (the card's absent count and Roster's Absent section), no T-72h ping,
-  no T-30h DM, and the digest has "Absent (1): Cade (work trip)".
+  no T-24h DM, and the digest has "Absent (1): Cade (work trip)".
 - **J51 · A night I can never make.** Dara sets Wednesday as absent with `/random absence
   weekly`. Every Wednesday raid shows her absent and leaves her alone; Thursdays still remind
   her. She clears it and the next Wednesday reminds her again.

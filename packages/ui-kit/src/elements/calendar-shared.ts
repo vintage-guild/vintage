@@ -47,7 +47,8 @@ export interface CalendarSchedule {
   roleTargets: RoleTargets | null;
   recurrence: { weekdays: WallWeekday[]; time: string; timeZone: string };
   durationMinutes: number;
-  timings: { leadDays: number; reminderHours: number[]; lockHours: number };
+  /** `digestHours`: when the roster goes to the leads channel; missing reads as 12. */
+  timings: { leadDays: number; reminderHours: number[]; digestHours?: number; lockHours: number };
   /** Default notes each new raid copies; null for none. */
   notes: string | null;
   /** Paused schedules create no new raids. */
@@ -128,6 +129,9 @@ export function formatDuration(minutes: number): string {
 const list = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
+/** Hours before the pull the roster goes to the leads channel, as raids' `DEFAULT_TIMINGS`. */
+export const DEFAULT_ROSTER_HOURS = 12;
+
 /** "Monday and Wednesday at 20:00 Chicago time". */
 export function describeRecurrence(s: CalendarSchedule): string {
   const days = WEEK.filter((w) => s.recurrence.weekdays.includes(w.day)).map((w) => w.long);
@@ -135,13 +139,14 @@ export function describeRecurrence(s: CalendarSchedule): string {
   return `${list(days)} at ${s.recurrence.time} ${city} time`;
 }
 
-/** "Signups post 7 days ahead and lock 2h before; reminders at 72h and 24h". */
+/** "Signups post 7 days ahead and lock 2h before; reminders at 72h and 24h; roster to leads at 12h". */
 export function describeScheduleTimings(s: CalendarSchedule): string {
   const t = s.timings;
   const reminders = t.reminderHours.length
     ? `; reminders at ${list(t.reminderHours.map((h) => `${h}h`))}`
     : '; no reminders';
-  return `Signups post ${t.leadDays} day${t.leadDays === 1 ? '' : 's'} ahead and lock ${t.lockHours}h before${reminders}`;
+  const roster = `; roster to leads at ${t.digestHours ?? DEFAULT_ROSTER_HOURS}h`;
+  return `Signups post ${t.leadDays} day${t.leadDays === 1 ? '' : 's'} ahead and lock ${t.lockHours}h before${reminders}${roster}`;
 }
 
 /**

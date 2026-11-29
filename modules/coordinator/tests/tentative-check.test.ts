@@ -125,8 +125,8 @@ describe('the tentative check', () => {
 
   it('is off by default', async () => {
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
-    await tick(START - 23 * HOUR);
+    await tick(START - 12 * HOUR);
+    await tick(START - 11 * HOUR);
     expect(checks()).toEqual([]);
   });
 
@@ -135,11 +135,11 @@ describe('the tentative check', () => {
     await tick(START - 100 * HOUR);
     await tick(START - 30 * HOUR);
     expect(checks()).toEqual([]); // no draft yet
-    await tick(START - 24 * HOUR); // the party draft goes to the leads
+    await tick(START - 12 * HOUR); // the party draft goes to the leads
     const draft = discord.sent.find((s) => s.message.embeds?.[0]?.title?.startsWith('Party draft'));
     expect(draft?.to).toBe(OPS);
-    await tick(START - 23 * HOUR);
-    await tick(START - 22 * HOUR);
+    await tick(START - 11 * HOUR);
+    await tick(START - 10 * HOUR);
     const sent = checks();
     // Cade turned DMs off.
     expect(sent.map((d) => d.to)).toEqual([member('bram', 'raider').discordId]);
@@ -156,32 +156,32 @@ describe('the tentative check', () => {
   it('leaves out anyone who turned Tentative after the draft', async () => {
     await store.setConfig(G, { tentativeCheck: true }, 0);
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     signups = signups.map((s) =>
       s.memberId === 'aeryn'
-        ? { ...s, status: 'tentative', updatedAt: START - 23.5 * HOUR, updatedBy: 'aeryn' }
+        ? { ...s, status: 'tentative', updatedAt: START - 11.5 * HOUR, updatedBy: 'aeryn' }
         : s,
     );
-    await tick(START - 23 * HOUR);
+    await tick(START - 11 * HOUR);
     expect(checks().map((d) => d.to)).toEqual([member('bram', 'raider').discordId]);
   });
 
   it('still asks someone a leader seated after the draft', async () => {
     await store.setConfig(G, { tentativeCheck: true }, 0);
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     signups = signups.map((s) =>
       s.memberId === 'bram'
-        ? { ...s, roster: 'rostered', group: 1, updatedAt: START - 23.5 * HOUR, updatedBy: 'rook' }
+        ? { ...s, roster: 'rostered', group: 1, updatedAt: START - 11.5 * HOUR, updatedBy: 'rook' }
         : s,
     );
-    await tick(START - 23 * HOUR);
+    await tick(START - 11 * HOUR);
     expect(checks().map((d) => d.to)).toEqual([member('bram', 'raider').discordId]);
   });
 
   it('sends nothing once signups lock', async () => {
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     await store.setConfig(G, { tentativeCheck: true }, 0);
     await tick(START - 2 * HOUR);
     await tick(START - HOUR);
@@ -191,8 +191,8 @@ describe('the tentative check', () => {
   it('follows dmRanks while testing', async () => {
     await store.setConfig(G, { tentativeCheck: true, dmRanks: ['officer'] }, 0);
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
-    await tick(START - 23 * HOUR);
+    await tick(START - 12 * HOUR);
+    await tick(START - 11 * HOUR);
     expect(checks()).toEqual([]);
   });
 });

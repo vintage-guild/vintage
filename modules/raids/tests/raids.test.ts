@@ -110,7 +110,7 @@ describe('raids commands', () => {
         access: 'guild',
         configVersion: 1,
         durationMinutes: 180,
-        timings: { leadDays: 7, reminderHours: [72, 30], digestHours: 24, lockHours: 2 },
+        timings: { leadDays: 7, reminderHours: [72, 24], digestHours: 12, lockHours: 2 },
         roleTargets: null,
       });
     });

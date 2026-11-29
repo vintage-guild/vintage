@@ -214,7 +214,7 @@ describe('Guild agent', () => {
       }),
     );
     await g.host.tick();
-    g.host.clock.advance(3 * DAY);
+    g.host.clock.advance(3.5 * DAY); // the raid is 4 days out; the digest goes 12h before
     await g.host.tick();
     const digest = g.host
       .sentTo(OPS_CHANNEL)

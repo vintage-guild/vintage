@@ -38,14 +38,14 @@ stop posting signups by hand.
 keep notifications for things that need me.
 - [ ] At T-72h, one reminder in `#raid-signups`, as a reply to the signup post, mentions only
   expected ranks with no answer (not recruits or members). A second tick sends nothing. Once the
-  T-30h reminder is out, the T-72h one is deleted; the last is deleted when signups close.
+  T-24h reminder is out, the T-72h one is deleted; the last is deleted when signups close.
 
 ### J04 · A last nudge by DM, and a digest for officers
 **When** a raid is a day out, **I (raider who forgot) want** a DM, **so I can** answer in time;
 **I (officer) want** a digest, **so I can** fix gaps before the night.
 - [ ] At T-24h, non-responders get a DM unless they turned DMs off (`member-prefs-set`). The DM
   links straight to the signup post, so one click opens the buttons.
-- [ ] `#vintage-ops` gets "N/40 confirmed · gaps · Not answered: …".
+- [ ] At T-12h, `#vintage-ops` gets "N/40 confirmed · gaps · Not answered: …".
 
 ### J05 · Change my answer without losing my place
 **When** my plans change, **I (raider) want** to update my answer, **so I can** keep my spot.
@@ -377,7 +377,7 @@ instance, **so I can** take everyone who turns up without a cap or a queue.
 absence once, **so I can** show as Absent on those raids without getting pinged or DMed.
 - [x] Cade adds Dec 3 to Dec 7 with reason `"work trip"`.
 - [x] Wednesday and Thursday guild raids count him in Absent (card count + Roster Absent names
-  only), skip him in T-72h reminders and T-30h DMs, and list `Absent (1): Cade (work trip)` in the
+  only), skip him in T-72h reminders and T-24h DMs, and list `Absent (1): Cade (work trip)` in the
   `#leads` digest.
 
 ### J51 · A night I can never make
@@ -444,8 +444,8 @@ before that decision — row 48).
   approved, rank priority can still leave him on Standby with a private explanation, and leaders
   can seat him.
 
-### J61 · A tank drops the night before
-**When** a seated tank drops out after the T-24h digest, **I (leader) want** a `#leads` dropout
+### J61 · A tank drops the day of the raid
+**When** a seated tank drops out after the T-12h digest, **I (leader) want** a `#leads` dropout
 alert with Standby-only `[Seat X]` buttons and seated flex players listed as text.
 - [x] Aeryn declines at T-20h. `#leads` gets the dropout post with `[Seat Ironhide]` and
   `[Seat Moonglade]` (can also tank) and `Thorgrim` as plain text. Pressing `[Seat Moonglade]`
@@ -463,8 +463,8 @@ dropout alerts without volunteering me on the public card.
 - [x] Moonglade's `alsoRoles` shows in digest gap hints (`Can also heal: Moonglade.`) and dropout
   suggestions, never on the public card.
 
-### J64 · Approve the parties the night before
-**When** the T-24h party draft posts in `#leads`, **I (leader) want** manual group moves to update
+### J64 · Approve the parties the day of the raid
+**When** the T-12h party draft posts in `#leads`, **I (leader) want** manual group moves to update
 the draft live without spamming the change feed, and **Approve and post** to publish the parties.
 - [x] Group-only moves update the `#leads` draft in place with no change-feed alert; approving
   posts the party post in the signup channel and promotes it in place at lock.
@@ -492,8 +492,8 @@ open-raid channel where Members, Flex Raiders, and Friends sign up in full with 
 - [x] Open raid posts to `openSignupChannelId`, allows Friends/Members/Flex Raiders to be seated in
   full, and sends no reminders, DMs, or absences.
 
-### J69 · Leads see seat and Standby changes after T-24h
-**When** signups or seats change after the T-24h digest, **I (leader) want** batched alerts in
+### J69 · Leads see seat and Standby changes after T-12h
+**When** signups or seats change after the T-12h digest, **I (leader) want** batched alerts in
 `#leads` within seconds, and nothing before the digest.
 - [x] Before digest: silent. After digest: new signups, late/tentative updates, switches, and
   leader seats batch into one `#leads` post per tick.

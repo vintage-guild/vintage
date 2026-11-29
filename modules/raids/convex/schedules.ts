@@ -12,7 +12,7 @@ const toSchedule = (doc: Doc<'schedules'>) => {
     kind: kind ?? ('raid' as const),
     access: access ?? ('guild' as const),
     notes: notes ?? null,
-    timings: { ...timings, digestHours: timings.digestHours ?? 24 },
+    timings: { ...timings, digestHours: timings.digestHours ?? 12 },
   };
 };
 

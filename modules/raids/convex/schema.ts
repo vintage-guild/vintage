@@ -76,7 +76,7 @@ export const scheduleFields = {
   timings: v.object({
     leadDays: v.number(),
     reminderHours: v.array(v.number()),
-    // Optional so rows written before digestHours existed stay valid; read as 24.
+    // Optional so rows written before digestHours existed stay valid; read as 12.
     digestHours: v.optional(v.number()),
     lockHours: v.number(),
   }),

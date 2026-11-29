@@ -217,12 +217,12 @@ describe('runTick', () => {
   it('deletes each reminder once a newer one is out, and the last once signups close', async () => {
     await tick(START - 100 * HOUR);
     await tick(START - 72 * HOUR);
-    await tick(START - 30 * HOUR);
+    await tick(START - 24 * HOUR);
     const [first, second] = discord.sent.filter((s) =>
       s.message.content?.includes('Still waiting'),
     );
-    expect(discord.sent.some((s) => s.kind === 'remove')).toBe(false); // the 30h one just went out
-    await tick(START - 29 * HOUR);
+    expect(discord.sent.some((s) => s.kind === 'remove')).toBe(false); // the 24h one just went out
+    await tick(START - 23 * HOUR);
     expect(discord.sent.filter((s) => s.kind === 'remove').map((s) => s.messageId)).toEqual([
       first?.messageId,
     ]);
@@ -238,8 +238,8 @@ describe('runTick', () => {
       .map((a) => [a.status, a.detail]);
     expect(notes).toEqual(
       expect.arrayContaining([
-        ['sent', 'Deleted the 72h reminder because the 30h one went out.'],
-        ['sent', 'Deleted the 30h reminder because signups closed.'],
+        ['sent', 'Deleted the 72h reminder because the 24h one went out.'],
+        ['sent', 'Deleted the 24h reminder because signups closed.'],
       ]),
     );
   });
@@ -271,12 +271,13 @@ describe('runTick', () => {
     );
   });
 
-  it('at 24h also DMs non-responders who allow DMs, and posts the officer digest', async () => {
+  it('at 24h also DMs non-responders who allow DMs, and at 12h posts the officer digest', async () => {
     await tick(START - 100 * HOUR);
     await tick(START - 72 * HOUR);
     await tick(START - 24 * HOUR);
     const dms = discord.sent.filter((s) => s.kind === 'dm');
     expect(dms.map((d) => d.to)).toEqual([member('bram', 'flex-raider').discordId]); // Cade opted out
+    await tick(START - 12 * HOUR);
     const digest = discord.sent.find(
       (s) => s.to === OPS && s.message.content?.includes('confirmed'),
     );
@@ -306,7 +307,7 @@ describe('runTick', () => {
     expect(dm?.message.content).toContain(
       `https://discord.com/channels/${DISCORD_GUILD}/${SIGNUPS}/${post?.messageId}`,
     );
-    const logged = (await store.listActions(G)).find((a) => a.rule === 'dm-30h');
+    const logged = (await store.listActions(G)).find((a) => a.rule === 'dm-24h');
     expect(logged?.detail).toBe('Sent to bram with a link to the signup post.');
   });
 
@@ -346,7 +347,7 @@ describe('runTick', () => {
     // Each press is new; and the raid's own reminders aren't touched by it.
     await sendTestDms(ports, G, 'cade', START - 89 * HOUR);
     expect(discord.sent.filter((s) => s.kind === 'dm')).toHaveLength(4);
-    await tick(START - 30 * HOUR);
+    await tick(START - 24 * HOUR);
     expect(
       discord.sent.filter((s) => s.kind === 'dm' && s.to === MEMBERS[1]?.discordId),
     ).toHaveLength(1);
@@ -370,7 +371,7 @@ describe('runTick', () => {
   it('logs a DM that could not link the signup post', async () => {
     await tick(START - 100 * HOUR);
     await tick(START - 24 * HOUR);
-    const logged = (await store.listActions(G)).find((a) => a.rule === 'dm-30h');
+    const logged = (await store.listActions(G)).find((a) => a.rule === 'dm-24h');
     expect(logged?.detail).toBe('Sent to bram without a link to the signup post.');
   });
 
@@ -402,7 +403,7 @@ describe('runTick', () => {
     await tick(START - 20 * HOUR); // both 72h and 24h are due
     const s = await statuses();
     expect(s[`remind-72h|${SIGNUPS}`]).toBe('skipped');
-    expect(s[`remind-30h|${SIGNUPS}`]).toBe('sent');
+    expect(s[`remind-24h|${SIGNUPS}`]).toBe('sent');
     expect(discord.sent.filter((m) => m.message.content?.includes('Still waiting'))).toHaveLength(
       1,
     );
@@ -524,9 +525,9 @@ describe('runTick', () => {
         message: 'Cannot send messages to this user',
       });
     };
-    await tick(START - 30 * HOUR);
+    await tick(START - 24 * HOUR);
     discord.dm = original;
-    expect((await statuses())[`dm-30h|bram`]).toBe('skipped');
+    expect((await statuses())[`dm-24h|bram`]).toBe('skipped');
   });
 
   it('routes open raids to openSignupChannelId with no reminders, and routes digests to leadsChannelId at digestHours', async () => {
@@ -539,11 +540,11 @@ describe('runTick', () => {
     expect(discord.sent[0]?.to).toBe(OPEN_CH);
 
     await tick(START - 72 * HOUR); // no reminder for open raids
-    await tick(START - 30 * HOUR); // no reminder or DM for open raids
+    await tick(START - 24 * HOUR); // no reminder or DM for open raids
     expect(discord.sent.filter((s) => s.kind === 'dm')).toEqual([]);
     expect(discord.sent.filter((s) => s.message.content?.includes('Still waiting'))).toEqual([]);
 
-    await tick(START - 24 * HOUR); // digest goes to leadsChannelId at digestHours (24h)
+    await tick(START - 12 * HOUR); // digest goes to leadsChannelId at digestHours (12h)
     const digest = discord.sent.find(
       (s) => s.to === LEADS_CH && s.message.content?.includes('confirmed'),
     );
@@ -591,16 +592,16 @@ describe('runTick', () => {
     ]);
   });
 
-  it('posts T-24h party draft to leads, posts parties on approval, and promotes in place at lock', async () => {
+  it('posts T-12h party draft to leads, posts parties on approval, and promotes in place at lock', async () => {
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     const draft = discord.sent.find(
       (s) => s.to === OPS && s.message.embeds?.[0]?.title?.startsWith('Party draft'),
     );
     expect(draft).toBeDefined();
     // Leader approves the roster: party post goes to SIGNUPS.
-    event = { ...event, rosterApprovedAt: START - 20 * HOUR, rosterApprovedBy: 'rook' };
-    await tick(START - 20 * HOUR);
+    event = { ...event, rosterApprovedAt: START - 10 * HOUR, rosterApprovedBy: 'rook' };
+    await tick(START - 10 * HOUR);
     const partyPost = discord.sent.find(
       (s) => s.to === SIGNUPS && s.message.embeds?.[0]?.title?.startsWith('Parties ·'),
     );
@@ -643,7 +644,7 @@ describe('runTick', () => {
       signup('cade', { status: 'bench', note: 'happy to sit' }),
     ];
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     const digest = discord.sent.find(
       (m) => m.to === OPS && m.message.content?.includes('confirmed'),
     )!;
@@ -667,7 +668,7 @@ describe('runTick', () => {
       officer_2: { predicate: 0.05 },
     });
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     const digest = discord.sent.find(
       (m) => m.to === OPS && m.message.content?.includes('confirmed'),
     )!;
@@ -716,7 +717,7 @@ describe('runTick', () => {
     fake.failNext();
     ports.decisions = fake;
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     const digest = discord.sent.find(
       (m) => m.to === OPS && m.message.content?.includes('confirmed'),
     )!;
@@ -747,7 +748,7 @@ describe('runTick', () => {
     );
     expect(buttonLabels(post.message)).toContain('Raid page');
 
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     const draft = discord.sent.find(
       (s) => s.to === OPS && s.message.embeds?.[0]?.title?.startsWith('Party draft'),
     )!;
@@ -969,7 +970,7 @@ describe('runTick', () => {
     ];
 
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     const draft = discord.sent.find(
       (s) =>
         s.kind === 'post' &&

@@ -329,7 +329,7 @@ function planDigest(
   now: number,
 ): PlannedAction[] {
   const leads = leadsChannelFor(state.config);
-  const digestHours = tick.timings.digestHours ?? 24;
+  const digestHours = tick.timings.digestHours ?? 12;
   const dueAt = tick.event.startsAt - digestHours * HOUR;
   if (!leads || now < dueAt || done.has(`digest|${leads}`)) return [];
   return [
@@ -424,7 +424,7 @@ function planPartyDraft(
     if (done.has(`party-draft|${leads}`) || tick.event.rosterApprovedAt !== null) {
       return [];
     }
-    const dueAt = tick.event.startsAt - (tick.timings.digestHours ?? 24) * HOUR;
+    const dueAt = tick.event.startsAt - (tick.timings.digestHours ?? 12) * HOUR;
     const dueForRaid = isRaid && now >= dueAt && !locked;
     if (!dueForRaid && !heldForApproval) return [];
     return [{ kind: 'party-draft', tick, rule: 'party-draft', target: leads, locked }];

@@ -163,7 +163,7 @@ describe('JTBD: raid night', () => {
     );
   });
 
-  it('J04 · at 24h non-responders get a DM unless they opted out, and officers get a digest', async () => {
+  it('J04 · at 24h non-responders get a DM unless they opted out, and at 12h officers get a digest', async () => {
     const { wed } = await scheduleRaidNights(g);
     await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
     await answer(g, g.ana, 'ana', wed.id, 'accepted');
@@ -171,6 +171,8 @@ describe('JTBD: raid night', () => {
     await g.host.tick();
     const dmed = g.host.discord.sent.filter((m) => m.kind === 'dm').map((m) => m.to);
     expect(dmed.sort()).toEqual([g.bram.discordId, g.rook.discordId].sort()); // Cade opted out
+    g.host.clock.advance(WED - 12 * HOUR - g.host.clock.now());
+    await g.host.tick();
     const digest = g.host.sentTo(OPS_CHANNEL).find((m) => m.message.content?.includes('confirmed'));
     expect(digest?.message.content).toMatch(/2\/40 confirmed/);
     expect(digest?.message.content).toMatch(/Not answered \(3\): Bram, Cade, Rook/);
@@ -624,8 +626,8 @@ describe('JTBD: raid night', () => {
     );
     expect(log).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ rule: 'remind-30h', target: SIGNUP_CHANNEL, status: 'sent' }),
-        expect.objectContaining({ rule: 'dm-30h', target: g.bram.memberId, status: 'sent' }),
+        expect.objectContaining({ rule: 'remind-24h', target: SIGNUP_CHANNEL, status: 'sent' }),
+        expect.objectContaining({ rule: 'dm-24h', target: g.bram.memberId, status: 'sent' }),
         expect.objectContaining({ rule: 'remind-72h', status: 'skipped' }),
       ]),
     );
@@ -694,7 +696,7 @@ describe('JTBD: raid night', () => {
     const text = messageText(g.host.editsTo(SIGNUP_CHANNEL).at(-1)!.message);
     // Late still takes a spot: listed with the healers, marked late with minutes.
     expect(text).toMatch(/Healers 1\/10\n<:spec_paladin_holy:\d+> Anarra <:status_late:\d+> 15m/);
-    g.host.clock.advance(WED - 24 * HOUR - g.host.clock.now());
+    g.host.clock.advance(WED - 12 * HOUR - g.host.clock.now());
     await g.host.tick();
     const digest = g.host.sentTo(OPS_CHANNEL).find((m) => m.message.content?.includes('confirmed'));
     expect(digest?.message.content).toMatch(/Late \(1\): Anarra 15m \(after work, ~20 min\)/);
@@ -1950,7 +1952,7 @@ describe('JTBD: raid night', () => {
 
     // At lock (once approved), the Final Roster carries the same short link while reminder DMs
     // keep the Discord channel/message link.
-    g.host.clock.advance(wed.startsAt - 30 * HOUR - g.host.clock.now());
+    g.host.clock.advance(wed.startsAt - 24 * HOUR - g.host.clock.now());
     await g.host.tick({ siteUrl: 'https://vintageguild.gg' });
     const dm = g.host.discord.sent.find((m) => m.kind === 'dm');
     expect(dm?.message.content).toContain(
@@ -2019,12 +2021,12 @@ describe('JTBD: raid night', () => {
       g.host.sentTo(who.discordId!).filter((m) => m.message.content?.includes('Tentative on'));
 
     // Nothing before the party draft.
-    g.host.clock.advance(WED - 30 * HOUR - g.host.clock.now());
+    g.host.clock.advance(WED - 24 * HOUR - g.host.clock.now());
     await g.host.tick();
     expect(checks(g.aeryn)).toEqual([]);
 
     // The draft goes to the leads; the check after it DMs Aeryn and Dara once each.
-    g.host.clock.advance(WED - 24 * HOUR - g.host.clock.now());
+    g.host.clock.advance(WED - 12 * HOUR - g.host.clock.now());
     await g.host.tick();
     g.host.clock.advance(HOUR);
     await g.host.tick();

@@ -382,22 +382,22 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     await runTick(ports, 'g1', RAID_START - 40 * HOUR);
     expect(discord.sent.filter((m) => m.to === 'ch_leads')).toHaveLength(0);
 
-    // T-24h: digest + party-draft post, seeding announcedState (2 members + 1 __raid__ meta row).
-    await runTick(ports, 'g1', RAID_START - 24 * HOUR);
+    // T-12h: digest + party-draft post, seeding announcedState (2 members + 1 __raid__ meta row).
+    await runTick(ports, 'g1', RAID_START - 12 * HOUR);
     const leadsAtDigest = discord.sent.filter((m) => m.to === 'ch_leads');
     expect(leadsAtDigest.length).toBeGreaterThanOrEqual(1);
     expect(store.announcedState.size).toBe(3);
 
-    // T-20h: Gorrak changes to Late 15m -> one change-feed post in #leads.
+    // T-10h: Gorrak changes to Late 15m -> one change-feed post in #leads.
     signups[1] = {
       ...signups[1]!,
       status: 'late',
       lateMinutes: 15,
-      updatedAt: RAID_START - 20 * HOUR,
+      updatedAt: RAID_START - 10 * HOUR,
     };
     const leadsPosts = () => discord.sent.filter((m) => m.to === 'ch_leads' && m.kind === 'post');
     const beforeCount = leadsPosts().length;
-    await runTick(ports, 'g1', RAID_START - 20 * HOUR);
+    await runTick(ports, 'g1', RAID_START - 10 * HOUR);
     const afterLeads = leadsPosts();
     expect(afterLeads.length).toBe(beforeCount + 1);
     expect(messageText(afterLeads.at(-1)!.message)).toContain(
@@ -405,7 +405,7 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     );
 
     // T-19h: No new changes -> nothing posted again.
-    await runTick(ports, 'g1', RAID_START - 19 * HOUR);
+    await runTick(ports, 'g1', RAID_START - 9 * HOUR);
     expect(leadsPosts().length).toBe(afterLeads.length);
   });
 
@@ -420,7 +420,7 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     let event = makeEvent({
       size: 10,
       roleTargets: { tank: 2, healer: 2, melee: 3, ranged: 3 },
-      rosterApprovedAt: RAID_START - 20 * HOUR,
+      rosterApprovedAt: RAID_START - 10 * HOUR,
       rosterApprovedBy: 'm_rook',
     });
     const raids = createFakeRaids(() => {
@@ -567,17 +567,17 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     const ports = { store, source, raids, discord, polls };
 
     await runTick(ports, 'g1', RAID_START - 48 * HOUR);
-    await runTick(ports, 'g1', RAID_START - 24 * HOUR); // seeds __raid__ metadata
+    await runTick(ports, 'g1', RAID_START - 12 * HOUR); // seeds __raid__ metadata
 
     // Rook shrinks approved 20 -> 10 with 12 seated and updates healers target.
     event = {
       ...event,
       size: 10,
       roleTargets: { tank: 2, healer: 3, melee: 3, ranged: 2 },
-      updatedAt: RAID_START - 20 * HOUR,
+      updatedAt: RAID_START - 10 * HOUR,
       updatedBy: 'm_rook',
     };
-    await runTick(ports, 'g1', RAID_START - 20 * HOUR);
+    await runTick(ports, 'g1', RAID_START - 10 * HOUR);
     const leadsPosts = () => discord.sent.filter((m) => m.to === 'ch_leads' && m.kind === 'post');
     const shrinkPost = messageText(leadsPosts().at(-1)!.message);
     expect(shrinkPost).toContain(
@@ -601,10 +601,10 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
       ...event,
       size: 20,
       roleTargets: { tank: 3, healer: 4, melee: 7, ranged: 6 },
-      updatedAt: RAID_START - 18 * HOUR,
+      updatedAt: RAID_START - 8 * HOUR,
       updatedBy: 'm_rook',
     };
-    await runTick(ports, 'g1', RAID_START - 18 * HOUR);
+    await runTick(ports, 'g1', RAID_START - 8 * HOUR);
     const grewPost = discord.sent.find(
       (m) =>
         m.to === 'ch_leads' &&
@@ -666,7 +666,7 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     const ports = { store, source, raids, discord, polls };
 
     await runTick(ports, 'g1', RAID_START - 48 * HOUR);
-    await runTick(ports, 'g1', RAID_START - 24 * HOUR); // digest + party-draft
+    await runTick(ports, 'g1', RAID_START - 12 * HOUR); // digest + party-draft
     await runTick(ports, 'g1', RAID_START - 2 * HOUR); // unapproved: stays open, final roster held
     expect(event.status).toBe('open');
 

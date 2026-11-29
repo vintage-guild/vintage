@@ -38,6 +38,7 @@ import {
   type CalendarRaidAccess,
   type CalendarRaidSize,
   type CalendarSchedule,
+  DEFAULT_ROSTER_HOURS,
   formatWhen,
   GUILD_RAID_NIGHTS,
   WEEK,
@@ -517,8 +518,13 @@ const scheduleTemplate = html<VintageScheduleForm>`
           <input id="reminders" placeholder="72, 24" :value="${(x) => x.reminders}"
             @input="${(x, c) => x.set('reminders', (c.event.target as HTMLInputElement).value)}" />
         </div>
+        <div class="field">
+          <label for="roster">Roster to leads hours before</label>
+          <input id="roster" type="number" min="0" max="336" required :value="${(x) => String(x.digestHours)}"
+            @input="${(x, c) => x.set('digestHours', Number((c.event.target as HTMLInputElement).value))}" />
+        </div>
       </div>
-      <small>Vintage posts the signup that many days ahead, reminds anyone who hasn't answered at each reminder, and locks signups before the pull.</small>
+      <small>Vintage posts the signup that many days ahead, reminds anyone who hasn't answered at each reminder, sends the leads the roster, and locks signups before the pull.</small>
     </fieldset>
 
     ${notesField('Each new raid copies these; change one raid from the agenda. A blank line starts a new paragraph.')}
@@ -556,6 +562,7 @@ export class VintageScheduleForm extends KindedForm {
   @observable leadDays = 7;
   @observable lockHours = 2;
   @observable reminders = '72, 24';
+  @observable digestHours = DEFAULT_ROSTER_HOURS;
   @observable notes = '';
   @observable problem = '';
 
@@ -576,6 +583,7 @@ export class VintageScheduleForm extends KindedForm {
     this.leadDays = s?.timings.leadDays ?? 7;
     this.lockHours = s?.timings.lockHours ?? 2;
     this.reminders = (s?.timings.reminderHours ?? [72, 24]).join(', ');
+    this.digestHours = s?.timings.digestHours ?? DEFAULT_ROSTER_HOURS;
     this.notes = s?.notes ?? '';
     this.problem = '';
   }
@@ -625,6 +633,12 @@ export class VintageScheduleForm extends KindedForm {
       return 'Lock signups between 0 and 72 hours before.';
     }
     if (!this.reminderHours()) return 'List up to five reminder hours, like 72, 24.';
+    if (!Number.isInteger(this.digestHours) || this.digestHours < 0 || this.digestHours > 336) {
+      return 'Send the roster to leads between 0 and 336 hours before.';
+    }
+    if (this.digestHours < this.lockHours) {
+      return 'Send the roster to leads at or before signups lock.';
+    }
     return '';
   }
 
@@ -645,6 +659,7 @@ export class VintageScheduleForm extends KindedForm {
       leadDays: this.leadDays,
       lockHours: this.lockHours,
       reminderHours: this.reminderHours() ?? [],
+      digestHours: this.digestHours,
       notes: cleanNotes(this.notes),
     };
   }
@@ -673,6 +688,7 @@ export class VintageScheduleForm extends KindedForm {
       leadDays: s.timings.leadDays,
       lockHours: s.timings.lockHours,
       reminderHours: [...s.timings.reminderHours].sort((a, b) => b - a),
+      digestHours: s.timings.digestHours ?? DEFAULT_ROSTER_HOURS,
       notes: s.notes ?? null,
     };
     const changed = Object.fromEntries(

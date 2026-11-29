@@ -157,8 +157,8 @@ describe('JTBD J50–J70: absences and signup improvements', () => {
     const card = g.discord.sent.find((m) => m.to === 'ch_guild' && m.kind === 'post');
     expect(messageText(card!.message)).toContain('**1** absent');
 
-    // T-24h: digest in #leads lists Cade under Absent (1): Cade (work trip), NOT Not answered.
-    await runTick(g.tickPorts, GUILD, WED_RAID - 24 * HOUR);
+    // T-12h: digest in #leads lists Cade under Absent (1): Cade (work trip), NOT Not answered.
+    await runTick(g.tickPorts, GUILD, WED_RAID - 12 * HOUR);
     const digest = g.discord.sent.find(
       (m) => m.to === 'ch_leads' && messageText(m.message).includes('Absent (1): Cade (work trip)'),
     );

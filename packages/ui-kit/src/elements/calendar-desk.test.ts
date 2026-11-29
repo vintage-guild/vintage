@@ -4,7 +4,11 @@ import { type CommandClient, setCommandClient } from '../client';
 import { cleanup, mount, settle, shadowText } from '../test-helpers';
 import type { VintageCalendarDesk } from './calendar-desk';
 import type { VintageRaidForm, VintageScheduleForm } from './calendar-forms';
-import type { CalendarRaid, CalendarSchedule } from './calendar-shared';
+import {
+  type CalendarRaid,
+  type CalendarSchedule,
+  describeScheduleTimings,
+} from './calendar-shared';
 import type { CoordinatorDeskRaid } from './coordinator-desk';
 import './calendar-desk';
 
@@ -461,9 +465,42 @@ describe('vintage-schedule-form', () => {
         leadDays: 7,
         lockHours: 2,
         reminderHours: [72, 24],
+        digestHours: 12,
         notes: null,
       },
     });
+  });
+
+  it('says when the roster goes to the leads in the schedule summary', () => {
+    expect(describeScheduleTimings(SCHEDULE)).toBe(
+      'Signups post 7 days ahead and lock 2h before; reminders at 72h and 24h; roster to leads at 12h',
+    );
+    expect(
+      describeScheduleTimings({ ...SCHEDULE, timings: { ...SCHEDULE.timings, digestHours: 6 } }),
+    ).toContain('roster to leads at 6h');
+  });
+
+  it('edits when the roster goes to the leads, and only that', async () => {
+    const { f, submitted } = await form(SCHEDULE);
+    expect(f.shadowRoot?.querySelector<HTMLInputElement>('input#roster')?.value).toBe('12');
+    f.digestHours = 8;
+    submit(f);
+    expect(submitted).toHaveBeenCalledWith({
+      command: 'schedule-update',
+      input: { scheduleId: 's1', digestHours: 8 },
+    });
+  });
+
+  it('asks for the roster to go to the leads before signups lock', async () => {
+    const { f, submitted } = await form(SCHEDULE);
+    f.lockHours = 6;
+    f.digestHours = 4;
+    submit(f);
+    await settle();
+    expect(submitted).not.toHaveBeenCalled();
+    expect(text(f.shadowRoot?.querySelector('.status') as Element)).toBe(
+      'Send the roster to leads at or before signups lock.',
+    );
   });
 
   it("edits a schedule's default notes, and only those", async () => {

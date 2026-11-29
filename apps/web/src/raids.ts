@@ -3,7 +3,7 @@
 // and `vintage-raid-roster` show; the counts, the queue, and the gaps are the commands'.
 import type { CommandResult } from '@vintage/guild-kit';
 import { KIND_LABELS, kindOf, type RaidEvent, type Signup } from '@vintage/raids/contract';
-import type { RaidRosterComp, RaidRosterCounts } from '@vintage/ui-kit';
+import type { RaidRosterComp, RaidRosterCounts, SignupCounts } from '@vintage/ui-kit';
 import { formatDateTime } from './dates';
 
 /** What `raid-get` answers: the raid, counts by answer, my signup, and (recruits up) the list. */
@@ -54,6 +54,27 @@ export const statusWords = (status: string) => STATUS_WORDS[status] ?? status;
 /** Open and locked raids still take the member's answer (locked ones say so when tried). */
 export const takesAnswers = (event: RaidEvent) =>
   event.status === 'open' || event.status === 'locked';
+
+/** "40 players" for a raid; other kinds say what they are: "5 players · Dungeon" (#151). */
+export const playersLabel = (e: RaidEvent) => {
+  const size = e.size === null ? 'Open' : `${e.size} players`;
+  return kindOf(e) === 'raid' ? size : `${size} · ${KIND_LABELS[kindOf(e)]}`;
+};
+
+/** The signup card's counts: the answers, plus who's going by role and how many wait in line. */
+export function signupCounts(
+  counts: RaidRosterCounts,
+  rows: readonly (Signup & { queued?: boolean })[],
+): SignupCounts {
+  const going = rows.filter((s) => (s.status === 'accepted' || s.status === 'late') && !s.queued);
+  return {
+    ...counts,
+    tank: going.filter((s) => s.role === 'tank').length,
+    healer: going.filter((s) => s.role === 'healer').length,
+    dps: going.filter((s) => s.role === 'melee' || s.role === 'ranged').length,
+    queued: rows.filter((s) => s.queued).length,
+  };
+}
 
 /** "Raid", "Dungeon": the page's eyebrow. */
 export const kindLabel = (event: RaidEvent) => KIND_LABELS[kindOf(event)];

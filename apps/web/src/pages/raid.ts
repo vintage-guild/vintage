@@ -14,6 +14,7 @@ import {
   type Absence,
   accessOf,
   type CompRole,
+  hasRoleTargets,
   type RaidAttendance,
   type RaidEvent,
   type RaidRecord,
@@ -22,19 +23,24 @@ import {
   rolesNeeded,
   type Signup,
   type SignupGuess,
+  targetsOf,
 } from '@vintage/raids/contract';
 import {
+  EMPTY_COUNTS,
   getCommandClient,
   type RaidRosterComp,
   type RaidRosterCounts,
+  type SignupCounts,
   type Unsubscribe,
   watchCommand,
 } from '@vintage/ui-kit';
 import { characterLabel } from '../characters';
 import { preferredTimeZone } from '../dates';
+import { paragraphs } from '../guild-profile';
 import {
   type CompSuggest,
   kindLabel,
+  playersLabel,
   type RaidGet,
   raidFacts,
   raidIdFromPath,
@@ -42,6 +48,7 @@ import {
   refusedNote,
   rosterComp,
   type SignupRow,
+  signupCounts,
   statusWords,
   takesAnswers,
 } from '../raids';
@@ -82,6 +89,9 @@ const template = html<Page>`
     ${when(
       (x) => x.allowed,
       html<Page>`
+        ${when(
+          (x) => !x.cardView,
+          html<Page>`
         <header class="head">
           <span class="eyebrow">${(x) => (x.event ? kindLabel(x.event) : 'Raid')}</span>
           <h1>${(x) => x.event?.name ?? (x.missing ? 'Raid not found' : 'Loading the raid…')}</h1>
@@ -94,6 +104,8 @@ const template = html<Page>`
             )}
           </p>
         </header>
+          `,
+        )}
 
         ${when(
           (x) => x.missing,
@@ -101,10 +113,12 @@ const template = html<Page>`
         )}
 
         ${when(
-          (x) => x.event && takesAnswers(x.event),
+          (x) => x.cardView,
           html<Page>`
+            <h1 class="visually-hidden">${(x) => x.event?.name}</h1>
             <vintage-signup-card
-              eyebrow="Your signup"
+              class="${(x) => (x.signupsReadable ? 'posted' : '')}"
+              eyebrow="${(x) => (x.event ? kindLabel(x.event) : 'Raid')}"
               event-id="${(x) => x.event?.id}"
               event-title="${(x) => x.event?.name}"
               starts-at="${(x) => x.event?.startsAt}"
@@ -127,8 +141,32 @@ const template = html<Page>`
               :characters="${(x) => (x.signUpAllowed ? x.characters : [])}"
               :needed="${(x) => x.needed}"
               time-zone="${() => preferredTimeZone() ?? ''}"
+              :counts="${(x) => x.cardCounts}"
               @signup-changed="${(x) => x.onSignupChanged()}"
             >
+              <p class="note">
+                ${(x) => x.placeLine} · <a href="/#raids">All raids</a>
+                ${when(
+                  (x) => x.view === 'officer',
+                  html` · <a href="/officers">Run it in the quarters</a>`,
+                )}
+              </p>
+              ${when(
+                (x) => x.event?.notes,
+                html<Page>`<blockquote class="raid-notes" aria-label="Raid notes">${repeat((x) => paragraphs(x.event?.notes ?? ''), html<string>`<p>${(p) => p}</p>`)}</blockquote>`,
+              )}
+              ${when(
+                (x) => x.signupsReadable,
+                html<Page>`
+                  <vintage-raid-post
+                    slot="roster"
+                    open
+                    me="${(x) => x.meId}"
+                    :signups="${(x) => x.signups}"
+                    :targets="${(x) => x.targets}"
+                  ></vintage-raid-post>
+                `,
+              )}
               ${when(
                 (x) => !x.signUpAllowed,
                 html`<p class="note">Signups open to recruits and up. Ask an officer about raiding with us.</p>`,
@@ -198,7 +236,7 @@ const template = html<Page>`
         )}
 
         ${when(
-          (x) => !x.missing,
+          (x) => !x.missing && !x.cardView,
           html<Page>`
             <section class="who" aria-labelledby="who-title">
               <h2 id="who-title">Who’s coming</h2>
@@ -308,9 +346,35 @@ const styles = css`
     color: var(--color-text-secondary);
   }
 
-  /* The roster below shows the counts, so the card keeps to the member's own answer. */
-  vintage-signup-card::part(counts) {
+  /* With the signups laid out like the Discord post, its status line replaces the card's counts. */
+  vintage-signup-card.posted::part(counts) {
     display: none;
+  }
+
+  /* An officer's notes for the raid, set off as a quote the way the Discord post and the home
+     page show them. */
+  .raid-notes {
+    display: grid;
+    gap: var(--space-xs);
+    margin: 0;
+    padding-inline-start: var(--space-sm);
+    border-inline-start: var(--border-width-thick) solid var(--color-border-strong);
+  }
+
+  .raid-notes p {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .note {
@@ -325,10 +389,12 @@ const styles = css`
 `;
 
 /**
- * `/raids/<eventId>`: one raid for members and up. The raid and its counts from `raid-get`; who
- * is coming from `signup-list` (recruits and up) and the comp from `comp-suggest` (raiders and
- * up), each in a `vintage-raid-roster`; where the member's rank can't read one, the server's
- * refusal becomes a note in its place. Subscribed live through `watchCommand` (`commands:read`
+ * `/raids/<eventId>` and `/r/<code>`: one raid for members and up. While it takes answers, it's
+ * the home page's next-raid card: the raid from `raid-get`, the member's answer, and who's coming
+ * from `signup-list` (recruits and up) in the Discord post's layout, open; ranks that can't read
+ * the signups get the card's counts. Once it stops taking answers, the page shows the raid's
+ * facts, its report, and a `vintage-raid-roster` with the comp from `comp-suggest` (raiders and
+ * up); where the member's rank can't read one, the server's refusal becomes a note in its place. Subscribed live through `watchCommand` (`commands:read`
  * via Convex `onUpdate` in production), so another member's signup or a roster lock appears
  * without reloading; falls back to one-shot reads when the client doesn't support `watch`.
  */
@@ -375,8 +441,35 @@ export class Page extends FASTElement {
   /** Active live-query subscriptions for a completed raid's attendance and loot report. */
   private reportSubs: Unsubscribe[] = [];
   private watchedReportId = '';
-  /** Whether the latest `signup-list` read succeeded (so `needed` knows signups are readable). */
-  private signupsReadable = false;
+  /** Whether the latest `signup-list` read succeeded: `needed` and the card's signups use it. */
+  @observable signupsReadable = false;
+
+  /** A raid still taking answers shows as the home page's next-raid card; others keep the report. */
+  @volatile
+  get cardView(): boolean {
+    return Boolean(this.event && takesAnswers(this.event));
+  }
+
+  /** "Barrow Deeps · 10 players", as the home card says it. */
+  @volatile
+  get placeLine(): string {
+    const event = this.event;
+    return event ? [event.instance, playersLabel(event)].filter(Boolean).join(' · ') : '';
+  }
+
+  /** The card's counts row, shown when the signups can't be read. */
+  @volatile
+  get cardCounts(): SignupCounts {
+    return this.counts ? signupCounts(this.counts, this.signups) : EMPTY_COUNTS;
+  }
+
+  /** The raid's role targets for the post's columns, or null for an event without them. */
+  @volatile
+  get targets(): ReturnType<typeof targetsOf> | null {
+    if (!this.event) return null;
+    const targets = targetsOf(this.event);
+    return hasRoleTargets(targets) ? targets : null;
+  }
 
   /** Whether this session may answer this raid (`friend`+ for open raids, `recruit`+ for guild raids). */
   @volatile

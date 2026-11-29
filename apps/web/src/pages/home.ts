@@ -22,8 +22,6 @@ import {
   accessOf,
   type CompRole,
   hasRoleTargets,
-  KIND_LABELS,
-  kindOf,
   type RaidEvent,
   resolveAbsenceCoverage,
   rolesNeeded,
@@ -60,7 +58,7 @@ import { type PollCardModel, type PollGet, pollCardModel } from '../polls';
 /** Polls are off for now (@vintage/features): no poll card, and no `poll-list` read. */
 const POLLS_ON = featureOn('polls');
 
-import { raidHref } from '../raids';
+import { playersLabel, raidHref, signupCounts } from '../raids';
 import { describeNights, describeTimings, lockLabel } from '../schedules';
 import { currentSession } from '../session';
 import {
@@ -93,11 +91,6 @@ type SignupRow = Signup & { queuePosition?: number | null };
 const weekday = (ms: number) => formatWeekday(ms);
 const monthDay = (ms: number) => formatMonthDay(ms);
 const timeOf = (ms: number) => formatTime(ms);
-/** "40 players" for a raid; other kinds say what they are: "5 players · Dungeon" (#151). */
-const players = (e: RaidEvent) => {
-  const size = e.size === null ? 'Open' : `${e.size} players`;
-  return kindOf(e) === 'raid' ? size : `${size} · ${KIND_LABELS[kindOf(e)]}`;
-};
 
 /** One raid in the visitor hero: bosses down of its total. */
 interface RaidFigure {
@@ -237,7 +230,7 @@ const template = html<Page>`
                     :counts="${(x) => x.nextCounts}"
                     @signup-changed="${(x) => x.onSignupChanged()}"
                   >
-                    <p class="note">${(x) => (x.next ? [x.next.event.instance, players(x.next.event)].filter(Boolean).join(' · ') : '')} · <a href="${(x) => raidHref(x.next?.event.id ?? '')}">Raid page</a></p>
+                    <p class="note">${(x) => (x.next ? [x.next.event.instance, playersLabel(x.next.event)].filter(Boolean).join(' · ') : '')} · <a href="${(x) => raidHref(x.next?.event.id ?? '')}">Raid page</a></p>
                     ${when(
                       (x) => x.next?.event.notes,
                       html<Page>`<blockquote class="raid-notes" aria-label="Raid notes">${repeat((x) => paragraphs(x.next?.event.notes ?? ''), html<string>`<p>${(p) => p}</p>`)}</blockquote>`,
@@ -276,7 +269,7 @@ const template = html<Page>`
                         </time>
                         <div class="t">
                           <b><a href="${(r) => raidHref(r.event.id)}">${(r) => r.event.name}</a></b>
-                          <span>${(r) => timeOf(r.event.startsAt)} · ${(r) => players(r.event)}</span>
+                          <span>${(r) => timeOf(r.event.startsAt)} · ${(r) => playersLabel(r.event)}</span>
                         </div>
                         <span class="s ${(r) => (r.myStatus ? 'mine' : '')}">${(r) => summarize(r)}</span>
                       </div>
@@ -1167,14 +1160,7 @@ export class Page extends FASTElement {
       next.event,
       rows.filter((s) => s.memberId !== this.meId),
     );
-    const going = rows.filter((s) => (s.status === 'accepted' || s.status === 'late') && !s.queued);
-    this.nextCounts = {
-      ...next.counts,
-      tank: going.filter((s) => s.role === 'tank').length,
-      healer: going.filter((s) => s.role === 'healer').length,
-      dps: going.filter((s) => s.role === 'melee' || s.role === 'ranged').length,
-      queued: rows.filter((s) => s.queued).length,
-    };
+    this.nextCounts = signupCounts(next.counts, rows);
   }
 
   /** Subscribe live to upcoming raids and the next raid's signups, falling back to one-shot read. */
@@ -1464,14 +1450,7 @@ export class Page extends FASTElement {
       next.event,
       rows.filter((s) => s.memberId !== this.meId),
     );
-    const going = rows.filter((s) => (s.status === 'accepted' || s.status === 'late') && !s.queued);
-    this.nextCounts = {
-      ...next.counts,
-      tank: going.filter((s) => s.role === 'tank').length,
-      healer: going.filter((s) => s.role === 'healer').length,
-      dps: going.filter((s) => s.role === 'melee' || s.role === 'ranged').length,
-      queued: rows.filter((s) => s.queued).length,
-    };
+    this.nextCounts = signupCounts(next.counts, rows);
   }
 }
 

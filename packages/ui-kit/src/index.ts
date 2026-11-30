@@ -159,7 +159,6 @@ export {
 } from './elements/signup-card';
 export { VintageThemeSwitch } from './elements/theme-switch';
 export {
-  type TonightBuff,
   type TonightExportCheck,
   type TonightExportKill,
   type TonightExportRecorded,

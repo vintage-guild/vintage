@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as battlenet from "../battlenet.js";
 import type * as catalog from "../catalog.js";
 import type * as links from "../links.js";
 import type * as roster from "../roster.js";
@@ -20,6 +21,7 @@ import type {
 import { anyApi, componentsGeneric } from "convex/server";
 
 const fullApi: ApiFromModules<{
+  battlenet: typeof battlenet;
   catalog: typeof catalog;
   links: typeof links;
   roster: typeof roster;

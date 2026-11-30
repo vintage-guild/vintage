@@ -29,7 +29,22 @@ export async function editableCharacter(
   return character && canEdit(caller, character) ? character : null;
 }
 
-export const toEntry = (link: ArmoryLink, character: ArmoryCharacter): ArmoryEntry => ({
+/** The slugs Battle.net confirmed for a member, for `toEntry`'s `verified`. */
+export async function verifiedSlugsOf(
+  deps: ArmoryDeps,
+  guildId: string,
+  memberId: string,
+): Promise<ReadonlySet<string>> {
+  const link = await deps.armoryBattleNet.getLink(guildId, memberId);
+  return new Set((link?.characters ?? []).map((c) => c.slug));
+}
+
+export const toEntry = (
+  link: ArmoryLink,
+  character: ArmoryCharacter,
+  verifiedSlugs: ReadonlySet<string> = new Set(),
+): ArmoryEntry => ({
   ...link,
   memberId: character.memberId,
+  verified: verifiedSlugs.has(link.slug),
 });

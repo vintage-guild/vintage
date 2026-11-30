@@ -15,7 +15,14 @@ import {
   type ApplicationsConfig,
   defaultApplicationsConfig,
 } from '@vintage/applications/contract';
-import type { ArmoryDeps, ArmoryStore, CatalogStore, RosterStore } from '@vintage/armory/commands';
+import type {
+  ArmoryBattleNetAuth,
+  ArmoryDeps,
+  ArmoryStore,
+  BattleNetStore,
+  CatalogStore,
+  RosterStore,
+} from '@vintage/armory/commands';
 import type { ProfessionCatalog } from '@vintage/armory/contract';
 import type { CoordinatorDeps, CoordinatorStore, TickSource } from '@vintage/coordinator/commands';
 import { type CoordinatorConfig, defaultConfig } from '@vintage/coordinator/contract';
@@ -40,6 +47,7 @@ import {
   type GenericQueryCtx,
   makeFunctionReference,
 } from 'convex/server';
+import { battleNetAuthEnv, buildAuthorizeUrl } from '../src/battlenet-oauth';
 import { createLootRaidReader } from '../src/loot-raids';
 import { createTickSource } from '../src/tick-source';
 import { components } from './_generated/api';
@@ -383,6 +391,27 @@ export function catalogStore(ctx: Ctx): CatalogStore {
   };
 }
 
+export function battleNetStore(ctx: Ctx): BattleNetStore {
+  return {
+    getLink: (guildId, memberId) => ctx.runQuery(armory.battlenet.get, { guildId, memberId }),
+    putLink: (link) => writable(ctx).runMutation(armory.battlenet.put, link),
+    deleteLink: async (guildId, memberId) => {
+      await writable(ctx).runMutation(armory.battlenet.remove, { guildId, memberId });
+    },
+  };
+}
+
+/** Battle.net's sign-in URL for a member, with a short-lived signed state (src/battlenet-oauth.ts). */
+export function battleNetAuth(): ArmoryBattleNetAuth {
+  return {
+    async authorizeUrl(guildId, memberId) {
+      const env = battleNetAuthEnv(process.env);
+      if (typeof env === 'string') return { ok: false, error: env };
+      return { ok: true, url: await buildAuthorizeUrl(env, { memberId, guildId }, Date.now()) };
+    },
+  };
+}
+
 export function rosterStore(ctx: Ctx): RosterStore {
   return {
     listEntries: (guildId) => ctx.runQuery(armory.roster.list, { guildId }),
@@ -449,6 +478,8 @@ export function armoryDeps(ctx: Ctx): ArmoryDeps {
         await writable(ctx).scheduler.runAfter(0, syncCatalog, { guildId });
       },
     },
+    armoryBattleNet: battleNetStore(ctx),
+    armoryBattleNetAuth: battleNetAuth(),
   };
 }
 

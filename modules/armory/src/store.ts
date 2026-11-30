@@ -1,6 +1,7 @@
 import { commandsFor } from '@vintage/guild-kit';
 import type {
   ArmoryLink,
+  BattleNetLink,
   ProfessionCatalog,
   RecipeDetail,
   RecipeItem,
@@ -69,6 +70,28 @@ export interface ArmoryEffects {
 }
 
 /**
+ * The Battle.net sign-in port: one link per member. Production wires it to the same armory
+ * component's `battleNetLinks` table, tests use the memory store in `./testing`.
+ */
+export interface BattleNetStore {
+  getLink(guildId: string, memberId: string): Promise<BattleNetLink | null>;
+  /** Inserts or replaces the member's one row. */
+  putLink(link: Omit<BattleNetLink, 'id'>): Promise<BattleNetLink>;
+  deleteLink(guildId: string, memberId: string): Promise<void>;
+}
+
+/**
+ * Battle.net's own sign-in link for a member, with a short-lived signed `state` (apps/api owns
+ * the secret and the redirect; a command never talks to Blizzard, same as the rest of armory).
+ */
+export interface ArmoryBattleNetAuth {
+  authorizeUrl(
+    guildId: string,
+    memberId: string,
+  ): Promise<{ ok: true; url: string } | { ok: false; error: string }>;
+}
+
+/**
  * The guild-roster port. Commands depend on this, not on Convex; production wires it to the
  * same armory component's `rosterEntries` table, tests use the memory store in `./testing`.
  */
@@ -127,6 +150,8 @@ export interface ArmoryDeps {
   armoryRosterEffects: RosterEffects;
   armoryCatalog: CatalogStore;
   armoryCatalogEffects: CatalogEffects;
+  armoryBattleNet: BattleNetStore;
+  armoryBattleNetAuth: ArmoryBattleNetAuth;
 }
 
 export const command = commandsFor<ArmoryDeps>();

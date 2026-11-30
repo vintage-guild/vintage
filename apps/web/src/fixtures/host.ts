@@ -47,6 +47,7 @@ import { type WishlistDeps, wishlistCommands } from '@vintage/wishlist/commands'
 import { createMemoryWishlistStore, createWishlistReader } from '@vintage/wishlist/testing';
 import { createFixtureAgent } from './agent';
 import { createFixtureArmoryClient } from './armory';
+import { createPersistedBattleNetStore } from './battlenet';
 import { FIXTURE_GUILD_ID, FIXTURE_NOW, ROLE_IDS } from './data';
 
 export type FixtureDeps = IdentityDeps &
@@ -203,6 +204,38 @@ export function createFixtureHost(
     armoryCatalog: createMemoryCatalogStore(),
     // The dev catalog is seeded through armory-catalog-record (seed.ts); there's no Blizzard here.
     armoryCatalogEffects: { sync: async () => {} },
+    armoryBattleNet: createPersistedBattleNetStore(),
+    // No Blizzard redirect in dev: "Connect Battle.net" records every registered character on
+    // the signed-in member at once and sends the page straight back, like a round trip that
+    // always succeeds.
+    armoryBattleNetAuth: {
+      authorizeUrl: async (g, memberId) => {
+        const characters = (await identity.listCharacters(g, { memberId }))
+          .map((c) => {
+            const [name, surname] = c.name.split(' ');
+            return surname
+              ? { name, surname, slug: `${name}-${surname}`.toLowerCase(), level: 42 }
+              : null;
+          })
+          .filter((c): c is NonNullable<typeof c> => c !== null);
+        await registry.execute(
+          {
+            name: 'armory-battlenet-record',
+            input: {
+              memberId,
+              result: {
+                status: 'linked',
+                bnetAccountId: 50000000 + memberId.length,
+                characters,
+              },
+            },
+            caller: system,
+          },
+          deps,
+        );
+        return { ok: true, url: '/characters?bnet=ok' };
+      },
+    },
     armoryCharacters: {
       getCharacter: async (g, id) => {
         const c = await identity.getCharacter(g, id);

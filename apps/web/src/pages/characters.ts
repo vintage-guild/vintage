@@ -1,7 +1,7 @@
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import type { Character } from '@vintage/identity/contract';
-import type { ArmoryCardEntry } from '@vintage/ui-kit';
-import { ARMORY_POLL_MS, ARMORY_POLL_TRIES, inFlight, readArmory } from '../armory';
+import type { ArmoryCardEntry, BattleNetConnectLink } from '@vintage/ui-kit';
+import { ARMORY_POLL_MS, ARMORY_POLL_TRIES, inFlight, readArmory, readBattleNet } from '../armory';
 import { readMember } from '../member-data';
 import { canSignIn, currentSession } from '../session';
 import { pageStyles } from './page-styles';
@@ -9,6 +9,12 @@ import { pageStyles } from './page-styles';
 const template = html<Page>`
   <div class="page">
     <h1>Characters</h1>
+    ${when(
+      (x) => x.battleNetBanner,
+      html<Page>`<p class="banner ${(x) => x.battleNetBannerKind}" role="status">
+        ${(x) => x.battleNetBanner}
+      </p>`,
+    )}
     ${when(
       () => !currentSession(),
       html`
@@ -38,6 +44,19 @@ const template = html<Page>`
           )}
           ${when((x) => x.error, html<Page>`<p class="error" role="alert">${(x) => x.error}</p>`)}
         </section>
+        ${when(
+          (x) => x.loaded,
+          html<Page>`
+            <section aria-labelledby="battlenet">
+              <h2 id="battlenet">Battle.net sign-in</h2>
+              <vintage-battlenet-connect
+                :link="${(x) => x.battleNet}"
+                :registeredSlugs="${(x) => x.registeredSlugs}"
+                @battlenet-changed="${(x) => x.loadBattleNet()}"
+              ></vintage-battlenet-connect>
+            </section>
+          `,
+        )}
         ${when(
           (x) => x.loaded && x.characters.length > 0,
           html<Page>`
@@ -90,6 +109,21 @@ const styles = css`
     color: var(--color-text-accent);
   }
 
+  .banner {
+    padding: var(--space-sm) var(--space-md);
+    border-radius: 0.4rem;
+    border: var(--border-width-thin) solid var(--color-border-strong);
+  }
+
+  .banner.error {
+    color: var(--color-text-accent);
+    border-color: var(--color-feedback-danger);
+  }
+
+  vintage-battlenet-connect {
+    margin-block-end: var(--space-md);
+  }
+
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
@@ -113,6 +147,11 @@ export class Page extends FASTElement {
   @observable armoryError = '';
   /** When the armory was last read, for the cards' "checked 5 minutes ago". */
   @observable now = Date.now();
+  /** Your Battle.net sign-in (`armory-battlenet-get`), null until you connect one. */
+  @observable battleNet: BattleNetConnectLink | null = null;
+  /** A one-time message from `?bnet=ok|error`, the redirect back from Battle.net. */
+  @observable battleNetBanner = '';
+  @observable battleNetBannerKind: 'ok' | 'error' = 'ok';
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private pollsLeft = 0;
   /** Bumped per armory read, so an older read that finishes last changes nothing. */
@@ -120,7 +159,11 @@ export class Page extends FASTElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    if (currentSession()) void this.load();
+    this.consumeBattleNetRedirect();
+    if (currentSession()) {
+      void this.load();
+      void this.loadBattleNet();
+    }
   }
 
   disconnectedCallback(): void {
@@ -135,6 +178,16 @@ export class Page extends FASTElement {
     return [...this.characters].sort(
       (a, b) => Number(b.isMain) - Number(a.isMain) || a.name.localeCompare(b.name),
     );
+  }
+
+  /** Your registered characters' slugs, for the connect card to find Battle.net alts you haven't added. */
+  get registeredSlugs(): string[] {
+    return this.characters
+      .map((c) => {
+        const [first, last] = c.name.trim().split(/\s+/);
+        return first && last ? `${first}-${last}`.toLocaleLowerCase('en-US') : null;
+      })
+      .filter((slug): slug is string => slug !== null);
   }
 
   /**
@@ -164,6 +217,26 @@ export class Page extends FASTElement {
       this.pollsLeft--;
       this.pollTimer = setTimeout(() => void this.loadArmory(), ARMORY_POLL_MS);
     }
+  }
+
+  async loadBattleNet(): Promise<void> {
+    const read = await readBattleNet();
+    if (read.ok) this.battleNet = read.link;
+  }
+
+  /**
+   * `?bnet=ok|error` is the one-time word back from `/armory/battlenet/callback`'s redirect;
+   * show it once, then drop it from the address so a reload or a share doesn't repeat it.
+   */
+  consumeBattleNetRedirect(): void {
+    const status = new URLSearchParams(location.search).get('bnet');
+    if (status !== 'ok' && status !== 'error') return;
+    this.battleNetBannerKind = status;
+    this.battleNetBanner =
+      status === 'ok'
+        ? 'Battle.net confirmed your characters.'
+        : 'Battle.net sign-in didn’t go through. Try again.';
+    history.replaceState(history.state, '', location.pathname);
   }
 
   /** Open a character in the form and bring the form into view. */

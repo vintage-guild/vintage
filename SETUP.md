@@ -69,6 +69,14 @@ create a client at https://develop.battle.net/access/clients, then set `BLIZZARD
 `tw`) in the Convex environment. Without them `armory-link` still saves links, and each fetch
 records an error saying Vintage isn't connected yet.
 
+"Connect Battle.net" on the characters page (verifying which armory links are actually the
+member's) uses the same client in user sign-in mode (the `wow.profile` scope, authorization-code
+grant, rather than the client-credentials grant above). On that same client's page, add this
+deployment's callback to its redirect URIs: `<CONVEX_SITE_URL>/armory/battlenet/callback`. Then
+set `VINTAGE_BNET_STATE_SECRET` (a random string, independent of `VINTAGE_CONFIRM_SECRET`) in the
+Convex environment. Without it, `armory-battlenet-connect-start` reports that Battle.net sign-in
+isn't configured yet, and nothing else about the armory is affected.
+
 The hosted agent and the Decisions API need an OpenAI key in the Convex environment
 (`npx convex env set OPENAI_API_KEY …`); without it `agent-ask` runs fail with a clear error and
 Decisions consumers keep their non-AI behavior. Applications post to the channel officers set

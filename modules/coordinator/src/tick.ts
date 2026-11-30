@@ -19,6 +19,9 @@ import {
   type CoordinatorConfig,
   type RaidNight,
   TEST_RULE_PREFIX,
+  WEEK_POST_EVENT_ID,
+  WEEK_POST_MOVE_RULE,
+  WEEK_POST_RULE,
 } from './contract';
 import {
   assessmentFacts,
@@ -69,6 +72,7 @@ import {
 } from './domain/render';
 import { hashServerEvent, renderServerEvent, signupLink } from './domain/server-event';
 import { renderRaidSummary } from './domain/summary';
+import { renderWeekPost } from './domain/week-post';
 import type { TickEvent, TickFailure, TickMember, TickPorts, TickState } from './store';
 
 /** A claim older than this is treated as abandoned (the tick that took it crashed). */
@@ -807,6 +811,7 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   for (const action of plan) {
     outcomes.push(await runPlannedAction(action, state, ports, now));
   }
+  outcomes.push(...(await runWeekPost(ports, state, config, now)));
   outcomes.push(...(await runAssessment(ports, state, config, now)));
   outcomes.push(...(await runSurveys(ports, state, config, now)));
   return { outcomes };
@@ -863,6 +868,182 @@ function runPlannedAction(
       );
     default:
       return execute(action, state, ports, now);
+  }
+}
+
+/** The newest signup card the bot posted in the channel after the week post, which pushed it up. */
+async function cardAfter(
+  ports: TickPorts,
+  state: TickState,
+  channel: string,
+  weekPost: CoordinatorAction,
+): Promise<CoordinatorAction | undefined> {
+  const eventIds = state.events.map((t) => t.event.id);
+  if (!eventIds.length) return undefined;
+  const cards = await ports.store.listActions(state.guildId, { eventIds });
+  const sentAt = (a: CoordinatorAction) => a.finishedAt ?? a.claimedAt;
+  return cards
+    .filter(
+      (a) =>
+        a.rule === 'post' &&
+        a.status === 'sent' &&
+        a.target === channel &&
+        sentAt(a) > sentAt(weekPost),
+    )
+    .sort((a, b) => sentAt(b) - sentAt(a))[0];
+}
+
+/**
+ * Posts the week post again at the bottom of the channel, points its action at the new message,
+ * then deletes the old one. A bot can delete its own messages without Manage Messages. The move is
+ * claimed once per card (rule `week-post-move`, target the card's action id), so two overlapping
+ * ticks can't both post a copy. False when another tick has the claim.
+ */
+async function moveWeekPost(
+  ports: TickPorts,
+  state: TickState,
+  weekPost: CoordinatorAction & { discordMessageId: string },
+  card: CoordinatorAction,
+  message: MessageData,
+  renderHash: string,
+  now: number,
+): Promise<boolean> {
+  const claimed = await ports.store.claimAction(
+    {
+      guildId: state.guildId,
+      eventId: WEEK_POST_EVENT_ID,
+      rule: WEEK_POST_MOVE_RULE,
+      target: card.id,
+    },
+    now,
+    CLAIM_STALE_MS,
+  );
+  if (!claimed) return false;
+  try {
+    const sent = await ports.discord.post(weekPost.target, message);
+    await ports.store.completeAction(
+      state.guildId,
+      weekPost.id,
+      { status: 'sent', discordMessageId: sent.id, renderHash },
+      now,
+    );
+    await ports.store.completeAction(
+      state.guildId,
+      claimed.action.id,
+      { status: 'sent', discordMessageId: sent.id },
+      now,
+    );
+  } catch (err) {
+    await ports.store.completeAction(
+      state.guildId,
+      claimed.action.id,
+      { status: 'failed', detail: describe(err) },
+      now,
+    );
+    throw err;
+  }
+  try {
+    await ports.discord.remove(weekPost.target, weekPost.discordMessageId);
+  } catch (err) {
+    if (!(err instanceof DiscordRestError && err.code === 10008)) throw err;
+  }
+  return true;
+}
+
+/** An existing week post: moved below a newer signup card, else edited when its content changed. */
+async function updateWeekPost(
+  ports: TickPorts,
+  state: TickState,
+  current: CoordinatorAction & { discordMessageId: string },
+  message: MessageData,
+  renderHash: string,
+  now: number,
+): Promise<TickOutcome[]> {
+  const key = {
+    guildId: state.guildId,
+    eventId: WEEK_POST_EVENT_ID,
+    rule: WEEK_POST_RULE,
+    target: current.target,
+  };
+  const card = await cardAfter(ports, state, current.target, current);
+  if (card) {
+    const moved = await moveWeekPost(ports, state, current, card, message, renderHash, now);
+    return moved ? [{ ...key, status: 'sent', detail: 'moved below the newest signup card' }] : [];
+  }
+  if (current.renderHash === renderHash) return [];
+  await ports.discord.edit(current.target, current.discordMessageId, message);
+  await ports.store.setRenderHash(state.guildId, current.id, renderHash);
+  return [{ ...key, status: 'edited' }];
+}
+
+/**
+ * The week post (`weekPost`): posted once in the signup channel, then edited whenever what it
+ * shows changes. When the bot posts a new signup card below it, it moves back to the bottom. One
+ * deleted in Discord is marked failed, so the next tick posts it again.
+ */
+async function runWeekPost(
+  ports: TickPorts,
+  state: TickState,
+  config: CoordinatorConfig,
+  now: number,
+): Promise<TickOutcome[]> {
+  const channel = config.signupChannelId;
+  if (!config.weekPost || !channel) return [];
+  const message = renderWeekPost(state, now, ports.links);
+  const renderHash = hashMessage(message);
+  const key = {
+    guildId: state.guildId,
+    eventId: WEEK_POST_EVENT_ID,
+    rule: WEEK_POST_RULE,
+    target: channel,
+  };
+  const logged = await ports.store.listActions(state.guildId, { eventIds: [WEEK_POST_EVENT_ID] });
+  const current = logged.find(
+    (a) => a.target === channel && a.status === 'sent' && a.discordMessageId,
+  );
+  try {
+    if (current?.discordMessageId) {
+      const old = { ...current, discordMessageId: current.discordMessageId };
+      return await updateWeekPost(ports, state, old, message, renderHash, now);
+    }
+    const claimed = await ports.store.claimAction(key, now, CLAIM_STALE_MS);
+    if (!claimed) return [];
+    try {
+      const sent = await ports.discord.post(channel, message);
+      await ports.store.completeAction(
+        state.guildId,
+        claimed.action.id,
+        { status: 'sent', discordMessageId: sent.id, renderHash },
+        now,
+      );
+      return [{ ...key, status: 'sent' }];
+    } catch (err) {
+      await ports.store.completeAction(
+        state.guildId,
+        claimed.action.id,
+        { status: 'failed', detail: describe(err) },
+        now,
+      );
+      throw err;
+    }
+  } catch (err) {
+    if (current && err instanceof DiscordRestError && err.code === 10008) {
+      await ports.store.completeAction(
+        state.guildId,
+        current.id,
+        { status: 'failed', detail: 'the post was deleted in Discord; reposting' },
+        now,
+      );
+      return [{ ...key, status: 'failed', detail: 'post deleted; it will be reposted' }];
+    }
+    const detail = describe(err);
+    await reportTickFailure(
+      config,
+      ports,
+      { key: 'coordinator:week-post', step: WEEK_POST_RULE, error: detail },
+      now,
+    );
+    return [{ ...key, status: 'failed', detail }];
   }
 }
 

@@ -30,8 +30,9 @@ import { handleRosterInteraction } from '../src/discord-roster';
 import { handleScheduleAutocomplete, handleScheduleInteraction } from '../src/discord-schedules';
 import { handleSignupInteraction } from '../src/discord-signups';
 import { handleTentativeInteraction } from '../src/discord-tentative';
+import { handleWeekInteraction, type WeekPorts } from '../src/discord-week';
 import { internal } from './_generated/api';
-import { internalMutation, internalQuery } from './_generated/server';
+import { internalMutation, internalQuery, type MutationCtx } from './_generated/server';
 import { askAs, GUILD_ID, runCommandAs, runSystemCommand } from './commands';
 import { REFRESH_DELAY_MS } from './pollPosts';
 import {
@@ -41,6 +42,40 @@ import {
   raidsStore,
   scheduleCoalescedTick,
 } from './stores';
+
+/**
+ * `/vintage roster audit`, then the week post's My signups button (`raid-list` as the clicker,
+ * each raid's card linked from the coordinator's log). Both only read and reply privately.
+ */
+async function lookupReply(
+  ctx: MutationCtx,
+  incoming: Interaction,
+  memberByDiscordId: (discordId: string) => Promise<Member | null>,
+) {
+  const discordGuildId = process.env.DISCORD_GUILD_ID;
+  const run: WeekPorts['run'] = (caller, name, input) => runCommandAs(ctx, caller, name, input);
+  const roster = await handleRosterInteraction(incoming, {
+    discordGuildId,
+    guildId: GUILD_ID,
+    memberByDiscordId,
+    run,
+  });
+  return (
+    roster ??
+    handleWeekInteraction(incoming, {
+      discordGuildId,
+      guildId: GUILD_ID,
+      memberByDiscordId,
+      run,
+      actions: (eventIds) => coordinatorStore(ctx).listActions(GUILD_ID, { eventIds }),
+      links: {
+        discordGuildId: discordGuildId ?? null,
+        siteUrl: process.env.VINTAGE_SITE_URL ?? null,
+      },
+      now: () => Date.now(),
+    })
+  );
+}
 
 export const interaction = internalMutation({
   args: { interaction: v.any() },
@@ -87,13 +122,9 @@ export const interaction = internalMutation({
     });
     if (character) return character;
 
-    const roster = await handleRosterInteraction(incoming, {
-      discordGuildId,
-      guildId: GUILD_ID,
-      memberByDiscordId,
-      run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
-    });
-    if (roster) return roster;
+    // Read-only private replies: the roster audit, and the week post's My signups.
+    const lookup = await lookupReply(ctx, incoming, memberByDiscordId);
+    if (lookup) return lookup;
 
     const raids = raidsStore(ctx);
     const absence = await handleAbsenceInteraction(incoming, {

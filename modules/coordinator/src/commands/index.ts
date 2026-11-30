@@ -34,6 +34,13 @@ export {
 } from '../domain/changes';
 export { leadsChannelFor, signupChannelFor } from '../domain/plan';
 export { renderStepFailure } from '../domain/render';
+export {
+  cardLink,
+  type MySignupRow,
+  renderMySignups,
+  renderWeekPost,
+  weekWindow,
+} from '../domain/week-post';
 export type {
   CoordinatorDeps,
   CoordinatorDiscord,
@@ -157,9 +164,10 @@ export const coordinatorConfigSet = command({
     '(expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM ' +
     '(dmRanks; null for every rank), whether it posts the weekly roster ' +
     'and recruitment check (weeklyAssessment), whether each posted raid also gets a ' +
-    'Discord server event (serverEvents; the bot needs the Create Events permission), and ' +
+    'Discord server event (serverEvents; the bot needs the Create Events permission), ' +
     'whether Tentative signups get a DM asking if they can make it once the leads get the ' +
-    'party draft (tentativeCheck).',
+    'party draft (tentativeCheck), and whether the signup channel keeps a "This week’s raids" ' +
+    'post with a My signups button (weekPost).',
   tier: 'officer',
   mutation: true,
   input: z.object({
@@ -174,6 +182,7 @@ export const coordinatorConfigSet = command({
     weeklyAssessment: z.boolean().optional(),
     postRaidFeedbackSurvey: z.boolean().optional(),
     tentativeCheck: z.boolean().optional(),
+    weekPost: z.boolean().optional(),
   }),
   handler: async (input, { guildId, deps, now }) => {
     const patch = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));

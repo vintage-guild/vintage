@@ -14,6 +14,7 @@ const toConfig = (doc: Doc<'config'>) => {
     weeklyAssessment: rest.weeklyAssessment ?? false,
     postRaidFeedbackSurvey: rest.postRaidFeedbackSurvey ?? false,
     tentativeCheck: rest.tentativeCheck ?? false,
+    weekPost: rest.weekPost ?? false,
     dmRanks: rest.dmRanks ?? null,
   };
 };

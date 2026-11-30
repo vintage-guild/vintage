@@ -25,6 +25,8 @@ export interface CoordinatorDeskConfig {
   dmReminders: boolean;
   /** Older servers leave it out; read as off. */
   tentativeCheck?: boolean;
+  /** Older servers leave it out; read as off. */
+  weekPost?: boolean;
   paused: boolean;
 }
 
@@ -63,6 +65,10 @@ const RANK_CHOICES: readonly { rank: string; label: string }[] = [
   { rank: 'member', label: 'Members' },
   { rank: 'friend', label: 'Friends' },
 ];
+
+/** The settings checkboxes, as config fields. */
+const TOGGLES = ['dmReminders', 'tentativeCheck', 'weekPost'] as const;
+type Toggle = (typeof TOGGLES)[number];
 
 /** A Discord channel id, as `coordinator-config-set` checks it. */
 const SNOWFLAKE = /^\d{17,20}$/;
@@ -187,6 +193,15 @@ const template = html<VintageCoordinatorDesk>`
               DM Tentative signups when the leads get the party draft
             </label>
             <small>Their answer in the DM updates their signup. Members can still turn DMs off for themselves on their own page.</small>
+            <label class="check">
+              <input
+                type="checkbox"
+                ?checked="${(x) => x.weekPost}"
+                @change="${(x, c) => x.edit('weekPost', (c.event.target as HTMLInputElement).checked)}"
+              />
+              Keep a post of this week’s raids in the signup channel
+            </label>
+            <small>Its My signups button shows each member their own answers.</small>
           </fieldset>
           ${when(
             (x) => x.canConfigure,
@@ -341,6 +356,7 @@ export class VintageCoordinatorDesk extends FASTElement {
   @observable ranks: string[] = [];
   @observable dmReminders = true;
   @observable tentativeCheck = false;
+  @observable weekPost = false;
   @observable dirty = false;
   @observable busy = false;
   @observable statusText = '';
@@ -410,17 +426,15 @@ export class VintageCoordinatorDesk extends FASTElement {
     this.ranks = [...(this.config?.expectedRanks ?? [])];
     this.dmReminders = this.config?.dmReminders ?? true;
     this.tentativeCheck = this.config?.tentativeCheck ?? false;
+    this.weekPost = this.config?.weekPost ?? false;
     this.dirty = false;
   }
 
   edit(field: 'signupChannel' | 'opsChannel', value: string): void;
-  edit(field: 'dmReminders' | 'tentativeCheck', value: boolean): void;
-  edit(
-    field: 'signupChannel' | 'opsChannel' | 'dmReminders' | 'tentativeCheck',
-    value: string | boolean,
-  ): void {
-    if (field === 'dmReminders' || field === 'tentativeCheck') this[field] = value as boolean;
-    else this[field] = value as string;
+  edit(field: Toggle, value: boolean): void;
+  edit(field: 'signupChannel' | 'opsChannel' | Toggle, value: string | boolean): void {
+    if (TOGGLES.includes(field as Toggle)) this[field as Toggle] = value as boolean;
+    else this[field as 'signupChannel' | 'opsChannel'] = value as string;
     this.dirty = true;
   }
 
@@ -459,11 +473,15 @@ export class VintageCoordinatorDesk extends FASTElement {
     return { input: { ...input, ...this.changedToggles(saved) } };
   }
 
-  /** The checkboxes that differ from the saved config (an older server leaves tentativeCheck out). */
+  /** The checkboxes that differ from the saved config (an older server leaves the newer ones out). */
   private changedToggles(saved: CoordinatorDeskConfig): Record<string, boolean> {
-    const was = { dmReminders: saved.dmReminders, tentativeCheck: saved.tentativeCheck ?? false };
+    const was: Record<Toggle, boolean> = {
+      dmReminders: saved.dmReminders,
+      tentativeCheck: saved.tentativeCheck ?? false,
+      weekPost: saved.weekPost ?? false,
+    };
     const changed: Record<string, boolean> = {};
-    for (const key of ['dmReminders', 'tentativeCheck'] as const) {
+    for (const key of TOGGLES) {
       if (this[key] !== was[key]) changed[key] = this[key];
     }
     return changed;
@@ -472,7 +490,7 @@ export class VintageCoordinatorDesk extends FASTElement {
   @command('vintage.coordinator-config-save', {
     label: 'Save Vintage’s settings',
     description:
-      'Save the channels, the ranks Vintage chases, DM reminders, and the Tentative check as the form shows them.',
+      'Save the channels, the ranks Vintage chases, DM reminders, the Tentative check, and the week post as the form shows them.',
     category: 'Officers',
   })
   async save(): Promise<ElementResult<unknown>> {

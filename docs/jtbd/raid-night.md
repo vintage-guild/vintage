@@ -520,6 +520,18 @@ other night it makes) alone.
   `instance` out of the call keeps the raid's current one. The schedule and Thursday's raid keep
   Molten Core, and next week's raids still materialize with it; a raider gets `COMMAND_NOT_FOUND`.
 
+### J84 · See the week in one post and check my own signups
+**When** I want to know what's on this week and whether I've answered everything, **I (raider)
+want** one post in `#raid-signups` listing the week's raids, and a private list of my own answers.
+- [x] With `weekPost` on (off by default; the Bot tab's checkbox), the signup channel gets one
+  "This week's raids" post: each raid in the next 7 days, soonest first, with its going count,
+  tentative count, and a link to its signup card, and cancelled raids crossed out. It has no
+  signup buttons. It's edited in place when a signup changes, moved back below each new signup
+  card the bot posts, and posted again if someone deletes it.
+- [x] **My signups** on the post replies only to the member who pressed it. It lists each raid
+  with their answer and character, "Absent" where an absence covers the raid, and a link to the
+  card where they haven't answered. It runs `raid-list` as that member and changes nothing.
+
 ### J72 · Grow or shrink a raid before and after approval
 **When** a raid's size changes before or after roster approval, **I (leader) want** the draft to
 re-seat before approval and never unseat anyone after approval.

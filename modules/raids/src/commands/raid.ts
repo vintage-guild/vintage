@@ -11,6 +11,7 @@ import {
   type Signup,
   sizeLabel,
 } from '../contract';
+import { resolveAbsenceCoverage } from '../domain/absence';
 import { locksAt, timingsFor } from '../domain/timings';
 import { command } from '../store';
 import {
@@ -324,8 +325,9 @@ export const raidGet = command({
 export const raidList = command({
   name: 'raid-list',
   description:
-    'Raids in a time window, soonest first, with signup counts, your own answer, and when ' +
-    'signups lock. Defaults to open and locked raids in the next 14 days. Friends see open raids only.',
+    'Raids in a time window, soonest first, with signup counts, your own answer (and the ' +
+    'character and late minutes), whether an absence of yours covers it, and when signups ' +
+    'lock. Defaults to open and locked raids in the next 14 days. Friends see open raids only.',
   tier: 'friend',
   input: z.object({
     from: instantSchema.optional(),
@@ -351,6 +353,9 @@ export const raidList = command({
       if (!schedules.has(id)) schedules.set(id, deps.raids.getSchedule(guildId, id));
       return schedules.get(id) ?? Promise.resolve(null);
     };
+    const myAbsences = caller.memberId
+      ? await deps.raids.listAbsences(guildId, { memberId: caller.memberId, activeOnly: true })
+      : [];
     const withCounts = await Promise.all(
       events.map(async (event) => {
         const [signups, schedule] = await Promise.all([
@@ -362,6 +367,9 @@ export const raidList = command({
           event,
           counts: countByStatus(signups),
           myStatus: mine?.status ?? null,
+          myCharacterName: mine?.characterName ?? null,
+          myLateMinutes: mine?.lateMinutes ?? null,
+          myAway: resolveAbsenceCoverage(myAbsences, event.startsAt).coverage === 'away',
           locksAt: locksAt(event, timingsFor(schedule)),
         };
       }),

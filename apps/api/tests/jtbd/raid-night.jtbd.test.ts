@@ -2048,6 +2048,50 @@ describe('JTBD: raid night', () => {
     expect(thuCard.message.components).toEqual([]);
   });
 
+  it('J84 · see the week in one post and check my own signups privately', async () => {
+    const { wed, thu } = await scheduleRaidNights(g);
+    const weekPosts = () =>
+      g.host.discord.sent.filter((m) => m.message.embeds?.[0]?.title === 'This week’s raids');
+    await g.host.tick();
+    expect(weekPosts()).toEqual([]); // off until an officer turns it on
+
+    await g.host.ok(g.ana, 'coordinator-config-set', { weekPost: true });
+    await g.host.tick();
+    const [post] = weekPosts();
+    expect(post).toMatchObject({ kind: 'post', to: SIGNUP_CHANNEL });
+    const lines = post!.message.embeds![0]!.description!;
+    expect(lines).toContain('Raid night · Molten Core\n-# 0/40 going');
+    expect(lines.indexOf(`<t:${wed.startsAt / 1000}:F>`)).toBeLessThan(
+      lines.indexOf(`<t:${thu.startsAt / 1000}:F>`),
+    );
+    expect(lines).toMatch(/\[Signup card\]\(https:\/\/discord\.com\/channels\//);
+
+    // Aeryn answers Wednesday and Cade is away Thursday: the post updates in place.
+    await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
+    await g.host.ok(g.cade, 'absence-add', { from: '2026-10-29', reason: 'work' });
+    await g.host.tick();
+    expect(weekPosts().filter((m) => m.kind === 'post')).toHaveLength(1);
+    const latest = weekPosts().at(-1)!;
+    expect(latest).toMatchObject({ kind: 'edit', messageId: post!.messageId });
+    expect(latest.message.embeds![0]!.description).toContain('1/40 going');
+
+    // My signups answers privately, in each member's own terms.
+    const reply = async (who: Caller) => {
+      const r = (await g.host.weekUi(who.discordId!)) as {
+        data?: { content?: string; flags?: number };
+      };
+      expect(r.data?.flags).toBe(64); // only they see it
+      return (r.data?.content ?? '').split('\n');
+    };
+    const aeryn = await reply(g.aeryn);
+    expect(aeryn[0]).toBe('**Your signups for the next 7 days**');
+    expect(aeryn[1]).toMatch(/Molten Core · Going · \S+$/);
+    expect(aeryn[2]).toMatch(/Molten Core · \[Not answered\]\(https:\/\/discord\.com\/channels\//);
+    const cade = await reply(g.cade);
+    expect(cade[1]).toMatch(/· \[Not answered\]/);
+    expect(cade[2]).toMatch(/Molten Core · Absent$/);
+  });
+
   it('J82 · Tentative signups confirm by DM once the leads have the party draft', async () => {
     const { wed } = await scheduleRaidNights(g);
     await g.host.ok(g.ana, 'coordinator-config-set', { tentativeCheck: true });

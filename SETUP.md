@@ -300,6 +300,12 @@ or signups close. With `tentativeCheck` on (off by default; the quarters' Vintag
 tab has the checkbox), members signed up as Tentative get a DM once the leads have the party draft,
 with buttons that answer Going or Absent, or leave them Tentative.
 
+**This week's raids post (optional, off by default).** With `weekPost` on (the Bot tab's
+checkbox), the signup channel keeps one post listing the next 7 days of raids, edited in place.
+When the bot posts a new signup card, it deletes the week post and posts it again below the card,
+so it stays at the bottom. No pinning needed, and no Manage Messages permission: a bot can delete
+its own messages. Its **My signups** button shows each member their own answers privately.
+
 **Raids in the server's Events list (optional, off by default).** With `serverEvents` on, each
 posted raid also gets a Discord server event at its instance, linking to the signup card; it moves
 when the raid moves and is cancelled when the raid is cancelled. "Interested" on the event is not

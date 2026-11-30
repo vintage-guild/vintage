@@ -251,6 +251,21 @@ describe('vintage-coordinator-desk', () => {
     expect(client.run).toHaveBeenCalledWith('coordinator-config-set', { tentativeCheck: true });
   });
 
+  it('turns the week post on, read as off when the server leaves it out', async () => {
+    const client = useClient();
+    const el = await desk();
+    const box = $$(el, 'label.check')
+      .find((l) => text(l).startsWith('Keep a post of this week'))
+      ?.querySelector('input') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await settle();
+    button(el, 'Save settings')?.click();
+    await vi.waitFor(() => expect(client.run).toHaveBeenCalled());
+    expect(client.run).toHaveBeenCalledWith('coordinator-config-set', { weekPost: true });
+  });
+
   it('refuses a channel id that isn’t one, and an empty rank list, without asking the server', async () => {
     const client = useClient();
     const el = await desk();

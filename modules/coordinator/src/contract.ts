@@ -45,6 +45,11 @@ export interface CoordinatorConfig {
    * can make it, with buttons that update their signup. Off until an officer turns it on.
    */
   tentativeCheck: boolean;
+  /**
+   * Keep one "This week's raids" post in the signup channel, edited in place, with a My signups
+   * button. Off until an officer turns it on.
+   */
+  weekPost: boolean;
   /** Paused: ticks do nothing until resumed. */
   paused: boolean;
   updatedAt: number;
@@ -71,6 +76,7 @@ export function defaultConfig(guildId: string): CoordinatorConfig {
     weeklyAssessment: false,
     postRaidFeedbackSurvey: false,
     tentativeCheck: false,
+    weekPost: false,
     paused: false,
     updatedAt: 0,
   };
@@ -134,6 +140,17 @@ export const TENTATIVE_ANSWER_RULE = 'tentative-answer';
 export const TEST_RULE_PREFIX = 'test-';
 export const TENTATIVE_ANSWERS = ['yes', 'no', 'unsure'] as const;
 export type TentativeAnswer = (typeof TENTATIVE_ANSWERS)[number];
+
+/** The week post belongs to no single raid; the action log files it under this event id. */
+export const WEEK_POST_EVENT_ID = 'week-post';
+/** The week post's log rule; its target is the signup channel. */
+export const WEEK_POST_RULE = 'week-post';
+/** One move of the week post below a new signup card, claimed per card (target: its action id). */
+export const WEEK_POST_MOVE_RULE = 'week-post-move';
+/** How many days ahead the week post and the My signups reply look. */
+export const WEEK_POST_DAYS = 7;
+/** Custom id of the week post's My signups button (apps/api/src/discord-week.ts). */
+export const MY_SIGNUPS_ID = 'my-signups';
 
 /** The polls tag the coordinator owns: polls it opened to pick a raid night. */
 export const RAID_NIGHT_TAG = 'raid-night';

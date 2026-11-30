@@ -69,6 +69,7 @@ import { handlePollInteraction } from '../../src/discord-polls';
 import { handleScheduleAutocomplete, handleScheduleInteraction } from '../../src/discord-schedules';
 import { handleSignupInteraction } from '../../src/discord-signups';
 import { handleTentativeInteraction } from '../../src/discord-tentative';
+import { handleWeekInteraction } from '../../src/discord-week';
 import { createLootRaidReader } from '../../src/loot-raids';
 import { callFor, toolsFor } from '../../src/mcp-gateway';
 import { onboardAfterSync, onboardIfPromoted } from '../../src/onboarding';
@@ -722,6 +723,30 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
       },
     );
 
+  /** The week post's My signups button, run through src/discord-week.ts. */
+  const weekUi = (discordId: string) =>
+    handleWeekInteraction(
+      {
+        id: 'i',
+        application_id: 'app',
+        token: 'token',
+        type: InteractionType.MESSAGE_COMPONENT,
+        guild_id: DISCORD_GUILD,
+        channel_id: SIGNUP_CHANNEL,
+        member: { user: { id: discordId, username: discordId }, roles: [] },
+        data: { custom_id: 'my-signups', component_type: 2 },
+      } as Interaction,
+      {
+        discordGuildId: DISCORD_GUILD,
+        guildId: GUILD,
+        memberByDiscordId,
+        run: (caller, name, input) => registry.execute({ name, input, caller }, deps),
+        actions: (eventIds) => deps.coordinator.listActions(GUILD, { eventIds }),
+        links: { discordGuildId: DISCORD_GUILD, siteUrl: null },
+        now: clock.now,
+      },
+    );
+
   /** `/vintage event create` and `/vintage event pick-night`, run through src/discord-events.ts. */
   const eventUi = {
     /** `/vintage event event:` suggestions while typing, as convex/discord.ts's autocomplete. */
@@ -1272,6 +1297,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     scheduleUi,
     manageUi,
     tentativeUi,
+    weekUi,
     pollUi,
     clock,
     deps,

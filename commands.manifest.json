@@ -1858,7 +1858,7 @@
     },
     {
       "name": "coordinator-config-set",
-      "description": "Set where the coordinator posts (signup and officer channels), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), and whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck).",
+      "description": "Set where the coordinator posts (signup and officer channels), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck), and whether the signup channel keeps a \"This week’s raids\" post with a My signups button (weekPost).",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -1962,6 +1962,9 @@
             "type": "boolean"
           },
           "tentativeCheck": {
+            "type": "boolean"
+          },
+          "weekPost": {
             "type": "boolean"
           }
         }
@@ -3662,7 +3665,7 @@
     },
     {
       "name": "raid-list",
-      "description": "Raids in a time window, soonest first, with signup counts, your own answer, and when signups lock. Defaults to open and locked raids in the next 14 days. Friends see open raids only.",
+      "description": "Raids in a time window, soonest first, with signup counts, your own answer (and the character and late minutes), whether an absence of yours covers it, and when signups lock. Defaults to open and locked raids in the next 14 days. Friends see open raids only.",
       "tier": "friend",
       "mutation": false,
       "destructive": false,

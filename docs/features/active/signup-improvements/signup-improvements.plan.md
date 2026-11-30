@@ -150,8 +150,7 @@ Decided: the last reminder and DM go out at T-24h and the digest and party draft
 
 | When | What | Where |
 |---|---|---|
-| T-72h | Reminder, pinging guild raid non-responders | Signup channel |
-| T-24h | Last reminder, and the DM to non-responders who allow DMs | Signup channel, DM |
+| T-24h | The reminder (the only one since row 50), and the DM to non-responders who allow DMs | Signup channel, DM |
 | T-12h | Digest and party draft (§1a); from here every seat and Standby change goes to leads straight away (§4) | Leads channel |
 | T-2h | Lock; the approved party post becomes the final roster (§1a) | Signup and leads channels |
 
@@ -162,7 +161,8 @@ Decided: the last reminder and DM go out at T-24h and the digest and party draft
 - `DEFAULT_TIMINGS.reminderHours` becomes `[72, 30]`. Schedules saved with `[72, 24]` move to
   `[72, 30]` in a one-time migration, not in the mapper; any other custom offsets stay as they
   are (Bloodfen). Row 49 moves the defaults to `[72, 24]` and a 12h digest; the same one-time
-  migration, rewritten, moves schedules still on `[72, 30]` or a 24h digest.
+  migration, rewritten, moves schedules still on `[72, 30]` or a 24h digest. Row 50 drops the
+  T-72h reminder: the default is `[24]`, and the migration moves `[72, 30]` and `[72, 24]` to `[24]`.
 
 ### 2. How late
 
@@ -275,7 +275,7 @@ Decided: a raid is either a **guild raid** (usually recurring, the guild's own n
 | Members | See it, can't sign up ("needs the Recruit rank") | Full signup |
 | Friends | Don't see it | Full signup |
 | Signup channel | The guild signup channel | A separate open-raid channel |
-| Reminders and DMs | T-72h ping and T-24h DM to non-responders | None. Nobody is expected; leaders can ping a role themselves |
+| Reminders and DMs | T-24h ping and DM to non-responders | None. Nobody is expected; leaders can ping a role themselves |
 | Absences | Cover it (absences plan) | Don't apply |
 | Seating, Standby order, parties, leads alerts | Same rules for both: comp draft, Standby ordered Raiders, Recruits, Flex Raiders, Members, Friends, T-24h party draft for leads | Same |
 
@@ -406,7 +406,7 @@ absences plan's.)
 - **J68 · An open raid for pugs.** Rook makes Saturday's Zul'Gurub with Open to pugs. It posts in
   the open-raid channel. Pip (Member), Bram (Flex Raider) and Kestrel (Friend, Discord only,
   who adds a character first) all press Accept and count as going; the comp draft seats them.
-  No T-72h ping and no DMs go out. Standby, if any, reads Raiders, Recruits, Flex Raiders,
+  No reminder ping and no DMs go out. Standby, if any, reads Raiders, Recruits, Flex Raiders,
   Members, Friends.
 - **J69 · Leads see seat and Standby changes after T-12h.** The digest is out for Wednesday's
   Molten Core. Within seconds of each, the leads channel shows "Kestrel signed up (Friend): Holy
@@ -472,6 +472,7 @@ calls. Dated rows are decided; "(proposed)" rows wait on their owner.
 | 47 | Reverses rows 12, 20, and 35: the bot never overrides a signup's answer to Standby. Flex Raiders answer and compete for seats in guild raids the same as Raiders and Recruits (full signup, not Standby-only); `RANK_PRIORITY` still ranks them behind Raiders and Recruits, so the comp is more likely to leave one on Standby when the raid is full. Separately, a new signup after the roster is approved now stays `roster: 'pending'` instead of defaulting to `'benched'` | Standby is only ever self-selected (pressing the Standby button) or an officer's explicit call when seating or approving the roster — never automatic, including for an officer who signs up after the roster fills | TJ, 2026-11-27 |
 | 48 | Reverses the part of row 19 (and §3's "who's seated before any leader acts") that put overflow on Standby on its own: the signup card and private reply never put a going signup on Standby for capacity alone. The comp draft keeps running underneath and still drives the leads-only party draft, digest recommended sits, and dropout/open-seat suggestions (§1a, §4) — that's the officer reviewing the proposed roster. Standby only shows once a real decision exists: a self-selected Standby, an explicit leader bench or seat (`roster-move`), an approved roster, or (for kinds with no approval step) lock | A sign-up has no cap; the cap isn't in place until an officer reviews the proposed roster and approves it. Capacity math alone was blocking people from signing up and defaulting them to Standby, including an officer signing themselves up | TJ, 2026-11-27 |
 | 49 | Reverses row 28: the last reminder and DM go out at T-24h, and the digest and party draft at T-12h. New defaults are `[72, 24]` and `digestHours` 12; officers can change both per schedule on the Calendar page | TJ moved both after the first T-30h reminder went out under the new reminder rules | TJ, 2026-11-29 |
+| 50 | Only one reminder, at T-24h, with the DM. The T-72h reminder is gone. New default `reminderHours` is `[24]`; officers can still add more per schedule on the Calendar page | TJ asked for just the 24-hour reminder | TJ, 2026-11-29 |
 
 ## Open questions
 

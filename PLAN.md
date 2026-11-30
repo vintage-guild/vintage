@@ -536,9 +536,8 @@ sequenceDiagram
     Members->>Discord: Accept / Tentative / Bench / Decline
     Discord->>Coord: interaction → signup.set (pick character + spec, ephemeral)
     Coord->>Discord: update message roster + comp summary
-    Note over Coord: T-72h
-    Coord->>Discord: ping @Raider listing only non-responders
     Note over Coord: T-24h
+    Coord->>Discord: ping @Raider listing only non-responders
     Coord->>Members: DM remaining non-responders (respects opt-out)
     Coord->>Officers: digest: "8/10 confirmed · need 1 healer · no Mark of the Wild"
     Note over Coord: T-2h
@@ -715,7 +714,7 @@ Phase 0 has about ten days and one maintainer, so it is cut to the minimum that 
 ### Phase 1 — Raid coordinator (2026-11-04 → ~11-25)
 
 - [x] `raids`: schedules, events, signups, roster, `comp-suggest` via `libs/comp-solver` (#14)
-- [x] `coordinator`: materialize events, post signups, button flow, T-72h/T-24h reminders, officer digest, lock + final roster, `CoordinatorAction` log, `#vintage-ops` errors (#262: tick, poll sweep, and role sync failures post hourly-deduplicated errors to `opsChannelId`)
+- [x] `coordinator`: materialize events, post signups, button flow, T-24h reminder, officer digest, lock + final roster, `CoordinatorAction` log, `#vintage-ops` errors (#262: tick, poll sweep, and role sync failures post hourly-deduplicated errors to `opsChannelId`)
 - [x] `libs/discord-kit`: signature verification, embeds, components, timestamps Landed early in Phase 0 (#43).
 - [x] `libs/comp-solver`: selected roster, bench, and gaps with reasons (part of #15; `comp-suggest` lands with `raids`)
 - [x] Member prefs (DM opt-out, default character, timezone); live roster board on the website (#17)

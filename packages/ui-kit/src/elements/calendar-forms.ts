@@ -515,7 +515,7 @@ const scheduleTemplate = html<VintageScheduleForm>`
         </div>
         <div class="field">
           <label for="reminders">Reminder hours</label>
-          <input id="reminders" placeholder="72, 24" :value="${(x) => x.reminders}"
+          <input id="reminders" placeholder="24" :value="${(x) => x.reminders}"
             @input="${(x, c) => x.set('reminders', (c.event.target as HTMLInputElement).value)}" />
         </div>
         <div class="field">
@@ -561,7 +561,7 @@ export class VintageScheduleForm extends KindedForm {
   @observable durationMinutes = 180;
   @observable leadDays = 7;
   @observable lockHours = 2;
-  @observable reminders = '72, 24';
+  @observable reminders = '24';
   @observable digestHours = DEFAULT_ROSTER_HOURS;
   @observable notes = '';
   @observable problem = '';
@@ -582,7 +582,7 @@ export class VintageScheduleForm extends KindedForm {
     this.durationMinutes = s?.durationMinutes ?? 180;
     this.leadDays = s?.timings.leadDays ?? 7;
     this.lockHours = s?.timings.lockHours ?? 2;
-    this.reminders = (s?.timings.reminderHours ?? [72, 24]).join(', ');
+    this.reminders = (s?.timings.reminderHours ?? [24]).join(', ');
     this.digestHours = s?.timings.digestHours ?? DEFAULT_ROSTER_HOURS;
     this.notes = s?.notes ?? '';
     this.problem = '';
@@ -632,7 +632,7 @@ export class VintageScheduleForm extends KindedForm {
     if (!Number.isInteger(this.lockHours) || this.lockHours < 0 || this.lockHours > 72) {
       return 'Lock signups between 0 and 72 hours before.';
     }
-    if (!this.reminderHours()) return 'List up to five reminder hours, like 72, 24.';
+    if (!this.reminderHours()) return 'List up to five reminder hours, like 48, 24.';
     if (!Number.isInteger(this.digestHours) || this.digestHours < 0 || this.digestHours > 336) {
       return 'Send the roster to leads between 0 and 336 hours before.';
     }

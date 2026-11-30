@@ -34,11 +34,11 @@ stop posting signups by hand.
   once the gateway is live, #10.)
 
 ### J03 · Only the people who haven't answered get pinged
-**When** a raid is three days out, **I (raider who answered) want** not to be pinged, **so I can**
+**When** a raid is a day out, **I (raider who answered) want** not to be pinged, **so I can**
 keep notifications for things that need me.
-- [ ] At T-72h, one reminder in `#raid-signups`, as a reply to the signup post, mentions only
-  expected ranks with no answer (not recruits or members). A second tick sends nothing. Once the
-  T-24h reminder is out, the T-72h one is deleted; the last is deleted when signups close.
+- [ ] At T-24h, one reminder in `#raid-signups`, as a reply to the signup post, mentions only
+  expected ranks with no answer (not recruits or members). A second tick sends nothing, and
+  nothing goes out at T-72h. The reminder is deleted when signups close.
 
 ### J04 · A last nudge by DM, and a digest for officers
 **When** a raid is a day out, **I (raider who forgot) want** a DM, **so I can** answer in time;
@@ -377,7 +377,7 @@ instance, **so I can** take everyone who turns up without a cap or a queue.
 absence once, **so I can** show as Absent on those raids without getting pinged or DMed.
 - [x] Cade adds Dec 3 to Dec 7 with reason `"work trip"`.
 - [x] Wednesday and Thursday guild raids count him in Absent (card count + Roster Absent names
-  only), skip him in T-72h reminders and T-24h DMs, and list `Absent (1): Cade (work trip)` in the
+  only), skip him in T-24h reminders and DMs, and list `Absent (1): Cade (work trip)` in the
   `#leads` digest.
 
 ### J51 · A night I can never make

@@ -753,9 +753,9 @@ describe('runTick', () => {
       (s) => s.to === OPS && s.message.embeds?.[0]?.title?.startsWith('Party draft'),
     )!;
     expect(JSON.stringify(draft.message.components)).toContain(
-      'https://vintageguild.gg/officers/roster',
+      'https://vintageguild.gg/officers/events',
     );
-    expect(buttonLabels(draft.message)).toContain('Edit in the quarters');
+    expect(buttonLabels(draft.message)).toContain('Edit on the website');
   });
 
   it('catches materialize failure, alerts ops, and still posts and locks existing raids (#262)', async () => {
@@ -1001,7 +1001,7 @@ describe('runTick', () => {
     expect(buttonLabels(draft!.message)).toEqual([
       'Approve and post',
       'Redraft',
-      'Edit in the quarters',
+      'Edit on the website',
     ]);
     expect(
       discord.sent.some(

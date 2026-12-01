@@ -672,6 +672,27 @@ describe('raids commands', () => {
       raid = await createRaid(); // 10-person: 2 groups
     });
 
+    it('takes someone out of a group or Standby with group null', async () => {
+      const s = await signupFor('aeryn', 'aeryn');
+      await ok('roster-move', { signupId: s.id, group: 2 }, leader);
+      expect(await run('roster-move', { signupId: s.id, group: null }, leader)).toMatchObject({
+        success: true,
+        data: { roster: 'pending', group: null },
+        reasoning: 'Aeryn → unassigned',
+      });
+      await ok('roster-bench', { signupId: s.id }, leader);
+      expect(
+        await ok<Signup>('roster-move', { signupId: s.id, group: null }, leader),
+      ).toMatchObject({
+        roster: 'pending',
+        group: null,
+      });
+      expect(await run('roster-move', { signupId: s.id, group: null }, leader)).toMatchObject({
+        success: true,
+        reasoning: 'Aeryn is already unassigned',
+      });
+    });
+
     it('moves into groups of five within range', async () => {
       const s = await signupFor('aeryn', 'aeryn');
       expect(await ok<Signup>('roster-move', { signupId: s.id, group: 2 }, leader)).toMatchObject({
@@ -749,6 +770,54 @@ describe('raids commands', () => {
       expect(await run('roster-move', { signupId: s.id, group: 1 }, as('aeryn'))).toMatchObject({
         error: { code: 'COMMAND_NOT_FOUND' },
       });
+      expect(await run('roster-draft', { eventId: raid.id }, as('aeryn'))).toMatchObject({
+        error: { code: 'COMMAND_NOT_FOUND' },
+      });
+    });
+
+    it('roster-draft seats the comp in groups, keeping a leader-placed group, without approving', async () => {
+      const tank = await signupFor('aeryn', 'aeryn');
+      const paladin = await signupFor('bramble', 'bram');
+      const shaman = await signupFor('cade', 'cade');
+      const mage = await signupFor('dara', 'dara');
+      await ok('roster-move', { signupId: mage.id, group: 2 }, leader);
+
+      const result = await run('roster-draft', { eventId: raid.id }, leader);
+      expect(result).toMatchObject({
+        success: true,
+        data: { seated: 4, placed: 3, left: 0 },
+        reasoning: 'Seated 4 in 2 groups',
+      });
+      const seat = (id: string) => deps.raids.signups.get(id);
+      // The tank goes to Group 1, the healers together, and the leader's pick for the mage stands.
+      expect(seat(tank.id)).toMatchObject({ roster: 'rostered', group: 1 });
+      expect(seat(mage.id)).toMatchObject({ roster: 'rostered', group: 2 });
+      expect(seat(paladin.id)).toMatchObject({ roster: 'rostered', group: 1 });
+      expect(seat(shaman.id)).toMatchObject({ roster: 'rostered', group: 1 });
+      expect(deps.raids.events.get(raid.id)?.rosterApprovedAt).toBeNull();
+      expect(deps.events.emitted.some((e) => e.type === 'roster-approved')).toBe(false);
+    });
+
+    it('roster-draft leaves going signups the comp has no seat for unassigned, never benched', async () => {
+      const small = await createRaid({
+        kind: 'other',
+        roleTargets: { tank: 1, healer: 1, dps: 1 },
+        size: 3,
+      });
+      raid = small;
+      await signupFor('aeryn', 'aeryn');
+      // Two healers for one healer seat: Bram is a flex raider, Cade a raider, so Bram sits out.
+      const flex = await signupFor('bramble', 'bram');
+      await signupFor('dara', 'dara');
+      const raider = await signupFor('cade', 'cade');
+
+      expect(await run('roster-draft', { eventId: small.id }, leader)).toMatchObject({
+        success: true,
+        data: { seated: 3, left: 1 },
+        reasoning: 'Seated 3 in 1 group; 1 left unassigned',
+      });
+      expect(deps.raids.signups.get(raider.id)).toMatchObject({ roster: 'rostered', group: 1 });
+      expect(deps.raids.signups.get(flex.id)).toMatchObject({ roster: 'pending', group: null });
     });
   });
 

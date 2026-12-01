@@ -124,7 +124,7 @@ pnpm --filter @vintage/web build   # dist/
   is what keeps an injected script from taking it: scripts only from this origin (no inline
   script anywhere, `index.html` included), connections only to the production Convex deployment
   (`https`/`wss` on `.convex.cloud`, `https` on `.convex.site`), images from this origin, Discord's
-  avatar CDN, and the Wowhead class icons, and no framing. Styles allow `'unsafe-inline'`
+  avatar CDN, and the Wowhead class and spell icons, and no framing. Styles allow `'unsafe-inline'`
   because the elements bind `style` attributes. A new third-party origin, or a deploy pointed at
   another Convex deployment with `VITE_CONVEX_URL`, needs the policy updated too;
   `src/security-headers.test.ts` checks it against `PROD_CONVEX_URL`.

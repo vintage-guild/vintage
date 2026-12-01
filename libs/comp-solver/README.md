@@ -15,6 +15,30 @@ result.gaps.map((g) => g.reason); // ['need 1 healer', 'no Mark of the Wild']
 `raidSize` is any group from 1 to 40 (`groupSizeSchema`). `RaidSize` (10, 20, 40) and
 `raidSizeSchema` stay for raids.
 
+Two catalogs. `REQUIREMENTS` is what every raid template asks for (Mark of the Wild, Fortitude,
+Arcane Intellect, Tremor Totem): `solveComp` seats a provider for each and reports a gap without
+one. `BUFFS` is everything the quarters show (raid buffs, debuffs, resistance auras and totems,
+and party auras and totems), from the research the raid team checked in game on 2026-11-30. It
+includes the requirements; the rest are shown, not required. Windfury is in, Flametongue never
+is (a test holds that).
+
+Each entry has a `category` (`'buff'`, `'debuff'`, or `'utility'` for situational) and a `scope`
+(`'raid'`, or `'party'` for the provider's group of five). Both are descriptive: `solveComp`
+counts any requirement as met by a provider anywhere in the raid. The Tonight board reads them:
+raid-scope entries on its Buffs card, party-scope ones in each group's header. So a met
+`tremor-totem` requirement means a shaman is in the raid, not that every group has one.
+
+A `slot` marks entries that compete for the same provider: a Paladin runs one aura at a time, so
+every Paladin aura has `slot: 'aura'`. Surfaces read it; the Tonight board boxes a group's auras
+as "1 of 3" when it has fewer Paladins than auras. (The comp-rules plan uses the same field for
+Shaman totem elements.)
+
+`spellId` names the entry's max-rank spell in `@vintage/wow-data`'s `SPELLS`, generated from
+Wowhead's WoW: Forever tooltip API by `scripts/fetch-wowhead-spells.mjs`: the raid-wide cast
+where there is one (Gift of the Wild, not Mark), and Forever's own version where it made one.
+Surfaces use it for the in-game icon and tooltip. Adding an entry means adding its spell to that
+script and running it; a test fails until the spell is there.
+
 ## Event kinds
 
 `kinds.ts` holds the rules for raids, dungeons, battlegrounds, and other events (#151), shared by

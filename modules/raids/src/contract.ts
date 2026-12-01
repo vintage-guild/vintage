@@ -6,6 +6,7 @@ import type { Role, WowClass } from '@vintage/wow-data';
 import type { EventKind } from './domain/kinds';
 
 export {
+  BUFFS,
   type CompResult,
   dpsTargetOf,
   type GroupDraftResult,
@@ -483,6 +484,7 @@ export const RAIDS_COMMANDS = [
   'roster-lock',
   'roster-unlock',
   'roster-approve',
+  'roster-draft',
   'roster-bench',
   'roster-move',
   'roster-remove',

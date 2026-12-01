@@ -1,5 +1,23 @@
 import { z } from 'zod';
 
+export { SPELLS, type SpellTooltip, spellIconUrl } from './spells';
+
+/** Each profession's icon name on Wowhead's icon CDN (checked to load, 2026-11-19). */
+export const PROFESSION_ICONS: Readonly<Record<string, string>> = {
+  Alchemy: 'trade_alchemy',
+  Blacksmithing: 'trade_blacksmithing',
+  Enchanting: 'trade_engraving',
+  Engineering: 'trade_engineering',
+  Herbalism: 'trade_herbalism',
+  Leatherworking: 'trade_leatherworking',
+  Mining: 'trade_mining',
+  Skinning: 'inv_misc_pelt_wolf_01',
+  Tailoring: 'trade_tailoring',
+  Cooking: 'inv_misc_food_15',
+  'First Aid': 'spell_holy_sealofsacrifice',
+  Fishing: 'trade_fishing',
+};
+
 /** Raid roles used for comp and signups. */
 export const ROLES = ['tank', 'healer', 'melee', 'ranged'] as const;
 export type Role = (typeof ROLES)[number];

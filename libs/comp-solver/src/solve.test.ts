@@ -342,7 +342,7 @@ describe('solveComp', () => {
     ]);
   });
 
-  it('groupDraft places 1 tank and 1 healer per group and preserves leader-set groups', () => {
+  it('groupDraft starts from Group 1, keeps healers together, and preserves leader-set groups', () => {
     const draft = groupDraft(
       [
         { id: 't1', role: 'tank', group: null },
@@ -357,8 +357,9 @@ describe('solveComp', () => {
     expect(draft.assignments.get('t2')).toBe(2);
     expect(draft.assignments.get('r1')).toBe(2);
     expect(draft.assignments.get('t1')).toBe(1);
+    // No group is empty after the leader's picks, so the healers share Group 1 with the tank.
     expect(draft.assignments.get('h1')).toBe(1);
-    expect(draft.assignments.get('h2')).toBe(2);
+    expect(draft.assignments.get('h2')).toBe(1);
     expect(draft.groups.map((g) => g.group)).toEqual([1, 2]);
   });
 });

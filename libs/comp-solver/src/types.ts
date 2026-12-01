@@ -61,6 +61,17 @@ export const providerSchema = z.object({
 });
 export type Provider = z.infer<typeof providerSchema>;
 
+/** What kind of ask an entry is: a standing buff, a debuff on the enemy, or situational utility
+ * (e.g. Tremor Totem, resistance auras) a raid wants a provider for without needing it running
+ * all the time. Defaults to `'buff'`. */
+export const REQUIREMENT_CATEGORIES = ['buff', 'debuff', 'utility'] as const;
+export type RequirementCategory = (typeof REQUIREMENT_CATEGORIES)[number];
+
+/** Who it reaches: everyone in the raid, or only the provider's party of five. Defaults to
+ * `'raid'`. Party entries matter for group placement; `solveComp` still counts them raid-wide. */
+export const REQUIREMENT_SCOPES = ['raid', 'party'] as const;
+export type RequirementScope = (typeof REQUIREMENT_SCOPES)[number];
+
 /** Something the raid needs from specific classes or specs, e.g. Mark of the Wild ⇒ a druid. */
 export const requirementSchema = z.object({
   id: z.string().min(1),
@@ -69,6 +80,17 @@ export const requirementSchema = z.object({
   providers: z.array(providerSchema).min(1),
   /** How many providers the raid needs. Defaults to 1. */
   count: z.number().int().min(1).optional(),
+  /** `'buff'` (defaults), `'debuff'`, or `'utility'`; read by surfaces that group them. */
+  category: z.enum(REQUIREMENT_CATEGORIES).optional(),
+  /** `'raid'` (defaults) or `'party'`; read by surfaces, not by `solveComp`. */
+  scope: z.enum(REQUIREMENT_SCOPES).optional(),
+  /**
+   * What the provider gives up to supply it: entries sharing a slot compete for the same
+   * provider, who runs one at a time (`'aura'`: a Paladin runs one aura). Read by surfaces.
+   */
+  slot: z.string().min(1).optional(),
+  /** The max-rank spell in wow-data's `SPELLS` (Wowhead's Forever id), for its icon and tooltip. */
+  spellId: z.number().int().positive().optional(),
 });
 export type Requirement = z.infer<typeof requirementSchema>;
 

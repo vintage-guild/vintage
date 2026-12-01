@@ -6,6 +6,7 @@ import type { Role, WowClass } from '@vintage/wow-data';
 import type { EventKind } from './domain/kinds';
 
 export {
+  BUFFS,
   type CompResult,
   dpsTargetOf,
   type GroupDraftResult,
@@ -107,7 +108,7 @@ export const accessOf = (row: { access?: RaidAccess | null }): RaidAccess => row
 export interface ScheduleTimings {
   /** How many days ahead events are created and posted. */
   leadDays: number;
-  /** Reminder offsets before start, in hours (e.g. 72 and 24). */
+  /** Reminder offsets before start, in hours (e.g. 24). */
   reminderHours: number[];
   /** Officer/leads digest and party draft offset before start, in hours (default 12). */
   digestHours: number;
@@ -231,7 +232,7 @@ export interface Signup {
 /** Coordinator timings for one-off raids that have no schedule. */
 export const DEFAULT_TIMINGS: ScheduleTimings = {
   leadDays: 7,
-  reminderHours: [72, 24],
+  reminderHours: [24],
   digestHours: 12,
   lockHours: 2,
 };
@@ -483,6 +484,7 @@ export const RAIDS_COMMANDS = [
   'roster-lock',
   'roster-unlock',
   'roster-approve',
+  'roster-draft',
   'roster-bench',
   'roster-move',
   'roster-remove',

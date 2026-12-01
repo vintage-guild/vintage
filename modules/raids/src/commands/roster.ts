@@ -72,7 +72,7 @@ export const rosterUnlock = command({
 
 function draftedGroupsBySignup(selected: readonly Signup[], raidSize: number): Map<string, number> {
   const draft = groupDraft(
-    selected.map((s) => ({ id: s.id, role: s.role, group: s.group })),
+    selected.map((s) => ({ id: s.id, role: s.role, group: s.group, class: s.class, spec: s.spec })),
     { raidSize, groupSize: GROUP_SIZE },
   );
   const groupBySignup = new Map<string, number>();
@@ -186,6 +186,62 @@ export const rosterApprove = command({
   },
 });
 
+export const rosterDraft = command({
+  name: 'roster-draft',
+  description:
+    'Seat the best comp from who signed up (raid buffs, role targets, then rank) and lay them ' +
+    'into party groups. Anyone a leader already placed keeps their group. Going signups the ' +
+    'comp leaves out stay unassigned, never benched. Does not approve or post.',
+  tier: 'leader',
+  mutation: true,
+  input: z.object({ eventId: z.string().min(1) }),
+  handler: async ({ eventId }, { caller, guildId, deps, now }) => {
+    const event = await deps.raids.getEvent(guildId, eventId);
+    if (!event) return eventNotFound();
+    if (!isLive(event)) return raidClosed(event);
+    const signups = await deps.raids.listSignups(guildId, event.id);
+    const ranks = new Map<string, GuildRank | null>();
+    for (const memberId of new Set(signups.map((s) => s.memberId))) {
+      ranks.set(memberId, (await deps.members.getMember(guildId, memberId))?.rank ?? null);
+    }
+    const comp = solveEventComp(event, signups, ranks, { goingOnly: true });
+    const byId = new Map(signups.map((s) => [s.id, s]));
+    const selected = comp.selected
+      .map((d) => byId.get(d.signup.id))
+      .filter((s): s is Signup => Boolean(s));
+    const groupBySignup = draftedGroupsBySignup(selected, event.size ?? MAX_EVENT_SIZE);
+
+    const at = now();
+    const by = caller.memberId ?? caller.discordId ?? null;
+    let placed = 0;
+    for (const s of selected) {
+      // No group means groupDraft kept a leader's out-of-range group or ran out of seats: leave it.
+      const group = groupBySignup.get(s.id);
+      if (group === undefined || (s.roster === 'rostered' && s.group === group)) continue;
+      await deps.raids.updateSignup(guildId, s.id, {
+        roster: 'rostered',
+        group,
+        updatedAt: at,
+        updatedBy: by,
+      });
+      placed += 1;
+    }
+    const left = signups.filter(
+      (s) => s.roster === 'pending' && GOING_STATUS.has(s.status) && !groupBySignup.has(s.id),
+    ).length;
+    const groups = new Set(groupBySignup.values()).size;
+    const seated = groupBySignup.size;
+    return success(
+      { event, seated, placed, left },
+      {
+        reasoning:
+          `Seated ${seated} in ${groups} ${groups === 1 ? 'group' : 'groups'}` +
+          (left ? `; ${left} left unassigned` : ''),
+      },
+    );
+  },
+});
+
 export const rosterBench = command({
   name: 'roster-bench',
   description: 'Move a signed-up character to Standby for this raid (they keep their signup).',
@@ -207,20 +263,48 @@ export const rosterBench = command({
   },
 });
 
+/** `roster-move` with no group: out of their group or Standby, back to unassigned (`pending`). */
+async function unassign(
+  deps: RaidsDeps,
+  guildId: string,
+  signup: Signup,
+  by: string | null,
+  at: number,
+) {
+  if (signup.roster === 'pending' && signup.group === null) {
+    return success(signup, { reasoning: `${signup.characterName} is already unassigned` });
+  }
+  const updated = await deps.raids.updateSignup(guildId, signup.id, {
+    roster: 'pending',
+    group: null,
+    updatedAt: at,
+    updatedBy: by,
+  });
+  return success(updated, { reasoning: `${signup.characterName} → unassigned` });
+}
+
 /** Groups for a size: 8 for 40, 4 for 20, 3 for 15, 2 for 10, 1 for a dungeon; 8 when open. */
 const groupCount = (event: RaidEvent) => Math.ceil((event.size ?? MAX_EVENT_SIZE) / GROUP_SIZE);
 
 export const rosterMove = command({
   name: 'roster-move',
-  description: 'Put a signed-up character in a raid group (1–8 for 40s; 5 per group).',
+  description:
+    'Put a signed-up character in a raid group (1–8 for 40s; 5 per group), or take them out of ' +
+    'their group or Standby with group null, so they are unassigned again.',
   tier: 'leader',
   mutation: true,
-  input: z.object({ signupId: z.string().min(1), group: z.number().int().min(1).max(8) }),
+  input: z.object({
+    signupId: z.string().min(1),
+    group: z.number().int().min(1).max(8).nullable(),
+  }),
   handler: async ({ signupId, group }, { caller, guildId, deps, now }) => {
     const found = await liveSignup(deps, guildId, signupId);
     if (found.failure) return found.failure;
     const { signup, event } = found;
     if (signup.status === 'declined') return declined(signup);
+    if (group === null) {
+      return unassign(deps, guildId, signup, caller.memberId ?? caller.discordId ?? null, now());
+    }
     if (group > groupCount(event)) {
       return error(
         'GROUP_OUT_OF_RANGE',

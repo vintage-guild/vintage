@@ -149,16 +149,18 @@ describe('JTBD: raid night', () => {
   it('J03 · only expected raiders who have not answered get pinged, once', async () => {
     const { wed } = await scheduleRaidNights(g);
     await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
+    const reminders = () =>
+      g.host.sentTo(SIGNUP_CHANNEL).filter((m) => m.message.content?.includes('Still waiting'));
     g.host.clock.advance(WED - 72 * HOUR - g.host.clock.now());
     await g.host.tick();
+    expect(reminders()).toHaveLength(0); // one reminder, at 24h (row 62)
+    g.host.clock.advance(WED - 24 * HOUR - g.host.clock.now());
     await g.host.tick();
-    const reminders = g.host
-      .sentTo(SIGNUP_CHANNEL)
-      .filter((m) => m.message.content?.includes('Still waiting'));
-    // Only Wednesday is inside 72h; Thursday's 72h mark is a day later.
-    expect(reminders).toHaveLength(1);
+    await g.host.tick();
+    // Only Wednesday is inside 24h; Thursday's 24h mark is a day later.
+    expect(reminders()).toHaveLength(1);
     // Not Aeryn (answered), Dara (a recruit), or Pip (a member): they aren't expected to answer.
-    expect(mentions(reminders[0]!).sort()).toEqual(
+    expect(mentions(reminders()[0]!).sort()).toEqual(
       [g.ana, g.rook, g.bram, g.cade].map((c) => c.discordId).sort(),
     );
   });
@@ -628,9 +630,9 @@ describe('JTBD: raid night', () => {
       expect.arrayContaining([
         expect.objectContaining({ rule: 'remind-24h', target: SIGNUP_CHANNEL, status: 'sent' }),
         expect.objectContaining({ rule: 'dm-24h', target: g.bram.memberId, status: 'sent' }),
-        expect.objectContaining({ rule: 'remind-72h', status: 'skipped' }),
       ]),
     );
+    expect(log.some((a) => a.rule === 'remind-72h')).toBe(false);
   });
 
   it('J10 · Discord roles decide who can sign up', async () => {

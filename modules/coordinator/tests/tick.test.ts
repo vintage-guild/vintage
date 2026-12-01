@@ -20,6 +20,8 @@ const G = 'guild-test';
 const SIGNUPS = '100000000000000001';
 const OPS = '100000000000000002';
 const START = Date.UTC(2026, 10, 12, 1); // Wed 11 Nov 2026 20:00 EST
+/** A schedule with two reminders, so the overtake and tidy rules have something to work on. */
+const TWO_REMINDERS = { ...DEFAULT_TIMINGS, reminderHours: [72, 24] };
 
 const member = (id: string, rank: TickMember['rank'], dmOptOut = false): TickMember => ({
   memberId: id,
@@ -80,6 +82,7 @@ describe('runTick', () => {
   let discord: ReturnType<typeof createFakeDiscord>;
   let raids: ReturnType<typeof createFakeRaids>;
   let ports: TickPorts;
+  let timings: TickEvent['timings'];
 
   const tick = (at: number) => runTick(ports, G, at);
   const sentKinds = () => discord.sent.map((s) => `${s.kind}:${s.to}`);
@@ -109,12 +112,13 @@ describe('runTick', () => {
       configVersion: 1,
     };
     signups = [signup('aeryn')];
+    timings = TWO_REMINDERS;
     store = createMemoryCoordinatorStore();
     discord = createFakeDiscord();
     raids = createFakeRaids(() => {
       event = { ...event, status: 'locked' };
     });
-    const events = (): TickEvent[] => [{ event, timings: DEFAULT_TIMINGS, signups }];
+    const events = (): TickEvent[] => [{ event, timings, signups }];
     ports = {
       store,
       raids,
@@ -172,6 +176,17 @@ describe('runTick', () => {
     expect(edits).toHaveLength(1);
     expect(edits[0]!.messageId).toBe(discord.sent[0]!.messageId);
     expect(JSON.stringify(edits[0])).toContain('> Fire resist and flasks.');
+  });
+
+  it('reminds only at 24h on the default timings', async () => {
+    timings = DEFAULT_TIMINGS;
+    const reminders = async () =>
+      Object.entries(await statuses()).filter(([key]) => key.startsWith('remind-'));
+    await tick(START - 100 * HOUR); // post
+    await tick(START - 72 * HOUR);
+    expect(await reminders()).toEqual([]);
+    await tick(START - 24 * HOUR);
+    expect(await reminders()).toEqual([[`remind-24h|${SIGNUPS}`, 'sent']]);
   });
 
   it('pings only expected non-responders at 72h, and never twice', async () => {
@@ -753,9 +768,9 @@ describe('runTick', () => {
       (s) => s.to === OPS && s.message.embeds?.[0]?.title?.startsWith('Party draft'),
     )!;
     expect(JSON.stringify(draft.message.components)).toContain(
-      'https://vintageguild.gg/officers/roster',
+      'https://vintageguild.gg/officers/events',
     );
-    expect(buttonLabels(draft.message)).toContain('Edit in the quarters');
+    expect(buttonLabels(draft.message)).toContain('Edit on the website');
   });
 
   it('catches materialize failure, alerts ops, and still posts and locks existing raids (#262)', async () => {
@@ -1001,7 +1016,7 @@ describe('runTick', () => {
     expect(buttonLabels(draft!.message)).toEqual([
       'Approve and post',
       'Redraft',
-      'Edit in the quarters',
+      'Edit on the website',
     ]);
     expect(
       discord.sent.some(

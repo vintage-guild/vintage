@@ -28,9 +28,9 @@ import { coordinatorStore, pollsStore, raidsStore, siteStore, tickSource } from 
 import { writeWording } from './wording';
 
 /**
- * One-time migration (signup-improvements row 49): saved schedules on the old defaults move to the
- * new ones. Reminders `[72, 30]` become `[72, 24]`, and a 24h roster to the leads becomes 12h.
- * Custom values stay as they are.
+ * One-time migration (signup-improvements rows 49 and 62): saved schedules on an old default move
+ * to the new ones. Reminders `[72, 30]` or `[72, 24]` become `[24]`, and a 24h roster to the leads
+ * becomes 12h. Custom values stay as they are.
  *   npx convex run coordinator:migrateReminderHours
  */
 export const migrateReminderHours = internalMutation({
@@ -41,13 +41,14 @@ export const migrateReminderHours = internalMutation({
     let updated = 0;
     for (const s of schedules) {
       const hours = s.timings.reminderHours;
-      const oldReminders = hours.length === 2 && hours[0] === 72 && hours[1] === 30;
+      const oldReminders =
+        hours.length === 2 && hours[0] === 72 && (hours[1] === 30 || hours[1] === 24);
       const oldRoster = s.timings.digestHours === 24;
       if (!oldReminders && !oldRoster) continue;
       await store.updateSchedule(GUILD_ID, s.id, {
         timings: {
           ...s.timings,
-          ...(oldReminders ? { reminderHours: [72, 24] } : {}),
+          ...(oldReminders ? { reminderHours: [24] } : {}),
           ...(oldRoster ? { digestHours: 12 } : {}),
         },
       });

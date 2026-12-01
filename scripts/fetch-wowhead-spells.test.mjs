@@ -62,3 +62,15 @@ test('two pairs (cost and range, cast and cooldown), and tools', () => {
   assert.deepEqual(parsed.needs, ['Tools: Earth Totem']);
   assert.equal(parsed.description, 'Heals. Lasts 1 min.');
 });
+
+test('never leaves a tag or an angle bracket in the text, however tags nest or are encoded', () => {
+  const sneaky = tip(
+    'Sneaky',
+    `${NAME('Sneaky')}<scr<b>ipt>alert(1)</scr<b>ipt>Instant${REQ}`,
+    '<div class="q">Fine &lt;script&gt;alert(1)&lt;/script&gt; text.</div>',
+  );
+  const parsed = parseTooltip(1, null, sneaky);
+  const all = [...parsed.rows.flat(), ...parsed.needs, parsed.description].join(' ');
+  assert.equal(/[<>]/.test(all), false, all);
+  assert.equal(parsed.description, 'Fine &lt;script&gt;alert(1)&lt;/script&gt; text.');
+});

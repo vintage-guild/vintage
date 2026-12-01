@@ -47,17 +47,27 @@ const SPELLS = [
 const API = 'https://nether.wowhead.com/forever/tooltip/spell/';
 const OUT = fileURLToPath(new URL('../libs/wow-data/src/spells.ts', import.meta.url));
 
+/** Never `&lt;` or `&gt;`: decoding them would put angle brackets back into the plain text. */
 const ENTITIES = {
   '&nbsp;': ' ',
   '&amp;': '&',
   '&#39;': "'",
   '&quot;': '"',
-  '&lt;': '<',
-  '&gt;': '>',
 };
+
+/** Removes tags until none are left (one pass can leave `<script>` from `<scr<b>ipt>`), then any stray `<` or `>`. */
+function stripTags(html) {
+  let out = html;
+  let before;
+  do {
+    before = out;
+    out = out.replace(/<[^<>]*>/g, '');
+  } while (out !== before);
+  return out.replace(/[<>]/g, '');
+}
+
 const text = (html) =>
-  html
-    .replace(/<[^>]+>/g, '')
+  stripTags(html)
     .replace(/&[#a-z0-9]+;/gi, (e) => ENTITIES[e] ?? e)
     .replace(/\s+/g, ' ')
     .trim();

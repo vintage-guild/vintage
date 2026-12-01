@@ -29,8 +29,8 @@ export const RANK_NAMES: Readonly<Record<number, string>> = {
   2: 'Officer Alt',
   3: 'Raider',
   4: 'Flex Raider',
-  5: 'Members & Alts',
-  6: 'Recruit',
+  5: 'Recruit',
+  6: 'Members & Alts',
 };
 
 export const rankName = (rank: number) => RANK_NAMES[rank] ?? `Rank ${rank + 1}`;
@@ -38,7 +38,7 @@ export const rankName = (rank: number) => RANK_NAMES[rank] ?? `Rank ${rank + 1}`
 /** The raid roster: the Guild Master, officers, and raiders; then flex raiders and recruits. */
 const RAID_RANKS: ReadonlySet<number> = new Set([0, 1, 3]);
 const FLEX_RANK = 4;
-const RECRUIT_RANK = 6;
+const RECRUIT_RANK = 5;
 const POOL_RANKS: ReadonlySet<number> = new Set([0, 1, 3, FLEX_RANK, RECRUIT_RANK]);
 
 /** Blizzard's armory hides characters below this level, so the roster leaves them out. */

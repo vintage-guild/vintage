@@ -72,7 +72,7 @@ const ROSTER: RosterListing[] = [
   entry({
     id: 'r4',
     name: 'Shadra',
-    guildRank: 5,
+    guildRank: 6,
     className: 'Druid',
     activeSpec: 'Feral Combat',
     professions: [{ name: 'Leatherworking', level: 300, maxLevel: 300 }],

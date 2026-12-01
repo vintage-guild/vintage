@@ -1,6 +1,7 @@
-// Placeholder party draft (signup-improvements §1a): places 1 tank and 1 healer per group where
-// available, fills the rest by role, and preserves any group a leader already set with roster-move.
-// Pure and deterministic.
+// Party draft: tanks in Group 1, melee in the next groups, the healers together with the Shadow
+// Priest (whose Dark Inspiration lifts the party's Spirit), then ranged; any group a leader
+// already set with roster-move stays. Pure and deterministic. The comp-rules plan replaces the
+// fixed Shadow Priest rule with officer-editable priorities.
 import type { Role } from '@vintage/wow-data';
 
 export interface GroupMember {
@@ -8,6 +9,9 @@ export interface GroupMember {
   role: Role;
   /** Existing leader-assigned group (1..groupCount), or null if unassigned. */
   group: number | null;
+  /** Class and spec, so a Shadow Priest can go with the healers; without them, by role only. */
+  class?: string;
+  spec?: string;
 }
 
 export interface PartyGroup {
@@ -25,8 +29,6 @@ export interface GroupDraftResult {
   /** Seated member ids that did not fit into any group 1..groupCount (past raid capacity). */
   overflow: string[];
 }
-
-const ROLE_ORDER: readonly Role[] = ['tank', 'healer', 'melee', 'ranged'];
 
 function keepPresetGroups(
   members: readonly GroupMember[],
@@ -60,31 +62,17 @@ function keepPresetGroups(
   return unassigned;
 }
 
-function seedRolePerGroup(
-  unassigned: readonly GroupMember[],
-  seedRole: 'tank' | 'healer',
-  buckets: GroupMember[][],
-  assignments: Map<string, number>,
-  groupSize: number,
-): void {
-  for (const m of unassigned) {
-    if (m.role !== seedRole || assignments.has(m.id)) continue;
-    const idx = buckets.findIndex(
-      (b) => b.length < groupSize && !b.some((x) => x.role === seedRole),
-    );
-    if (idx >= 0) {
-      buckets[idx]!.push(m);
-      assignments.set(m.id, idx + 1);
-    }
-  }
-}
+/** A Shadow Priest playing dps; one switched to healer for the night is placed as a healer. */
+const isShadowPriest = (m: GroupMember) =>
+  m.class === 'priest' && m.spec === 'shadow' && m.role === 'ranged';
 
 /**
  * Draft raid parties (groups 1..N, 5 per group by default).
  * 1. Keeps leader-set groups (when in range and the group has room).
- * 2. Places 1 tank per group without a tank.
- * 3. Places 1 healer per group without a healer.
- * 4. Fills remaining seats by role (tank, healer, melee, ranged) into the first group with room.
+ * 2. Tanks fill from Group 1, then melee from the first group with room.
+ * 3. Healers fill together from the first empty group, so they share party buffs. Each healer
+ *    group of up to four starts with a Shadow Priest while there are any; spare ones are ranged.
+ * 4. Ranged fill the seats left, from Group 1.
  */
 export function groupDraft(
   members: readonly GroupMember[],
@@ -97,22 +85,36 @@ export function groupDraft(
   const assignments = new Map<string, number>();
 
   const unassigned = keepPresetGroups(members, buckets, outOfRangeBuckets, assignments, groupSize);
-  seedRolePerGroup(unassigned, 'tank', buckets, assignments, groupSize);
-  seedRolePerGroup(unassigned, 'healer', buckets, assignments, groupSize);
-
-  const remaining = unassigned
-    .filter((m) => !assignments.has(m.id))
-    .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
-
   const overflow: string[] = [];
-  for (const m of remaining) {
-    const idx = buckets.findIndex((b) => b.length < groupSize);
-    if (idx >= 0) {
-      buckets[idx]!.push(m);
-      assignments.set(m.id, idx + 1);
-    } else {
-      overflow.push(m.id);
+  /** Seats `m` in the first group with room, looking from `from` and wrapping to Group 1. */
+  const place = (m: GroupMember, from = 0) => {
+    for (let k = 0; k < groupCount; k++) {
+      const i = (from + k) % groupCount;
+      if (buckets[i]!.length < groupSize) {
+        buckets[i]!.push(m);
+        assignments.set(m.id, i + 1);
+        return;
+      }
     }
+    overflow.push(m.id);
+  };
+  const ofRole = (role: Role) => unassigned.filter((m) => m.role === role && !isShadowPriest(m));
+
+  for (const m of ofRole('tank')) place(m);
+  for (const m of ofRole('melee')) place(m);
+
+  const healers = ofRole('healer');
+  const shadow = unassigned.filter(isShadowPriest);
+  const withHealers = healers.length
+    ? shadow.slice(0, Math.ceil(healers.length / (groupSize - 1)))
+    : [];
+  const firstEmpty = buckets.findIndex((b) => b.length === 0);
+  const start = firstEmpty >= 0 ? firstEmpty : 0;
+  for (const [j, m] of withHealers.entries()) place(m, start + j);
+  for (const m of healers) place(m, start);
+
+  for (const m of [...ofRole('ranged'), ...shadow.filter((m) => !withHealers.includes(m))]) {
+    place(m);
   }
 
   const outOfRange: PartyGroup[] = [...outOfRangeBuckets.entries()]

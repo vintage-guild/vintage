@@ -28,7 +28,7 @@ import { coordinatorStore, pollsStore, raidsStore, siteStore, tickSource } from 
 import { writeWording } from './wording';
 
 /**
- * One-time migration (signup-improvements rows 49 and 50): saved schedules on an old default move
+ * One-time migration (signup-improvements rows 49 and 62): saved schedules on an old default move
  * to the new ones. Reminders `[72, 30]` or `[72, 24]` become `[24]`, and a 24h roster to the leads
  * becomes 12h. Custom values stay as they are.
  *   npx convex run coordinator:migrateReminderHours

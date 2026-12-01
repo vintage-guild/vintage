@@ -14,9 +14,10 @@ import type { ArmoryCharacter, ArmoryMember } from '../store';
 
 /**
  * Standing order for in-game guild ranks (lower index = higher standing).
- * Recruit (6) stands above Members & Alts (5) so a recruit with a social alt is audited as Recruit.
+ * Recruit (5) stands above Members & Alts (6) in-game, so this is just the index order; kept as
+ * its own table since it tracked a mismatch before the ranks were reordered in-game (#353).
  */
-const STANDING_ORDER: readonly number[] = [0, 1, 2, 3, 4, 6, 5];
+const STANDING_ORDER: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
 
 /** Expected Discord guild rank for each Blizzard in-game guildRank index. */
 const IN_GAME_TO_DISCORD: Readonly<Record<number, string>> = {
@@ -25,8 +26,8 @@ const IN_GAME_TO_DISCORD: Readonly<Record<number, string>> = {
   2: 'officer',
   3: 'raider',
   4: 'flex-raider',
-  5: 'member',
-  6: 'recruit',
+  5: 'recruit',
+  6: 'member',
 };
 
 export function inGameRankName(guildRank: number): string {

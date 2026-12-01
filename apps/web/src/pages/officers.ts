@@ -10,7 +10,15 @@ import {
 import type { CoordinatorAction } from '@vintage/coordinator/contract';
 import { type Tier, tierAllows } from '@vintage/guild-kit';
 import type { KillLogEntry, Progress } from '@vintage/progress/contract';
-import { accessOf, type RaidEvent, type Schedule, type Signup } from '@vintage/raids/contract';
+import {
+  accessOf,
+  BUFFS,
+  eventTemplate,
+  type RaidEvent,
+  type Schedule,
+  type Signup,
+  targetsOf,
+} from '@vintage/raids/contract';
 import type { GuildProfile, Recruiting } from '@vintage/site/contract';
 import {
   type AgentPanelContext,
@@ -26,9 +34,11 @@ import {
   type RosterDeskMember,
   type RosterDeskRoles,
   STARTER_PROMPTS,
+  type TonightBuff,
   type TonightRaid,
   type TonightRecentRaid,
   type TonightSignup,
+  type TonightTargets,
   type Unsubscribe,
   watchCommand,
 } from '@vintage/ui-kit';
@@ -177,12 +187,33 @@ export function coordinatorEntry(
   };
 }
 
-/** The slices of `coordinator-status` and `comp-suggest` Tonight reads. */
+/** The slice of `coordinator-status` Tonight reads. */
 interface StatusData {
   upcoming: { eventId: string; waiting: { displayName: string }[] }[];
 }
-interface CompData {
-  gaps: { reason: string }[];
+
+/** The slice of an `armory-guild-roster` entry the Comp card reads: whose professions are whose. */
+interface RosterProfessions {
+  characterId: string | null;
+  professions: { name: string }[];
+}
+
+/**
+ * Every buff the board shows, for a raid (`eventTemplate` asks for buffs only for raids). The
+ * board checks each against who's seated: raid-wide on the Buffs card, party-only per group.
+ */
+function buffsFrom(event: RaidEvent): TonightBuff[] {
+  if (!eventTemplate(event).requirements?.length) return [];
+  return BUFFS.map((r) => ({
+    id: r.id,
+    label: r.label,
+    category: r.category,
+    scope: r.scope,
+    slot: r.slot,
+    providers: r.providers.map((p) => ({ ...p })),
+    count: r.count,
+    spellId: r.spellId,
+  }));
 }
 
 const template = html<Page>`
@@ -396,7 +427,9 @@ const template = html<Page>`
               ?can-record="${(x) => x.canEditRecruiting}"
               :raid="${(x) => x.raid}"
               :signups="${(x) => x.signups}"
-              :gaps="${(x) => x.gaps}"
+              :targets="${(x) => x.targets}"
+              :buffs="${(x) => x.buffs}"
+              :professions="${(x) => x.professions}"
               :waiting="${(x) => x.waiting}"
               :recentRaids="${(x) => x.recentRaids}"
               ?loading="${(x) => !x.loaded}"
@@ -590,7 +623,7 @@ const styles = css`
  * `/officers`: the officers' quarters, for raid leaders and officers. The view decides whether
  * to show the room; every action inside is a command that checks its own tier, so an under-tier
  * caller who got here would be refused anyway. Tonight reads `raid-list`, `signup-list`,
- * `comp-suggest`, and `coordinator-status`; Polls reads `poll-list` and `poll-results`;
+ * `coordinator-status`, and `armory-guild-roster` (professions); Polls reads `poll-list` and `poll-results`;
  * Calendar reads `raid-list`, `schedule-list`, and `coordinator-status`; Bot reads
  * `coordinator-status` and `coordinator-log` and runs the coordinator's leader
  * commands; Recruiting reads `recruiting-get` and saves with `recruiting-set`; Guild reads
@@ -606,8 +639,10 @@ export class Page extends FASTElement {
   @observable raids: RaidRow[] = [];
   @observable selectedId = '';
   @observable signups: TonightSignup[] = [];
-  @observable gaps: string[] = [];
   @observable waiting: string[] = [];
+  /** Each registered character's professions, by character id, from the guild roster. */
+  @observable professions: Record<string, string[]> = {};
+  private professionsRead = false;
   /** Raids an export can be checked against (Tonight's export panel). */
   @observable recentRaids: TonightRecentRaid[] = [];
   @observable loadError = '';
@@ -699,6 +734,36 @@ export class Page extends FASTElement {
     return e
       ? { id: e.id, name: e.name, startsAt: e.startsAt, size: e.size, status: e.status }
       : null;
+  }
+
+  /** The selected raid's buffs, for the board to check against who's seated. */
+  @volatile
+  get buffs(): TonightBuff[] {
+    const e = this.raids.find((r) => r.event.id === this.selectedId)?.event;
+    return e ? buffsFrom(e) : [];
+  }
+
+  /** The selected raid's role targets (its own, or its kind's default), for the Comp card. */
+  @volatile
+  get targets(): TonightTargets | null {
+    const e = this.raids.find((r) => r.event.id === this.selectedId)?.event;
+    return e ? { ...targetsOf(e) } : null;
+  }
+
+  /** Reads the guild roster's professions once: they change daily, not during a raid night. */
+  private async loadProfessions(): Promise<void> {
+    if (this.professionsRead) return;
+    this.professionsRead = true;
+    const result = await getCommandClient().read<RosterProfessions[]>('armory-guild-roster', {});
+    if (!result.success) {
+      this.professionsRead = false;
+      return;
+    }
+    const byCharacter: Record<string, string[]> = {};
+    for (const entry of result.data ?? []) {
+      if (entry.characterId) byCharacter[entry.characterId] = entry.professions.map((p) => p.name);
+    }
+    this.professions = byCharacter;
   }
 
   /** What the panel sends with a question: this tab, and the raid picked on Tonight. */
@@ -994,13 +1059,12 @@ export class Page extends FASTElement {
     this.stopWatchingTonightDetail();
   }
 
-  /** Subscribe live to the selected Tonight raid's signups, comp gaps, and non-responders. */
+  /** Subscribe live to the selected Tonight raid's signups and non-responders. */
   private watchTonightDetail(eventId: string): void {
     this.stopWatchingTonightDetail();
     this.watchedTonightId = eventId;
     if (!eventId) {
       this.signups = [];
-      this.gaps = [];
       this.waiting = [];
       return;
     }
@@ -1019,19 +1083,6 @@ export class Page extends FASTElement {
           if (this.watchedTonightId !== eventId) return;
           this.signups = [];
           this.loaded = true;
-        },
-      ),
-      watchCommand<CompData>(
-        client,
-        'comp-suggest',
-        { eventId },
-        (comp) => {
-          if (this.watchedTonightId !== eventId) return;
-          this.gaps = comp.success ? (comp.data?.gaps ?? []).map((g) => g.reason) : [];
-        },
-        () => {
-          if (this.watchedTonightId !== eventId) return;
-          this.gaps = [];
         },
       ),
       watchCommand<StatusData>(
@@ -1057,6 +1108,7 @@ export class Page extends FASTElement {
   /** Subscribe live to Tonight's upcoming raids, recent raids, and selected raid detail. */
   private watchTonight(): void {
     this.stopWatchingTonight();
+    void this.loadProfessions();
     const client = getCommandClient();
     const now = Date.now();
     this.tonightSubs = [
@@ -1113,7 +1165,7 @@ export class Page extends FASTElement {
     ];
   }
 
-  /** Read the calendar, then tonight's signups, gaps, and non-responders for the picked raid. */
+  /** Read the calendar, then tonight's signups and non-responders for the picked raid. */
   async load(): Promise<void> {
     try {
       await this.read();
@@ -1154,17 +1206,15 @@ export class Page extends FASTElement {
     const eventId = this.selectedId;
     if (!eventId) {
       this.signups = [];
-      this.gaps = [];
       this.waiting = [];
       return;
     }
-    const [signups, comp, status] = await Promise.all([
+    const [signups, status] = await Promise.all([
       client.read<Signup[]>('signup-list', { eventId }),
-      client.read<CompData>('comp-suggest', { eventId }),
       client.read<StatusData>('coordinator-status', {}),
+      this.loadProfessions(),
     ]);
     this.signups = signups.success ? (signups.data ?? []) : [];
-    this.gaps = comp.success ? (comp.data?.gaps ?? []).map((g) => g.reason) : [];
     this.waiting = status.success
       ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? []).map(
           (w) => w.displayName,

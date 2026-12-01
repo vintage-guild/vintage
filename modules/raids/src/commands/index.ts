@@ -5,6 +5,7 @@ import { raidCancel, raidComplete, raidCreate, raidGet, raidList, raidUpdate } f
 import {
   rosterApprove,
   rosterBench,
+  rosterDraft,
   rosterLock,
   rosterMove,
   rosterRemove,
@@ -41,6 +42,7 @@ export const raidsCommands = [
   rosterLock,
   rosterUnlock,
   rosterApprove,
+  rosterDraft,
   rosterBench,
   rosterMove,
   rosterRemove,

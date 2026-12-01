@@ -2,7 +2,61 @@ import { describe, expect, it } from 'vitest';
 import { type GroupMember, groupDraft } from './groups';
 
 describe('groupDraft', () => {
-  it('places 1 tank and 1 healer per group and preserves leader-assigned groups', () => {
+  const m = (
+    id: string,
+    role: GroupMember['role'],
+    more: Partial<GroupMember> = {},
+  ): GroupMember => ({
+    id,
+    role,
+    group: null,
+    ...more,
+  });
+  const layout = (members: GroupMember[], raidSize: number) =>
+    groupDraft(members, { raidSize }).groups.map((g) => g.ids.join(' '));
+
+  it('puts tanks in Group 1, melee next, healers together with the Shadow Priest, ranged last', () => {
+    const members = [
+      m('r1', 'ranged'),
+      m('h1', 'healer'),
+      m('t1', 'tank'),
+      m('m1', 'melee'),
+      m('sp', 'ranged', { class: 'priest', spec: 'shadow' }),
+      m('h2', 'healer'),
+      m('t2', 'tank'),
+      m('m2', 'melee'),
+      m('m3', 'melee'),
+      m('m4', 'melee'),
+      m('h3', 'healer'),
+      m('h4', 'healer'),
+      m('r2', 'ranged'),
+      m('r3', 'ranged'),
+    ];
+    expect(layout(members, 20)).toEqual(['t1 t2 m1 m2 m3', 'm4 r1 r2 r3', 'sp h1 h2 h3 h4', '']);
+  });
+
+  it('gives each healer group of up to four a Shadow Priest, and seats spare ones as ranged', () => {
+    const healers = Array.from({ length: 6 }, (_, i) => m(`h${i + 1}`, 'healer'));
+    const shadow = ['sp1', 'sp2', 'sp3'].map((id) =>
+      m(id, 'ranged', { class: 'priest', spec: 'shadow' }),
+    );
+    expect(layout([...healers, ...shadow, m('t1', 'tank')], 20)).toEqual([
+      't1 sp3',
+      'sp1 h1 h2 h3 h4',
+      'sp2 h5 h6',
+      '',
+    ]);
+  });
+
+  it('places a Shadow Priest healing for the night as a healer', () => {
+    const draft = groupDraft(
+      [m('t1', 'tank'), m('sp', 'healer', { class: 'priest', spec: 'shadow' }), m('h1', 'healer')],
+      { raidSize: 10 },
+    );
+    expect(draft.groups.map((g) => g.ids)).toEqual([['t1'], ['sp', 'h1']]);
+  });
+
+  it('preserves leader-assigned groups', () => {
     const members: GroupMember[] = [
       { id: 't1', role: 'tank', group: null },
       { id: 't2', role: 'tank', group: 2 },

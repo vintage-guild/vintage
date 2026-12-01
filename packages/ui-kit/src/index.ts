@@ -154,6 +154,7 @@ export {
 } from './elements/signup-card';
 export { VintageThemeSwitch } from './elements/theme-switch';
 export {
+  type TonightBuff,
   type TonightExportCheck,
   type TonightExportKill,
   type TonightExportRecorded,
@@ -162,6 +163,7 @@ export {
   type TonightRaid,
   type TonightRecentRaid,
   type TonightSignup,
+  type TonightTargets,
   VintageTonight,
 } from './elements/tonight';
 export {

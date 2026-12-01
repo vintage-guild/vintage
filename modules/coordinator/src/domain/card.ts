@@ -592,7 +592,7 @@ function partyFields(
 ): EmbedField[] {
   const raidSize = event.size ?? MAX_EVENT_SIZE;
   const draft = groupDraft(
-    going.map((s) => ({ id: s.id, role: s.role, group: s.group })),
+    going.map((s) => ({ id: s.id, role: s.role, group: s.group, class: s.class, spec: s.spec })),
     { raidSize, groupSize: GROUP_SIZE },
   );
   const byId = new Map(going.map((s) => [s.id, s]));
@@ -679,7 +679,7 @@ function partyDraftStatusLine(
 
 /**
  * T-24h party draft in `#leads`: Group 1..N laid out by `groupDraft`, with Approve and post,
- * Redraft, and Edit in the quarters buttons. Edited in place as leaders move people until approved.
+ * Redraft, and Edit on the website buttons. Edited in place as leaders move people until approved.
  */
 export function renderPartyDraft(
   tick: TickEvent,
@@ -705,12 +705,7 @@ export function renderPartyDraft(
       disabled: approved,
     }),
     ...(options.siteUrl
-      ? [
-          linkButton(
-            `${options.siteUrl.replace(/\/$/, '')}/officers/roster`,
-            'Edit in the quarters',
-          ),
-        ]
+      ? [linkButton(`${options.siteUrl.replace(/\/$/, '')}/officers/events`, 'Edit on the website')]
       : []),
   ];
   return {

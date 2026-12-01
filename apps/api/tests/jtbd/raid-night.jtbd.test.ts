@@ -153,7 +153,7 @@ describe('JTBD: raid night', () => {
       g.host.sentTo(SIGNUP_CHANNEL).filter((m) => m.message.content?.includes('Still waiting'));
     g.host.clock.advance(WED - 72 * HOUR - g.host.clock.now());
     await g.host.tick();
-    expect(reminders()).toHaveLength(0); // one reminder, at 24h (row 50)
+    expect(reminders()).toHaveLength(0); // one reminder, at 24h (row 62)
     g.host.clock.advance(WED - 24 * HOUR - g.host.clock.now());
     await g.host.tick();
     await g.host.tick();

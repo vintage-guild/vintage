@@ -229,6 +229,37 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     ]);
   });
 
+  it('says a lead benched someone, keeps taking someone out of the groups quiet, and neither is a dropout', () => {
+    const event = makeEvent({ rosterApprovedAt: RAID_START - 30 * HOUR });
+    const seated = (id: string, memberId: string, characterName: string) =>
+      makeSignup({ id, memberId, characterName, roster: 'rostered', group: 1 });
+    const before = [
+      seated('s_aeryn', 'm_aeryn', 'Aeryn'),
+      seated('s_gorrak', 'm_gorrak', 'Gorrak'),
+    ];
+    const previous = snapshotForEvent(
+      'g1',
+      { event, timings: DEFAULT_TIMINGS, signups: before },
+      MEMBERS,
+      RAID_START - 24 * HOUR,
+    );
+    const by = { updatedAt: RAID_START - 20 * HOUR, updatedBy: 'm_rook' };
+    const after: Signup[] = [
+      { ...before[0]!, roster: 'benched', group: null, ...by },
+      { ...before[1]!, roster: 'pending', group: null, ...by },
+    ];
+    const diff = diffEventChanges(
+      'g1',
+      { event, timings: DEFAULT_TIMINGS, signups: after },
+      MEMBERS,
+      previous,
+      RAID_START - 20 * HOUR,
+    );
+    expect(diff.dropouts).toEqual([]);
+    // Gorrak (roster-move with no group) is still going after approval: like a group move, no line.
+    expect(diff.lines).toEqual(['**Rook** moved Aeryn to Standby.']);
+  });
+
   it('renders a seated dropout alert with Standby-only Seat buttons (capped at 4) and seated flex text (J61)', () => {
     const event = makeEvent({ roleTargets: { tank: 4, healer: 2, melee: 2, ranged: 2 } });
     const sAeryn = makeSignup({

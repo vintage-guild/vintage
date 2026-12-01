@@ -113,6 +113,7 @@ exactly what the Google Sheet already shows anyone in Discord).
 | 2026-11-20 | Recipes in their own table, keyed by entry id | They're most of each row's bytes; the public roster read, the sync, and the staleness query all loaded them to throw them away |
 | 2026-11-20 | Match roster rows by `blizzardId` only | A rename deleted and re-inserted the row, losing its enrichment; a slug fallback would hand a renamed character's row to whoever takes the freed name |
 | 2026-11-20 | Split the record call by serialized size | 60 characters with hundreds of recipes each can outgrow one Convex argument; every chunk carries the full member list, so splitting never drops a member |
+| 2026-11-30 | In-game ranks 5 and 6 swapped: index 5 is now Recruit, index 6 is now Members & Alts | TJ swapped the two ranks' order in-game; `RANK_NAMES`/`IN_GAME_RANK_NAMES`, `RECRUIT_RANK`, and the audit module's Discord-rank mapping were updated to match, and the standing-order override in `audit.ts` is now the identity order since the in-game order already puts Recruit above Members & Alts |
 
 ## Tasks
 
@@ -133,7 +134,8 @@ exactly what the Google Sheet already shows anyone in Discord).
   answer for Forever?)
 
 The guild's in-game ranks by Blizzard's index, which counts from 0 (the game's rank numbers
-minus one; checked against the live roster 2026-11-19): 0 Guild Master, 1 Officer, 2 Officer Alt,
-3 Raider, 4 Flex Raider, 5 Members & Alts, 6 Recruit. Guild slug `vintage` (confirmed). The live
-roster had 113 characters: 1 / 3 / 4 / 29 / 2 / 33 / 41 by rank. Forever's professions keep
+minus one; checked against the live roster 2026-11-19, then again after the in-game rank 5/6
+swap below): 0 Guild Master, 1 Officer, 2 Officer Alt, 3 Raider, 4 Flex Raider, 5 Recruit,
+6 Members & Alts. Guild slug `vintage` (confirmed). The 2026-11-19 live roster had 113
+characters: 1 / 3 / 4 / 29 / 2 / 33 / 41 by rank (pre-swap order). Forever's professions keep
 their skill points per tier, and characters below about level 10 404 until they level.

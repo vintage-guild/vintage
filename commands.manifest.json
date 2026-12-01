@@ -4234,6 +4234,26 @@
       }
     },
     {
+      "name": "roster-draft",
+      "description": "Seat the best comp from who signed up (raid buffs, role targets, then rank) and lay them into party groups. Anyone a leader already placed keeps their group. Going signups the comp leaves out stay unassigned, never benched. Does not approve or post.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "eventId"
+        ]
+      }
+    },
+    {
       "name": "roster-lock",
       "description": "Lock signups for a raid; after this only raid leaders can change them.",
       "tier": "leader",
@@ -4255,7 +4275,7 @@
     },
     {
       "name": "roster-move",
-      "description": "Put a signed-up character in a raid group (1–8 for 40s; 5 per group).",
+      "description": "Put a signed-up character in a raid group (1–8 for 40s; 5 per group), or take them out of their group or Standby with group null, so they are unassigned again.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4268,9 +4288,16 @@
             "minLength": 1
           },
           "group": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 8
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

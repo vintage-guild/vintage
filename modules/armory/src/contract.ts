@@ -364,8 +364,8 @@ export const IN_GAME_RANK_NAMES: Readonly<Record<number, string>> = {
   2: 'Officer Alt',
   3: 'Raider',
   4: 'Flex Raider',
-  5: 'Members & Alts',
-  6: 'Recruit',
+  5: 'Recruit',
+  6: 'Members & Alts',
 };
 
 export const ROSTER_AUDIT_SECTIONS = ['mismatches', 'unlinked', 'departed', 'all'] as const;

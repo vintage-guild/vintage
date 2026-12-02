@@ -13,7 +13,10 @@ import {
 } from '@vintage/discord-kit';
 import {
   competingGoingSignups,
+  describeOverSizeGroups,
   hasRosterDecision,
+  overSizeGroups,
+  PARTY_SIZE,
   type RaidEvent,
   rosteredSignups,
   type Signup,
@@ -465,14 +468,25 @@ export function renderApprovalHoldNotice(tick: TickEvent, members: TickMember[])
 export function renderOvercommittedNotice(tick: TickEvent, members: TickMember[]): MessageData {
   const explicitSeated = rosteredSignups(tick.signups).length;
   const seated = Math.max(explicitSeated, finalRoster(tick, members).going.length);
+  const overGroups = overSizeGroups(tick.signups);
+  const reasons: string[] = [];
+  if (tick.event.size !== null && seated > tick.event.size) {
+    const over = seated - tick.event.size;
+    const word = over === 1 ? 'player' : 'players';
+    reasons.push(
+      `${over} seated ${word} ${over === 1 ? 'is' : 'are'} moved to Standby (or the event size is increased)`,
+    );
+  }
+  if (overGroups.length > 0) {
+    reasons.push(
+      `every party group has ${PARTY_SIZE} or fewer (${describeOverSizeGroups(overGroups)})`,
+    );
+  }
   const size = tick.event.size ?? seated;
-  const over = Math.max(1, seated - size);
-  const word = over === 1 ? 'player' : 'players';
   return {
     content: (
       `**${eventTitle(tick.event)}** locked with **${seated} seated** for **${size} seats**. ` +
-      `The public final roster is held until ${over} seated ${word} ${over === 1 ? 'is' : 'are'} moved to Standby ` +
-      '(or the event size is increased).'
+      `The public final roster is held until ${reasons.join(', and ') || 'the roster fits'}.`
     ).slice(0, MAX_CONTENT),
     allowed_mentions: { parse: [] },
   };

@@ -39,9 +39,13 @@ export {
 } from './domain/clock';
 export {
   competingGoingSignups,
+  describeOverSizeGroups,
   hasRosterDecision,
   isRosterOverCap,
   isRosterOvercommitted,
+  type OverSizeGroup,
+  overSizeGroups,
+  PARTY_SIZE,
   RANK_PRIORITY,
   rosteredSignups,
   solveEventComp,

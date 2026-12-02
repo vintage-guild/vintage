@@ -1126,4 +1126,32 @@ describe('vintage-tonight over-size and out-of-range groups', () => {
     // Destination group picker stays bounded to valid groups 1..2.
     expect(el.groupNumbers).toEqual([1, 2]);
   });
+
+  it('lets a group hold a sixth mid-swap, drawn red, with Approve off until it is back to five (#410)', async () => {
+    const el = await tonight();
+    el.signups = Array.from({ length: 7 }, (_, i) =>
+      signup(`R${i}`, { role: 'melee', spec: 'fury', roster: 'rostered', group: i < 6 ? 1 : 2 }),
+    );
+    await settle();
+    const lane = el.boardLanes.find((l) => l.label === 'Group 1')!;
+    expect(lane.over).toBe(true);
+    expect(lane.open).toEqual([]);
+    expect(el.boardLanes.find((l) => l.label === 'Group 2')!.over).toBe(false);
+    const laneEl = el.shadowRoot!.querySelector('[data-lane="group1"]')!;
+    expect(laneEl.classList.contains('over')).toBe(true);
+    expect(laneEl.querySelector('h3')!.textContent).toContain('6/5');
+    expect(text(el, 'over-size')).toContain(
+      'Group 1 has 6 of 5 — move someone out before approving.',
+    );
+    const approve = [...el.shadowRoot!.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Approve and post',
+    )!;
+    expect(approve.disabled).toBe(true);
+
+    el.signups = el.signups.map((s) => (s.id === 'R5' ? { ...s, group: 2 } : s));
+    await settle();
+    expect(el.overSizeGroups).toEqual([]);
+    expect(approve.disabled).toBe(false);
+  });
 });
+

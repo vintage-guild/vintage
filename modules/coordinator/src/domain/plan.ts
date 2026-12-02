@@ -28,6 +28,7 @@ import {
   isRosterOverCap,
   isRosterOvercommitted,
   kindOf,
+  overSizeGroups,
   type RaidEvent,
   type Signup,
 } from '@vintage/raids/contract';
@@ -386,8 +387,12 @@ function planChanges(
   return out;
 }
 
-/** True when explicitly rostered players or `finalRoster` going count exceed `event.size`. */
+/**
+ * True when explicitly rostered players or `finalRoster` going count exceed `event.size`, or a
+ * party group holds more than five (#410): the public party post and final roster hold either way.
+ */
 function isOvercommitted(state: TickState, tick: TickEvent): boolean {
+  if (overSizeGroups(tick.signups).length > 0) return true;
   if (tick.event.size === null) return false;
   if (isRosterOvercommitted(tick.event, tick.signups)) return true;
   return finalRoster(tick, state.members).going.length > tick.event.size;
@@ -445,7 +450,8 @@ function planPartyPost(
   if (kindOf(tick.event) !== 'raid') return [];
   const channel = signupChannelFor(state.config, tick.event);
   if (!channel || tick.event.rosterApprovedAt === null) return [];
-  // Never post or promote a public party post while seated count exceeds event.size.
+  // Never post or promote a public party post while seated count exceeds event.size or a group
+  // holds more than five.
   if (isOvercommitted(state, tick)) return [];
   const partyPost = sentAction(state, tick.event.id, 'party-post');
   if (!partyPost) {

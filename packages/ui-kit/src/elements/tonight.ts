@@ -68,6 +68,9 @@ const ROLE_ICONS = {
   dps: html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2h4v4l-9 9-4-4zM5 11.5 6.5 10l7.5 7.5-1.5 1.5zM7.5 15 9 16.5l-4 4 .5.5L4 22.5l-2-2L3.5 19l.5.5z"/></svg>`,
 };
 
+/** Seats in a party group; a leader may go past it mid-swap, but approving waits (#410). */
+const PARTY_SEATS = 5;
+
 /** One Group 1..N column of the board, or the Unassigned / Standby lane. */
 interface GroupLane {
   kind: 'unassigned' | 'group' | 'standby';
@@ -77,6 +80,8 @@ interface GroupLane {
   rows: TonightSignup[];
   /** Empty seats drawn as drop slots: `5 - rows` for a group, 0 for the other lanes. */
   open: number[];
+  /** A group holding more than 5 mid-swap (#410): drawn red, and approving waits for it. */
+  over: boolean;
   /** Party-only buffs someone seated in this group can give it; empty outside groups. */
   party: PartyCluster[];
 }
@@ -504,7 +509,8 @@ const template = html<VintageTonight>`
           html<VintageTonight>`
             <button
               class="btn primary"
-              ?disabled="${(x) => !x.canAct}"
+              title="${(x) => (x.overSizeGroups.length ? `Move someone out first: ${x.overSizeGroupsText}` : '')}"
+              ?disabled="${(x) => !x.canAct || x.overSizeGroups.length > 0}"
               @click="${(x) => x.approveRoster()}"
             >Approve and post</button>
           `,
@@ -749,11 +755,11 @@ const template = html<VintageTonight>`
         (x) => x.boardLanes,
         html<GroupLane, VintageTonight>`
           <div
-            class="lane ${(l) => l.kind} ${(l, c) => (c.parent.dragOverKey === laneKey(l) ? 'drag-over' : '')}"
+            class="lane ${(l) => l.kind} ${(l) => (l.over ? 'over' : '')} ${(l, c) => (c.parent.dragOverKey === laneKey(l) ? 'drag-over' : '')}"
             data-lane="${(l) => laneKey(l)}"
           >
             <div class="lane-head">
-              <h3>${(l) => l.label} <span>${(l) => (l.kind === 'group' ? `${l.rows.length}/5` : l.rows.length)}</span></h3>
+              <h3>${(l) => l.label} <span>${(l) => (l.kind === 'group' ? `${l.rows.length}/${PARTY_SEATS}` : l.rows.length)}</span></h3>
               ${when(
                 (l) => l.party.length > 0,
                 html<GroupLane>`<div class="buff-icons party" role="group" aria-label="${(l) => `${l.label} party buffs`}">${repeat(
@@ -1524,6 +1530,15 @@ const styles = css`
     background: var(--color-surface-raised);
   }
 
+  .lane.over {
+    border-color: var(--color-feedback-danger);
+  }
+
+  .lane.over h3 span {
+    color: var(--color-feedback-danger);
+    font-weight: 700;
+  }
+
   .lane.drag-over {
     border-color: var(--color-accent-primary);
     background: color-mix(in srgb, var(--color-accent-primary) 10%, transparent);
@@ -1978,6 +1993,7 @@ export class VintageTonight extends FASTElement {
       label: 'Unassigned',
       rows: seated.filter((s) => s.group === null || s.group > this.maxGroup),
       open: [],
+      over: false,
       party: [],
     };
     const groups: GroupLane[] = this.groupNumbers.map((n) => {
@@ -1987,7 +2003,8 @@ export class VintageTonight extends FASTElement {
         group: n,
         label: `Group ${n}`,
         rows: inGroup,
-        open: Array.from({ length: Math.max(0, 5 - inGroup.length) }, (_, i) => i),
+        open: Array.from({ length: Math.max(0, PARTY_SEATS - inGroup.length) }, (_, i) => i),
+        over: inGroup.length > PARTY_SEATS,
         party: partyClusters(partyBuffs, inGroup, `g${n}`),
       };
     });
@@ -1997,6 +2014,7 @@ export class VintageTonight extends FASTElement {
       label: 'Standby',
       rows: rows.filter((s) => s.roster === 'benched'),
       open: [],
+      over: false,
       party: [],
     };
     return [unassigned, ...groups, standby];
@@ -2265,13 +2283,16 @@ export class VintageTonight extends FASTElement {
     return Array.from({ length: this.maxGroup }, (_, i) => i + 1);
   }
 
-  /** Warning shown when a shrunk approved raid has more seated players or out-of-range groups. */
+  /**
+   * Warning shown when a shrunk approved raid has more seated players or out-of-range groups, or
+   * a group holds more than 5.
+   */
   @volatile
   get overSizeWarning(): string {
-    if (!this.raid || this.raid.size === null) return '';
+    if (!this.raid) return '';
     const rostered = this.signups.filter((s) => s.roster === 'rostered' && playing(s));
     const parts: string[] = [];
-    if (rostered.length > this.raid.size) {
+    if (this.raid.size !== null && rostered.length > this.raid.size) {
       const over = rostered.length - this.raid.size;
       parts.push(
         `Over size: ${rostered.length} seated for ${this.raid.size} seats — move ${over} to Standby.`,
@@ -2282,7 +2303,35 @@ export class VintageTonight extends FASTElement {
       const names = outOfRange.map((s) => `${s.characterName} (group ${s.group})`).join(', ');
       parts.push(`Out of range: ${names} — move to groups 1–${this.maxGroup} or bench.`);
     }
+    if (this.overSizeGroups.length > 0) {
+      parts.push(`${this.overSizeGroupsText} — move someone out before approving.`);
+    }
     return parts.join(' ');
+  }
+
+  /** Groups 1..N holding more than 5 seated players, lowest first (#410). */
+  @volatile
+  get overSizeGroups(): { group: number; count: number }[] {
+    const counts = new Map<number, number>();
+    for (const s of this.signups) {
+      if (s.roster !== 'rostered' || !playing(s) || s.group === null) continue;
+      if (s.group > this.maxGroup) continue;
+      counts.set(s.group, (counts.get(s.group) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .filter(([, count]) => count > PARTY_SEATS)
+      .sort(([a], [b]) => a - b)
+      .map(([group, count]) => ({ group, count }));
+  }
+
+  /** "Group 3 has 6 of 5" or "Groups 2 and 5 have 6 and 7 of 5". */
+  get overSizeGroupsText(): string {
+    const over = this.overSizeGroups;
+    if (over.length === 0) return '';
+    if (over.length === 1) return `Group ${over[0]!.group} has ${over[0]!.count} of ${PARTY_SEATS}`;
+    const list = (xs: string[]) =>
+      xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+    return `Groups ${list(over.map((g) => String(g.group)))} have ${list(over.map((g) => String(g.count)))} of ${PARTY_SEATS}`;
   }
 
   @command('vintage.roster-draft', {

@@ -704,7 +704,7 @@ describe('raids commands', () => {
       });
     });
 
-    it('refuses a sixth member in a group', async () => {
+    it('lets a group go past five mid-swap, and refuses approval until it is back to five', async () => {
       const s = await signupFor('aeryn', 'aeryn');
       for (let i = 0; i < 5; i++) {
         deps.raids.signups.set(`filler-${i}`, {
@@ -715,9 +715,19 @@ describe('raids commands', () => {
           group: 1,
         });
       }
-      expect(await run('roster-move', { signupId: s.id, group: 1 }, leader)).toMatchObject({
-        error: { code: 'GROUP_FULL' },
+      expect(await ok<Signup>('roster-move', { signupId: s.id, group: 1 }, leader)).toMatchObject({
+        roster: 'rostered',
+        group: 1,
       });
+      expect(await run('roster-approve', { eventId: raid.id }, leader)).toMatchObject({
+        error: { code: 'GROUP_OVER_SIZE', message: 'Group 1 has 6 of 5 seats' },
+      });
+      expect(deps.events.emitted.some((e) => e.type === 'roster-approved')).toBe(false);
+
+      await ok('roster-move', { signupId: 'filler-4', group: 2 }, leader);
+      const approved = await ok<RaidEvent>('roster-approve', { eventId: raid.id }, leader);
+      expect(approved.rosterApprovedAt).not.toBeNull();
+      expect(deps.raids.signups.get(s.id)).toMatchObject({ roster: 'rostered', group: 1 });
     });
 
     it('benches, and drops the roster spot when they swap characters', async () => {

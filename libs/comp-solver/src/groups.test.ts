@@ -96,4 +96,22 @@ describe('groupDraft', () => {
     expect(draft.assignments.get('g6-a')).toBe(6);
     expect(draft.overflow).toEqual(['extra-1', 'extra-2']);
   });
+
+  it('keeps a sixth leader pick in their group and reports the group as over size', () => {
+    const members = [
+      ...Array.from({ length: 6 }, (_, i) => m(`g1-${i}`, 'melee', { group: 1 })),
+      m('t1', 'tank'),
+    ];
+    const draft = groupDraft(members, { raidSize: 10, groupSize: 5 });
+    expect(draft.groups[0]!.ids).toEqual(['g1-0', 'g1-1', 'g1-2', 'g1-3', 'g1-4', 'g1-5']);
+    expect(draft.assignments.get('g1-5')).toBe(1);
+    expect(draft.overSize).toEqual([1]);
+    // Nobody unplaced is added to the over-full group.
+    expect(draft.assignments.get('t1')).toBe(2);
+  });
+
+  it('reports no over-size groups when every group fits', () => {
+    const draft = groupDraft([m('a', 'melee', { group: 1 }), m('b', 'tank')], { raidSize: 10 });
+    expect(draft.overSize).toEqual([]);
+  });
 });

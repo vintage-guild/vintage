@@ -64,8 +64,7 @@ const roleKind = (role: string): 'tank' | 'healer' | 'dps' =>
   role === 'tank' || role === 'healer' ? role : 'dps';
 
 /** wow-data's class → spec → role table, keyed by plain strings for the board's loose types. */
-const CLASS_SPECS: Readonly<Record<string, Readonly<Record<string, string>> | undefined>> =
-  CLASSES;
+const CLASS_SPECS: Readonly<Record<string, Readonly<Record<string, string>> | undefined>> = CLASSES;
 
 /**
  * The specs a chip can switch to for this raid's roster (#411): their class's specs whose role

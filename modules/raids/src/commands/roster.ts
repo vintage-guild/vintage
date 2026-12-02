@@ -368,6 +368,30 @@ const specWords = (spec: string) => {
   return spec.endsWith('-tank') ? `${name} (tank)` : name;
 };
 
+/** `roster-spec` with no spec (or their own): clear the roster's spec, back as signed up. */
+async function asSignedUp(
+  deps: RaidsDeps,
+  guildId: string,
+  signup: Signup,
+  by: string | null,
+  at: number,
+) {
+  if ((signup.rosterSpec ?? null) === null && (signup.rosterRole ?? null) === null) {
+    return success(signup, {
+      reasoning: `${signup.characterName} already plays ${specWords(signup.spec)}, as signed up`,
+    });
+  }
+  const updated = await deps.raids.updateSignup(guildId, signup.id, {
+    rosterSpec: null,
+    rosterRole: null,
+    updatedAt: at,
+    updatedBy: by,
+  });
+  return success(updated, {
+    reasoning: `${signup.characterName} plays ${specWords(signup.spec)} again, as signed up`,
+  });
+}
+
 export const rosterSpec = command({
   name: 'roster-spec',
   description:
@@ -383,24 +407,10 @@ export const rosterSpec = command({
     if (found.failure) return found.failure;
     const { signup } = found;
     if (signup.status === 'declined') return declined(signup);
+    const by = caller.memberId ?? caller.discordId ?? null;
     // Their own spec is the same as no roster spec: back as signed up.
     const target = spec === null || spec === signup.spec ? null : spec;
-    if (target === null) {
-      if ((signup.rosterSpec ?? null) === null && (signup.rosterRole ?? null) === null) {
-        return success(signup, {
-          reasoning: `${signup.characterName} already plays ${specWords(signup.spec)}, as signed up`,
-        });
-      }
-      const updated = await deps.raids.updateSignup(guildId, signupId, {
-        rosterSpec: null,
-        rosterRole: null,
-        updatedAt: now(),
-        updatedBy: caller.memberId ?? caller.discordId ?? null,
-      });
-      return success(updated, {
-        reasoning: `${signup.characterName} plays ${specWords(signup.spec)} again, as signed up`,
-      });
-    }
+    if (target === null) return asSignedUp(deps, guildId, signup, by, now());
     const role = roleFor(signup.class, target);
     if (role === undefined) {
       const specs = Object.keys(CLASSES[signup.class]).map(specWords).join(', ');
@@ -426,7 +436,7 @@ export const rosterSpec = command({
       rosterSpec: target,
       rosterRole: role,
       updatedAt: now(),
-      updatedBy: caller.memberId ?? caller.discordId ?? null,
+      updatedBy: by,
     });
     return success(updated, {
       reasoning:

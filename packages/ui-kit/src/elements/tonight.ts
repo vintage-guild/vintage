@@ -11,8 +11,8 @@ import {
 } from '@lushly-dev/fast-element';
 import { command, failure, success } from '@lushly-dev/fast-element/command.js';
 import {
-  CLASSES,
   CLASS_NAMES,
+  CLASSES,
   PROFESSION_ICONS,
   SPELLS,
   type SpellTooltip,

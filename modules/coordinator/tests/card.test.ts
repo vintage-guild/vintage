@@ -333,9 +333,7 @@ describe('raid cards', () => {
     const groups = (draft.embeds![0] as Embed).fields!.map((f) => f.name);
     expect(groups).toContain('Group 1 (6/5, over)');
     expect(groups).toContain('Group 2');
-    expect(messageText(draft)).toContain(
-      'Group 1 has 6 of 5 — move someone out before approving',
-    );
+    expect(messageText(draft)).toContain('Group 1 has 6 of 5 — move someone out before approving');
     const row = draft.components?.[0] as {
       components: { custom_id?: string; disabled?: boolean }[];
     };

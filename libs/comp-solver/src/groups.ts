@@ -52,10 +52,7 @@ function keepPresetGroups(
       continue;
     }
     const valid =
-      m.group !== null &&
-      Number.isInteger(m.group) &&
-      m.group >= 1 &&
-      m.group <= buckets.length;
+      m.group !== null && Number.isInteger(m.group) && m.group >= 1 && m.group <= buckets.length;
     if (valid && m.group !== null) {
       buckets[m.group - 1]!.push(m);
       assignments.set(m.id, m.group);

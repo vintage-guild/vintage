@@ -1154,4 +1154,3 @@ describe('vintage-tonight over-size and out-of-range groups', () => {
     expect(approve.disabled).toBe(false);
   });
 });
-

@@ -4352,6 +4352,38 @@
       }
     },
     {
+      "name": "roster-spec",
+      "description": "Play a signed-up character as another spec for this raid's roster only (Enhancement → Restoration plays them as a healer). The spec must be one of their class whose role they signed up for or said they also play. Their signup keeps what they chose; the party post marks the change. spec null (or their own spec) puts them back as signed up.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "signupId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "signupId",
+          "spec"
+        ]
+      }
+    },
+    {
       "name": "roster-unlock",
       "description": "Reopen signups for a locked raid.",
       "tier": "leader",

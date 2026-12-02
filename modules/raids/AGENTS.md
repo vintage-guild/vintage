@@ -102,7 +102,19 @@ directly. Maturity: **core**.
   healer, melee or ranged (stored with `rolePicked`); `null` follows the spec again. A spec
   change re-guesses the role unless one was picked for the signup; switching character clears
   both. The guessed role for a character's saved spec is its saved role (which may be picked).
-  Comp, the card, the queue and the "needed" hints all read the signup's `role`.
+  The card, the queue and the "needed" hints read the signup's `role`; comp reads the roster's.
+- **A spec for the roster only** (#411): the signup is what the player chose, and roster
+  commands never rewrite its `spec`, `role`, or `alsoRoles`. `roster-spec` (leader) sets
+  `rosterSpec` and `rosterRole` on the row: a spec of their class whose role is their signed-up
+  role or one of `alsoRoles` (`INVALID_SPEC`, `ROLE_NOT_OFFERED`); null or their own spec clears
+  both. `rosterSpecOf`, `rosterRoleOf`, `rosterChanged`, and `asRostered` (contract) are what
+  roster surfaces read: `solveEventComp`, `groupDraft` inputs, the party draft and post, the final
+  roster, and the addon import. The signup card, Roster reply, and digest keep the signup's own.
+  In `signup-set`, a seated player changing their own spec is taken off the roster (`pending`,
+  no group), like swapping characters or declining; a spec or character change, or any dropped
+  seat, also clears `rosterSpec` and `rosterRole`. The Tonight board's chip ▾ lists those specs
+  and calls `roster-spec`; its ⋯ **Remove from roster** is `roster-move` with no group, and
+  `roster-remove` (deleting the signup) is left to the assistant.
 - **`signup-suggest`** (friend, read-only) guesses the character in `domain/guess.ts`: this
   raid's signup, then the main, then (only with no main) the one brought most in the member's
   last `SERIES_WINDOW` (5) raids for the same schedule (one-offs: the same instance; recorded

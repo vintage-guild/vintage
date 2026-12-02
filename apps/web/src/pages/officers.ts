@@ -12,6 +12,7 @@ import { type Tier, tierAllows } from '@vintage/guild-kit';
 import type { KillLogEntry, Progress } from '@vintage/progress/contract';
 import {
   accessOf,
+  asRostered,
   BUFFS,
   eventTemplate,
   type RaidEvent,
@@ -196,6 +197,15 @@ interface StatusData {
 interface RosterProfessions {
   characterId: string | null;
   professions: { name: string }[];
+}
+
+/**
+ * A signup as the Tonight board shows it: the roster's spec and role when a leader changed them
+ * (#411), with what the player signed up as alongside. The signup itself stays as they answered.
+ */
+function asTonightSignup(s: Signup): TonightSignup {
+  const played = asRostered(s);
+  return played === s ? s : { ...played, signedUpSpec: s.spec, signedUpRole: s.role };
 }
 
 /**
@@ -1076,7 +1086,7 @@ export class Page extends FASTElement {
         { eventId },
         (signups) => {
           if (this.watchedTonightId !== eventId) return;
-          this.signups = signups.success ? (signups.data ?? []) : [];
+          this.signups = signups.success ? (signups.data ?? []).map(asTonightSignup) : [];
           this.loaded = true;
         },
         () => {
@@ -1214,7 +1224,7 @@ export class Page extends FASTElement {
       client.read<StatusData>('coordinator-status', {}),
       this.loadProfessions(),
     ]);
-    this.signups = signups.success ? (signups.data ?? []) : [];
+    this.signups = signups.success ? (signups.data ?? []).map(asTonightSignup) : [];
     this.waiting = status.success
       ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? []).map(
           (w) => w.displayName,

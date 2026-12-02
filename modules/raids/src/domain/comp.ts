@@ -20,6 +20,32 @@ export const RANK_PRIORITY: Record<GuildRank, number> = {
 
 const GOING = new Set(['accepted', 'late']);
 
+/** The spec a signup plays on this raid's roster: a leader's `rosterSpec`, else theirs (#411). */
+export const rosterSpecOf = (s: Pick<Signup, 'spec' | 'rosterSpec'>): string =>
+  s.rosterSpec ?? s.spec;
+
+/** The role a signup plays on this raid's roster: a leader's `rosterRole`, else their own. */
+export const rosterRoleOf = (s: Pick<Signup, 'role' | 'rosterRole'>): Signup['role'] =>
+  s.rosterRole ?? s.role;
+
+/** True when a leader set a roster spec or role that differs from what the player signed up as. */
+export function rosterChanged(
+  s: Pick<Signup, 'spec' | 'role' | 'rosterSpec' | 'rosterRole'>,
+): boolean {
+  return rosterSpecOf(s) !== s.spec || rosterRoleOf(s) !== s.role;
+}
+
+/**
+ * The signup as it plays on the roster: `spec` and `role` replaced by the leader's roster spec
+ * and role when set. For roster surfaces (groups, the party post, final roster, comp, the addon
+ * import); the signup card and the player's own replies keep the signup as it is.
+ */
+export function asRostered<S extends Pick<Signup, 'spec' | 'role' | 'rosterSpec' | 'rosterRole'>>(
+  s: S,
+): S {
+  return rosterChanged(s) ? { ...s, spec: rosterSpecOf(s), role: rosterRoleOf(s) } : s;
+}
+
 /** Non-declined signups explicitly seated by a leader. */
 export function rosteredSignups(signups: readonly Signup[]): Signup[] {
   return signups.filter((s) => s.roster === 'rostered' && s.status !== 'declined');
@@ -95,8 +121,8 @@ export function solveEventComp(
       id: s.id,
       name: s.characterName,
       class: s.class,
-      spec: s.spec,
-      role: s.role,
+      spec: rosterSpecOf(s),
+      role: rosterRoleOf(s),
       status:
         s.roster === 'benched'
           ? 'bench'

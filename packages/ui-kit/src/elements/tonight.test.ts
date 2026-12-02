@@ -229,16 +229,16 @@ describe('vintage-tonight', () => {
     expect(el.shadowRoot!.querySelector('.chip button.role-icon')).toBeNull();
   });
 
-  it("switches a chip's role among the roles they said they also play, with signup-set", async () => {
-    const client = useClient(() => ({ success: true, data: {}, reasoning: 'Bear: accepted' }));
+  it("switches a chip's spec for the raid with roster-spec, from roles they said they play (#411)", async () => {
+    const client = useClient(() => ({ success: true, data: {} }));
     const el = await tonight();
     el.signups = [
-      signup('Bear', {
-        class: 'druid',
-        spec: 'feral-tank',
-        role: 'tank',
-        characterId: 'c-bear',
-        alsoRoles: ['healer', 'melee'],
+      signup('Isk', {
+        class: 'shaman',
+        spec: 'enhancement',
+        role: 'melee',
+        characterId: 'c-isk',
+        alsoRoles: ['healer'],
         group: 1,
         roster: 'rostered',
       }),
@@ -246,32 +246,80 @@ describe('vintage-tonight', () => {
     await settle();
     const chip = el.shadowRoot!.querySelector('.chip')!;
     const toggle = chip.querySelector<HTMLButtonElement>('button.role-icon')!;
-    expect(toggle.classList.contains('tank')).toBe(true);
+    expect(toggle.classList.contains('dps')).toBe(true);
     toggle.click();
     await settle();
     const options = [...chip.querySelectorAll<HTMLButtonElement>('.role-option')];
-    expect(options.map((o) => o.textContent?.trim())).toEqual(['Tank', 'Healer', 'Melee DPS']);
+    // Elemental is ranged, which Isk didn't say they play.
+    expect(options.map((o) => o.textContent?.trim())).toEqual([
+      'Enhancement · Melee DPS',
+      'Restoration · Healer',
+    ]);
     expect(options[0]!.getAttribute('aria-pressed')).toBe('true');
 
     options[1]!.click();
     await settle();
-    expect(client.run).toHaveBeenCalledWith('signup-set', {
-      eventId: 'e1',
-      characterId: 'c-bear',
-      status: 'accepted',
-      role: 'healer',
-      // Tank stays something they can be switched back to.
-      alsoRoles: ['tank', 'melee'],
+    // Only the roster changes: no signup-set, so their signup keeps Enhancement.
+    expect(client.run).toHaveBeenCalledWith('roster-spec', {
+      signupId: 'Isk',
+      spec: 'restoration',
     });
-    expect(el.statusText).toBe('Bear → Healer');
+    expect(client.run).not.toHaveBeenCalledWith('signup-set', expect.anything());
+    expect(el.statusText).toBe('Isk → Restoration Healer');
     expect(el.roleMenuFor).toBeNull();
 
     vi.mocked(client.run).mockClear();
-    expect(await el.setRole(el.signups[0]!.id, 'ranged')).toMatchObject({
+    expect(await el.setSpec('Isk', 'elemental')).toMatchObject({
       success: false,
       error: { code: 'INVALID_PARAMETERS' },
     });
     expect(client.run).not.toHaveBeenCalled();
+  });
+
+  it('shows the roster spec with what they signed up as, and switches back with null', async () => {
+    const client = useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    el.signups = [
+      signup('Isk', {
+        class: 'shaman',
+        spec: 'restoration',
+        role: 'healer',
+        signedUpSpec: 'enhancement',
+        signedUpRole: 'melee',
+        alsoRoles: ['healer'],
+        group: 1,
+        roster: 'rostered',
+      }),
+    ];
+    await settle();
+    const chip = el.shadowRoot!.querySelector('.chip')!;
+    expect(chip.querySelector('button.role-icon')!.classList.contains('healer')).toBe(true);
+    expect(chip.querySelector('.who')!.textContent).toContain('Restoration');
+    expect(chip.querySelector('.changed')!.textContent).toContain('🔄 signed up Enhancement');
+
+    await el.setSpec('Isk', 'enhancement');
+    expect(client.run).toHaveBeenCalledWith('roster-spec', { signupId: 'Isk', spec: null });
+    expect(el.statusText).toBe('Isk → Enhancement, as signed up');
+  });
+
+  it('takes a player off the roster from the chip menu without deleting their signup', async () => {
+    const client = useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    const chip = [...el.shadowRoot!.querySelectorAll('.chip')].find((c) =>
+      c.textContent?.includes('Bloodfen Il'),
+    )!;
+    chip.querySelector<HTMLButtonElement>('.chip-menu')!.click();
+    await settle();
+    const remove = [...chip.querySelectorAll<HTMLButtonElement>('.controls button')].find(
+      (b) => b.textContent?.trim() === 'Remove from roster',
+    )!;
+    remove.click();
+    await settle();
+    expect(client.run).toHaveBeenCalledWith('roster-move', {
+      signupId: 'Bloodfen Il',
+      group: null,
+    });
+    expect(client.run).not.toHaveBeenCalledWith('roster-remove', expect.anything());
   });
 
   it('shows raid buffs as icons, covered only when a provider is seated, with the tooltip', async () => {

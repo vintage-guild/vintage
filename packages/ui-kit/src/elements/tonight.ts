@@ -11,6 +11,7 @@ import {
 } from '@lushly-dev/fast-element';
 import { command, failure, success } from '@lushly-dev/fast-element/command.js';
 import {
+  CLASSES,
   CLASS_NAMES,
   PROFESSION_ICONS,
   SPELLS,
@@ -46,21 +47,43 @@ export interface TonightSignup {
   note: string | null;
   roster: string;
   group: number | null;
-  /** The signed-up character, so a role change can go through `signup-set`. */
+  /** The signed-up character. */
   characterId?: string;
   /** Other roles the member said this character can play (the roster's "also plays"). */
   alsoRoles?: string[];
+  /**
+   * What the player signed up as, when a leader plays them as another spec for this raid's
+   * roster (`roster-spec`, #411). Then `spec` and `role` are the roster's; absent when unchanged.
+   */
+  signedUpSpec?: string;
+  signedUpRole?: string;
 }
 
 /** Tank, healer, or DPS: the icon a chip shows. Melee and ranged share one; the spec says which. */
 const roleKind = (role: string): 'tank' | 'healer' | 'dps' =>
   role === 'tank' || role === 'healer' ? role : 'dps';
 
-/** The roles a signup can be switched between: what they play now, then what they also play. */
-const roleChoices = (s: TonightSignup): string[] => [
-  s.role,
-  ...(s.alsoRoles ?? []).filter((r, i, all) => r !== s.role && all.indexOf(r) === i),
-];
+/** wow-data's class → spec → role table, keyed by plain strings for the board's loose types. */
+const CLASS_SPECS: Readonly<Record<string, Readonly<Record<string, string>> | undefined>> =
+  CLASSES;
+
+/**
+ * The specs a chip can switch to for this raid's roster (#411): their class's specs whose role
+ * they signed up for or said they also play, in the class's order. The signup itself never changes.
+ */
+const specChoices = (s: TonightSignup): string[] => {
+  const specs = CLASS_SPECS[s.class];
+  if (!specs) return [s.spec];
+  const roles = new Set([s.signedUpRole ?? s.role, ...(s.alsoRoles ?? [])]);
+  return Object.keys(specs).filter((spec) => roles.has(specs[spec] ?? ''));
+};
+
+/** The role a spec plays for a class, or the chip's own role when unknown. */
+const specRole = (s: TonightSignup, spec: string): string => CLASS_SPECS[s.class]?.[spec] ?? s.role;
+
+/** "Restoration", "Feral (tank)": a spec as the picker and chip show it. */
+const specLabel = (spec: string): string =>
+  spec.endsWith('-tank') ? `${titleCase(spec.replace(/-tank$/, ''))} (tank)` : titleCase(spec);
 
 const ROLE_ICONS = {
   tank: html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5.2 3.4 9.4 8 11 4.6-1.6 8-5.8 8-11V5l-8-3z"/></svg>`,
@@ -783,17 +806,17 @@ const template = html<VintageTonight>`
                   >
                     <span class="chip-top">
                       ${when(
-                        (s) => roleChoices(s).length > 1,
+                        (s) => specChoices(s).length > 1,
                         html<TonightSignup, GroupLane>`<button
                           class="role-icon switchable ${(s) => roleKind(s.role)}"
-                          title="${(s) => `${roleLabel(s.role)}: change role`}"
-                          aria-label="${(s) => `${roleLabel(s.role)}. Change role for ${s.characterName}`}"
+                          title="${(s) => `${roleLabel(s.role)}: change spec for this raid`}"
+                          aria-label="${(s) => `${roleLabel(s.role)}. Change spec for ${s.characterName}`}"
                           aria-expanded="${(s, c) => (host(c).roleMenuFor === s.id ? 'true' : 'false')}"
                           @click="${(s, c) => host(c).toggleRoleMenu(s.id)}"
                         >${(s) => ROLE_ICONS[roleKind(s.role)]}<span class="caret" aria-hidden="true">▾</span></button>`,
                       )}
                       ${when(
-                        (s) => roleChoices(s).length <= 1,
+                        (s) => specChoices(s).length <= 1,
                         html<TonightSignup>`<span
                           class="role-icon ${(s) => roleKind(s.role)}"
                           role="img"
@@ -803,7 +826,14 @@ const template = html<VintageTonight>`
                       )}
                       <span class="who">
                         <b style="color: var(--color-class-${(s) => s.class})">${(s) => s.characterName}</b>
-                        <small>${(s) => titleCase(s.spec)}</small>
+                        <small>${(s) => specLabel(s.spec)}</small>
+                        ${when(
+                          (s) => Boolean(s.signedUpSpec),
+                          html<TonightSignup>`<small
+                            class="changed"
+                            title="${(s) => `Signed up ${specLabel(s.signedUpSpec ?? '')}; the roster plays ${specLabel(s.spec)}`}"
+                          >🔄 signed up ${(s) => specLabel(s.signedUpSpec ?? '')}</small>`,
+                        )}
                       </span>
                       <button
                         class="chip-menu"
@@ -818,16 +848,16 @@ const template = html<VintageTonight>`
                         <span
                           class="role-options"
                           role="group"
-                          aria-label="${(s) => `Role for ${s.characterName}`}"
+                          aria-label="${(s) => `Spec for ${s.characterName} this raid`}"
                           @click="${(s, c) => host(c).onRoleOptionClick(s.id, c.event)}"
                         >
                           ${repeat(
-                            (s) => roleChoices(s),
+                            (s) => specChoices(s),
                             html<string, TonightSignup>`<button
-                              class="role-option ${(r) => roleKind(r)}"
-                              data-role="${(r) => r}"
-                              aria-pressed="${(r, c) => (c.parent.role === r ? 'true' : 'false')}"
-                            >${(r) => ROLE_ICONS[roleKind(r)]}<span>${(r) => roleLabel(r)}</span></button>`,
+                              class="role-option ${(sp, c) => roleKind(specRole(c.parent, sp))}"
+                              data-spec="${(sp) => sp}"
+                              aria-pressed="${(sp, c) => (c.parent.spec === sp ? 'true' : 'false')}"
+                            >${(sp, c) => ROLE_ICONS[roleKind(specRole(c.parent, sp))]}<span>${(sp, c) => `${specLabel(sp)} · ${roleLabel(specRole(c.parent, sp))}`}</span></button>`,
                           )}
                         </span>
                       `,
@@ -871,9 +901,10 @@ const template = html<VintageTonight>`
                           >Bench</button>
                           <button
                             class="btn small danger"
-                            ?disabled="${(_, c) => !host(c).canAct}"
-                            @click="${(s, c) => host(c).removeSignup(s.id)}"
-                          >Remove</button>
+                            title="Back to Unassigned; their signup stays as they answered"
+                            ?disabled="${(s, c) => !host(c).canAct || (s.roster === 'pending' && s.group === null)}"
+                            @click="${(s, c) => host(c).move(s.id, null)}"
+                          >Remove from roster</button>
                         </span>
                       `,
                     )}
@@ -1636,6 +1667,11 @@ const styles = css`
     outline-color: currentColor;
   }
 
+  .chip .who small.changed {
+    color: var(--color-accent-secondary);
+    font-weight: 600;
+  }
+
   .role-options {
     display: flex;
     flex-wrap: wrap;
@@ -2208,46 +2244,39 @@ export class VintageTonight extends FASTElement {
     this.menuFor = null;
   }
 
-  /** A click inside a role picker: the button's `data-role` is the role to switch to. */
+  /** A click inside a spec picker: the button's `data-spec` is the spec to play this raid. */
   onRoleOptionClick(signupId: string, event: Event): void {
-    const button = (event.target as Element | null)?.closest('button[data-role]');
-    const role = button?.getAttribute('data-role');
-    if (role) void this.setRole(signupId, role);
+    const button = (event.target as Element | null)?.closest('button[data-spec]');
+    const spec = button?.getAttribute('data-spec');
+    if (spec) void this.setSpec(signupId, spec);
   }
 
-  @command('vintage.signup-role', {
-    label: 'Change role',
+  @command('vintage.roster-spec', {
+    label: 'Change spec for this raid',
     description:
-      'Play a signup as another role they said they can play, for this raid only. Their old role ' +
-      'stays one they can be switched back to.',
+      "Play a signup as another spec for this raid's roster (Enhancement → Restoration plays " +
+      'them as a healer), from the roles they said they play. Their signup keeps what they chose.',
     category: 'Officers',
   })
-  async setRole(signupId: unknown, role: unknown): Promise<ElementResult<unknown>> {
+  async setSpec(signupId: unknown, spec: unknown): Promise<ElementResult<unknown>> {
     const s = this.signups.find((x) => x.id === signupId);
-    if (!s || typeof role !== 'string' || !roleChoices(s).includes(role) || !s.characterId) {
+    if (!s || typeof spec !== 'string' || !specChoices(s).includes(spec)) {
       return failure({
         code: 'INVALID_PARAMETERS',
-        message: 'Give a signup and one of the roles they can play',
+        message: 'Give a signup and one of the specs they can play',
       });
     }
     this.roleMenuFor = null;
-    if (role === s.role)
-      return success(s, { reasoning: `${s.characterName} already plays ${roleLabel(role)}` });
-    const done = `${s.characterName} → ${roleLabel(role)}`;
-    const result = await this.change(
-      'signup-set',
-      {
-        eventId: this.raid?.id,
-        characterId: s.characterId,
-        status: s.status,
-        role,
-        alsoRoles: roleChoices(s).filter((r) => r !== role),
-      },
-      done,
-    );
-    // signup-set's own reasoning is about the answer ("accepted for …"), not the role.
-    if (result.success) this.say('success', done);
-    return result;
+    if (spec === s.spec) {
+      return success(s, { reasoning: `${s.characterName} already plays ${specLabel(spec)}` });
+    }
+    const ownSpec = s.signedUpSpec ?? s.spec;
+    const done =
+      spec === ownSpec
+        ? `${s.characterName} → ${specLabel(spec)}, as signed up`
+        : `${s.characterName} → ${specLabel(spec)} ${roleLabel(specRole(s, spec))}`;
+    // Their own spec clears the roster's (null): back as they signed up.
+    return this.change('roster-spec', { signupId, spec: spec === ownSpec ? null : spec }, done);
   }
 
   get declined(): TonightSignup[] {

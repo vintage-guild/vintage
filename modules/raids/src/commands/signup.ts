@@ -122,8 +122,17 @@ function writeSignup(deps: RaidsDeps, w: SignupWrite, at: number): Promise<Signu
     alsoRoles: w.alsoRoles,
   };
   if (w.existing) {
-    // Swapping characters or declining drops any roster spot; the leader re-places them.
-    const keepRoster = w.existing.characterId === w.character.id && w.status !== 'declined';
+    const sameCharacter = w.existing.characterId === w.character.id;
+    const specChanged = sameCharacter && w.existing.spec !== w.spec;
+    // Swapping characters or declining drops any roster spot, and so does a seated player
+    // changing their own spec (#411): the leader re-places them.
+    const dropSeat =
+      !sameCharacter ||
+      w.status === 'declined' ||
+      (specChanged && w.existing.roster === 'rostered');
+    // A leader's roster spec was for the old spec or character, or a seat that's gone.
+    const hadRosterSpec = (w.existing.rosterSpec ?? null) !== null;
+    const clearRosterSpec = hadRosterSpec && (dropSeat || specChanged);
     return deps.raids.updateSignup(w.guildId, w.existing.id, {
       ...snapshot,
       status: w.status,
@@ -131,7 +140,8 @@ function writeSignup(deps: RaidsDeps, w: SignupWrite, at: number): Promise<Signu
       ...(w.note === undefined ? {} : { note: w.note }),
       updatedAt: at,
       updatedBy: w.updatedBy,
-      ...(keepRoster ? {} : { roster: 'pending' as const, group: null }),
+      ...(dropSeat ? { roster: 'pending' as const, group: null } : {}),
+      ...(clearRosterSpec ? { rosterSpec: null, rosterRole: null } : {}),
     });
   }
   return deps.raids.insertSignup({

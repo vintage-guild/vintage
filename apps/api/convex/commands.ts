@@ -36,6 +36,7 @@ import {
 const TICK_TRIGGERS = new Set([
   'signup-set',
   'roster-move',
+  'roster-spec',
   'roster-bench',
   'roster-remove',
   'roster-approve',

@@ -9,6 +9,7 @@ import {
   rosterLock,
   rosterMove,
   rosterRemove,
+  rosterSpec,
   rosterUnlock,
 } from './roster';
 import { scheduleCreate, scheduleList, scheduleMaterialize, scheduleUpdate } from './schedule';
@@ -45,6 +46,7 @@ export const raidsCommands = [
   rosterDraft,
   rosterBench,
   rosterMove,
+  rosterSpec,
   rosterRemove,
   compSuggest,
   raidExportCheck,

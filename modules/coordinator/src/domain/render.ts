@@ -16,6 +16,8 @@ import {
   hasRosterDecision,
   type RaidEvent,
   rosteredSignups,
+  rosterRoleOf,
+  rosterSpecOf,
   type Signup,
   solveEventComp,
 } from '@vintage/raids/contract';
@@ -515,12 +517,13 @@ export function buildImportString(
       title: tick.event.name,
       startsAt: Math.floor(tick.event.startsAt / 1000),
     },
+    // The roster plays a leader's roster spec and role when set (#411).
     roster: going.map((s) => ({
       characterId: s.characterId,
       name: s.characterName,
       class: s.class,
-      spec: s.spec,
-      role: s.role,
+      spec: rosterSpecOf(s),
+      role: rosterRoleOf(s),
     })),
     // In pick order; past the cap, the last ones are left out rather than failing the import.
     bench: (withBench ? bench.slice(0, BENCH_MAX) : []).map((s) => ({

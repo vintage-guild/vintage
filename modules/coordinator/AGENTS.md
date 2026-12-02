@@ -103,6 +103,11 @@ and posts the final roster and addon import string. Maturity: **core**.
   server event (name, and "5-player dungeon: …" in its description). The size subtext says
   "40-person raid", "5-person dungeon". Raid titles stay unchanged so live cards and server events
   aren't all edited on deploy.
+- **The roster plays a leader's roster spec** (#411). The party draft, party post, and final
+  roster place and show seated players by `rosterRoleOf`/`rosterSpecOf` (the roster spec's icon),
+  and a changed player's line ends "· 🔄 Restoration healer (signed up Enhancement)"
+  (`rosterLine`). The signup post and Roster reply keep `line`: the player's own spec. The addon
+  import string's roster carries the roster spec and role.
 - **Missing buffs are for raids only.** `compFor` uses raids' `eventTemplate` (no requirements
   for other kinds), and the card also drops requirement gaps for non-raids. Role gaps show for
   every kind.

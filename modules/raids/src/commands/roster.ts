@@ -1,5 +1,6 @@
 import { error, success } from '@vintage/guild-kit';
 import type { GuildRank } from '@vintage/identity/contract';
+import { CLASSES, roleFor } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   groupDraft,
@@ -7,6 +8,8 @@ import {
   MAX_EVENT_SIZE,
   type RaidEvent,
   rosteredSignups,
+  rosterRoleOf,
+  rosterSpecOf,
   type Signup,
   solveEventComp,
 } from '../contract';
@@ -72,7 +75,13 @@ export const rosterUnlock = command({
 
 function draftedGroupsBySignup(selected: readonly Signup[], raidSize: number): Map<string, number> {
   const draft = groupDraft(
-    selected.map((s) => ({ id: s.id, role: s.role, group: s.group, class: s.class, spec: s.spec })),
+    selected.map((s) => ({
+      id: s.id,
+      role: rosterRoleOf(s),
+      group: s.group,
+      class: s.class,
+      spec: rosterSpecOf(s),
+    })),
     { raidSize, groupSize: GROUP_SIZE },
   );
   const groupBySignup = new Map<string, number>();
@@ -346,6 +355,84 @@ export const rosterMove = command({
       updatedBy: caller.memberId ?? caller.discordId ?? null,
     });
     return success(updated, { reasoning: `${signup.characterName} → group ${group}` });
+  },
+});
+
+/** "restoration" → "Restoration", "feral-tank" → "Feral (tank)": for messages. */
+const specWords = (spec: string) => {
+  const name = spec
+    .replace(/-tank$/, '')
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+  return spec.endsWith('-tank') ? `${name} (tank)` : name;
+};
+
+export const rosterSpec = command({
+  name: 'roster-spec',
+  description:
+    "Play a signed-up character as another spec for this raid's roster only (Enhancement → " +
+    'Restoration plays them as a healer). The spec must be one of their class whose role they ' +
+    'signed up for or said they also play. Their signup keeps what they chose; the party post ' +
+    'marks the change. spec null (or their own spec) puts them back as signed up.',
+  tier: 'leader',
+  mutation: true,
+  input: z.object({ signupId: z.string().min(1), spec: z.string().min(1).nullable() }),
+  handler: async ({ signupId, spec }, { caller, guildId, deps, now }) => {
+    const found = await liveSignup(deps, guildId, signupId);
+    if (found.failure) return found.failure;
+    const { signup } = found;
+    if (signup.status === 'declined') return declined(signup);
+    // Their own spec is the same as no roster spec: back as signed up.
+    const target = spec === null || spec === signup.spec ? null : spec;
+    if (target === null) {
+      if ((signup.rosterSpec ?? null) === null && (signup.rosterRole ?? null) === null) {
+        return success(signup, {
+          reasoning: `${signup.characterName} already plays ${specWords(signup.spec)}, as signed up`,
+        });
+      }
+      const updated = await deps.raids.updateSignup(guildId, signupId, {
+        rosterSpec: null,
+        rosterRole: null,
+        updatedAt: now(),
+        updatedBy: caller.memberId ?? caller.discordId ?? null,
+      });
+      return success(updated, {
+        reasoning: `${signup.characterName} plays ${specWords(signup.spec)} again, as signed up`,
+      });
+    }
+    const role = roleFor(signup.class, target);
+    if (role === undefined) {
+      const specs = Object.keys(CLASSES[signup.class]).map(specWords).join(', ');
+      return error('INVALID_SPEC', `"${target}" is not a ${signup.class} spec`, {
+        suggestion: `Pick one of ${specs}, or null to play them as they signed up`,
+        retryable: false,
+      });
+    }
+    const playable = [signup.role, ...signup.alsoRoles.filter((r) => r !== signup.role)];
+    if (!playable.includes(role)) {
+      return error('ROLE_NOT_OFFERED', `${signup.characterName} didn't sign up to play ${role}`, {
+        suggestion: `Pick a spec for ${playable.join(' or ')}; they can add roles they play to their signup`,
+        retryable: false,
+      });
+    }
+    if (signup.rosterSpec === target && signup.rosterRole === role) {
+      return success(signup, {
+        reasoning: `${signup.characterName} already plays ${specWords(target)}`,
+      });
+    }
+    // Only the roster's copy changes (#411): the signup's own spec, role, and alsoRoles stay.
+    const updated = await deps.raids.updateSignup(guildId, signupId, {
+      rosterSpec: target,
+      rosterRole: role,
+      updatedAt: now(),
+      updatedBy: caller.memberId ?? caller.discordId ?? null,
+    });
+    return success(updated, {
+      reasoning:
+        `${signup.characterName} plays ${specWords(target)} (${role}) for this raid; ` +
+        `signed up ${specWords(signup.spec)}`,
+    });
   },
 });
 

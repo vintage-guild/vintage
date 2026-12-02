@@ -29,6 +29,7 @@ import {
 } from '@vintage/discord-kit';
 import type { GuildRank } from '@vintage/identity/contract';
 import {
+  asRostered,
   competingGoingSignups,
   DEFAULT_TIMINGS,
   hasRoleTargets,
@@ -37,6 +38,9 @@ import {
   MAX_EVENT_SIZE,
   RANK_PRIORITY,
   type RaidEvent,
+  rosterChanged,
+  rosterRoleOf,
+  rosterSpecOf,
   type Signup,
   targetsOf,
 } from '@vintage/raids/contract';
@@ -119,6 +123,28 @@ function recruitMark(rank: GuildRank | null | undefined): string {
 function line(s: Signup, ranks?: ReadonlyMap<string, GuildRank | null>): string {
   const rank = ranks?.get(s.memberId);
   return `${specIcon(s)} ${s.characterName}${lateMark(s)}${recruitMark(rank)}`.trim();
+}
+
+/** "restoration" → "Restoration", "feral-tank" → "Feral (tank)". */
+function specName(spec: string): string {
+  const name = spec
+    .replace(/-tank$/, '')
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+  return spec.endsWith('-tank') ? `${name} (tank)` : name;
+}
+
+/**
+ * A seated player as the roster plays them (#411): the roster spec's icon, and when a leader
+ * changed their spec, "🔄 Restoration healer (signed up Enhancement)" so they see it at a glance.
+ * The signup card and Roster reply keep `line`, which shows what the player chose.
+ */
+function rosterLine(s: Signup, ranks?: ReadonlyMap<string, GuildRank | null>): string {
+  if (!rosterChanged(s)) return line(s, ranks);
+  const played = asRostered(s);
+  const role = played.role !== s.role ? ` ${played.role}` : '';
+  return `${line(played, ranks)} · 🔄 ${specName(played.spec)}${role} (signed up ${specName(s.spec)})`;
 }
 
 /** Sort within a role column: class first so icons cluster, then character name. */
@@ -282,9 +308,13 @@ function buildRoleColumns(
   targets: RoleTargets,
   ranks: ReadonlyMap<string, GuildRank | null>,
   event: RaidEvent,
+  { roster = false }: { roster?: boolean } = {},
 ): { fields: EmbedField[]; hidden: number } {
+  // The final roster places players by the role they play on it; the signup post by their own.
+  const roleOf = roster ? rosterRoleOf : (s: Signup) => s.role;
+  const show = roster ? rosterLine : line;
   if (!hasRoleTargets(targets)) {
-    const fitted = fitLines([...going].sort(byClassThenName).map((s) => line(s, ranks)));
+    const fitted = fitLines([...going].sort(byClassThenName).map((s) => show(s, ranks)));
     return {
       fields: [{ name: `Going ${countOf(going.length, event)}`, value: fitted.text }],
       hidden: fitted.hidden,
@@ -294,8 +324,8 @@ function buildRoleColumns(
   let hidden = 0;
   for (const row of ROLE_ROWS) {
     for (const [role, label] of row) {
-      const inRole = going.filter((s) => s.role === role).sort(byClassThenName);
-      const fitted = fitLines(inRole.map((s) => line(s, ranks)));
+      const inRole = going.filter((s) => roleOf(s) === role).sort(byClassThenName);
+      const fitted = fitLines(inRole.map((s) => show(s, ranks)));
       hidden += fitted.hidden;
       fields.push({
         name: header(role, label, inRole.length, targets),
@@ -592,18 +622,24 @@ function partyFields(
 ): EmbedField[] {
   const raidSize = event.size ?? MAX_EVENT_SIZE;
   const draft = groupDraft(
-    going.map((s) => ({ id: s.id, role: s.role, group: s.group, class: s.class, spec: s.spec })),
+    going.map((s) => ({
+      id: s.id,
+      role: rosterRoleOf(s),
+      group: s.group,
+      class: s.class,
+      spec: rosterSpecOf(s),
+    })),
     { raidSize, groupSize: GROUP_SIZE },
   );
   const byId = new Map(going.map((s) => [s.id, s]));
   const fields: EmbedField[] = draft.groups.map((g) => {
-    const lines = g.ids.map((id) => line(byId.get(id)!, ranks));
+    const lines = g.ids.map((id) => rosterLine(byId.get(id)!, ranks));
     const open = GROUP_SIZE - lines.length;
     for (let i = 0; i < open; i++) lines.push('— open —');
     return { name: `Group ${g.group}`, value: fitLines(lines).text, inline: true };
   });
   for (const g of draft.outOfRange) {
-    const lines = g.ids.map((id) => line(byId.get(id)!, ranks));
+    const lines = g.ids.map((id) => rosterLine(byId.get(id)!, ranks));
     fields.push({
       name: `Group ${g.group} (over size)`,
       value: fitLines(lines).text,
@@ -614,7 +650,7 @@ function partyFields(
     fields.push({
       name: `Over size (move to Standby) (${draft.overflow.length})`,
       value: fitLines(
-        draft.overflow.map((id) => line(byId.get(id)!, ranks)),
+        draft.overflow.map((id) => rosterLine(byId.get(id)!, ranks)),
         FIELD_MAX,
         ' · ',
       ).text,
@@ -786,7 +822,9 @@ export function renderFinalRoster(
 ): MessageData {
   const ranks = rankMap(members);
   const { going, bench } = finalRoster(tick, members);
-  const { fields } = buildRoleColumns(going, targetsOf(tick.event), ranks, tick.event);
+  const { fields } = buildRoleColumns(going, targetsOf(tick.event), ranks, tick.event, {
+    roster: true,
+  });
   const sortedBench = [...bench].sort(byStandbyOrder(ranks));
   fields.push({
     name: 'Standby',

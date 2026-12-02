@@ -813,6 +813,8 @@ describe('raids commands', () => {
           group: null,
           rosterSpec: null,
           rosterRole: null,
+          // For the coordinator's ops alert (#412).
+          specUnseat: { from: 'enhancement', to: 'elemental', group: 1 },
         });
       });
 
@@ -829,6 +831,8 @@ describe('raids commands', () => {
           roster: 'pending',
           rosterSpec: null,
         });
+        // Not seated, so nothing to tell the ops channel.
+        expect(deps.raids.signups.get(s.id)?.specUnseat ?? null).toBeNull();
       });
     });
 

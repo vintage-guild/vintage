@@ -359,6 +359,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           rosterSpec?: string | null;
           signedUpAt: number;
           spec: string;
+          specUnseat?: null | {
+            at: number;
+            from: string;
+            group: number | null;
+            to: string;
+          };
           status: "accepted" | "late" | "tentative" | "bench" | "declined";
           updatedAt: number;
           updatedBy?: string | null;
@@ -409,6 +415,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             rosterSpec?: string | null;
             signedUpAt?: number;
             spec?: string;
+            specUnseat?: null | {
+              at: number;
+              from: string;
+              group: number | null;
+              to: string;
+            };
             status?: "accepted" | "late" | "tentative" | "bench" | "declined";
             updatedAt?: number;
             updatedBy?: string | null;

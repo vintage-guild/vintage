@@ -66,6 +66,7 @@ import {
   renderOvercommittedNotice,
   renderPromotion,
   renderReminder,
+  renderSpecUnseatNotice,
   renderStepFailure,
   renderTentativeCheck,
   tidyDetail,
@@ -232,6 +233,8 @@ async function perform(
     }
     case 'approval-hold':
       return send(renderApprovalHoldNotice(tick, state.members));
+    case 'spec-unseat':
+      return send(renderSpecUnseatNotice(tick, action.signup));
     case 'overcap-approval':
       return send(renderOvercapApprovalNotice(tick, state.members));
     case 'overcommitted-notice':

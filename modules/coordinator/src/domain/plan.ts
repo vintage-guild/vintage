@@ -14,6 +14,8 @@
 //   lock           at the lock offset: signups lock. A raid waits for a leader to approve its
 //                  roster (party draft, Approve and post) first; until then signups stay open
 //   approval-hold  a raid at its lock offset with no approved roster: one notice to the leads
+//   spec-unseat-<signup>-<at>  a seated player's own spec change took them off the roster: one
+//                  notice to the ops channel per change (#412)
 //   final-roster   after lock, the roster to the signup channel
 //   import-string  after lock, the addon import string to the officer channel
 //   server-event   if `serverEvents`, once the post is up: a Discord server event for the raid;
@@ -121,6 +123,7 @@ export type PlannedAction =
       locked: boolean;
     }
   | { kind: 'approval-hold'; tick: TickEvent; rule: 'approval-hold'; target: string }
+  | { kind: 'spec-unseat'; tick: TickEvent; rule: string; target: string; signup: Signup }
   | { kind: 'overcap-approval'; tick: TickEvent; rule: 'overcap-approval'; target: string }
   | { kind: 'overcommitted-notice'; tick: TickEvent; rule: 'overcommitted-notice'; target: string }
   | {
@@ -335,6 +338,23 @@ function planDigest(
   return [
     { kind: 'digest', tick, rule: 'digest', target: leads, waiting: nonResponders(state, tick) },
   ];
+}
+
+/**
+ * One ops-channel notice per seated player whose own spec change took them off the roster
+ * (#412), keyed by the signup and when it happened, so a later change is told again.
+ */
+function planSpecUnseats(state: TickState, tick: TickEvent, done: Set<string>): PlannedAction[] {
+  const ops = state.config.opsChannelId;
+  if (!ops) return [];
+  const out: PlannedAction[] = [];
+  for (const signup of tick.signups) {
+    if (!signup.specUnseat) continue;
+    const rule = `spec-unseat-${signup.id}-${signup.specUnseat.at}`;
+    if (done.has(`${rule}|${ops}`)) continue;
+    out.push({ kind: 'spec-unseat', tick, rule, target: ops, signup });
+  }
+  return out;
 }
 
 function planChanges(
@@ -700,6 +720,7 @@ function planEvent(
     ...planReminderCleanup(tick, state.actions, done, now),
     ...planDigest(state, tick, done, now),
     ...planChanges(state, tick, done, now),
+    ...planSpecUnseats(state, tick, done),
     ...planParties(state, tick, done, now, partyDraftHash, partyPostHash),
     ...planTentativeChecks(state, tick, done, now),
     ...planLock(state, tick, done, now),

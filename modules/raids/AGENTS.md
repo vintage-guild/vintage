@@ -112,7 +112,9 @@ directly. Maturity: **core**.
   roster, and the addon import. The signup card, Roster reply, and digest keep the signup's own.
   In `signup-set`, a seated player changing their own spec is taken off the roster (`pending`,
   no group), like swapping characters or declining; a spec or character change, or any dropped
-  seat, also clears `rosterSpec` and `rosterRole`. The Tonight board's chip ▾ lists their own
+  seat, also clears `rosterSpec` and `rosterRole`. That spec-change unseat also writes
+  `specUnseat` (`at`, `from`, `to`, the group left), which the coordinator turns into one
+  ops-channel notice per `at` (#412). The Tonight board's chip ▾ lists their own
   spec and the specs for their other also-plays roles, and calls `roster-spec`; its ⋯ **Remove
   from roster** is `roster-move` with no group, and `roster-remove` (deleting the signup) is left
   to the assistant.

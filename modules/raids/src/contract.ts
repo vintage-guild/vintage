@@ -196,6 +196,14 @@ export const ROSTER_STATES = ['pending', 'rostered', 'benched'] as const;
 /** A leader's roster decision for a signup: not decided yet, in a group, or benched. */
 export type RosterState = (typeof ROSTER_STATES)[number];
 
+/** A seated player's own spec change that took them off the roster (#412). */
+export interface SpecUnseat {
+  at: number;
+  from: string;
+  to: string;
+  group: number | null;
+}
+
 /** One member's answer for one raid, with the character they bring (one signup per member). */
 export interface Signup {
   id: string;
@@ -234,6 +242,11 @@ export interface Signup {
   rosterSpec?: string | null;
   /** The role `rosterSpec` plays; null or absent plays the signup's own `role`. */
   rosterRole?: Role | null;
+  /**
+   * The last time this player's own spec change took them off the roster (#412): when, from and
+   * to which spec, and the group they left. The coordinator tells the ops channel once per `at`.
+   */
+  specUnseat?: SpecUnseat | null;
   /** Legacy queue flag (kept for stored rows; new signups always write false). */
   queued: boolean;
   /** Legacy queue promotion timestamp (kept for stored rows; new signups always write null). */

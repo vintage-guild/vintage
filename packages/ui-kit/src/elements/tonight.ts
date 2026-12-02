@@ -57,6 +57,11 @@ export interface TonightSignup {
    */
   signedUpSpec?: string;
   signedUpRole?: string;
+  /** The member, and who last changed the signup and when: for the change notice (#412). */
+  memberId?: string;
+  updatedBy?: string | null;
+  updatedAt?: number;
+  lateMinutes?: number | null;
 }
 
 /** Tank, healer, or DPS: the icon a chip shows. Melee and ranged share one; the spec says which. */
@@ -468,6 +473,45 @@ const ANSWER_WORDS: Record<string, string> = {
   declined: 'declined',
 };
 
+/** "Going", "Late 15m", "Tentative": an answer in the change notice. */
+const answerWords = (s: TonightSignup): string => {
+  const word = ANSWER_WORDS[s.status] ?? s.status;
+  const late = s.status === 'late' && s.lateMinutes ? ` ${s.lateMinutes}m` : '';
+  return `${word.charAt(0).toUpperCase()}${word.slice(1)}${late}`;
+};
+
+/**
+ * What changed in one signup, as the change notice says it (#412): "Isk: Going → Tentative",
+ * "Isk: Enhancement → Elemental, off the roster". Empty when nothing a leader needs to see did.
+ */
+export function describeSignupChange(prev: TonightSignup, next: TonightSignup): string {
+  const parts = [characterChange(prev, next), answerChange(prev, next), noteChange(prev, next)];
+  const said = parts.filter(Boolean);
+  if (said.length === 0) return '';
+  const offRoster = prev.roster === 'rostered' && next.roster !== 'rostered';
+  return `${prev.characterName}: ${said.join(', ')}${offRoster ? ', off the roster' : ''}`;
+}
+
+/** "now on Iskalt" for a character swap, or "Enhancement → Elemental" for their own spec. */
+function characterChange(prev: TonightSignup, next: TonightSignup): string {
+  if (prev.characterId !== next.characterId) return `now on ${next.characterName}`;
+  const from = prev.signedUpSpec ?? prev.spec;
+  const to = next.signedUpSpec ?? next.spec;
+  return from === to ? '' : `${titleCase(from)} → ${titleCase(to)}`;
+}
+
+/** "Going → Tentative", or "Late 5m → Late 30m". */
+function answerChange(prev: TonightSignup, next: TonightSignup): string {
+  const from = answerWords(prev);
+  const to = answerWords(next);
+  return from === to ? '' : `${from} → ${to}`;
+}
+
+/** A new or changed note, quoted; a cleared note isn't news. */
+function noteChange(prev: TonightSignup, next: TonightSignup): string {
+  return next.note && next.note !== prev.note ? `note: “${next.note}”` : '';
+}
+
 /** The confirm line for a removal, from the server's preview of the signup it would delete. */
 function removalSummary(s: Partial<TonightSignup> | undefined): string {
   const answer = s?.status ? (ANSWER_WORDS[s.status] ?? s.status) : '';
@@ -550,6 +594,18 @@ const template = html<VintageTonight>`
     ${when(
       (x) => Boolean(x.overSizeWarning),
       html<VintageTonight>`<p class="status error" part="over-size" role="alert">${(x) => x.overSizeWarning}</p>`,
+    )}
+    ${when(
+      (x) => x.changeNotices.length > 0,
+      html<VintageTonight>`
+        <div class="changes" part="changes" role="alert">
+          <p class="changes-head">Signups changed while you had this open</p>
+          <ul>
+            ${repeat((x) => x.changeNotices, html<string>`<li>${(line) => line}</li>`)}
+          </ul>
+          <button class="btn small" @click="${(x) => x.dismissChanges()}">Dismiss</button>
+        </div>
+      `,
     )}
 
     ${when(
@@ -1674,6 +1730,26 @@ const styles = css`
     font-weight: 600;
   }
 
+  .changes {
+    display: grid;
+    gap: var(--space-xs);
+    justify-items: start;
+    padding: var(--space-xs) var(--space-sm);
+    border: var(--border-width-thin) solid var(--color-accent-secondary);
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, var(--color-accent-secondary) 12%, transparent);
+  }
+
+  .changes-head {
+    margin: 0;
+    font-weight: 700;
+  }
+
+  .changes ul {
+    margin: 0;
+    padding-inline-start: 1.2rem;
+  }
+
   .role-options {
     display: flex;
     flex-wrap: wrap;
@@ -1822,6 +1898,14 @@ export class VintageTonight extends FASTElement {
   @attr({ mode: 'boolean' }) loading = false;
   /** Officers can record an export (`raid-export-record`); raid leaders only check it. */
   @attr({ attribute: 'can-record', mode: 'boolean' }) canRecord = false;
+  /** The viewer's member id: changes they make themselves aren't in the change notice (#412). */
+  @attr({ attribute: 'viewer-id' }) viewerId = '';
+  /** Signup changes by others since the board opened, until the leader dismisses them (#412). */
+  @observable changeNotices: string[] = [];
+  /** The signups the notice compares against: the last list seen for this raid. */
+  private noticeBase: { raidId: string; byId: Map<string, TonightSignup> } | null = null;
+  /** Signups this board removed itself, so their disappearance isn't announced. */
+  private removedHere = new Set<string>();
 
   @observable busy = false;
   @observable statusText = '';
@@ -2281,6 +2365,52 @@ export class VintageTonight extends FASTElement {
     return this.change('roster-spec', { signupId, spec: spec === ownSpec ? null : spec }, done);
   }
 
+  raidChanged(prev: TonightRaid | null, next: TonightRaid | null): void {
+    if (prev?.id === next?.id) return;
+    this.noticeBase = null;
+    this.changeNotices = [];
+  }
+
+  signupsChanged(): void {
+    this.noteSignupChanges();
+  }
+
+  loadingChanged(): void {
+    this.noteSignupChanges();
+  }
+
+  /**
+   * Compare the signups with the last list for this raid and add what others changed to the
+   * notice (#412). The first list after the raid loads is only the starting point.
+   */
+  noteSignupChanges(): void {
+    const raidId = this.raid?.id;
+    if (!raidId || this.loading) return;
+    const byId = new Map(this.signups.map((s) => [s.id, s]));
+    const base = this.noticeBase;
+    this.noticeBase = { raidId, byId };
+    if (!base || base.raidId !== raidId) return;
+    const changed = this.signups.map((next) => this.changeLine(base.byId.get(next.id), next));
+    const removed = [...base.byId.values()]
+      .filter((prev) => !byId.has(prev.id) && !this.removedHere.delete(prev.id))
+      .map((prev) => `${prev.characterName}'s signup was removed`);
+    const lines = [...changed, ...removed].filter(Boolean);
+    if (lines.length) this.changeNotices = [...this.changeNotices, ...lines];
+  }
+
+  /** One signup's line for the change notice, or '' when the viewer made it or nothing changed. */
+  private changeLine(prev: TonightSignup | undefined, next: TonightSignup): string {
+    if (this.viewerId && next.updatedBy === this.viewerId) return '';
+    if (!prev) return `${next.characterName} signed up: ${answerWords(next)}`;
+    if (prev.updatedAt !== undefined && prev.updatedAt === next.updatedAt) return '';
+    return describeSignupChange(prev, next);
+  }
+
+  /** Clear the change notice once the leader has read it. */
+  dismissChanges(): void {
+    this.changeNotices = [];
+  }
+
   get declined(): TonightSignup[] {
     return this.signups.filter((s) => !playing(s));
   }
@@ -2463,6 +2593,7 @@ export class VintageTonight extends FASTElement {
         this.say('error', describeError(result));
         return result;
       }
+      this.removedHere.add(pending.signupId);
       this.say('success', `Removed ${pending.name}`);
       this.$emit('tonight-changed');
       return result;

@@ -2,7 +2,7 @@ import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
 import { cleanup, mount, settle } from '../test-helpers';
-import type { TonightSignup, VintageTonight } from './tonight';
+import { describeSignupChange, type TonightSignup, type VintageTonight } from './tonight';
 import './tonight';
 
 let restore: CommandClient | undefined;
@@ -1175,3 +1175,100 @@ describe('vintage-tonight over-size and out-of-range groups', () => {
     expect(el.groupNumbers).toEqual([1, 2]);
   });
 });
+
+describe('vintage-tonight change notice (#412)', () => {
+  it('lists what others changed until dismissed, but not the first load or your own changes', async () => {
+    const el = await tonight();
+    el.viewerId = 'me';
+    const isk = signup('Isk', {
+      class: 'shaman',
+      spec: 'enhancement',
+      role: 'melee',
+      characterId: 'c-isk',
+      memberId: 'isk',
+      roster: 'rostered',
+      group: 2,
+      updatedAt: 1,
+      updatedBy: 'isk',
+    });
+    // A fresh raid: its first list is only the starting point.
+    el.raid = { ...el.raid!, id: 'e9' };
+    el.signups = [isk, signup('Mine', { updatedAt: 1, updatedBy: 'me' })];
+    await settle();
+    expect(el.changeNotices).toEqual([]);
+    expect(el.shadowRoot!.querySelector('[part="changes"]')).toBeNull();
+
+    // Isk changes their own spec and drops off the roster; you move your own signup.
+    el.signups = [
+      { ...isk, spec: 'elemental', role: 'ranged', roster: 'pending', group: null, updatedAt: 2 },
+      signup('Mine', { status: 'tentative', updatedAt: 2, updatedBy: 'me' }),
+    ];
+    await settle();
+    expect(el.changeNotices).toEqual(['Isk: Enhancement → Elemental, off the roster']);
+
+    // A late answer, a new signup, and a removal stack into the same notice.
+    el.signups = [
+      {
+        ...el.signups[0]!,
+        status: 'late',
+        lateMinutes: 15,
+        note: 'stuck at work',
+        updatedAt: 3,
+      },
+      signup('Newbie', { status: 'tentative', updatedAt: 3, updatedBy: 'newbie' }),
+    ];
+    await settle();
+    expect(el.changeNotices).toEqual([
+      'Isk: Enhancement → Elemental, off the roster',
+      'Isk: Going → Late 15m, note: “stuck at work”',
+      'Newbie signed up: Tentative',
+      "Mine's signup was removed",
+    ]);
+    expect(text(el, 'changes')).toContain('Signups changed while you had this open');
+
+    const dismiss = [...el.shadowRoot!.querySelectorAll('[part="changes"] button')][0]!;
+    (dismiss as HTMLButtonElement).click();
+    await settle();
+    expect(el.changeNotices).toEqual([]);
+    expect(el.shadowRoot!.querySelector('[part="changes"]')).toBeNull();
+  });
+
+  it('starts over on another raid, and ignores group moves and roster spec changes', async () => {
+    const el = await tonight();
+    const isk = signup('Isk', {
+      class: 'shaman',
+      spec: 'enhancement',
+      role: 'melee',
+      updatedAt: 1,
+    });
+    el.signups = [isk];
+    await settle();
+    el.dismissChanges();
+    el.signups = [
+      {
+        ...isk,
+        roster: 'rostered',
+        group: 1,
+        spec: 'restoration',
+        role: 'healer',
+        signedUpSpec: 'enhancement',
+        signedUpRole: 'melee',
+        updatedAt: 2,
+      },
+    ];
+    await settle();
+    expect(el.changeNotices).toEqual([]);
+
+    el.raid = { ...el.raid!, id: 'e2' };
+    el.signups = [signup('Other', { updatedAt: 5 })];
+    await settle();
+    expect(el.changeNotices).toEqual([]);
+  });
+
+  it('describes a character swap', () => {
+    const prev = signup('Isk', { characterId: 'c1', status: 'accepted' });
+    const next = signup('Iskalt', { characterId: 'c2', status: 'accepted' });
+    expect(describeSignupChange(prev, next)).toBe('Isk: now on Iskalt');
+  });
+});
+

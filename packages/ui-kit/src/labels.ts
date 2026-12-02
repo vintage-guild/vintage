@@ -49,6 +49,11 @@ const RULE_WORDS: [prefix: string, done: string, todo: string][] = [
   ['lock', 'Locked the roster', 'Lock the roster'],
   ['approval-hold', 'Asked the leads to approve the roster', 'Ask the leads to approve the roster'],
   [
+    'spec-unseat',
+    'Told ops a seated player changed spec and left the roster',
+    'Tell ops a seated player changed spec and left the roster',
+  ],
+  [
     'unapproved-notice',
     'Told the leads the roster went out unapproved',
     'Tell the leads the roster went out unapproved',

@@ -168,6 +168,36 @@ describe('runTick', () => {
     expect(discord.sent.filter((s) => s.kind === 'edit')).toHaveLength(1);
   });
 
+  it("tells the ops channel once when a seated player's own spec change unseats them (#412)", async () => {
+    await tick(START - 100 * HOUR); // the signup post goes up first
+    const at = START - 99 * HOUR;
+    signups = [
+      signup('aeryn', {
+        class: 'shaman',
+        spec: 'elemental',
+        role: 'ranged',
+        specUnseat: { at, from: 'enhancement', to: 'elemental', group: 2 },
+      }),
+    ];
+    await tick(START - 98 * HOUR);
+    await tick(START - 97 * HOUR);
+    const notices = discord.sent.filter((s) => s.to === OPS && s.kind === 'post');
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.message.content).toContain(
+      '**Aeryn** changed their spec from Enhancement to Elemental for **MC nights**',
+    );
+    expect(notices[0]!.message.content).toContain('is off the roster (was in Group 2)');
+    expect((await statuses())[`spec-unseat-signup-aeryn-${at}|${OPS}`]).toBe('sent');
+
+    // A later change is told again.
+    const later = START - 96 * HOUR;
+    signups = [
+      { ...signups[0]!, specUnseat: { at: later, from: 'elemental', to: 'enhancement', group: 1 } },
+    ];
+    await tick(START - 95 * HOUR);
+    expect(discord.sent.filter((s) => s.to === OPS && s.kind === 'post')).toHaveLength(2);
+  });
+
   it('edits the post when the raid notes change', async () => {
     await tick(START - 100 * HOUR);
     event = { ...event, notes: 'Fire resist and flasks.' };

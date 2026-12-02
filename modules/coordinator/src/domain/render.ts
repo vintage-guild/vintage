@@ -460,6 +460,35 @@ export function renderApprovalHoldNotice(tick: TickEvent, members: TickMember[])
   };
 }
 
+/** "restoration" → "Restoration", "feral-tank" → "Feral (tank)". */
+function specWords(spec: string): string {
+  const name = spec
+    .replace(/-tank$/, '')
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+  return spec.endsWith('-tank') ? `${name} (tank)` : name;
+}
+
+/**
+ * Ops-channel notice when a seated player's own spec change took them off the roster (#412):
+ * who, from and to which spec, the group they left, and that they're back in Unassigned.
+ */
+export function renderSpecUnseatNotice(tick: TickEvent, signup: Signup): MessageData {
+  const change = signup.specUnseat;
+  const from = change ? specWords(change.from) : 'their spec';
+  const to = specWords(change?.to ?? signup.spec);
+  const left = change?.group ? ` (was in Group ${change.group})` : '';
+  return {
+    content: (
+      `**${signup.characterName}** changed their spec from ${from} to ${to} for ` +
+      `**${eventTitle(tick.event)}**, ${when(tick.event.startsAt)}, and is off the roster${left}. ` +
+      "They're back in Unassigned until a raid leader places them again."
+    ).slice(0, MAX_CONTENT),
+    allowed_mentions: { parse: [] },
+  };
+}
+
 /**
  * Leads-channel notice at lock when explicitly seated players exceed `event.size`:
  * the public final roster is held until seated count fits the cap.

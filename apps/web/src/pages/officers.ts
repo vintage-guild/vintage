@@ -435,6 +435,7 @@ const template = html<Page>`
             <vintage-tonight
               time-zone="${() => preferredTimeZone() ?? ''}"
               ?can-record="${(x) => x.canEditRecruiting}"
+              viewer-id="${() => currentSession()?.memberId ?? ''}"
               :raid="${(x) => x.raid}"
               :signups="${(x) => x.signups}"
               :targets="${(x) => x.targets}"

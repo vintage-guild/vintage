@@ -112,9 +112,10 @@ directly. Maturity: **core**.
   roster, and the addon import. The signup card, Roster reply, and digest keep the signup's own.
   In `signup-set`, a seated player changing their own spec is taken off the roster (`pending`,
   no group), like swapping characters or declining; a spec or character change, or any dropped
-  seat, also clears `rosterSpec` and `rosterRole`. The Tonight board's chip ▾ lists those specs
-  and calls `roster-spec`; its ⋯ **Remove from roster** is `roster-move` with no group, and
-  `roster-remove` (deleting the signup) is left to the assistant.
+  seat, also clears `rosterSpec` and `rosterRole`. The Tonight board's chip ▾ lists their own
+  spec and the specs for their other also-plays roles, and calls `roster-spec`; its ⋯ **Remove
+  from roster** is `roster-move` with no group, and `roster-remove` (deleting the signup) is left
+  to the assistant.
 - **`signup-suggest`** (friend, read-only) guesses the character in `domain/guess.ts`: this
   raid's signup, then the main, then (only with no main) the one brought most in the member's
   last `SERIES_WINDOW` (5) raids for the same schedule (one-offs: the same instance; recorded

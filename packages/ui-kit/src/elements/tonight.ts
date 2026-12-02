@@ -67,14 +67,17 @@ const roleKind = (role: string): 'tank' | 'healer' | 'dps' =>
 const CLASS_SPECS: Readonly<Record<string, Readonly<Record<string, string>> | undefined>> = CLASSES;
 
 /**
- * The specs a chip can switch to for this raid's roster (#411): their class's specs whose role
- * they signed up for or said they also play, in the class's order. The signup itself never changes.
+ * The specs a chip can switch to for this raid's roster (#411), in the class's order: the spec
+ * they signed up as, and their class's specs for the other roles they said they also play (a
+ * mage has nothing to switch to). The signup itself never changes.
  */
 const specChoices = (s: TonightSignup): string[] => {
   const specs = CLASS_SPECS[s.class];
-  if (!specs) return [s.spec];
-  const roles = new Set([s.signedUpRole ?? s.role, ...(s.alsoRoles ?? [])]);
-  return Object.keys(specs).filter((spec) => roles.has(specs[spec] ?? ''));
+  const own = s.signedUpSpec ?? s.spec;
+  if (!specs?.[own]) return [s.spec];
+  const ownRole = s.signedUpRole ?? s.role;
+  const others = new Set((s.alsoRoles ?? []).filter((r) => r !== ownRole));
+  return Object.keys(specs).filter((spec) => spec === own || others.has(specs[spec] ?? ''));
 };
 
 /** The role a spec plays for a class, or the chip's own role when unknown. */

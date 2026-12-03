@@ -6,11 +6,7 @@
 // - All other seat/Standby/answer/switch/removal/absence changes batch into one post per tick.
 // Pure: data in, diff + MessageData out.
 import { hasSplitDpsTargets, type RoleTargets, type TargetRole } from '@vintage/comp-solver';
-import {
-  discordTimestamp,
-  type MessageData,
-  TimestampStyle,
-} from '@vintage/discord-kit';
+import { discordTimestamp, type MessageData, TimestampStyle } from '@vintage/discord-kit';
 import type { GuildRank } from '@vintage/identity/contract';
 import {
   RANK_PRIORITY,
@@ -665,13 +661,7 @@ export function renderLockOpenSeats(
   const when = discordTimestamp(tick.event.startsAt, TimestampStyle.SHORT_DATE_TIME);
   const seatWord = openSeats === 1 ? 'seat' : 'seats';
   const rankById = new Map(members.map((m) => [m.memberId, m.rank]));
-  const { lines: gapLines, listedIds } = collectRoleGapLines(
-    tick,
-    going,
-    bench,
-    rankById,
-    members,
-  );
+  const { lines: gapLines, listedIds } = collectRoleGapLines(tick, going, bench, rankById, members);
   const headline =
     reason === 'grew'
       ? `**${cardTitle(tick.event)}** (${when}) now has **${openSeats} open ${seatWord}** (${going.length}/${tick.event.size}).`

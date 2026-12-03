@@ -1,7 +1,8 @@
 // Party draft: tanks in Group 1, melee in the next groups, the healers together with the Shadow
 // Priest (whose Dark Inspiration lifts the party's Spirit), then ranged; any group a leader
-// already set with roster-move stays. Pure and deterministic. The comp-rules plan replaces the
-// fixed Shadow Priest rule with officer-editable priorities.
+// already set with roster-move stays, even one holding more than five (#410). Pure and
+// deterministic. The comp-rules plan replaces the fixed Shadow Priest rule with officer-editable
+// priorities.
 import type { Role } from '@vintage/wow-data';
 
 export interface GroupMember {
@@ -22,12 +23,17 @@ export interface PartyGroup {
 export interface GroupDraftResult {
   /** Map of signup id -> assigned group number (1..groupCount, or > groupCount for preserved out-of-range groups). */
   assignments: Map<string, number>;
-  /** Groups 1..groupCount in order, each with up to `groupSize` member ids. */
+  /** Groups 1..groupCount in order, each with up to `groupSize` member ids (more in `overSize`). */
   groups: PartyGroup[];
   /** Leader-assigned groups past `groupCount` (e.g., Group 6 after shrinking 40 -> 20), preserved instead of dropped. */
   outOfRange: PartyGroup[];
   /** Seated member ids that did not fit into any group 1..groupCount (past raid capacity). */
   overflow: string[];
+  /**
+   * Groups 1..groupCount holding more than `groupSize`, because a leader placed more there. The
+   * draft keeps them as placed; approving or locking refuses until they're back to `groupSize`.
+   */
+  overSize: number[];
 }
 
 function keepPresetGroups(
@@ -35,7 +41,6 @@ function keepPresetGroups(
   buckets: GroupMember[][],
   outOfRangeBuckets: Map<number, GroupMember[]>,
   assignments: Map<string, number>,
-  groupSize: number,
 ): GroupMember[] {
   const unassigned: GroupMember[] = [];
   for (const m of members) {
@@ -47,11 +52,7 @@ function keepPresetGroups(
       continue;
     }
     const valid =
-      m.group !== null &&
-      Number.isInteger(m.group) &&
-      m.group >= 1 &&
-      m.group <= buckets.length &&
-      buckets[m.group - 1]!.length < groupSize;
+      m.group !== null && Number.isInteger(m.group) && m.group >= 1 && m.group <= buckets.length;
     if (valid && m.group !== null) {
       buckets[m.group - 1]!.push(m);
       assignments.set(m.id, m.group);
@@ -68,7 +69,7 @@ const isShadowPriest = (m: GroupMember) =>
 
 /**
  * Draft raid parties (groups 1..N, 5 per group by default).
- * 1. Keeps leader-set groups (when in range and the group has room).
+ * 1. Keeps leader-set groups when in range, even past `groupSize` (reported in `overSize`).
  * 2. Tanks fill from Group 1, then melee from the first group with room.
  * 3. Healers fill together from the first empty group, so they share party buffs. Each healer
  *    group of up to four starts with a Shadow Priest while there are any; spare ones are ranged.
@@ -84,7 +85,7 @@ export function groupDraft(
   const outOfRangeBuckets = new Map<number, GroupMember[]>();
   const assignments = new Map<string, number>();
 
-  const unassigned = keepPresetGroups(members, buckets, outOfRangeBuckets, assignments, groupSize);
+  const unassigned = keepPresetGroups(members, buckets, outOfRangeBuckets, assignments);
   const overflow: string[] = [];
   /** Seats `m` in the first group with room, looking from `from` and wrapping to Group 1. */
   const place = (m: GroupMember, from = 0) => {
@@ -126,5 +127,6 @@ export function groupDraft(
     groups: buckets.map((b, i) => ({ group: i + 1, ids: b.map((m) => m.id) })),
     outOfRange,
     overflow,
+    overSize: buckets.flatMap((b, i) => (b.length > groupSize ? [i + 1] : [])),
   };
 }

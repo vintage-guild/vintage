@@ -349,6 +349,30 @@ describe('raid cards', () => {
     expect(melee?.value).toContain('Isk');
   });
 
+  it('shows a group past five as over and disables Approve and post (#410)', () => {
+    const base = fullRaid();
+    const signups: Signup[] = base.signups.slice(0, 7).map((s, i) => ({
+      ...s,
+      status: 'accepted',
+      roster: 'rostered',
+      group: i < 6 ? 1 : 2,
+    }));
+    const draft = renderPartyDraft(
+      { event: { ...event, size: 10 }, timings: DEFAULT_TIMINGS, signups },
+      [],
+    );
+    expectWithinLimits(draft);
+    const groups = (draft.embeds![0] as Embed).fields!.map((f) => f.name);
+    expect(groups).toContain('Group 1 (6/5, over)');
+    expect(groups).toContain('Group 2');
+    expect(messageText(draft)).toContain('Group 1 has 6 of 5 — move someone out before approving');
+    const row = draft.components?.[0] as {
+      components: { custom_id?: string; disabled?: boolean }[];
+    };
+    const approveBtn = row.components.find((c) => c.custom_id?.startsWith('party-approve:'));
+    expect(approveBtn?.disabled).toBe(true);
+  });
+
   it('disables Approve and post on party draft when overcommitted (seated > size) (#345)', () => {
     const smallEvent: RaidEvent = {
       ...event,

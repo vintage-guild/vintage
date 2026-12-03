@@ -382,6 +382,18 @@ parity('raidsStore', createMemoryRaidsStore, raidsStore, (setup) => {
       expect(ended.endedAt).toBe(2000);
       expect(await s.listAbsences(GUILD_A, { activeOnly: true })).toEqual([]);
       expect(await s.listAbsences(GUILD_A, { activeOnly: false })).toHaveLength(1);
+
+      // Raid types (#418)
+      const zg = { guildId: GUILD_A, size: 20, bosses: 10, createdBy: 'm1', createdAt: 1000 };
+      await s.insertRaidType({ ...zg, name: 'Zul’Gurub' });
+      const mc = await s.insertRaidType({ ...zg, name: 'Molten Core', size: 40 });
+      expect(mc).toMatchObject({ guildId: GUILD_A, name: 'Molten Core', size: 40, bosses: 10 });
+      expect(typeof mc.id).toBe('string');
+      expect((await s.listRaidTypes(GUILD_A)).map((t) => t.name)).toEqual([
+        'Molten Core',
+        'Zul’Gurub',
+      ]);
+      expect(await s.listRaidTypes(GUILD_B)).toEqual([]);
     });
   });
 });

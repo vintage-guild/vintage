@@ -3926,6 +3926,51 @@
       }
     },
     {
+      "name": "raid-type-add",
+      "description": "Add a raid type (#418): a name, its seats (10, 20, or 40), and how many bosses it has. Names are unique, ignoring case, spacing, and apostrophe style, including the built-in launch raids. Raid leaders and officers.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 40
+          },
+          "bosses": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "bosses"
+        ]
+      }
+    },
+    {
+      "name": "raid-type-list",
+      "description": "List the raid types events can use (#418): the built-in launch raids and any the guild added, each with its name, seats, and boss count. Built-ins come first; each group by seats, then name.",
+      "tier": "member",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
       "name": "raid-update",
       "description": "Update a raid after it exists: move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), or change its comp roleTargets (null resets to the kind default). Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.",
       "tier": "leader",

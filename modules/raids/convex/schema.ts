@@ -228,6 +228,16 @@ export const absenceFields = {
   endedAt: v.union(v.number(), v.null()),
 };
 
+// A raid type a leader added (#418); the launch raids are built in and never stored.
+export const raidTypeFields = {
+  guildId: v.string(),
+  name: v.string(),
+  size: v.number(),
+  bosses: v.number(),
+  createdBy: v.string(),
+  createdAt: v.number(),
+};
+
 // Every table carries guildId and is read through a guild-scoped index.
 export default defineSchema({
   schedules: defineTable(scheduleFields).index('by_guild', ['guildId']),
@@ -249,4 +259,5 @@ export default defineSchema({
   absences: defineTable(absenceFields)
     .index('by_guild', ['guildId'])
     .index('by_guild_member', ['guildId', 'memberId']),
+  raidTypes: defineTable(raidTypeFields).index('by_guild', ['guildId']),
 });

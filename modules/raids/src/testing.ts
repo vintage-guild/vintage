@@ -10,6 +10,7 @@ import {
   type RaidEvent,
   type RaidRecord,
   type RaidsEvents,
+  type RaidTypeRecord,
   type Schedule,
   SHORT_CODE_MAX_RETRIES,
   type Signup,
@@ -31,6 +32,7 @@ export function createMemoryRaidsStore(): RaidsStore & {
   records: Map<string, RaidRecord>;
   attendance: Map<string, RaidAttendance>;
   absences: Map<string, Absence>;
+  raidTypes: Map<string, RaidTypeRecord>;
 } {
   const schedules = new Map<string, Schedule>();
   const events = new Map<string, RaidEvent>();
@@ -38,6 +40,7 @@ export function createMemoryRaidsStore(): RaidsStore & {
   const records = new Map<string, RaidRecord>();
   const attendance = new Map<string, RaidAttendance>();
   const absences = new Map<string, Absence>();
+  const raidTypes = new Map<string, RaidTypeRecord>();
   let seq = 0;
   const id = (prefix: string) => `${prefix}_${++seq}`;
   const inGuild = <T extends { guildId: string }>(value: T | undefined, guildId: string) =>
@@ -54,6 +57,7 @@ export function createMemoryRaidsStore(): RaidsStore & {
     records,
     attendance,
     absences,
+    raidTypes,
     async listSchedules(guildId, filter = {}) {
       return [...schedules.values()]
         .filter(
@@ -220,6 +224,17 @@ export function createMemoryRaidsStore(): RaidsStore & {
       const updated = { ...must(inGuild(absences.get(absenceId), guildId), 'absence'), endedAt };
       absences.set(absenceId, updated);
       return updated;
+    },
+
+    async listRaidTypes(guildId) {
+      return [...raidTypes.values()]
+        .filter((t) => t.guildId === guildId)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async insertRaidType(input) {
+      const raidType = { ...input, id: id('raidType') };
+      raidTypes.set(raidType.id, raidType);
+      return raidType;
     },
   };
 }

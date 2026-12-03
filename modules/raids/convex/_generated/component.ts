@@ -168,6 +168,29 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         Name
       >;
     };
+    raidTypes: {
+      insert: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          bosses: number;
+          createdAt: number;
+          createdBy: string;
+          guildId: string;
+          name: string;
+          size: number;
+        },
+        any,
+        Name
+      >;
+      list: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string },
+        any,
+        Name
+      >;
+    };
     records: {
       attendance: FunctionReference<
         "query",

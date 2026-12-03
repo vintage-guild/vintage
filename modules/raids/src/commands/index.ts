@@ -2,6 +2,7 @@ import { absenceAdd, absenceList, absenceRemove, absenceWeeklySet } from './abse
 import { compSuggest } from './comp';
 import { attendanceList, raidExportCheck, raidExportRecord } from './export';
 import { raidCancel, raidComplete, raidCreate, raidGet, raidList, raidUpdate } from './raid';
+import { raidTypeAdd, raidTypeList } from './raid-type';
 import {
   rosterApprove,
   rosterBench,
@@ -56,4 +57,6 @@ export const raidsCommands = [
   absenceWeeklySet,
   absenceRemove,
   absenceList,
+  raidTypeList,
+  raidTypeAdd,
 ] as const;

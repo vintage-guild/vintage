@@ -83,6 +83,17 @@ export {
   sizesText,
   targetsOf,
 } from './domain/kinds';
+export {
+  BUILT_IN_RAID_TYPES,
+  findRaidType,
+  mergeRaidTypes,
+  RAID_TYPE_BOSSES_MAX,
+  RAID_TYPE_NAME_MAX,
+  RAID_TYPE_SIZES,
+  type RaidType,
+  type RaidTypeRecord,
+  raidTypeKey,
+} from './domain/raid-types';
 export { nextOccurrence } from './domain/recurrence';
 export {
   generateShortCode,
@@ -530,6 +541,8 @@ export const RAIDS_COMMANDS = [
   'absence-weekly-set',
   'absence-remove',
   'absence-list',
+  'raid-type-list',
+  'raid-type-add',
 ] as const;
 export type RaidsCommandName = (typeof RAIDS_COMMANDS)[number];
 

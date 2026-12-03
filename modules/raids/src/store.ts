@@ -10,6 +10,7 @@ import type {
   RaidRecord,
   RaidStatus,
   RaidsEvents,
+  RaidTypeRecord,
   Schedule,
   Signup,
 } from './contract';
@@ -79,6 +80,10 @@ export interface RaidsStore {
   insertAbsence(absence: Omit<Absence, 'id'>): Promise<Absence>;
   /** Soft-close an absence by setting `endedAt`. */
   endAbsence(guildId: string, absenceId: string, endedAt: number): Promise<Absence>;
+
+  /** Raid types the guild added (#418), sorted by name. The built-in launch raids aren't stored. */
+  listRaidTypes(guildId: string): Promise<RaidTypeRecord[]>;
+  insertRaidType(raidType: Omit<RaidTypeRecord, 'id'>): Promise<RaidTypeRecord>;
 }
 
 /**

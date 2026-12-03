@@ -222,6 +222,9 @@ export function raidsStore(ctx: Ctx): RaidsStore {
     insertAbsence: (absence) => writable(ctx).runMutation(raids.absences.insert, absence),
     endAbsence: (guildId, absenceId, endedAt) =>
       writable(ctx).runMutation(raids.absences.end, { guildId, absenceId, endedAt }),
+
+    listRaidTypes: (guildId) => ctx.runQuery(raids.raidTypes.list, { guildId }),
+    insertRaidType: (raidType) => writable(ctx).runMutation(raids.raidTypes.insert, raidType),
   };
 }
 

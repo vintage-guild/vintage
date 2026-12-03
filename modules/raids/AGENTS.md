@@ -13,12 +13,13 @@ directly. Maturity: **core**.
 | `src/domain/clock.ts` | Pure: `resolveGuildClock` (first active schedule's zone and start time, else first schedule's, else Chicago / 20:00) |
 | `src/domain/comp.ts` | Pure: `RANK_PRIORITY`, `solveEventComp` (shared by `comp-suggest`, `roster-approve`, coordinator cards/lock, and Discord signup replies), and `hasRosterDecision` (true once a leader/officer decision applies, so capacity alone never sits anyone before that) |
 | `src/domain/absence.ts` | Pure: `absenceCovers`, `resolveAbsenceCoverage` (`away` beats `late`), `excusedAtLock`, calendar date validation |
+| `src/domain/raid-types.ts` | Pure: the built-in launch raid types (from progress's `LAUNCH_RAIDS`), `mergeRaidTypes`, `findRaidType`, `raidTypeKey` (#418) |
 | `src/domain/export-check.ts` | Pure: an addon export (`@vintage/bridge-format` `raid-export`) matched to a raid's signups by name, with or without the realm |
 | `src/domain/export-record.ts` | Pure: the attendance, drops, kills (matched to progress bosses), and boss tally `raid-export-record` stores from a checked export |
 | `src/store.ts` | `RaidsStore` port, `RaidsMembers` (what raids reads from identity), `RaidsEventSink`, `RaidsLoot` (where recorded drops go: the loot module), `RaidsProgress` (where kills go: progress's `kill-record`), `RaidsDeps`, `command` |
-| `src/commands/` | `schedule-*`, `raid-*`, `signup-*`, `roster-*`, `comp-suggest`, `raid-export-check` (read-only: an addon export matched to its raid), `raid-export-record`, `attendance-list` (#29), and `absence-*` |
+| `src/commands/` | `schedule-*`, `raid-*`, `signup-*`, `roster-*`, `comp-suggest`, `raid-export-check` (read-only: an addon export matched to its raid), `raid-export-record`, `attendance-list` (#29), `absence-*`, and `raid-type-*` (#418) |
 | `src/testing.ts` | Memory store, members, and a recording event sink, same behavior as the component |
-| `convex/` | The `raids` Convex component: `schedules`, `raidEvents`, `signups`, `raidRecords`, `attendance`, `absences` tables |
+| `convex/` | The `raids` Convex component: `schedules`, `raidEvents`, `signups`, `raidRecords`, `attendance`, `absences`, `raidTypes` tables |
 
 ## Rules
 
@@ -166,6 +167,13 @@ directly. Maturity: **core**.
   record. The record keeps `bosses` (`RecordBosses`: bosses killed out of the matched raid's
   total, wipes, first pull and last attempt end) for the coordinator's summary; null without
   attempts, and for rows from before #221 (optional in the schema, the mapper fills it).
+- **Raid types** (#418, [raid-types](../../docs/features/active/raid-types/raid-types.plan.md)):
+  a name, seats (`RAID_TYPE_SIZES`: 10/20/40), and a boss count. The launch raids are built in
+  from progress's `LAUNCH_RAIDS` and never stored; `raidTypes` holds only what leaders add.
+  `raid-type-list` (member) returns built-ins first, then the guild's, each by seats then name;
+  `raid-type-add` (leader) refuses other sizes (`SIZE_NOT_ALLOWED`), a name that matches any type
+  ignoring case, spacing, and apostrophe style (`RAID_TYPE_EXISTS`), and more than 50
+  (`RAID_TYPE_LIMIT`). Events still store `instance` as free text; nothing links them to a type yet.
 - **Leaders override** (tier `leader`): signing up anyone's character, changing locked raids,
   and every `roster-*` command. `raid-cancel` and `roster-remove` are destructive (confirm flow).
 - **Events:** `signup-changed` on every real change (not on a no-op re-answer) and on removal

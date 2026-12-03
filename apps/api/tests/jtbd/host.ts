@@ -372,6 +372,9 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           lock: async (_g, eventId) => {
             await ok(system, 'roster-lock', { eventId });
           },
+          draft: async (_g, eventId) => {
+            await ok(system, 'roster-draft', { eventId });
+          },
           createForRaidNight: async (g, raidNightId, raid, detail) => {
             const created = await ok<{ id: string }>(system, 'raid-create', raid);
             await coordinator.updateRaidNight(g, raidNightId, {

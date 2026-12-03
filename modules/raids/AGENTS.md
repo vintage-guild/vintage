@@ -64,7 +64,9 @@ directly. Maturity: **core**.
   until a leader explicitly seats or benches it — standby is never assigned automatically, only
   self-selected (`status: 'bench'`) or an officer's call. `roster-move` blocks seating a new
   player past `event.size` (`ROSTER_FULL`) while still letting leaders move already-seated
-  players into valid groups; `group: null` takes someone out of their group or Standby, back to
+  players into valid groups, any number to a group (#410: a sixth is allowed mid-swap;
+  `roster-approve` refuses `GROUP_OVER_SIZE` until every group has `PARTY_SIZE` or fewer, and
+  `overSizeGroups` names them); `group: null` takes someone out of their group or Standby, back to
   `pending`. `roster-draft` (leader, the Tonight board's **Generate groups**)
   seats `solveEventComp`'s pick into `groupDraft` groups without approving or posting: anyone a
   leader already placed keeps their group, and going signups the comp leaves out stay `pending`,

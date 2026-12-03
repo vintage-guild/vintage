@@ -64,6 +64,38 @@ export function competingGoingSignups(signups: readonly Signup[]): Signup[] {
   );
 }
 
+/** Seats in a party group. A leader may go past it while building groups (#410). */
+export const PARTY_SIZE = 5;
+
+/** A party group holding more than `PARTY_SIZE` rostered players. */
+export interface OverSizeGroup {
+  group: number;
+  count: number;
+}
+
+/**
+ * Party groups with more than `PARTY_SIZE` rostered players, lowest group first. A leader can
+ * overfill a group mid-swap; approving refuses and the public party post holds until it's fixed.
+ */
+export function overSizeGroups(signups: readonly Signup[]): OverSizeGroup[] {
+  const counts = new Map<number, number>();
+  for (const s of rosteredSignups(signups)) {
+    if (s.group !== null) counts.set(s.group, (counts.get(s.group) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .filter(([, count]) => count > PARTY_SIZE)
+    .sort(([a], [b]) => a - b)
+    .map(([group, count]) => ({ group, count }));
+}
+
+/** "Group 3 has 6" or "Groups 2 and 5 have 6 and 7": for error and notice text. */
+export function describeOverSizeGroups(groups: readonly OverSizeGroup[]): string {
+  if (groups.length === 1) return `Group ${groups[0]!.group} has ${groups[0]!.count}`;
+  const list = (xs: string[]) =>
+    xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+  return `Groups ${list(groups.map((g) => String(g.group)))} have ${list(groups.map((g) => String(g.count)))}`;
+}
+
 /** True when explicitly rostered signups exceed `event.size`. */
 export function isRosterOvercommitted(
   event: Pick<RaidEvent, 'size'>,

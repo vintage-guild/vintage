@@ -3,9 +3,12 @@ import type { GuildRank } from '@vintage/identity/contract';
 import { CLASSES, roleFor } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
+  describeOverSizeGroups,
   groupDraft,
   kindNoun,
   MAX_EVENT_SIZE,
+  overSizeGroups,
+  PARTY_SIZE,
   type RaidEvent,
   rosteredSignups,
   rosterRoleOf,
@@ -16,7 +19,7 @@ import {
 import { command, type RaidsDeps } from '../store';
 import { eventNotFound, isLive, raidClosed, signupNotFound } from './shared';
 
-const GROUP_SIZE = 5;
+const GROUP_SIZE = PARTY_SIZE;
 
 /** The signup and its raid, when both exist and the raid can still change. */
 async function liveSignup(deps: RaidsDeps, guildId: string, signupId: string) {
@@ -155,7 +158,8 @@ export const rosterApprove = command({
   name: 'roster-approve',
   description:
     'Approve and post the drafted party groups for a raid. Refuses if more players are seated ' +
-    'than the raid holds. After approval, only leaders change seats and new signups land on Standby.',
+    'than the raid holds or a group has more than 5. After approval, only leaders change seats ' +
+    'and new signups land on Standby.',
   tier: 'leader',
   mutation: true,
   input: z.object({ eventId: z.string().min(1) }),
@@ -172,6 +176,17 @@ export const rosterApprove = command({
         `${event.name} has ${seated.length} seated for ${event.size} seats`,
         {
           suggestion: `Move ${over} seated ${over === 1 ? 'player' : 'players'} to Standby with roster-bench (or increase the raid size) before approving`,
+          retryable: false,
+        },
+      );
+    }
+    const overSize = overSizeGroups(signups);
+    if (overSize.length > 0) {
+      return error(
+        'GROUP_OVER_SIZE',
+        `${describeOverSizeGroups(overSize)} of ${GROUP_SIZE} seats`,
+        {
+          suggestion: `Move players with roster-move until every group has ${GROUP_SIZE} or fewer, then approve`,
           retryable: false,
         },
       );
@@ -298,8 +313,9 @@ const groupCount = (event: RaidEvent) => Math.ceil((event.size ?? MAX_EVENT_SIZE
 export const rosterMove = command({
   name: 'roster-move',
   description:
-    'Put a signed-up character in a raid group (1–8 for 40s; 5 per group), or take them out of ' +
-    'their group or Standby with group null, so they are unassigned again.',
+    'Put a signed-up character in a raid group (1–8 for 40s), or take them out of their group or ' +
+    'Standby with group null, so they are unassigned again. A group may hold more than 5 while ' +
+    'you swap; roster-approve refuses until every group has 5 or fewer.',
   tier: 'leader',
   mutation: true,
   input: z.object({
@@ -324,16 +340,8 @@ export const rosterMove = command({
         },
       );
     }
+    // A group may go past 5 mid-swap (#410): roster-approve refuses until it's back to 5.
     const allSignups = await deps.raids.listSignups(guildId, event.id);
-    const inGroup = allSignups.filter(
-      (s) => s.roster === 'rostered' && s.group === group && s.id !== signupId,
-    );
-    if (inGroup.length >= GROUP_SIZE) {
-      return error('GROUP_FULL', `Group ${group} already has ${GROUP_SIZE}`, {
-        suggestion: 'Move or bench someone in that group first, or pick another group',
-        retryable: false,
-      });
-    }
     if (event.size !== null && signup.roster !== 'rostered') {
       const seatedCount = rosteredSignups(allSignups).length;
       if (seatedCount >= event.size) {

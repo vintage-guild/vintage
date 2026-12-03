@@ -1298,4 +1298,3 @@ describe('vintage-tonight change notice (#412)', () => {
     expect(describeSignupChange(prev, next)).toBe('Isk: now on Iskalt');
   });
 });
-

@@ -200,6 +200,15 @@ export const lock = internalMutation({
   },
 });
 
+/** Save the party draft's seats and groups for the Tonight board (#416). */
+export const draft = internalMutation({
+  args: { eventId: v.string() },
+  handler: async (ctx, { eventId }) => {
+    const result = await runSystemCommand(ctx, 'roster-draft', { eventId });
+    if (!result.success) throw new Error(`roster-draft failed: ${result.error?.message}`);
+  },
+});
+
 export const claim = internalMutation({
   args: {
     guildId: v.string(),
@@ -355,6 +364,9 @@ function tickPorts(ctx: ActionCtx, token: string): TickPorts {
       },
       lock: async (_guildId, eventId) => {
         await ctx.runMutation(internal.coordinator.lock, { eventId });
+      },
+      draft: async (_guildId, eventId) => {
+        await ctx.runMutation(internal.coordinator.draft, { eventId });
       },
       createForRaidNight: (guildId, raidNightId, raid, detail) =>
         ctx.runMutation(internal.coordinator.createForRaidNight, {

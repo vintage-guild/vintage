@@ -5,7 +5,6 @@ import {
   diffEventChanges,
   renderDropoutAlert,
   renderLockOpenSeats,
-  seatCandidatesFor,
   snapshotForEvent,
 } from '../src/domain/changes';
 import type { TickEvent, TickMember } from '../src/store';
@@ -260,7 +259,7 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     expect(diff.lines).toEqual(['**Rook** moved Aeryn to Standby.']);
   });
 
-  it('renders a seated dropout alert with Standby-only Seat buttons (capped at 4) and seated flex text (J61)', () => {
+  it('renders a seated dropout alert naming Standby and seated flex, seated on the website (J61, #416)', () => {
     const event = makeEvent({ roleTargets: { tank: 4, healer: 2, melee: 2, ranged: 2 } });
     const sAeryn = makeSignup({
       id: 's_aeryn',
@@ -328,50 +327,9 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
       'Standby who could tank: Ironhide (flex raider), Moonglade (can also tank).',
     );
     expect(text).toContain('Already seated who can tank: Thorgrim.');
-    expect(buttonLabels(msg)).toEqual(['Seat Ironhide', 'Seat Moonglade']);
-    // Button custom IDs carry event, signup, role, and dropout's group (1).
-    const row = msg.components?.[0] as { components: { custom_id: string }[] };
-    expect(row.components.map((b) => b.custom_id)).toEqual([
-      'seat:evt_mc:s_iron:tank:1',
-      'seat:evt_mc:s_moon:tank:1',
-    ]);
-  });
-
-  it('caps Seat buttons at 4 when more than 4 Standby candidates match', () => {
-    const event = makeEvent();
-    const extraStandby = Array.from({ length: 6 }, (_, i) =>
-      makeSignup({
-        id: `s_sb_${i}`,
-        memberId: `m_sb_${i}`,
-        characterName: `Tank${i}`,
-        role: 'tank',
-        status: 'bench',
-      }),
-    );
-    const extraMembers: TickMember[] = extraStandby.map((s) => ({
-      memberId: s.memberId,
-      discordId: `d_${s.id}`,
-      displayName: s.characterName,
-      rank: 'raider',
-      dmOptOut: false,
-    }));
-    const tick: TickEvent = { event, timings: DEFAULT_TIMINGS, signups: extraStandby };
-    const { standby } = seatCandidatesFor(tick, extraMembers, 'tank');
-    expect(standby).toHaveLength(6);
-
-    const msg = renderDropoutAlert(
-      tick,
-      {
-        memberId: 'm_aeryn',
-        characterName: 'Aeryn',
-        role: 'tank',
-        group: 1,
-        reason: null,
-        nextState: snapshotForEvent('g1', tick, extraMembers, RAID_START - 20 * HOUR)[0]!,
-      },
-      extraMembers,
-    );
-    expect(buttonLabels(msg)).toHaveLength(4);
+    // Seating is on the website now: no Seat buttons, a pointer instead.
+    expect(msg.components).toBeUndefined();
+    expect(text).toContain("Seat someone from Officers' quarters' Tonight tab on the website.");
   });
 
   it('stays quiet before digest, seeds announcedState at digest, and posts changes once after digest (J69)', async () => {
@@ -440,7 +398,7 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     expect(leadsPosts().length).toBe(afterLeads.length);
   });
 
-  it('posts lock-time open-seat suggestions with Standby-only Seat buttons to #leads once (#324)', async () => {
+  it('posts lock-time open-seat suggestions to #leads once, seated on the website (#324, #416)', async () => {
     const store = createMemoryCoordinatorStore();
     await store.setConfig(
       'g1',
@@ -504,12 +462,8 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
       'Standby who could tank: Ironhide (flex raider), Moonglade (can also tank).',
     );
     expect(previewText).toContain('Already seated who can tank: Thorgrim.');
-    expect(buttonLabels(preview)).toEqual(['Seat Ironhide', 'Seat Moonglade']);
-    const row = preview.components?.[0] as { components: { custom_id: string }[] };
-    expect(row.components.map((b) => b.custom_id)).toEqual([
-      'seat:evt_mc:s_iron:tank:0',
-      'seat:evt_mc:s_moon:tank:0',
-    ]);
+    expect(preview.components).toBeUndefined();
+    expect(previewText).toContain('Tonight tab on the website');
 
     const source = createStateSource(
       () => ({
@@ -528,7 +482,7 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
         (m) => m.to === 'ch_leads' && m.kind === 'post' && m.message.content?.includes('open seat'),
       );
     expect(openSeatPosts()).toHaveLength(1);
-    expect(buttonLabels(openSeatPosts()[0]!.message)).toEqual(['Seat Ironhide', 'Seat Moonglade']);
+    expect(buttonLabels(openSeatPosts()[0]!.message)).toEqual([]);
 
     // Re-running after lock does not duplicate the open-seat post.
     await runTick(ports, 'g1', RAID_START - 1 * HOUR);
@@ -627,7 +581,7 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     const leadsDraft = renderPartyDraft({ event, timings: DEFAULT_TIMINGS, signups }, allMembers);
     expect(messageText(leadsDraft)).toContain('Group 4 (over size)');
 
-    // Rook grows approved raid 10 -> 20 -> opens seats and posts Standby-only Seat button to #leads.
+    // Rook grows approved raid 10 -> 20 -> opens seats and names Standby in #leads.
     event = {
       ...event,
       size: 20,
@@ -643,7 +597,8 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
         m.message.content?.includes('now has **8 open seats**'),
     );
     expect(grewPost).toBeDefined();
-    expect(buttonLabels(grewPost!.message)).toEqual(['Seat Ironhide']);
+    expect(messageText(grewPost!.message)).toContain('Ironhide');
+    expect(buttonLabels(grewPost!.message)).toEqual([]);
   });
 
   it('keeps 24h change and dropout alerts active in #leads past lock while the raid awaits approval (#345)', async () => {

@@ -144,26 +144,8 @@ export const interaction = internalMutation({
       discordGuildId,
       guildId: GUILD_ID,
       memberByDiscordId,
-      memberById: (memberId) => people.getMember(GUILD_ID, memberId),
       event: (eventId) => raids.getEvent(GUILD_ID, eventId),
-      signups: (eventId) => raids.listSignups(GUILD_ID, eventId),
-      config: () => coordinatorStore(ctx).getConfig(GUILD_ID),
       run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
-      clearGroups: async (eventId) => {
-        const list = await raids.listSignups(GUILD_ID, eventId);
-        for (const s of list) {
-          if (s.group !== null) {
-            await raids.updateSignup(GUILD_ID, s.id, { group: null });
-          }
-        }
-      },
-      postMention: async (channelId, content, mentionUserId) => {
-        await ctx.scheduler.runAfter(0, internal.coordinator.postChannelMessage, {
-          channelId,
-          content,
-          mentionUserId,
-        });
-      },
       afterChange: () => scheduleCoalescedTick(ctx, GUILD_ID),
     });
     if (leads) return leads;

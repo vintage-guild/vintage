@@ -227,6 +227,11 @@ export interface Signup {
   queued: boolean;
   /** Legacy queue promotion timestamp (kept for stored rows; new signups always write null). */
   promotedAt: number | null;
+  /**
+   * True for a seat the bot's party draft placed (#416), so the website starts from the draft:
+   * it isn't a leader's decision (`hasRosterDecision`) until a leader moves, benches, or approves.
+   */
+  rosterDrafted?: boolean;
 }
 
 /** Coordinator timings for one-off raids that have no schedule. */

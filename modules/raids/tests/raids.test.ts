@@ -9,7 +9,7 @@ import {
 } from '@vintage/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { raidsCommands } from '../src/commands';
-import type { RaidEvent, Schedule, Signup } from '../src/contract';
+import { hasRosterDecision, type RaidEvent, type Schedule, type Signup } from '../src/contract';
 import type { RaidsDeps } from '../src/store';
 import { createMemoryRaidsDeps } from '../src/testing';
 
@@ -796,6 +796,39 @@ describe('raids commands', () => {
       expect(seat(shaman.id)).toMatchObject({ roster: 'rostered', group: 1 });
       expect(deps.raids.events.get(raid.id)?.rosterApprovedAt).toBeNull();
       expect(deps.events.emitted.some((e) => e.type === 'roster-approved')).toBe(false);
+    });
+
+    it("the bot's draft seats a suggestion, not a decision, until a leader makes it theirs (#416)", async () => {
+      const small = await createRaid({
+        kind: 'other',
+        roleTargets: { tank: 1, healer: 1, dps: 1 },
+        size: 3,
+      });
+      raid = small;
+      await signupFor('aeryn', 'aeryn');
+      const flex = await signupFor('bramble', 'bram');
+      await signupFor('dara', 'dara');
+      const raider = await signupFor('cade', 'cade');
+      const system = makeCaller('officer', { surface: 'system', memberId: undefined });
+
+      await ok('roster-draft', { eventId: small.id }, system);
+      const all = () => [...deps.raids.signups.values()].filter((s) => s.eventId === small.id);
+      expect(deps.raids.signups.get(raider.id)).toMatchObject({
+        roster: 'rostered',
+        group: 1,
+        rosterDrafted: true,
+      });
+      // Full by the bot's draft alone, but nobody decided yet: the card still has no cap.
+      expect(hasRosterDecision(small, all())).toBe(false);
+
+      // A leader's move makes that seat theirs.
+      await ok('roster-move', { signupId: raider.id, group: 1 }, leader);
+      expect(deps.raids.signups.get(raider.id)?.rosterDrafted).toBe(false);
+      // Generate groups by a leader adopts the rest of the bot's draft.
+      await ok('roster-draft', { eventId: small.id }, leader);
+      expect(all().some((s) => s.rosterDrafted)).toBe(false);
+      expect(hasRosterDecision(small, all())).toBe(true);
+      expect(deps.raids.signups.get(flex.id)).toMatchObject({ roster: 'pending' });
     });
 
     it('roster-draft leaves going signups the comp has no seat for unassigned, never benched', async () => {

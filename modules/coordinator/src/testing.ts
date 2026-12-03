@@ -278,6 +278,9 @@ export function createFakeRaids(
       calls.push(`lock:${eventId}`);
       onLock?.(eventId);
     },
+    async draft(_guildId, eventId) {
+      calls.push(`draft:${eventId}`);
+    },
   };
 }
 

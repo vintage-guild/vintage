@@ -6,7 +6,7 @@
 // - Line-safe character-budget packing (<= 1,024 chars/field, never slicing mid-token).
 // - Tentative names without public reasons (reasons stay leader-only in the digest and quarters);
 //   Missing going-only + subtext if tentative or standby would change it; Absent names below Missing.
-// - T-24h party draft in #leads (Approve and post / Redraft / Edit in quarters) and approved party
+// - T-24h party draft in #leads (Approve and post / Edit on the website) and approved party
 //   post that promotes in place into the Final Roster at lock.
 // Pure: data in, MessageData out.
 import {
@@ -678,8 +678,9 @@ function partyDraftStatusLine(
 }
 
 /**
- * T-24h party draft in `#leads`: Group 1..N laid out by `groupDraft`, with Approve and post,
- * Redraft, and Edit on the website buttons. Edited in place as leaders move people until approved.
+ * T-24h party draft in `#leads`: Group 1..N laid out by `groupDraft`, with Approve and post and
+ * Edit on the website buttons. Party changes are made on the website (#416): the coordinator saves
+ * this draft as the board's groups when it posts, and edits the post as leaders move people there.
  */
 export function renderPartyDraft(
   tick: TickEvent,
@@ -700,9 +701,6 @@ export function renderPartyDraft(
   const buttons = [
     button(`party-approve:${tick.event.id}`, 'Approve and post', ButtonStyle.SUCCESS, {
       disabled: approved || overcommitted,
-    }),
-    button(`party-redraft:${tick.event.id}`, 'Redraft', ButtonStyle.SECONDARY, {
-      disabled: approved,
     }),
     ...(options.siteUrl
       ? [linkButton(`${options.siteUrl.replace(/\/$/, '')}/officers/events`, 'Edit on the website')]

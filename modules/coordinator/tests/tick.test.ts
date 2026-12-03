@@ -1013,11 +1013,9 @@ describe('runTick', () => {
     expect(discord.sent.filter((s) => s.message.content?.includes('Addon import'))).toHaveLength(0);
 
     // The draft keeps its buttons and still says it's waiting; the leads get one approval notice.
-    expect(buttonLabels(draft!.message)).toEqual([
-      'Approve and post',
-      'Redraft',
-      'Edit on the website',
-    ]);
+    expect(buttonLabels(draft!.message)).toEqual(['Approve and post', 'Edit on the website']);
+    // Posting the draft saved it as the website board's starting point, once (#416).
+    expect(raids.calls.filter((c) => c === 'draft:raid-1')).toHaveLength(1);
     expect(
       discord.sent.some(
         (s) =>

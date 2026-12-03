@@ -100,9 +100,10 @@ only then does the party post go to the signup channel (TJ, 2026-11-20). Raids o
 battlegrounds and other events get no party draft or approval (TJ, 2026-11-20).
 
 - **The draft:** at the digest (T-12h, §1c), the leads channel gets the seated roster laid
-  out as Group 1 to 8, with **Approve and post**, **Edit on the website** (a link to the
-  quarters' Tonight tab, `/officers/events`, row 50) and **Redraft**. Empty seats show as open
-  in their group.
+  out as Group 1 to 8, with **Approve and post** and **Edit on the website** (a link to the
+  quarters' Tonight tab, `/officers/events`, row 50). Empty seats show as open in their group.
+  Posting it saves those groups as the board's starting point; **Redraft** and the `[Seat X]`
+  buttons are gone, and every party and roster change is made on the website (row 66, #416).
 - **How it drafts** (TJ, 2026-11-30, row 57; replaces the 2026-11-20 placeholder of one tank and
   one healer per group): tanks in Group 1, melee in the next groups, the healers together with
   the Shadow Priest (Dark Inspiration), then ranged. Groups a leader already set with
@@ -485,6 +486,7 @@ calls. Dated rows are decided; "(proposed)" rows wait on their owner.
 | 60 | The Tonight board drops its **Lock the roster** / **Unlock signups** button; **Approve and post** is its main action. Before approval a **saved, not posted** pill says every move is already stored and nothing reaches the signup channel until approval. No Save button: moves save as they're made. The coordinator still locks an approved raid at its lock time, and the assistant can still lock or unlock | TJ: "We can just use Approve and post"; leads wanted to save and review before a post, which the board already did without saying so | TJ, 2026-11-30 |
 | 61 | The Comp card shows "Comp · 26 / 40 seated", then a row per role with a target: seated against the target, a bar, and "+N waiting" (going signups in Unassigned who can fill it). Green at target, amber when Unassigned can fill it, red when it can't ("none waiting"). Split targets get Melee and Ranged rows, older combined ones a DPS row. Below, every class's icon with how many are seated (none dimmed), and Enchanting, Engineering, Alchemy, Herbalism, and Mining with how many seated have each, from `armory-guild-roster`'s professions matched by `characterId`. No Enchanter seated is a red warning, since nobody could disenchant; seated characters the roster has no data for are counted in a note. Replaces the role/size gap list from `comp-suggest`, which the page no longer reads | TJ found the old card "bare with little detail"; mocked up and approved 2026-11-30. Professions need no backend change: the armory already syncs them from Blizzard for the Professions page | TJ, 2026-11-30 |
 | 62 | Only one reminder, at T-24h, with the DM. The T-72h reminder is gone. New default `reminderHours` is `[24]`; officers can still add more per schedule on the Calendar page | TJ asked for just the 24-hour reminder | TJ, 2026-11-29 |
+| 66 | Every party and roster change is made on the website (#416). When the coordinator posts the T-12h party draft it first saves it with `roster-draft` as the system, so **Edit on the website** opens the Tonight board on the same groups instead of an empty board. Those seats are marked `rosterDrafted` and aren't a leader's decision (row 48 still holds: the public card gets no cap from the bot's draft) until a leader moves, benches, or Generates groups. The draft's **Redraft** button and the dropout and open-seat alerts' `[Seat X]` buttons are gone; old ones reply that changes are made on the website. **Approve and post** stays in Discord | The website link opened empty parties; leads want one place to change the roster | Artraex, 2026-12-02 |
 
 ## Open questions
 

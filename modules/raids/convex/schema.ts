@@ -140,6 +140,9 @@ export const signupFields = {
   // Optional so rows written before the queue existed stay valid; read as false / null.
   queued: v.optional(v.boolean()),
   promotedAt: v.optional(v.union(v.number(), v.null())),
+  // True for a seat the bot's party draft placed (#416), until a leader moves or benches them.
+  // Optional so older rows read as false.
+  rosterDrafted: v.optional(v.boolean()),
 };
 
 export const recordFields = {

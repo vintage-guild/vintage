@@ -69,7 +69,8 @@ export function hasRosterDecision(
   event: Pick<RaidEvent, 'size' | 'rosterApprovedAt'>,
   signups: readonly Signup[],
 ): boolean {
-  const rostered = rosteredSignups(signups);
+  // Seats the bot's party draft placed are a suggestion, not a decision (#416).
+  const rostered = rosteredSignups(signups).filter((s) => !s.rosterDrafted);
   if (!rostered.length) return false;
   const pendingGoing = signups.some((s) => s.roster === 'pending' && GOING.has(s.status));
   const approved = event.rosterApprovedAt !== null;

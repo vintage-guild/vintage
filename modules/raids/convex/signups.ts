@@ -5,8 +5,17 @@ import { mutation, query } from './_generated/server';
 import { signupFields } from './schema';
 
 const toSignup = (doc: Doc<'signups'>) => {
-  const { _id, _creationTime, alsoRoles, lateMinutes, updatedBy, queued, promotedAt, ...rest } =
-    doc;
+  const {
+    _id,
+    _creationTime,
+    alsoRoles,
+    lateMinutes,
+    updatedBy,
+    queued,
+    promotedAt,
+    rosterDrafted,
+    ...rest
+  } = doc;
   return {
     id: _id as string,
     ...rest,
@@ -15,6 +24,7 @@ const toSignup = (doc: Doc<'signups'>) => {
     updatedBy: updatedBy ?? null,
     queued: queued ?? false,
     promotedAt: promotedAt ?? null,
+    rosterDrafted: rosterDrafted ?? false,
   };
 };
 

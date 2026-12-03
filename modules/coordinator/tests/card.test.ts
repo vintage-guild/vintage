@@ -268,7 +268,7 @@ describe('raid cards', () => {
     const raid = fullRaid();
     const draft = renderPartyDraft(raid, [], { siteUrl: 'https://vintage.guild' });
     expectWithinLimits(draft);
-    expect(buttonLabels(draft)).toEqual(['Approve and post', 'Redraft', 'Edit on the website']);
+    expect(buttonLabels(draft)).toEqual(['Approve and post', 'Edit on the website']);
     expect(messageText(draft)).toContain('Recommended to sit (5)');
     expect(messageText(draft)).toContain('Standby (4)');
     const partyPost = renderPartyPost(raid, [], { locked: true });

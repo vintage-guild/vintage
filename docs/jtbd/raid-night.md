@@ -446,10 +446,10 @@ before that decision — row 48).
 
 ### J61 · A tank drops the day of the raid
 **When** a seated tank drops out after the T-12h digest, **I (leader) want** a `#leads` dropout
-alert with Standby-only `[Seat X]` buttons and seated flex players listed as text.
-- [x] Aeryn declines at T-20h. `#leads` gets the dropout post with `[Seat Ironhide]` and
-  `[Seat Moonglade]` (can also tank) and `Thorgrim` as plain text. Pressing `[Seat Moonglade]`
-  places her in Aeryn's group as `tank` and mentions her once.
+alert naming Standby and seated flex players who could fill, and I seat one on the website.
+- [x] Aeryn declines at T-20h. `#leads` gets the dropout post naming Ironhide and Moonglade (can
+  also tank) on Standby and Thorgrim seated, and points to the Tonight tab. Seating is done there
+  (#416); the old `[Seat X]` buttons now reply that changes are made on the website.
 
 ### J62 · Lock with open seats
 **When** a raid locks with open seats, **I (leader) want** the approved party post to become the
@@ -540,7 +540,7 @@ re-seat before approval and never unseat anyone after approval.
 - [x] After approval: shrinking below seated count saves without unseating anyone, `#leads` warns
   how many to move to Standby, the `#leads` draft and quarters show overflow and out-of-range
   groups while public party-post/final-roster updates stay held until `seated <= size` (#345);
-  growing opens seats and posts Standby-only `[Seat X]` buttons to `#leads`.
+  growing opens seats and names Standby who could fill them in `#leads`.
 
 ### J73 · Two raid nights from Discord
 **When** the guild runs recurring raids on separate nights, **I (leader) want** to create, list,

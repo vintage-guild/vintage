@@ -65,8 +65,11 @@ directly. Maturity: **core**.
   self-selected (`status: 'bench'`) or an officer's call. `roster-move` blocks seating a new
   player past `event.size` (`ROSTER_FULL`) while still letting leaders move already-seated
   players into valid groups; `group: null` takes someone out of their group or Standby, back to
-  `pending`. `roster-draft` (leader, the Tonight board's **Generate groups**)
-  seats `solveEventComp`'s pick into `groupDraft` groups without approving or posting: anyone a
+  `pending`. The coordinator also runs `roster-draft` as the system when it posts the party
+  draft (#416): those seats carry `rosterDrafted: true`, which `hasRosterDecision` ignores, until
+  a leader moves, benches, or Generates groups over them (`roster-move`, `roster-bench`, and a
+  leader's `roster-draft` clear it). `roster-draft` (leader, the Tonight board's **Generate
+  groups**) seats `solveEventComp`'s pick into `groupDraft` groups without approving or posting: anyone a
   leader already placed keeps their group, and going signups the comp leaves out stay `pending`,
   never benched. `groupDraft` places tanks in Group 1, then melee, then the healers together with
   a Shadow Priest, then ranged; officer-editable priorities are the comp-rules plan's.

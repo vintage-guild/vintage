@@ -224,6 +224,12 @@ export interface CoordinatorRaids {
   materialize(guildId: string): Promise<void>;
   lock(guildId: string, eventId: string): Promise<void>;
   /**
+   * roster-draft as the system caller (#416): save the party draft's comp and groups as the
+   * Tonight board's starting point. Seats it places are a suggestion (`rosterDrafted`), and
+   * anyone a leader placed stays.
+   */
+  draft(guildId: string, eventId: string): Promise<void>;
+  /**
    * raid-create as the system caller, and mark the raid night `created` with the new raid, in one
    * transaction: a retry after a failure can never create the raid twice.
    */

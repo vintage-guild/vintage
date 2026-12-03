@@ -217,6 +217,9 @@ async function perform(
       return sent;
     }
     case 'party-draft': {
+      // The website's Tonight board starts from this draft (#416). A failed save never holds the
+      // draft back: leaders can still Generate groups there.
+      await ports.raids.draft(state.guildId, tick.event.id).catch(() => undefined);
       const message = renderPartyDraft(tick, state.members, {
         ...cardOptions(ports),
         locked: action.locked,

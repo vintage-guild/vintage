@@ -1,19 +1,25 @@
 import { error, success } from '@vintage/guild-kit';
 import type { GuildRank } from '@vintage/identity/contract';
+import { CLASSES, roleFor } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
+  describeOverSizeGroups,
   groupDraft,
   kindNoun,
   MAX_EVENT_SIZE,
+  overSizeGroups,
+  PARTY_SIZE,
   type RaidEvent,
   rosteredSignups,
+  rosterRoleOf,
+  rosterSpecOf,
   type Signup,
   solveEventComp,
 } from '../contract';
 import { command, type RaidsDeps } from '../store';
 import { eventNotFound, isLive, raidClosed, signupNotFound } from './shared';
 
-const GROUP_SIZE = 5;
+const GROUP_SIZE = PARTY_SIZE;
 
 /** The signup and its raid, when both exist and the raid can still change. */
 async function liveSignup(deps: RaidsDeps, guildId: string, signupId: string) {
@@ -72,7 +78,13 @@ export const rosterUnlock = command({
 
 function draftedGroupsBySignup(selected: readonly Signup[], raidSize: number): Map<string, number> {
   const draft = groupDraft(
-    selected.map((s) => ({ id: s.id, role: s.role, group: s.group, class: s.class, spec: s.spec })),
+    selected.map((s) => ({
+      id: s.id,
+      role: rosterRoleOf(s),
+      group: s.group,
+      class: s.class,
+      spec: rosterSpecOf(s),
+    })),
     { raidSize, groupSize: GROUP_SIZE },
   );
   const groupBySignup = new Map<string, number>();
@@ -146,7 +158,8 @@ export const rosterApprove = command({
   name: 'roster-approve',
   description:
     'Approve and post the drafted party groups for a raid. Refuses if more players are seated ' +
-    'than the raid holds. After approval, only leaders change seats and new signups land on Standby.',
+    'than the raid holds or a group has more than 5. After approval, only leaders change seats ' +
+    'and new signups land on Standby.',
   tier: 'leader',
   mutation: true,
   input: z.object({ eventId: z.string().min(1) }),
@@ -163,6 +176,17 @@ export const rosterApprove = command({
         `${event.name} has ${seated.length} seated for ${event.size} seats`,
         {
           suggestion: `Move ${over} seated ${over === 1 ? 'player' : 'players'} to Standby with roster-bench (or increase the raid size) before approving`,
+          retryable: false,
+        },
+      );
+    }
+    const overSize = overSizeGroups(signups);
+    if (overSize.length > 0) {
+      return error(
+        'GROUP_OVER_SIZE',
+        `${describeOverSizeGroups(overSize)} of ${GROUP_SIZE} seats`,
+        {
+          suggestion: `Move players with roster-move until every group has ${GROUP_SIZE} or fewer, then approve`,
           retryable: false,
         },
       );
@@ -304,8 +328,9 @@ const groupCount = (event: RaidEvent) => Math.ceil((event.size ?? MAX_EVENT_SIZE
 export const rosterMove = command({
   name: 'roster-move',
   description:
-    'Put a signed-up character in a raid group (1–8 for 40s; 5 per group), or take them out of ' +
-    'their group or Standby with group null, so they are unassigned again.',
+    'Put a signed-up character in a raid group (1–8 for 40s), or take them out of their group or ' +
+    'Standby with group null, so they are unassigned again. A group may hold more than 5 while ' +
+    'you swap; roster-approve refuses until every group has 5 or fewer.',
   tier: 'leader',
   mutation: true,
   input: z.object({
@@ -330,16 +355,8 @@ export const rosterMove = command({
         },
       );
     }
+    // A group may go past 5 mid-swap (#410): roster-approve refuses until it's back to 5.
     const allSignups = await deps.raids.listSignups(guildId, event.id);
-    const inGroup = allSignups.filter(
-      (s) => s.roster === 'rostered' && s.group === group && s.id !== signupId,
-    );
-    if (inGroup.length >= GROUP_SIZE) {
-      return error('GROUP_FULL', `Group ${group} already has ${GROUP_SIZE}`, {
-        suggestion: 'Move or bench someone in that group first, or pick another group',
-        retryable: false,
-      });
-    }
     if (event.size !== null && signup.roster !== 'rostered') {
       const seatedCount = rosteredSignups(allSignups).length;
       if (seatedCount >= event.size) {
@@ -362,6 +379,94 @@ export const rosterMove = command({
       updatedBy: caller.memberId ?? caller.discordId ?? null,
     });
     return success(updated, { reasoning: `${signup.characterName} → group ${group}` });
+  },
+});
+
+/** "restoration" → "Restoration", "feral-tank" → "Feral (tank)": for messages. */
+const specWords = (spec: string) => {
+  const name = spec
+    .replace(/-tank$/, '')
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+  return spec.endsWith('-tank') ? `${name} (tank)` : name;
+};
+
+/** `roster-spec` with no spec (or their own): clear the roster's spec, back as signed up. */
+async function asSignedUp(
+  deps: RaidsDeps,
+  guildId: string,
+  signup: Signup,
+  by: string | null,
+  at: number,
+) {
+  if ((signup.rosterSpec ?? null) === null && (signup.rosterRole ?? null) === null) {
+    return success(signup, {
+      reasoning: `${signup.characterName} already plays ${specWords(signup.spec)}, as signed up`,
+    });
+  }
+  const updated = await deps.raids.updateSignup(guildId, signup.id, {
+    rosterSpec: null,
+    rosterRole: null,
+    updatedAt: at,
+    updatedBy: by,
+  });
+  return success(updated, {
+    reasoning: `${signup.characterName} plays ${specWords(signup.spec)} again, as signed up`,
+  });
+}
+
+export const rosterSpec = command({
+  name: 'roster-spec',
+  description:
+    "Play a signed-up character as another spec for this raid's roster only (Enhancement → " +
+    'Restoration plays them as a healer). The spec must be one of their class whose role they ' +
+    'signed up for or said they also play. Their signup keeps what they chose; the party post ' +
+    'marks the change. spec null (or their own spec) puts them back as signed up.',
+  tier: 'leader',
+  mutation: true,
+  input: z.object({ signupId: z.string().min(1), spec: z.string().min(1).nullable() }),
+  handler: async ({ signupId, spec }, { caller, guildId, deps, now }) => {
+    const found = await liveSignup(deps, guildId, signupId);
+    if (found.failure) return found.failure;
+    const { signup } = found;
+    if (signup.status === 'declined') return declined(signup);
+    const by = caller.memberId ?? caller.discordId ?? null;
+    // Their own spec is the same as no roster spec: back as signed up.
+    const target = spec === null || spec === signup.spec ? null : spec;
+    if (target === null) return asSignedUp(deps, guildId, signup, by, now());
+    const role = roleFor(signup.class, target);
+    if (role === undefined) {
+      const specs = Object.keys(CLASSES[signup.class]).map(specWords).join(', ');
+      return error('INVALID_SPEC', `"${target}" is not a ${signup.class} spec`, {
+        suggestion: `Pick one of ${specs}, or null to play them as they signed up`,
+        retryable: false,
+      });
+    }
+    const playable = [signup.role, ...signup.alsoRoles.filter((r) => r !== signup.role)];
+    if (!playable.includes(role)) {
+      return error('ROLE_NOT_OFFERED', `${signup.characterName} didn't sign up to play ${role}`, {
+        suggestion: `Pick a spec for ${playable.join(' or ')}; they can add roles they play to their signup`,
+        retryable: false,
+      });
+    }
+    if (signup.rosterSpec === target && signup.rosterRole === role) {
+      return success(signup, {
+        reasoning: `${signup.characterName} already plays ${specWords(target)}`,
+      });
+    }
+    // Only the roster's copy changes (#411): the signup's own spec, role, and alsoRoles stay.
+    const updated = await deps.raids.updateSignup(guildId, signupId, {
+      rosterSpec: target,
+      rosterRole: role,
+      updatedAt: now(),
+      updatedBy: by,
+    });
+    return success(updated, {
+      reasoning:
+        `${signup.characterName} plays ${specWords(target)} (${role}) for this raid; ` +
+        `signed up ${specWords(signup.spec)}`,
+    });
   },
 });
 

@@ -137,6 +137,23 @@ export const signupFields = {
   updatedBy: v.optional(v.union(v.string(), v.null())),
   roster: rosterState,
   group: v.union(v.number(), v.null()),
+  // A leader's spec and role for this raid's roster only (#411); the player's own `spec` and
+  // `role` stay as they signed up. Optional so older rows read as null (as signed up).
+  rosterSpec: v.optional(v.union(v.string(), v.null())),
+  rosterRole: v.optional(v.union(role, v.null())),
+  // Set when a seated player's own spec change took them off the roster (#412), so the
+  // coordinator tells the ops channel once. Optional so older rows read as null.
+  specUnseat: v.optional(
+    v.union(
+      v.object({
+        at: v.number(),
+        from: v.string(),
+        to: v.string(),
+        group: v.union(v.number(), v.null()),
+      }),
+      v.null(),
+    ),
+  ),
   // Optional so rows written before the queue existed stay valid; read as false / null.
   queued: v.optional(v.boolean()),
   promotedAt: v.optional(v.union(v.number(), v.null())),

@@ -317,6 +317,62 @@ describe('raid cards', () => {
     expect((final.embeds![0] as Embed).description).toContain(`· ${expectedMd}`);
   });
 
+  it("plays a leader's roster spec on the party post and final roster, not the signup card (#411)", () => {
+    const isk: Signup = {
+      ...fullRaid().signups[0]!,
+      id: 'isk',
+      characterName: 'Isk',
+      class: 'shaman',
+      spec: 'enhancement',
+      role: 'melee',
+      alsoRoles: ['healer'],
+      status: 'accepted',
+      roster: 'rostered',
+      group: 1,
+      rosterSpec: 'restoration',
+      rosterRole: 'healer',
+    };
+    const tick = {
+      event: { ...event, size: 10, rosterApprovedAt: 1, rosterApprovedBy: 'rook' },
+      timings: DEFAULT_TIMINGS,
+      signups: [isk],
+    };
+    const marker = '🔄 Restoration healer (signed up Enhancement)';
+    const post = messageText(renderPartyPost(tick, []));
+    expect(post).toContain(`Isk · ${marker}`);
+    expect(post).toContain(emoji('spec_shaman_restoration') || emoji('square_shaman'));
+    expect(messageText(renderFinalRoster(tick, []))).toContain(marker);
+    // The signup card keeps what Isk chose: no marker, and Isk stays with the melee.
+    const card = renderSignupPost(tick, []);
+    expect(messageText(card)).not.toContain('🔄');
+    const melee = (card.embeds![0] as Embed).fields!.find((f) => f.name.includes('Melee'));
+    expect(melee?.value).toContain('Isk');
+  });
+
+  it('shows a group past five as over and disables Approve and post (#410)', () => {
+    const base = fullRaid();
+    const signups: Signup[] = base.signups.slice(0, 7).map((s, i) => ({
+      ...s,
+      status: 'accepted',
+      roster: 'rostered',
+      group: i < 6 ? 1 : 2,
+    }));
+    const draft = renderPartyDraft(
+      { event: { ...event, size: 10 }, timings: DEFAULT_TIMINGS, signups },
+      [],
+    );
+    expectWithinLimits(draft);
+    const groups = (draft.embeds![0] as Embed).fields!.map((f) => f.name);
+    expect(groups).toContain('Group 1 (6/5, over)');
+    expect(groups).toContain('Group 2');
+    expect(messageText(draft)).toContain('Group 1 has 6 of 5 — move someone out before approving');
+    const row = draft.components?.[0] as {
+      components: { custom_id?: string; disabled?: boolean }[];
+    };
+    const approveBtn = row.components.find((c) => c.custom_id?.startsWith('party-approve:'));
+    expect(approveBtn?.disabled).toBe(true);
+  });
+
   it('disables Approve and post on party draft when overcommitted (seated > size) (#345)', () => {
     const smallEvent: RaidEvent = {
       ...event,

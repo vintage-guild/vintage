@@ -12,6 +12,7 @@ import {
 import { command, failure, success } from '@lushly-dev/fast-element/command.js';
 import {
   CLASS_NAMES,
+  CLASSES,
   PROFESSION_ICONS,
   SPELLS,
   type SpellTooltip,
@@ -46,27 +47,59 @@ export interface TonightSignup {
   note: string | null;
   roster: string;
   group: number | null;
-  /** The signed-up character, so a role change can go through `signup-set`. */
+  /** The signed-up character. */
   characterId?: string;
   /** Other roles the member said this character can play (the roster's "also plays"). */
   alsoRoles?: string[];
+  /**
+   * What the player signed up as, when a leader plays them as another spec for this raid's
+   * roster (`roster-spec`, #411). Then `spec` and `role` are the roster's; absent when unchanged.
+   */
+  signedUpSpec?: string;
+  signedUpRole?: string;
+  /** The member, and who last changed the signup and when: for the change notice (#412). */
+  memberId?: string;
+  updatedBy?: string | null;
+  updatedAt?: number;
+  lateMinutes?: number | null;
 }
 
 /** Tank, healer, or DPS: the icon a chip shows. Melee and ranged share one; the spec says which. */
 const roleKind = (role: string): 'tank' | 'healer' | 'dps' =>
   role === 'tank' || role === 'healer' ? role : 'dps';
 
-/** The roles a signup can be switched between: what they play now, then what they also play. */
-const roleChoices = (s: TonightSignup): string[] => [
-  s.role,
-  ...(s.alsoRoles ?? []).filter((r, i, all) => r !== s.role && all.indexOf(r) === i),
-];
+/** wow-data's class → spec → role table, keyed by plain strings for the board's loose types. */
+const CLASS_SPECS: Readonly<Record<string, Readonly<Record<string, string>> | undefined>> = CLASSES;
+
+/**
+ * The specs a chip can switch to for this raid's roster (#411), in the class's order: the spec
+ * they signed up as, and their class's specs for the other roles they said they also play (a
+ * mage has nothing to switch to). The signup itself never changes.
+ */
+const specChoices = (s: TonightSignup): string[] => {
+  const specs = CLASS_SPECS[s.class];
+  const own = s.signedUpSpec ?? s.spec;
+  if (!specs?.[own]) return [s.spec];
+  const ownRole = s.signedUpRole ?? s.role;
+  const others = new Set((s.alsoRoles ?? []).filter((r) => r !== ownRole));
+  return Object.keys(specs).filter((spec) => spec === own || others.has(specs[spec] ?? ''));
+};
+
+/** The role a spec plays for a class, or the chip's own role when unknown. */
+const specRole = (s: TonightSignup, spec: string): string => CLASS_SPECS[s.class]?.[spec] ?? s.role;
+
+/** "Restoration", "Feral (tank)": a spec as the picker and chip show it. */
+const specLabel = (spec: string): string =>
+  spec.endsWith('-tank') ? `${titleCase(spec.replace(/-tank$/, ''))} (tank)` : titleCase(spec);
 
 const ROLE_ICONS = {
   tank: html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5.2 3.4 9.4 8 11 4.6-1.6 8-5.8 8-11V5l-8-3z"/></svg>`,
   healer: html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z"/></svg>`,
   dps: html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2h4v4l-9 9-4-4zM5 11.5 6.5 10l7.5 7.5-1.5 1.5zM7.5 15 9 16.5l-4 4 .5.5L4 22.5l-2-2L3.5 19l.5.5z"/></svg>`,
 };
+
+/** Seats in a party group; a leader may go past it mid-swap, but approving waits (#410). */
+const PARTY_SEATS = 5;
 
 /** One Group 1..N column of the board, or the Unassigned / Standby lane. */
 interface GroupLane {
@@ -77,6 +110,8 @@ interface GroupLane {
   rows: TonightSignup[];
   /** Empty seats drawn as drop slots: `5 - rows` for a group, 0 for the other lanes. */
   open: number[];
+  /** A group holding more than 5 mid-swap (#410): drawn red, and approving waits for it. */
+  over: boolean;
   /** Party-only buffs someone seated in this group can give it; empty outside groups. */
   party: PartyCluster[];
 }
@@ -443,6 +478,45 @@ const ANSWER_WORDS: Record<string, string> = {
   declined: 'declined',
 };
 
+/** "Going", "Late 15m", "Tentative": an answer in the change notice. */
+const answerWords = (s: TonightSignup): string => {
+  const word = ANSWER_WORDS[s.status] ?? s.status;
+  const late = s.status === 'late' && s.lateMinutes ? ` ${s.lateMinutes}m` : '';
+  return `${word.charAt(0).toUpperCase()}${word.slice(1)}${late}`;
+};
+
+/**
+ * What changed in one signup, as the change notice says it (#412): "Isk: Going → Tentative",
+ * "Isk: Enhancement → Elemental, off the roster". Empty when nothing a leader needs to see did.
+ */
+export function describeSignupChange(prev: TonightSignup, next: TonightSignup): string {
+  const parts = [characterChange(prev, next), answerChange(prev, next), noteChange(prev, next)];
+  const said = parts.filter(Boolean);
+  if (said.length === 0) return '';
+  const offRoster = prev.roster === 'rostered' && next.roster !== 'rostered';
+  return `${prev.characterName}: ${said.join(', ')}${offRoster ? ', off the roster' : ''}`;
+}
+
+/** "now on Iskalt" for a character swap, or "Enhancement → Elemental" for their own spec. */
+function characterChange(prev: TonightSignup, next: TonightSignup): string {
+  if (prev.characterId !== next.characterId) return `now on ${next.characterName}`;
+  const from = prev.signedUpSpec ?? prev.spec;
+  const to = next.signedUpSpec ?? next.spec;
+  return from === to ? '' : `${titleCase(from)} → ${titleCase(to)}`;
+}
+
+/** "Going → Tentative", or "Late 5m → Late 30m". */
+function answerChange(prev: TonightSignup, next: TonightSignup): string {
+  const from = answerWords(prev);
+  const to = answerWords(next);
+  return from === to ? '' : `${from} → ${to}`;
+}
+
+/** A new or changed note, quoted; a cleared note isn't news. */
+function noteChange(prev: TonightSignup, next: TonightSignup): string {
+  return next.note && next.note !== prev.note ? `note: “${next.note}”` : '';
+}
+
 /** The confirm line for a removal, from the server's preview of the signup it would delete. */
 function removalSummary(s: Partial<TonightSignup> | undefined): string {
   const answer = s?.status ? (ANSWER_WORDS[s.status] ?? s.status) : '';
@@ -504,7 +578,8 @@ const template = html<VintageTonight>`
           html<VintageTonight>`
             <button
               class="btn primary"
-              ?disabled="${(x) => !x.canAct}"
+              title="${(x) => (x.overSizeGroups.length ? `Move someone out first: ${x.overSizeGroupsText}` : '')}"
+              ?disabled="${(x) => !x.canAct || x.overSizeGroups.length > 0}"
               @click="${(x) => x.approveRoster()}"
             >Approve and post</button>
           `,
@@ -525,6 +600,18 @@ const template = html<VintageTonight>`
     ${when(
       (x) => Boolean(x.overSizeWarning),
       html<VintageTonight>`<p class="status error" part="over-size" role="alert">${(x) => x.overSizeWarning}</p>`,
+    )}
+    ${when(
+      (x) => x.changeNotices.length > 0,
+      html<VintageTonight>`
+        <div class="changes" part="changes" role="alert">
+          <p class="changes-head">Signups changed while you had this open</p>
+          <ul>
+            ${repeat((x) => x.changeNotices, html<string>`<li>${(line) => line}</li>`)}
+          </ul>
+          <button class="btn small" @click="${(x) => x.dismissChanges()}">Dismiss</button>
+        </div>
+      `,
     )}
 
     ${when(
@@ -749,11 +836,11 @@ const template = html<VintageTonight>`
         (x) => x.boardLanes,
         html<GroupLane, VintageTonight>`
           <div
-            class="lane ${(l) => l.kind} ${(l, c) => (c.parent.dragOverKey === laneKey(l) ? 'drag-over' : '')}"
+            class="lane ${(l) => l.kind} ${(l) => (l.over ? 'over' : '')} ${(l, c) => (c.parent.dragOverKey === laneKey(l) ? 'drag-over' : '')}"
             data-lane="${(l) => laneKey(l)}"
           >
             <div class="lane-head">
-              <h3>${(l) => l.label} <span>${(l) => (l.kind === 'group' ? `${l.rows.length}/5` : l.rows.length)}</span></h3>
+              <h3>${(l) => l.label} <span>${(l) => (l.kind === 'group' ? `${l.rows.length}/${PARTY_SEATS}` : l.rows.length)}</span></h3>
               ${when(
                 (l) => l.party.length > 0,
                 html<GroupLane>`<div class="buff-icons party" role="group" aria-label="${(l) => `${l.label} party buffs`}">${repeat(
@@ -783,17 +870,17 @@ const template = html<VintageTonight>`
                   >
                     <span class="chip-top">
                       ${when(
-                        (s) => roleChoices(s).length > 1,
+                        (s) => specChoices(s).length > 1,
                         html<TonightSignup, GroupLane>`<button
                           class="role-icon switchable ${(s) => roleKind(s.role)}"
-                          title="${(s) => `${roleLabel(s.role)}: change role`}"
-                          aria-label="${(s) => `${roleLabel(s.role)}. Change role for ${s.characterName}`}"
+                          title="${(s) => `${roleLabel(s.role)}: change spec for this raid`}"
+                          aria-label="${(s) => `${roleLabel(s.role)}. Change spec for ${s.characterName}`}"
                           aria-expanded="${(s, c) => (host(c).roleMenuFor === s.id ? 'true' : 'false')}"
                           @click="${(s, c) => host(c).toggleRoleMenu(s.id)}"
                         >${(s) => ROLE_ICONS[roleKind(s.role)]}<span class="caret" aria-hidden="true">▾</span></button>`,
                       )}
                       ${when(
-                        (s) => roleChoices(s).length <= 1,
+                        (s) => specChoices(s).length <= 1,
                         html<TonightSignup>`<span
                           class="role-icon ${(s) => roleKind(s.role)}"
                           role="img"
@@ -803,7 +890,14 @@ const template = html<VintageTonight>`
                       )}
                       <span class="who">
                         <b style="color: var(--color-class-${(s) => s.class})">${(s) => s.characterName}</b>
-                        <small>${(s) => titleCase(s.spec)}</small>
+                        <small>${(s) => specLabel(s.spec)}</small>
+                        ${when(
+                          (s) => Boolean(s.signedUpSpec),
+                          html<TonightSignup>`<small
+                            class="changed"
+                            title="${(s) => `Signed up ${specLabel(s.signedUpSpec ?? '')}; the roster plays ${specLabel(s.spec)}`}"
+                          >🔄 signed up ${(s) => specLabel(s.signedUpSpec ?? '')}</small>`,
+                        )}
                       </span>
                       <button
                         class="chip-menu"
@@ -818,16 +912,16 @@ const template = html<VintageTonight>`
                         <span
                           class="role-options"
                           role="group"
-                          aria-label="${(s) => `Role for ${s.characterName}`}"
+                          aria-label="${(s) => `Spec for ${s.characterName} this raid`}"
                           @click="${(s, c) => host(c).onRoleOptionClick(s.id, c.event)}"
                         >
                           ${repeat(
-                            (s) => roleChoices(s),
+                            (s) => specChoices(s),
                             html<string, TonightSignup>`<button
-                              class="role-option ${(r) => roleKind(r)}"
-                              data-role="${(r) => r}"
-                              aria-pressed="${(r, c) => (c.parent.role === r ? 'true' : 'false')}"
-                            >${(r) => ROLE_ICONS[roleKind(r)]}<span>${(r) => roleLabel(r)}</span></button>`,
+                              class="role-option ${(sp, c) => roleKind(specRole(c.parent, sp))}"
+                              data-spec="${(sp) => sp}"
+                              aria-pressed="${(sp, c) => (c.parent.spec === sp ? 'true' : 'false')}"
+                            >${(sp, c) => ROLE_ICONS[roleKind(specRole(c.parent, sp))]}<span>${(sp, c) => `${specLabel(sp)} · ${roleLabel(specRole(c.parent, sp))}`}</span></button>`,
                           )}
                         </span>
                       `,
@@ -871,9 +965,10 @@ const template = html<VintageTonight>`
                           >Bench</button>
                           <button
                             class="btn small danger"
-                            ?disabled="${(_, c) => !host(c).canAct}"
-                            @click="${(s, c) => host(c).removeSignup(s.id)}"
-                          >Remove</button>
+                            title="Back to Unassigned; their signup stays as they answered"
+                            ?disabled="${(s, c) => !host(c).canAct || (s.roster === 'pending' && s.group === null)}"
+                            @click="${(s, c) => host(c).move(s.id, null)}"
+                          >Remove from roster</button>
                         </span>
                       `,
                     )}
@@ -1524,6 +1619,15 @@ const styles = css`
     background: var(--color-surface-raised);
   }
 
+  .lane.over {
+    border-color: var(--color-feedback-danger);
+  }
+
+  .lane.over h3 span {
+    color: var(--color-feedback-danger);
+    font-weight: 700;
+  }
+
   .lane.drag-over {
     border-color: var(--color-accent-primary);
     background: color-mix(in srgb, var(--color-accent-primary) 10%, transparent);
@@ -1634,6 +1738,31 @@ const styles = css`
   .role-icon.switchable:hover,
   .role-icon.switchable[aria-expanded='true'] {
     outline-color: currentColor;
+  }
+
+  .chip .who small.changed {
+    color: var(--color-accent-secondary);
+    font-weight: 600;
+  }
+
+  .changes {
+    display: grid;
+    gap: var(--space-xs);
+    justify-items: start;
+    padding: var(--space-xs) var(--space-sm);
+    border: var(--border-width-thin) solid var(--color-accent-secondary);
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, var(--color-accent-secondary) 12%, transparent);
+  }
+
+  .changes-head {
+    margin: 0;
+    font-weight: 700;
+  }
+
+  .changes ul {
+    margin: 0;
+    padding-inline-start: 1.2rem;
   }
 
   .role-options {
@@ -1784,6 +1913,14 @@ export class VintageTonight extends FASTElement {
   @attr({ mode: 'boolean' }) loading = false;
   /** Officers can record an export (`raid-export-record`); raid leaders only check it. */
   @attr({ attribute: 'can-record', mode: 'boolean' }) canRecord = false;
+  /** The viewer's member id: changes they make themselves aren't in the change notice (#412). */
+  @attr({ attribute: 'viewer-id' }) viewerId = '';
+  /** Signup changes by others since the board opened, until the leader dismisses them (#412). */
+  @observable changeNotices: string[] = [];
+  /** The signups the notice compares against: the last list seen for this raid. */
+  private noticeBase: { raidId: string; byId: Map<string, TonightSignup> } | null = null;
+  /** Signups this board removed itself, so their disappearance isn't announced. */
+  private removedHere = new Set<string>();
 
   @observable busy = false;
   @observable statusText = '';
@@ -1978,6 +2115,7 @@ export class VintageTonight extends FASTElement {
       label: 'Unassigned',
       rows: seated.filter((s) => s.group === null || s.group > this.maxGroup),
       open: [],
+      over: false,
       party: [],
     };
     const groups: GroupLane[] = this.groupNumbers.map((n) => {
@@ -1987,7 +2125,8 @@ export class VintageTonight extends FASTElement {
         group: n,
         label: `Group ${n}`,
         rows: inGroup,
-        open: Array.from({ length: Math.max(0, 5 - inGroup.length) }, (_, i) => i),
+        open: Array.from({ length: Math.max(0, PARTY_SEATS - inGroup.length) }, (_, i) => i),
+        over: inGroup.length > PARTY_SEATS,
         party: partyClusters(partyBuffs, inGroup, `g${n}`),
       };
     });
@@ -1997,6 +2136,7 @@ export class VintageTonight extends FASTElement {
       label: 'Standby',
       rows: rows.filter((s) => s.roster === 'benched'),
       open: [],
+      over: false,
       party: [],
     };
     return [unassigned, ...groups, standby];
@@ -2208,46 +2348,85 @@ export class VintageTonight extends FASTElement {
     this.menuFor = null;
   }
 
-  /** A click inside a role picker: the button's `data-role` is the role to switch to. */
+  /** A click inside a spec picker: the button's `data-spec` is the spec to play this raid. */
   onRoleOptionClick(signupId: string, event: Event): void {
-    const button = (event.target as Element | null)?.closest('button[data-role]');
-    const role = button?.getAttribute('data-role');
-    if (role) void this.setRole(signupId, role);
+    const button = (event.target as Element | null)?.closest('button[data-spec]');
+    const spec = button?.getAttribute('data-spec');
+    if (spec) void this.setSpec(signupId, spec);
   }
 
-  @command('vintage.signup-role', {
-    label: 'Change role',
+  @command('vintage.roster-spec', {
+    label: 'Change spec for this raid',
     description:
-      'Play a signup as another role they said they can play, for this raid only. Their old role ' +
-      'stays one they can be switched back to.',
+      "Play a signup as another spec for this raid's roster (Enhancement → Restoration plays " +
+      'them as a healer), from the roles they said they play. Their signup keeps what they chose.',
     category: 'Officers',
   })
-  async setRole(signupId: unknown, role: unknown): Promise<ElementResult<unknown>> {
+  async setSpec(signupId: unknown, spec: unknown): Promise<ElementResult<unknown>> {
     const s = this.signups.find((x) => x.id === signupId);
-    if (!s || typeof role !== 'string' || !roleChoices(s).includes(role) || !s.characterId) {
+    if (!s || typeof spec !== 'string' || !specChoices(s).includes(spec)) {
       return failure({
         code: 'INVALID_PARAMETERS',
-        message: 'Give a signup and one of the roles they can play',
+        message: 'Give a signup and one of the specs they can play',
       });
     }
     this.roleMenuFor = null;
-    if (role === s.role)
-      return success(s, { reasoning: `${s.characterName} already plays ${roleLabel(role)}` });
-    const done = `${s.characterName} → ${roleLabel(role)}`;
-    const result = await this.change(
-      'signup-set',
-      {
-        eventId: this.raid?.id,
-        characterId: s.characterId,
-        status: s.status,
-        role,
-        alsoRoles: roleChoices(s).filter((r) => r !== role),
-      },
-      done,
-    );
-    // signup-set's own reasoning is about the answer ("accepted for …"), not the role.
-    if (result.success) this.say('success', done);
-    return result;
+    if (spec === s.spec) {
+      return success(s, { reasoning: `${s.characterName} already plays ${specLabel(spec)}` });
+    }
+    const ownSpec = s.signedUpSpec ?? s.spec;
+    const done =
+      spec === ownSpec
+        ? `${s.characterName} → ${specLabel(spec)}, as signed up`
+        : `${s.characterName} → ${specLabel(spec)} ${roleLabel(specRole(s, spec))}`;
+    // Their own spec clears the roster's (null): back as they signed up.
+    return this.change('roster-spec', { signupId, spec: spec === ownSpec ? null : spec }, done);
+  }
+
+  raidChanged(prev: TonightRaid | null, next: TonightRaid | null): void {
+    if (prev?.id === next?.id) return;
+    this.noticeBase = null;
+    this.changeNotices = [];
+  }
+
+  signupsChanged(): void {
+    this.noteSignupChanges();
+  }
+
+  loadingChanged(): void {
+    this.noteSignupChanges();
+  }
+
+  /**
+   * Compare the signups with the last list for this raid and add what others changed to the
+   * notice (#412). The first list after the raid loads is only the starting point.
+   */
+  noteSignupChanges(): void {
+    const raidId = this.raid?.id;
+    if (!raidId || this.loading) return;
+    const byId = new Map(this.signups.map((s) => [s.id, s]));
+    const base = this.noticeBase;
+    this.noticeBase = { raidId, byId };
+    if (!base || base.raidId !== raidId) return;
+    const changed = this.signups.map((next) => this.changeLine(base.byId.get(next.id), next));
+    const removed = [...base.byId.values()]
+      .filter((prev) => !byId.has(prev.id) && !this.removedHere.delete(prev.id))
+      .map((prev) => `${prev.characterName}'s signup was removed`);
+    const lines = [...changed, ...removed].filter(Boolean);
+    if (lines.length) this.changeNotices = [...this.changeNotices, ...lines];
+  }
+
+  /** One signup's line for the change notice, or '' when the viewer made it or nothing changed. */
+  private changeLine(prev: TonightSignup | undefined, next: TonightSignup): string {
+    if (this.viewerId && next.updatedBy === this.viewerId) return '';
+    if (!prev) return `${next.characterName} signed up: ${answerWords(next)}`;
+    if (prev.updatedAt !== undefined && prev.updatedAt === next.updatedAt) return '';
+    return describeSignupChange(prev, next);
+  }
+
+  /** Clear the change notice once the leader has read it. */
+  dismissChanges(): void {
+    this.changeNotices = [];
   }
 
   get declined(): TonightSignup[] {
@@ -2265,13 +2444,16 @@ export class VintageTonight extends FASTElement {
     return Array.from({ length: this.maxGroup }, (_, i) => i + 1);
   }
 
-  /** Warning shown when a shrunk approved raid has more seated players or out-of-range groups. */
+  /**
+   * Warning shown when a shrunk approved raid has more seated players or out-of-range groups, or
+   * a group holds more than 5.
+   */
   @volatile
   get overSizeWarning(): string {
-    if (!this.raid || this.raid.size === null) return '';
+    if (!this.raid) return '';
     const rostered = this.signups.filter((s) => s.roster === 'rostered' && playing(s));
     const parts: string[] = [];
-    if (rostered.length > this.raid.size) {
+    if (this.raid.size !== null && rostered.length > this.raid.size) {
       const over = rostered.length - this.raid.size;
       parts.push(
         `Over size: ${rostered.length} seated for ${this.raid.size} seats — move ${over} to Standby.`,
@@ -2282,7 +2464,35 @@ export class VintageTonight extends FASTElement {
       const names = outOfRange.map((s) => `${s.characterName} (group ${s.group})`).join(', ');
       parts.push(`Out of range: ${names} — move to groups 1–${this.maxGroup} or bench.`);
     }
+    if (this.overSizeGroups.length > 0) {
+      parts.push(`${this.overSizeGroupsText} — move someone out before approving.`);
+    }
     return parts.join(' ');
+  }
+
+  /** Groups 1..N holding more than 5 seated players, lowest first (#410). */
+  @volatile
+  get overSizeGroups(): { group: number; count: number }[] {
+    const counts = new Map<number, number>();
+    for (const s of this.signups) {
+      if (s.roster !== 'rostered' || !playing(s) || s.group === null) continue;
+      if (s.group > this.maxGroup) continue;
+      counts.set(s.group, (counts.get(s.group) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .filter(([, count]) => count > PARTY_SEATS)
+      .sort(([a], [b]) => a - b)
+      .map(([group, count]) => ({ group, count }));
+  }
+
+  /** "Group 3 has 6 of 5" or "Groups 2 and 5 have 6 and 7 of 5". */
+  get overSizeGroupsText(): string {
+    const over = this.overSizeGroups;
+    if (over.length === 0) return '';
+    if (over.length === 1) return `Group ${over[0]!.group} has ${over[0]!.count} of ${PARTY_SEATS}`;
+    const list = (xs: string[]) =>
+      xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+    return `Groups ${list(over.map((g) => String(g.group)))} have ${list(over.map((g) => String(g.count)))} of ${PARTY_SEATS}`;
   }
 
   @command('vintage.roster-draft', {
@@ -2432,6 +2642,7 @@ export class VintageTonight extends FASTElement {
         this.say('error', describeError(result));
         return result;
       }
+      this.removedHere.add(pending.signupId);
       this.say('success', `Removed ${pending.name}`);
       this.$emit('tonight-changed');
       return result;

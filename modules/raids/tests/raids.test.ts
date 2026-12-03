@@ -704,7 +704,7 @@ describe('raids commands', () => {
       });
     });
 
-    it('refuses a sixth member in a group', async () => {
+    it('lets a group go past five mid-swap, and refuses approval until it is back to five', async () => {
       const s = await signupFor('aeryn', 'aeryn');
       for (let i = 0; i < 5; i++) {
         deps.raids.signups.set(`filler-${i}`, {
@@ -715,8 +715,134 @@ describe('raids commands', () => {
           group: 1,
         });
       }
-      expect(await run('roster-move', { signupId: s.id, group: 1 }, leader)).toMatchObject({
-        error: { code: 'GROUP_FULL' },
+      expect(await ok<Signup>('roster-move', { signupId: s.id, group: 1 }, leader)).toMatchObject({
+        roster: 'rostered',
+        group: 1,
+      });
+      expect(await run('roster-approve', { eventId: raid.id }, leader)).toMatchObject({
+        error: { code: 'GROUP_OVER_SIZE', message: 'Group 1 has 6 of 5 seats' },
+      });
+      expect(deps.events.emitted.some((e) => e.type === 'roster-approved')).toBe(false);
+
+      await ok('roster-move', { signupId: 'filler-4', group: 2 }, leader);
+      const approved = await ok<RaidEvent>('roster-approve', { eventId: raid.id }, leader);
+      expect(approved.rosterApprovedAt).not.toBeNull();
+      expect(deps.raids.signups.get(s.id)).toMatchObject({ roster: 'rostered', group: 1 });
+    });
+
+    describe('roster-spec (#411)', () => {
+      const enhSignup = () =>
+        ok<Signup>(
+          'signup-set',
+          {
+            eventId: raid.id,
+            characterId: 'cade',
+            status: 'accepted',
+            spec: 'enhancement',
+            alsoRoles: ['healer'],
+          },
+          as('cade', 'raider'),
+        );
+
+      it("changes the roster's spec and role only; the signup keeps what they chose", async () => {
+        const s = await enhSignup();
+        expect(s).toMatchObject({ spec: 'enhancement', role: 'melee', alsoRoles: ['healer'] });
+        const changed = await run('roster-spec', { signupId: s.id, spec: 'restoration' }, leader);
+        expect(changed).toMatchObject({
+          success: true,
+          reasoning: 'Cade plays Restoration (healer) for this raid; signed up Enhancement',
+        });
+        expect(deps.raids.signups.get(s.id)).toMatchObject({
+          spec: 'enhancement',
+          role: 'melee',
+          alsoRoles: ['healer'],
+          rosterSpec: 'restoration',
+          rosterRole: 'healer',
+        });
+        expect(deps.events.emitted.filter((e) => e.type === 'signup-changed')).toHaveLength(1);
+
+        // Their own spec, or null, puts them back as signed up.
+        await ok('roster-spec', { signupId: s.id, spec: 'enhancement' }, leader);
+        expect(deps.raids.signups.get(s.id)).toMatchObject({ rosterSpec: null, rosterRole: null });
+        expect(await run('roster-spec', { signupId: s.id, spec: null }, leader)).toMatchObject({
+          success: true,
+          reasoning: 'Cade already plays Enhancement, as signed up',
+        });
+      });
+
+      it("refuses another class's spec, and a role they didn't sign up to play", async () => {
+        const s = await enhSignup();
+        const wrongClass = await run('roster-spec', { signupId: s.id, spec: 'protection' }, leader);
+        expect(wrongClass).toMatchObject({ error: { code: 'INVALID_SPEC' } });
+        const notOffered = await run('roster-spec', { signupId: s.id, spec: 'elemental' }, leader);
+        expect(notOffered).toMatchObject({
+          error: { code: 'ROLE_NOT_OFFERED', message: "Cade didn't sign up to play ranged" },
+        });
+        expect(deps.raids.signups.get(s.id)?.rosterSpec ?? null).toBeNull();
+      });
+
+      it('is for leaders only', async () => {
+        const s = await enhSignup();
+        const input = { signupId: s.id, spec: 'restoration' };
+        expect((await run('roster-spec', input, as('cade'))).success).toBe(false);
+      });
+
+      it("seats with the roster's role, and a seated player's own spec change unseats them", async () => {
+        const s = await enhSignup();
+        await ok('roster-move', { signupId: s.id, group: 1 }, leader);
+        await ok('roster-spec', { signupId: s.id, spec: 'restoration' }, leader);
+
+        // A status change keeps the seat and the leader's spec.
+        await ok(
+          'signup-set',
+          { eventId: raid.id, characterId: 'cade', status: 'late', lateMinutes: 15 },
+          as('cade', 'raider'),
+        );
+        expect(deps.raids.signups.get(s.id)).toMatchObject({
+          roster: 'rostered',
+          group: 1,
+          rosterSpec: 'restoration',
+        });
+
+        // Their own spec change takes them off the roster and drops the leader's spec.
+        await ok(
+          'signup-set',
+          {
+            eventId: raid.id,
+            characterId: 'cade',
+            status: 'late',
+            lateMinutes: 15,
+            spec: 'elemental',
+          },
+          as('cade', 'raider'),
+        );
+        expect(deps.raids.signups.get(s.id)).toMatchObject({
+          spec: 'elemental',
+          role: 'ranged',
+          roster: 'pending',
+          group: null,
+          rosterSpec: null,
+          rosterRole: null,
+          // For the coordinator's ops alert (#412).
+          specUnseat: { from: 'enhancement', to: 'elemental', group: 1 },
+        });
+      });
+
+      it('drops a stale roster spec when an unseated player changes their own spec', async () => {
+        const s = await enhSignup();
+        await ok('roster-spec', { signupId: s.id, spec: 'restoration' }, leader);
+        await ok(
+          'signup-set',
+          { eventId: raid.id, characterId: 'cade', status: 'accepted', spec: 'restoration' },
+          as('cade', 'raider'),
+        );
+        expect(deps.raids.signups.get(s.id)).toMatchObject({
+          spec: 'restoration',
+          roster: 'pending',
+          rosterSpec: null,
+        });
+        // Not seated, so nothing to tell the ops channel.
+        expect(deps.raids.signups.get(s.id)?.specUnseat ?? null).toBeNull();
       });
     });
 

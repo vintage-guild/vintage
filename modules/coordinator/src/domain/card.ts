@@ -29,14 +29,21 @@ import {
 } from '@vintage/discord-kit';
 import type { GuildRank } from '@vintage/identity/contract';
 import {
+  asRostered,
   competingGoingSignups,
   DEFAULT_TIMINGS,
+  describeOverSizeGroups,
   hasRoleTargets,
   isRosterOvercommitted,
   kindOf,
   MAX_EVENT_SIZE,
+  type OverSizeGroup,
+  overSizeGroups,
   RANK_PRIORITY,
   type RaidEvent,
+  rosterChanged,
+  rosterRoleOf,
+  rosterSpecOf,
   type Signup,
   targetsOf,
 } from '@vintage/raids/contract';
@@ -119,6 +126,28 @@ function recruitMark(rank: GuildRank | null | undefined): string {
 function line(s: Signup, ranks?: ReadonlyMap<string, GuildRank | null>): string {
   const rank = ranks?.get(s.memberId);
   return `${specIcon(s)} ${s.characterName}${lateMark(s)}${recruitMark(rank)}`.trim();
+}
+
+/** "restoration" → "Restoration", "feral-tank" → "Feral (tank)". */
+function specName(spec: string): string {
+  const name = spec
+    .replace(/-tank$/, '')
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+  return spec.endsWith('-tank') ? `${name} (tank)` : name;
+}
+
+/**
+ * A seated player as the roster plays them (#411): the roster spec's icon, and when a leader
+ * changed their spec, "🔄 Restoration healer (signed up Enhancement)" so they see it at a glance.
+ * The signup card and Roster reply keep `line`, which shows what the player chose.
+ */
+function rosterLine(s: Signup, ranks?: ReadonlyMap<string, GuildRank | null>): string {
+  if (!rosterChanged(s)) return line(s, ranks);
+  const played = asRostered(s);
+  const role = played.role !== s.role ? ` ${played.role}` : '';
+  return `${line(played, ranks)} · 🔄 ${specName(played.spec)}${role} (signed up ${specName(s.spec)})`;
 }
 
 /** Sort within a role column: class first so icons cluster, then character name. */
@@ -282,9 +311,13 @@ function buildRoleColumns(
   targets: RoleTargets,
   ranks: ReadonlyMap<string, GuildRank | null>,
   event: RaidEvent,
+  { roster = false }: { roster?: boolean } = {},
 ): { fields: EmbedField[]; hidden: number } {
+  // The final roster places players by the role they play on it; the signup post by their own.
+  const roleOf = roster ? rosterRoleOf : (s: Signup) => s.role;
+  const show = roster ? rosterLine : line;
   if (!hasRoleTargets(targets)) {
-    const fitted = fitLines([...going].sort(byClassThenName).map((s) => line(s, ranks)));
+    const fitted = fitLines([...going].sort(byClassThenName).map((s) => show(s, ranks)));
     return {
       fields: [{ name: `Going ${countOf(going.length, event)}`, value: fitted.text }],
       hidden: fitted.hidden,
@@ -294,8 +327,8 @@ function buildRoleColumns(
   let hidden = 0;
   for (const row of ROLE_ROWS) {
     for (const [role, label] of row) {
-      const inRole = going.filter((s) => s.role === role).sort(byClassThenName);
-      const fitted = fitLines(inRole.map((s) => line(s, ranks)));
+      const inRole = going.filter((s) => roleOf(s) === role).sort(byClassThenName);
+      const fitted = fitLines(inRole.map((s) => show(s, ranks)));
       hidden += fitted.hidden;
       fields.push({
         name: header(role, label, inRole.length, targets),
@@ -592,18 +625,29 @@ function partyFields(
 ): EmbedField[] {
   const raidSize = event.size ?? MAX_EVENT_SIZE;
   const draft = groupDraft(
-    going.map((s) => ({ id: s.id, role: s.role, group: s.group, class: s.class, spec: s.spec })),
+    going.map((s) => ({
+      id: s.id,
+      role: rosterRoleOf(s),
+      group: s.group,
+      class: s.class,
+      spec: rosterSpecOf(s),
+    })),
     { raidSize, groupSize: GROUP_SIZE },
   );
   const byId = new Map(going.map((s) => [s.id, s]));
   const fields: EmbedField[] = draft.groups.map((g) => {
-    const lines = g.ids.map((id) => line(byId.get(id)!, ranks));
+    const lines = g.ids.map((id) => rosterLine(byId.get(id)!, ranks));
     const open = GROUP_SIZE - lines.length;
     for (let i = 0; i < open; i++) lines.push('— open —');
-    return { name: `Group ${g.group}`, value: fitLines(lines).text, inline: true };
+    // A leader can overfill a group mid-swap (#410); say so instead of hiding the extra player.
+    const name =
+      lines.length > GROUP_SIZE
+        ? `Group ${g.group} (${lines.length}/${GROUP_SIZE}, over)`
+        : `Group ${g.group}`;
+    return { name, value: fitLines(lines).text, inline: true };
   });
   for (const g of draft.outOfRange) {
-    const lines = g.ids.map((id) => line(byId.get(id)!, ranks));
+    const lines = g.ids.map((id) => rosterLine(byId.get(id)!, ranks));
     fields.push({
       name: `Group ${g.group} (over size)`,
       value: fitLines(lines).text,
@@ -614,7 +658,7 @@ function partyFields(
     fields.push({
       name: `Over size (move to Standby) (${draft.overflow.length})`,
       value: fitLines(
-        draft.overflow.map((id) => line(byId.get(id)!, ranks)),
+        draft.overflow.map((id) => rosterLine(byId.get(id)!, ranks)),
         FIELD_MAX,
         ' · ',
       ).text,
@@ -643,6 +687,30 @@ function partyFields(
     });
   }
   return fields;
+}
+
+/** More seated than the raid holds, explicitly or by the drafted going count. */
+function isDraftOverSize(tick: TickEvent, goingCount: number): boolean {
+  const size = tick.event.size;
+  return size !== null && (isRosterOvercommitted(tick.event, tick.signups) || goingCount > size);
+}
+
+/**
+ * The draft's status line while a group holds more than five (#410) but the raid isn't over
+ * size; an over-size raid's line says how many to move to Standby instead.
+ */
+function overGroupsStatusLine(
+  overGroups: readonly OverSizeGroup[],
+  approved: boolean,
+  locked: boolean,
+): string {
+  const prefix = approved
+    ? 'Approved · '
+    : locked
+      ? `${emoji('info_locked')} Signups locked · Final roster held · `
+      : '';
+  const suffix = approved ? '' : ' before approving';
+  return `-# ${prefix}${describeOverSizeGroups(overGroups)} of ${GROUP_SIZE} — move someone out${suffix}`;
 }
 
 function partyDraftStatusLine(
@@ -691,9 +759,8 @@ export function renderPartyDraft(
   const { going, bench } = finalRoster(tick, members);
   const approved = tick.event.rosterApprovedAt !== null;
   const locked = options.locked ?? tick.event.status === 'locked';
-  const overcommitted =
-    tick.event.size !== null &&
-    (isRosterOvercommitted(tick.event, tick.signups) || going.length > tick.event.size);
+  const overGroups = overSizeGroups(tick.signups);
+  const overcommitted = overGroups.length > 0 || isDraftOverSize(tick, going.length);
   const recSit = approved ? [] : recommendedSitsFromBench(tick.event, bench);
   const recSitIds = new Set(recSit.map((s) => s.id));
   const otherBench = bench.filter((s) => !recSitIds.has(s.id));
@@ -712,11 +779,13 @@ export function renderPartyDraft(
         title: `Party draft · ${eventTitle(tick.event)}`,
         description: [
           `${emoji('info_calendar')} ${when(tick.event.startsAt)}`,
-          partyDraftStatusLine(tick, going.length, recSit.length, {
-            approved,
-            locked,
-            overcommitted,
-          }),
+          overGroups.length > 0 && !isDraftOverSize(tick, going.length)
+            ? overGroupsStatusLine(overGroups, approved, locked)
+            : partyDraftStatusLine(tick, going.length, recSit.length, {
+                approved,
+                locked,
+                overcommitted,
+              }),
         ].join('\n'),
         color: approved
           ? discordColor('color.border.strong')
@@ -784,7 +853,9 @@ export function renderFinalRoster(
 ): MessageData {
   const ranks = rankMap(members);
   const { going, bench } = finalRoster(tick, members);
-  const { fields } = buildRoleColumns(going, targetsOf(tick.event), ranks, tick.event);
+  const { fields } = buildRoleColumns(going, targetsOf(tick.event), ranks, tick.event, {
+    roster: true,
+  });
   const sortedBench = [...bench].sort(byStandbyOrder(ranks));
   fields.push({
     name: 'Standby',

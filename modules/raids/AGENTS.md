@@ -64,7 +64,9 @@ directly. Maturity: **core**.
   until a leader explicitly seats or benches it — standby is never assigned automatically, only
   self-selected (`status: 'bench'`) or an officer's call. `roster-move` blocks seating a new
   player past `event.size` (`ROSTER_FULL`) while still letting leaders move already-seated
-  players into valid groups; `group: null` takes someone out of their group or Standby, back to
+  players into valid groups, any number to a group (#410: a sixth is allowed mid-swap;
+  `roster-approve` refuses `GROUP_OVER_SIZE` until every group has `PARTY_SIZE` or fewer, and
+  `overSizeGroups` names them); `group: null` takes someone out of their group or Standby, back to
   `pending`. The coordinator also runs `roster-draft` as the system when it posts the party
   draft (#416): those seats carry `rosterDrafted: true`, which `hasRosterDecision` ignores, until
   a leader moves, benches, or Generates groups over them (`roster-move`, `roster-bench`, and a
@@ -105,7 +107,22 @@ directly. Maturity: **core**.
   healer, melee or ranged (stored with `rolePicked`); `null` follows the spec again. A spec
   change re-guesses the role unless one was picked for the signup; switching character clears
   both. The guessed role for a character's saved spec is its saved role (which may be picked).
-  Comp, the card, the queue and the "needed" hints all read the signup's `role`.
+  The card, the queue and the "needed" hints read the signup's `role`; comp reads the roster's.
+- **A spec for the roster only** (#411): the signup is what the player chose, and roster
+  commands never rewrite its `spec`, `role`, or `alsoRoles`. `roster-spec` (leader) sets
+  `rosterSpec` and `rosterRole` on the row: a spec of their class whose role is their signed-up
+  role or one of `alsoRoles` (`INVALID_SPEC`, `ROLE_NOT_OFFERED`); null or their own spec clears
+  both. `rosterSpecOf`, `rosterRoleOf`, `rosterChanged`, and `asRostered` (contract) are what
+  roster surfaces read: `solveEventComp`, `groupDraft` inputs, the party draft and post, the final
+  roster, and the addon import. The signup card, Roster reply, and digest keep the signup's own.
+  In `signup-set`, a seated player changing their own spec is taken off the roster (`pending`,
+  no group), like swapping characters or declining; a spec or character change, or any dropped
+  seat, also clears `rosterSpec` and `rosterRole`. That spec-change unseat also writes
+  `specUnseat` (`at`, `from`, `to`, the group left), which the coordinator turns into one
+  ops-channel notice per `at` (#412). The Tonight board's chip ▾ lists their own
+  spec and the specs for their other also-plays roles, and calls `roster-spec`; its ⋯ **Remove
+  from roster** is `roster-move` with no group, and `roster-remove` (deleting the signup) is left
+  to the assistant.
 - **`signup-suggest`** (friend, read-only) guesses the character in `domain/guess.ts`: this
   raid's signup, then the main, then (only with no main) the one brought most in the member's
   last `SERIES_WINDOW` (5) raids for the same schedule (one-offs: the same instance; recorded

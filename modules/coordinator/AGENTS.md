@@ -39,8 +39,9 @@ and posts the final roster and addon import string. Maturity: **core**.
 | `tentative-check` | if `tentativeCheck` (off by default), the tick after the party draft is sent and before lock; once per member | DM to each member who was Tentative when the draft went out (skips DM opt-outs and, when set, ranks outside `dmRanks`), with **I can make it** / **I can't make it** / **Still don't know** buttons (`tentative-check:<eventId>:yes|no|unsure`, `apps/api/src/discord-tentative.ts`): Going (note cleared), Absent (note kept), or no change. Each answer is logged as a `tentative-answer` action (target the member, detail what they chose) so the Bot tab's log shows it |
 | `test-dm`, `test-tentative-check` | a leader presses **Send me test DMs** on the Bot tab (`coordinator-test-dm`); target `<memberId>:<time>`, so each press is new | DM to that leader only: the next raid's reminder DM (linking its signup post) and Tentative check, under a "Test from the Bot tab" line with the buttons off. Sent even while paused or with DMs turned off. Logged on that raid; `coordinator-log` shows `test-*` rows to leaders only, and `coordinator-status` leaves them out of a raid's progress |
 | `dropout-*`, `changes-*` | after digest (including while locked and awaiting officer approval), when signups or absences change (group-only moves ignored) | leads channel (seated dropouts name Standby and seated flex who could fill, and point to the website's Tonight tab to seat them, #416) |
-| `party-post` | once a leader approves the roster (`roster-approve`) and `seated <= event.size` | signup channel; edited in place on moves and promoted into Final Roster at lock (never posted or promoted while overcommitted) |
+| `party-post` | once a leader approves the roster (`roster-approve`) and `seated <= event.size` | signup channel; edited in place on moves and promoted into Final Roster at lock (never posted or promoted while overcommitted or while a group holds more than five, #410) |
 | `lock` | `lockHours` before start; for a raid, only once a leader approved the roster (`rosterApprovedAt`) | runs `roster-lock`. An unapproved raid stays open past its lock time instead (raid-scheduling decision 17) |
+| `spec-unseat-<signupId>-<at>` | a seated player's own spec change took them off the roster (raids' `specUnseat`, #412); once per change | ops channel: who, from and to which spec, the group they left, and that they're back in Unassigned. Nothing without an ops channel |
 | `approval-hold` | a raid at its lock time with no approved roster; once | leads channel: signups stay open and nothing final goes out until a raid leader or officer clicks **Approve and post**, with the recommended sits or the over-size count |
 | `final-roster`, `overcap-approval`, `overcommitted-notice`, `lock-open-seats`, `import-string` | after lock | signup channel (auto-posts at/under cap including voluntary Standby; **held** when unapproved and Going > `event.size` or when `seated > event.size`), leads channel (overcap approval prompt or overcommitted notice when held, for non-raids; open-seat suggestions naming Standby, and addon import string once ready) |
 | `raid-night` | a raid-night poll has closed (keyed by the poll id) | runs `raid-create`, or tells the ops channel why not |
@@ -103,6 +104,11 @@ and posts the final roster and addon import string. Maturity: **core**.
   server event (name, and "5-player dungeon: …" in its description). The size subtext says
   "40-person raid", "5-person dungeon". Raid titles stay unchanged so live cards and server events
   aren't all edited on deploy.
+- **The roster plays a leader's roster spec** (#411). The party draft, party post, and final
+  roster place and show seated players by `rosterRoleOf`/`rosterSpecOf` (the roster spec's icon),
+  and a changed player's line ends "· 🔄 Restoration healer (signed up Enhancement)"
+  (`rosterLine`). The signup post and Roster reply keep `line`: the player's own spec. The addon
+  import string's roster carries the roster spec and role.
 - **Missing buffs are for raids only.** `compFor` uses raids' `eventTemplate` (no requirements
   for other kinds), and the card also drops requirement gaps for non-raids. Role gaps show for
   every kind.

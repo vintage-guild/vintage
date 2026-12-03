@@ -107,6 +107,31 @@ function resolveAlsoRoles(
 }
 
 /**
+ * What a re-answer does to the roster. Swapping characters or declining drops any roster spot,
+ * and so does a seated player changing their own spec (#411): the leader re-places them. A
+ * leader's roster spec was for the old spec or character, or a seat that's gone, so it clears;
+ * a spec change that unseats is recorded for the coordinator's ops notice (#412).
+ */
+type RosterPatch = Partial<
+  Pick<Signup, 'roster' | 'group' | 'rosterSpec' | 'rosterRole' | 'specUnseat'>
+>;
+
+function rosterPatch(existing: Signup, w: SignupWrite, at: number): RosterPatch {
+  const sameCharacter = existing.characterId === w.character.id;
+  const specChanged = sameCharacter && existing.spec !== w.spec;
+  const specUnseats = specChanged && existing.roster === 'rostered' && w.status !== 'declined';
+  const dropSeat = !sameCharacter || w.status === 'declined' || specUnseats;
+  const clearRosterSpec = (existing.rosterSpec ?? null) !== null && (dropSeat || specChanged);
+  return {
+    ...(dropSeat ? { roster: 'pending' as const, group: null } : {}),
+    ...(clearRosterSpec ? { rosterSpec: null, rosterRole: null } : {}),
+    ...(specUnseats
+      ? { specUnseat: { at, from: existing.spec, to: w.spec, group: existing.group } }
+      : {}),
+  };
+}
+
+/**
  * Insert the member's signup, or update it in place. `signedUpAt` is kept as a record only
  * (seating is comp-based, not first-come). A new signup always starts `roster: 'pending'`:
  * standby only ever comes from the member pressing Standby or a leader seating/benching them.
@@ -122,8 +147,6 @@ function writeSignup(deps: RaidsDeps, w: SignupWrite, at: number): Promise<Signu
     alsoRoles: w.alsoRoles,
   };
   if (w.existing) {
-    // Swapping characters or declining drops any roster spot; the leader re-places them.
-    const keepRoster = w.existing.characterId === w.character.id && w.status !== 'declined';
     return deps.raids.updateSignup(w.guildId, w.existing.id, {
       ...snapshot,
       status: w.status,
@@ -131,7 +154,7 @@ function writeSignup(deps: RaidsDeps, w: SignupWrite, at: number): Promise<Signu
       ...(w.note === undefined ? {} : { note: w.note }),
       updatedAt: at,
       updatedBy: w.updatedBy,
-      ...(keepRoster ? {} : { roster: 'pending' as const, group: null }),
+      ...rosterPatch(w.existing, w, at),
     });
   }
   return deps.raids.insertSignup({

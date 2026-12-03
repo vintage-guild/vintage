@@ -38,12 +38,20 @@ export {
   resolveGuildClock,
 } from './domain/clock';
 export {
+  asRostered,
   competingGoingSignups,
+  describeOverSizeGroups,
   hasRosterDecision,
   isRosterOverCap,
   isRosterOvercommitted,
+  type OverSizeGroup,
+  overSizeGroups,
+  PARTY_SIZE,
   RANK_PRIORITY,
+  rosterChanged,
   rosteredSignups,
+  rosterRoleOf,
+  rosterSpecOf,
   solveEventComp,
 } from './domain/comp';
 export {
@@ -192,6 +200,14 @@ export const ROSTER_STATES = ['pending', 'rostered', 'benched'] as const;
 /** A leader's roster decision for a signup: not decided yet, in a group, or benched. */
 export type RosterState = (typeof ROSTER_STATES)[number];
 
+/** A seated player's own spec change that took them off the roster (#412). */
+export interface SpecUnseat {
+  at: number;
+  from: string;
+  to: string;
+  group: number | null;
+}
+
 /** One member's answer for one raid, with the character they bring (one signup per member). */
 export interface Signup {
   id: string;
@@ -223,6 +239,18 @@ export interface Signup {
   roster: RosterState;
   /** Raid group 1–8 when rostered, otherwise null. */
   group: number | null;
+  /**
+   * A leader's spec for this raid's roster only (`roster-spec`, #411); null or absent plays the
+   * signup's own `spec`. `spec` and `role` always stay what the player signed up as.
+   */
+  rosterSpec?: string | null;
+  /** The role `rosterSpec` plays; null or absent plays the signup's own `role`. */
+  rosterRole?: Role | null;
+  /**
+   * The last time this player's own spec change took them off the roster (#412): when, from and
+   * to which spec, and the group they left. The coordinator tells the ops channel once per `at`.
+   */
+  specUnseat?: SpecUnseat | null;
   /** Legacy queue flag (kept for stored rows; new signups always write false). */
   queued: boolean;
   /** Legacy queue promotion timestamp (kept for stored rows; new signups always write null). */
@@ -492,6 +520,7 @@ export const RAIDS_COMMANDS = [
   'roster-draft',
   'roster-bench',
   'roster-move',
+  'roster-spec',
   'roster-remove',
   'comp-suggest',
   'raid-export-check',

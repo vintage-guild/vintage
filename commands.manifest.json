@@ -4198,7 +4198,7 @@
     },
     {
       "name": "roster-approve",
-      "description": "Approve and post the drafted party groups for a raid. Refuses if more players are seated than the raid holds. After approval, only leaders change seats and new signups land on Standby.",
+      "description": "Approve and post the drafted party groups for a raid. Refuses if more players are seated than the raid holds or a group has more than 5. After approval, only leaders change seats and new signups land on Standby.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4278,7 +4278,7 @@
     },
     {
       "name": "roster-move",
-      "description": "Put a signed-up character in a raid group (1–8 for 40s; 5 per group), or take them out of their group or Standby with group null, so they are unassigned again.",
+      "description": "Put a signed-up character in a raid group (1–8 for 40s), or take them out of their group or Standby with group null, so they are unassigned again. A group may hold more than 5 while you swap; roster-approve refuses until every group has 5 or fewer.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4348,6 +4348,38 @@
         },
         "required": [
           "signupId"
+        ]
+      }
+    },
+    {
+      "name": "roster-spec",
+      "description": "Play a signed-up character as another spec for this raid's roster only (Enhancement → Restoration plays them as a healer). The spec must be one of their class whose role they signed up for or said they also play. Their signup keeps what they chose; the party post marks the change. spec null (or their own spec) puts them back as signed up.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "signupId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "signupId",
+          "spec"
         ]
       }
     },

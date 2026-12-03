@@ -14,12 +14,18 @@ const toSignup = (doc: Doc<'signups'>) => {
     queued,
     promotedAt,
     rosterDrafted,
+    rosterSpec,
+    rosterRole,
+    specUnseat,
     ...rest
   } = doc;
   return {
     id: _id as string,
     ...rest,
     alsoRoles: alsoRoles ?? [],
+    rosterSpec: rosterSpec ?? null,
+    rosterRole: rosterRole ?? null,
+    specUnseat: specUnseat ?? null,
     lateMinutes: lateMinutes ?? null,
     updatedBy: updatedBy ?? null,
     queued: queued ?? false,

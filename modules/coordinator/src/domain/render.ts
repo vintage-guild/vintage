@@ -13,9 +13,14 @@ import {
 } from '@vintage/discord-kit';
 import {
   competingGoingSignups,
+  describeOverSizeGroups,
   hasRosterDecision,
+  overSizeGroups,
+  PARTY_SIZE,
   type RaidEvent,
   rosteredSignups,
+  rosterRoleOf,
+  rosterSpecOf,
   type Signup,
   solveEventComp,
 } from '@vintage/raids/contract';
@@ -458,6 +463,35 @@ export function renderApprovalHoldNotice(tick: TickEvent, members: TickMember[])
   };
 }
 
+/** "restoration" → "Restoration", "feral-tank" → "Feral (tank)". */
+function specWords(spec: string): string {
+  const name = spec
+    .replace(/-tank$/, '')
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+  return spec.endsWith('-tank') ? `${name} (tank)` : name;
+}
+
+/**
+ * Ops-channel notice when a seated player's own spec change took them off the roster (#412):
+ * who, from and to which spec, the group they left, and that they're back in Unassigned.
+ */
+export function renderSpecUnseatNotice(tick: TickEvent, signup: Signup): MessageData {
+  const change = signup.specUnseat;
+  const from = change ? specWords(change.from) : 'their spec';
+  const to = specWords(change?.to ?? signup.spec);
+  const left = change?.group ? ` (was in Group ${change.group})` : '';
+  return {
+    content: (
+      `**${signup.characterName}** changed their spec from ${from} to ${to} for ` +
+      `**${eventTitle(tick.event)}**, ${when(tick.event.startsAt)}, and is off the roster${left}. ` +
+      "They're back in Unassigned until a raid leader places them again."
+    ).slice(0, MAX_CONTENT),
+    allowed_mentions: { parse: [] },
+  };
+}
+
 /**
  * Leads-channel notice at lock when explicitly seated players exceed `event.size`:
  * the public final roster is held until seated count fits the cap.
@@ -465,14 +499,25 @@ export function renderApprovalHoldNotice(tick: TickEvent, members: TickMember[])
 export function renderOvercommittedNotice(tick: TickEvent, members: TickMember[]): MessageData {
   const explicitSeated = rosteredSignups(tick.signups).length;
   const seated = Math.max(explicitSeated, finalRoster(tick, members).going.length);
+  const overGroups = overSizeGroups(tick.signups);
+  const reasons: string[] = [];
+  if (tick.event.size !== null && seated > tick.event.size) {
+    const over = seated - tick.event.size;
+    const word = over === 1 ? 'player' : 'players';
+    reasons.push(
+      `${over} seated ${word} ${over === 1 ? 'is' : 'are'} moved to Standby (or the event size is increased)`,
+    );
+  }
+  if (overGroups.length > 0) {
+    reasons.push(
+      `every party group has ${PARTY_SIZE} or fewer (${describeOverSizeGroups(overGroups)})`,
+    );
+  }
   const size = tick.event.size ?? seated;
-  const over = Math.max(1, seated - size);
-  const word = over === 1 ? 'player' : 'players';
   return {
     content: (
       `**${eventTitle(tick.event)}** locked with **${seated} seated** for **${size} seats**. ` +
-      `The public final roster is held until ${over} seated ${word} ${over === 1 ? 'is' : 'are'} moved to Standby ` +
-      '(or the event size is increased).'
+      `The public final roster is held until ${reasons.join(', and ') || 'the roster fits'}.`
     ).slice(0, MAX_CONTENT),
     allowed_mentions: { parse: [] },
   };
@@ -515,12 +560,13 @@ export function buildImportString(
       title: tick.event.name,
       startsAt: Math.floor(tick.event.startsAt / 1000),
     },
+    // The roster plays a leader's roster spec and role when set (#411).
     roster: going.map((s) => ({
       characterId: s.characterId,
       name: s.characterName,
       class: s.class,
-      spec: s.spec,
-      role: s.role,
+      spec: rosterSpecOf(s),
+      role: rosterRoleOf(s),
     })),
     // In pick order; past the cap, the last ones are left out rather than failing the import.
     bench: (withBench ? bench.slice(0, BENCH_MAX) : []).map((s) => ({

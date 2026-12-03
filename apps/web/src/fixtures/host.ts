@@ -181,6 +181,9 @@ export function createFixtureHost(
       lock: async (_g, eventId) => {
         await run(system, 'roster-lock', { eventId });
       },
+      draft: async (_g, eventId) => {
+        await run(system, 'roster-draft', { eventId });
+      },
       createForRaidNight: async (g, raidNightId, raid, detail) => {
         const created = await run(system, 'raid-create', raid);
         if (!created.success) throw new Error(created.error?.message ?? 'raid-create failed');

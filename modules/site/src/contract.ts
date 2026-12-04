@@ -74,8 +74,8 @@ export interface Recruiting {
 }
 
 /**
- * The guild's guiding principles, in the GM's words. Shown wherever the site lists them, word for
- * word: never reworded (TJ, 2026-11-27).
+ * The guild's guiding principles, in the GM's words, never reworded (TJ, 2026-11-27). They're
+ * listed in the recruiting pitch on the Recruitment page and nowhere else (TJ, 2026-12-04).
  */
 export const GUIDING_PRINCIPLES: readonly { name: string; text: string }[] = [
   {
@@ -182,7 +182,7 @@ export interface GuildProfile {
 
 /**
  * What the site says until an officer saves the profile: the hero copy the site shipped with,
- * and an About page in the guild's own terms (who we are, guiding principles, raid schedule, loot).
+ * and an About page in the guild's own terms (who we are, raid schedule, loot).
  * The raid schedule is copy because `schedule-list` is members-only and the About page is public.
  */
 export const STARTER_PROFILE: GuildProfile = {
@@ -204,7 +204,6 @@ export const STARTER_PROFILE: GuildProfile = {
         'anymore — we want an efficient use of game time that clears all the content on an ' +
         'expeditious timeline, while we actually enjoy the community and the game along the way.',
     },
-    { heading: 'Guiding principles', body: GUIDING_PRINCIPLES_MARKDOWN },
     {
       heading: 'Raid Schedule',
       body: 'Monday and Wednesday, 8 to 11 pm Central.',

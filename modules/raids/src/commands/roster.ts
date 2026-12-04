@@ -1,4 +1,4 @@
-import { error, success } from '@vintage/guild-kit';
+import { type Caller, error, success } from '@vintage/guild-kit';
 import type { GuildRank } from '@vintage/identity/contract';
 import { CLASSES, roleFor } from '@vintage/wow-data';
 import { z } from 'zod';
@@ -9,11 +9,15 @@ import {
   type GroupDraftResult,
   kindNoun,
   MAX_EVENT_SIZE,
+  type Need,
+  needsFor,
+  needsProfessions,
   overSizeGroups,
   PARTY_SIZE,
   type RaidEvent,
   rosteredSignups,
   type Signup,
+  type SignupHoldings,
   solveEventComp,
 } from '../contract';
 import { command, type RaidsDeps } from '../store';
@@ -201,6 +205,23 @@ export const rosterApprove = command({
 });
 
 /**
+ * What each signup's character has, for needs that ask: professions from the armory's guild
+ * roster (one read, only when a need can be covered by a profession). Undefined otherwise.
+ */
+export async function holdingsFor(
+  deps: RaidsDeps,
+  caller: Caller,
+  needs: readonly Need[],
+): Promise<((s: Signup) => SignupHoldings | undefined) | undefined> {
+  if (!deps.raidArmory || !needsProfessions(needs)) return undefined;
+  const professions = await deps.raidArmory.professionsByCharacter(caller);
+  return (s) => {
+    const list = professions.get(s.characterId);
+    return list ? { professions: list } : undefined;
+  };
+}
+
+/**
  * Whether `roster-draft` writes this seat: a new seat or group, or a leader's Generate groups
  * making a drafted seat theirs. The bot's draft never re-marks a seat a leader placed.
  */
@@ -230,7 +251,12 @@ export const rosterDraft = command({
       ranks.set(memberId, (await deps.members.getMember(guildId, memberId))?.rank ?? null);
     }
     // Guild party priorities for now; boss needs join when they're stored (#421).
-    const { selected, draft } = draftRoster(event, signups, ranks);
+    const needs = needsFor();
+    const holdings = await holdingsFor(deps, caller, needs);
+    const { selected, draft } = draftRoster(event, signups, ranks, {
+      needs,
+      ...(holdings ? { holdings } : {}),
+    });
     const groupBySignup = groupsBySignup(draft);
 
     const at = now();

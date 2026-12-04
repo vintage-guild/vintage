@@ -5,9 +5,17 @@ import { fixedClock, makeCaller, TEST_GUILD_ID, testRegistry } from '@vintage/te
 import { roleFor, type WowClass } from '@vintage/wow-data';
 import { describe, expect, it } from 'vitest';
 import { raidsCommands } from '../src/commands';
-import { draftRoster, needsFor, type RaidEvent, type Signup } from '../src/contract';
+import { holdingsFor } from '../src/commands/roster';
+import {
+  draftRoster,
+  needsFor,
+  professionId,
+  professionsByCharacterFrom,
+  type RaidEvent,
+  type Signup,
+} from '../src/contract';
 import type { RaidsDeps } from '../src/store';
-import { createMemoryRaidsDeps } from '../src/testing';
+import { createMemoryRaidsArmory, createMemoryRaidsDeps } from '../src/testing';
 
 const G = TEST_GUILD_ID;
 
@@ -206,6 +214,63 @@ describe('roster-draft with the guild defaults', () => {
       need: 'mana-spring-totem',
       label: 'Mana Spring Totem',
       group: groupOf('pr1'),
+    });
+    // No need asks for a profession, so the armory roster isn't read.
+    expect(deps.raidArmory.reads).toBe(0);
+  });
+});
+
+describe('professions from the armory roster (#421)', () => {
+  const ENGINEER: Need = {
+    id: 'engineer',
+    label: 'an Engineer',
+    sources: [{ profession: 'engineering' }],
+    groups: 'raid',
+    seats: true,
+  };
+  const leader = makeCaller('leader', { memberId: 'leader-1' });
+
+  it('names professions the way needs do, and skips roster entries matched to nobody', () => {
+    expect(professionId('Engineering')).toBe('engineering');
+    expect(professionId(' First  Aid ')).toBe('first-aid');
+    const byCharacter = professionsByCharacterFrom([
+      { characterId: 'c-1', professions: [{ name: 'Engineering' }, { name: 'Mining' }] },
+      { characterId: null, professions: [{ name: 'Alchemy' }] },
+      { characterId: 'c-2', professions: [] },
+    ]);
+    expect([...byCharacter]).toEqual([
+      ['c-1', ['engineering', 'mining']],
+      ['c-2', []],
+    ]);
+  });
+
+  it('reads the roster only when a need asks for a profession', async () => {
+    const deps = createMemoryRaidsDeps();
+    expect(await holdingsFor(deps, leader, needsFor())).toBeUndefined();
+    expect(deps.raidArmory.reads).toBe(0);
+
+    const { raidArmory: _, ...withoutArmory } = deps;
+    expect(await holdingsFor(withoutArmory, leader, needsFor([ENGINEER]))).toBeUndefined();
+
+    const holdings = await holdingsFor(deps, leader, needsFor([ENGINEER]));
+    expect(deps.raidArmory.reads).toBe(1);
+    expect(holdings?.(signup('x', 'rogue/combat'))).toBeUndefined();
+  });
+
+  it('pulls a Standby Engineer the armory roster knows, by their character', async () => {
+    const deps = createMemoryRaidsDeps();
+    deps.raidArmory = createMemoryRaidsArmory({ 'c-eng': ['engineering', 'mining'] });
+    const signups = [...going17(), signup('eng', 'rogue/combat', { status: 'bench' })];
+    const needs = needsFor([ENGINEER]);
+    const holdings = await holdingsFor(deps, leader, needs);
+    const { selected, draft } = draftRoster(RAID_20, signups, noRanks, {
+      needs,
+      ...(holdings ? { holdings } : {}),
+    });
+    expect(selected.map((s) => s.id)).toContain('eng');
+    expect(draft.coverage.find((c) => c.need === 'engineer')).toMatchObject({
+      by: ['eng'],
+      met: true,
     });
   });
 });

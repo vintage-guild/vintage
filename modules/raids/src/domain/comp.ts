@@ -145,6 +145,33 @@ export function hasRosterDecision(
   return approved || !pendingGoing || fullByRoster;
 }
 
+/** A profession's need id: Blizzard's "Engineering" is `engineering`, "First Aid" `first-aid`. */
+export const professionId = (name: string): string =>
+  name.trim().toLowerCase().split(/\s+/).join('-');
+
+/**
+ * Professions by registered character id from the armory's guild roster listing (what
+ * `RaidsArmory` hosts return). Entries matched to no character are skipped.
+ */
+export function professionsByCharacterFrom(
+  roster: readonly { characterId: string | null; professions: readonly { name: string }[] }[],
+): Map<string, string[]> {
+  const byCharacter = new Map<string, string[]>();
+  for (const entry of roster) {
+    if (entry.characterId) {
+      byCharacter.set(
+        entry.characterId,
+        entry.professions.map((p) => professionId(p.name)),
+      );
+    }
+  }
+  return byCharacter;
+}
+
+/** True when any need can be covered by a profession, so its holders are worth reading. */
+export const needsProfessions = (needs: readonly Need[]): boolean =>
+  needs.some((n) => n.sources.some((s) => 'profession' in s));
+
 /** Professions and items a signup's character has, for profession and item needs. */
 export interface SignupHoldings {
   professions?: string[];

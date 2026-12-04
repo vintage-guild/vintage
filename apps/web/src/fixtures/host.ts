@@ -7,6 +7,7 @@ import { createMemoryAgentStore } from '@vintage/agent/testing';
 import { type ApplicationsDeps, applicationsCommands } from '@vintage/applications/commands';
 import { createMemoryApplicationsStore } from '@vintage/applications/testing';
 import { type ArmoryDeps, armoryCommands, fetchArmory } from '@vintage/armory/commands';
+import type { RosterListing } from '@vintage/armory/contract';
 import {
   createMemoryArmoryStore,
   createMemoryCatalogStore,
@@ -38,7 +39,7 @@ import { type ProgressDeps, progressCommands } from '@vintage/progress/commands'
 import type { KillRecorded } from '@vintage/progress/contract';
 import { createMemoryProgressStore } from '@vintage/progress/testing';
 import { type RaidsDeps, raidsCommands } from '@vintage/raids/commands';
-import { DEFAULT_TIMINGS } from '@vintage/raids/contract';
+import { DEFAULT_TIMINGS, professionsByCharacterFrom } from '@vintage/raids/contract';
 import { createMemoryRaidsStore, createRecordingEventSink } from '@vintage/raids/testing';
 import { type SiteDeps, siteCommands } from '@vintage/site/commands';
 import { createMemorySiteStore } from '@vintage/site/testing';
@@ -360,6 +361,16 @@ export function createFixtureHost(
           { name: 'kill-record', input: kill, caller },
           deps,
         )) as CommandResult<KillRecorded>,
+    },
+    // Like apps/api: professions from armory-guild-roster.
+    raidArmory: {
+      professionsByCharacter: async (caller) => {
+        const roster = await registry.execute(
+          { name: 'armory-guild-roster', input: {}, caller },
+          deps,
+        );
+        return professionsByCharacterFrom(roster.success ? (roster.data as RosterListing[]) : []);
+      },
     },
     progress: createMemoryProgressStore(),
     site: createMemorySiteStore(),

@@ -23,7 +23,7 @@ import type {
   CatalogStore,
   RosterStore,
 } from '@vintage/armory/commands';
-import type { ProfessionCatalog } from '@vintage/armory/contract';
+import type { ProfessionCatalog, RosterListing } from '@vintage/armory/contract';
 import type { CoordinatorDeps, CoordinatorStore, TickSource } from '@vintage/coordinator/commands';
 import { type CoordinatorConfig, defaultConfig } from '@vintage/coordinator/contract';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
@@ -37,7 +37,7 @@ import type { Poll } from '@vintage/polls/contract';
 import type { ProgressDeps, ProgressStore } from '@vintage/progress/commands';
 import type { KillRecorded } from '@vintage/progress/contract';
 import type { RaidsDeps, RaidsEventSink, RaidsStore } from '@vintage/raids/commands';
-import type { Signup } from '@vintage/raids/contract';
+import { professionsByCharacterFrom, type Signup } from '@vintage/raids/contract';
 import type { SiteDeps, SiteStore } from '@vintage/site/commands';
 import type { WishlistDeps, WishlistStore } from '@vintage/wishlist/commands';
 import type { WishlistReader } from '@vintage/wishlist/contract';
@@ -266,6 +266,13 @@ export function raidsDeps(ctx: Ctx, run: RunCommand): RaidsDeps {
     raidProgress: {
       recordKill: async (caller, kill) =>
         (await run(caller, 'kill-record', kill)) as CommandResult<KillRecorded>,
+    },
+    // Professions from the roster the site already keeps (#421); a failed read finds nobody.
+    raidArmory: {
+      professionsByCharacter: async (caller) => {
+        const roster = await run(caller, 'armory-guild-roster', {});
+        return professionsByCharacterFrom(roster.success ? (roster.data as RosterListing[]) : []);
+      },
     },
   };
 }

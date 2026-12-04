@@ -16,7 +16,7 @@ directly. Maturity: **core**.
 | `src/domain/raid-types.ts` | Pure: the built-in launch raid types (from progress's `LAUNCH_RAIDS`), `mergeRaidTypes`, `findRaidType`, `raidTypeKey` (#418) |
 | `src/domain/export-check.ts` | Pure: an addon export (`@vintage/bridge-format` `raid-export`) matched to a raid's signups by name, with or without the realm |
 | `src/domain/export-record.ts` | Pure: the attendance, drops, kills (matched to progress bosses), and boss tally `raid-export-record` stores from a checked export |
-| `src/store.ts` | `RaidsStore` port, `RaidsMembers` (what raids reads from identity), `RaidsEventSink`, `RaidsLoot` (where recorded drops go: the loot module), `RaidsProgress` (where kills go: progress's `kill-record`), `RaidsDeps`, `command` |
+| `src/store.ts` | `RaidsStore` port, `RaidsMembers` (what raids reads from identity), `RaidsEventSink`, `RaidsLoot` (where recorded drops go: the loot module), `RaidsProgress` (where kills go: progress's `kill-record`), `RaidsArmory` (optional: professions by character from armory's `armory-guild-roster`), `RaidsDeps`, `command` |
 | `src/commands/` | `schedule-*`, `raid-*`, `signup-*`, `roster-*`, `comp-suggest`, `raid-export-check` (read-only: an addon export matched to its raid), `raid-export-record`, `attendance-list` (#29), `absence-*`, and `raid-type-*` (#418) |
 | `src/testing.ts` | Memory store, members, and a recording event sink, same behavior as the component |
 | `convex/` | The `raids` Convex component: `schedules`, `raidEvents`, `signups`, `raidRecords`, `attendance`, `absences`, `raidTypes` tables |
@@ -84,7 +84,11 @@ directly. Maturity: **core**.
   ranged, and moves party-buff providers where comp-solver's `DEFAULT_PARTY_PRIORITIES` want them
   (Shadow Priest and Shamans with the healers, a Paladin with the tanks); `missing` in its result
   lists what nobody covers. Officer-editable and per-boss rules are the comp-rules plan's; until
-  they're stored, `draftRoster` takes boss needs only from callers and tests.
+  they're stored, `draftRoster` takes boss needs only from callers and tests. Professions for
+  profession needs come from `RaidsArmory`: apps/api runs `armory-guild-roster` (the roster the
+  site keeps, synced every 30 minutes) as the caller. `roster-draft` reads it once, and only when
+  a need can be covered by a profession (`holdingsFor`); Blizzard's names become need ids
+  (`professionId`: "First Aid" is `first-aid`).
 - **Standby pull, a deliberate exception** (#421, TJ 2026-12-04): `draftRoster` (roster-draft)
   may seat a signup who picked Standby (`status: 'bench'`) when a boss need (`seats: true`) has
   no going provider. Never a leader's bench (`roster: 'benched'`), tentative, or declined, and

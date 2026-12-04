@@ -1,0 +1,20 @@
+{
+  "name": "@vintage/loot-table",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Curated WoW: Forever loot data (instance, boss, slot, quality per item) and the search index behind the Gear page's item picker and dungeon loot matching (#420).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "type-check": "tsc6 -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@vintage/config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

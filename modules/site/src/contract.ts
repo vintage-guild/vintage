@@ -74,8 +74,8 @@ export interface Recruiting {
 }
 
 /**
- * The guild's guiding principles, in the GM's words. Shown wherever the site lists them, word for
- * word: never reworded (TJ, 2026-11-27).
+ * The guild's guiding principles, in the GM's words, never reworded (TJ, 2026-11-27). They're
+ * listed in the recruiting pitch on the Recruitment page and nowhere else (TJ, 2026-12-04).
  */
 export const GUIDING_PRINCIPLES: readonly { name: string; text: string }[] = [
   {
@@ -122,7 +122,7 @@ export const STARTER_RECRUITING: Recruiting = {
     "We're taking like-minded players of any class. The table shows where we need people most.",
     '## Guiding principles',
     GUIDING_PRINCIPLES_MARKDOWN,
-    'Apply here, or ask an officer in Discord. Just here to hang out? Join the Discord and say hi.',
+    'Just here to hang out? Join the Discord and say hi.',
   ].join('\n\n'),
   needs: [
     { wowClass: 'warrior', role: 'tank', specs: 'protection', need: 'high' },
@@ -166,7 +166,10 @@ export interface GuildProfile {
   pills: string[];
   /** The hero's paragraph for everyone. */
   intro: string;
-  /** The About page's opening line. */
+  /**
+   * Not shown anywhere: the About page dropped its opening line and the home page its About block.
+   * Kept so `guild-profile-set` keeps its contract.
+   */
   aboutLead: string;
   aboutSections: AboutSection[];
   /** The public Discord invite, or null: "Join the Discord" then points at recruiting. */
@@ -179,7 +182,8 @@ export interface GuildProfile {
 
 /**
  * What the site says until an officer saves the profile: the hero copy the site shipped with,
- * and an About page in the guild's own terms (who we are, how we raid, how to join).
+ * and an About page in the guild's own terms (who we are, raid schedule, loot).
+ * The raid schedule is copy because `schedule-list` is members-only and the About page is public.
  */
 export const STARTER_PROFILE: GuildProfile = {
   pills: ['Normal ruleset', 'Mon + Wed · 8–11 pm CT', 'Semi-hardcore', 'Raiding since Vanilla'],
@@ -194,28 +198,32 @@ export const STARTER_PROFILE: GuildProfile = {
     {
       heading: 'Who we are',
       body:
-        "We still have the wrinkles in our brains to play like that. We just ain't about the " +
-        'time investment required for that life anymore.\n\nWhat we want now is an efficient use ' +
-        'of game time that clears all the content on an expeditious timeline, while we actually ' +
-        'enjoy the community and the game along the way.',
-    },
-    { heading: 'Guiding principles', body: GUIDING_PRINCIPLES_MARKDOWN },
-    {
-      heading: 'Raiding',
-      body:
-        "Monday and Wednesday, 8 to 11 pm Central. Barrow Deeps, Hyjal Summit, and Onyxia's Lair " +
-        'open December 9.\n\nTarget is 20 core raiders. We build from there as the right people ' +
-        'show up.\n\nIf we ever run more than one raid team, every team is the guild. Nobody gets ' +
-        "priority because they're progressing faster, and nobody gets treated like the backup " +
-        "squad because they're newer or smaller.",
+        'We go back to Vanilla. We ran a Retail guild that cleared Cutting Edge every season ' +
+        'from TBC through Shadowlands, and a Classic guild that speedran competitively from ' +
+        "launch into Wrath.\n\nWe can still play at that level. We don't want to live there " +
+        'anymore — we want an efficient use of game time that clears all the content on an ' +
+        'expeditious timeline, while we actually enjoy the community and the game along the way.',
     },
     {
-      heading: 'Joining',
+      heading: 'Raid Schedule',
+      body: 'Monday and Wednesday, 8 to 11 pm Central.',
+    },
+    {
+      heading: 'Loot',
       body:
-        'Raiders and flex raiders apply on this site. New raiders start as Recruits. Same ' +
-        "expectations as Raider, we just haven't seen enough of you yet. A couple weeks, not a " +
-        'hazing ritual.\n\nHere for the guild and not the raid team? Join the Discord and hang ' +
-        'out. No raid obligation, no pressure.',
+        'We use Loot Council via ' +
+        '[RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil) for loot ' +
+        'distribution. This is used in all organized guild raids across rare, epic, and ' +
+        'legendary items. This also includes recipes and crafting materials.\n\n' +
+        'Awarding an item will be determined by the following:\n\n' +
+        "- **Upgrade:** Whether it's BIS for their main spec, measured against what they're " +
+        'replacing\n' +
+        "- **History:** How long it's been since they last won a piece of gear\n" +
+        '- **Attendance:** Signup reliability, being on time, and presence across the full raid\n' +
+        '- **Preparedness:** Enchants, gems, consumables, and knowing the encounters\n\n' +
+        'We want upgrades to go to the players they benefit most, loot to spread across our ' +
+        "team, and consistent attendance and preparation to be rewarded. We'll track loot " +
+        'history and attendance through the addon and website, so decisions are backed by data.',
     },
   ],
   discordInvite: null,

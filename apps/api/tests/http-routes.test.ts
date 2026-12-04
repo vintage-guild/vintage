@@ -30,4 +30,8 @@ describe('convex/http', () => {
     expect(http.lookup('/gateway/interaction', 'POST')).not.toBeNull();
     expect(http.lookup('/api/auth/get-session', 'GET')).not.toBeNull();
   });
+
+  it('routes the Battle.net sign-in callback', () => {
+    expect(http.lookup('/armory/battlenet/callback', 'GET')).not.toBeNull();
+  });
 });

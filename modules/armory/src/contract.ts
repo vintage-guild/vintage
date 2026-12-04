@@ -80,6 +80,11 @@ export interface ArmoryLink {
 /** A link with the owner it has now (identity's character, read when asked). */
 export interface ArmoryEntry extends ArmoryLink {
   memberId: string;
+  /**
+   * This link's slug is one of the member's Forever characters, Battle.net sign-in confirmed
+   * (read-time, against `BattleNetLink`): a link is a claim, this says it's also proof.
+   */
+  verified: boolean;
 }
 
 /** What one fetch found, as `armory-record` takes it. */
@@ -90,6 +95,42 @@ export type ArmoryFetchResult =
 
 /** A link is refreshed by the sweep once its last check is this old. */
 export const ARMORY_STALE_MS = 12 * 60 * 60 * 1000;
+
+// Battle.net sign-in (#353 follow-up, armory.plan.md): a member proves which Forever characters
+// are theirs by signing in to Battle.net once (`wow.profile` scope) instead of just claiming a
+// surname. apps/api's OAuth callback is the only caller of `armory-battlenet-record`; the actual
+// Blizzard calls never happen in a command, same as the rest of the armory.
+
+/** One Forever character Battle.net confirmed belongs to the signed-in account. */
+export interface BattleNetCharacter {
+  name: string;
+  surname: string;
+  /** `{name}-{surname}`, lowercased: matches `ArmoryLink.slug` and `RosterEntry.slug`. */
+  slug: string;
+  level: number | null;
+}
+
+/**
+ * A member's Battle.net sign-in: the account and the Forever characters it had at the time.
+ * One per member; signing in again replaces it outright (Blizzard gives no refresh token, so a
+ * new alt only shows up once the member signs in again).
+ */
+export interface BattleNetLink {
+  id: string;
+  guildId: string;
+  memberId: string;
+  bnetAccountId: number;
+  characters: BattleNetCharacter[];
+  linkedAt: number;
+}
+
+/** What the OAuth callback found, as `armory-battlenet-record` takes it. */
+export type BattleNetFetchResult =
+  | { status: 'linked'; bnetAccountId: number; characters: BattleNetCharacter[] }
+  | { status: 'error'; error: string };
+
+/** The signed OAuth `state` a connect link carries is good for this long. */
+export const BNET_STATE_TTL_MS = 10 * 60 * 1000;
 /** A member may ask for a refresh this often per character. */
 export const ARMORY_REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
 /** Links one sweep asks to refresh, so a run stays well inside Blizzard's rate limit. */

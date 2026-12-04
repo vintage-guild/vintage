@@ -115,6 +115,64 @@ describe('raids commands', () => {
       });
     });
 
+    it('defaults startDate to today and endDate to indefinite, and both can be set', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      // fixedClock starts Wed 4 Nov 2026 23:00 UTC, which is still Nov 4 in America/New_York.
+      expect(schedule.recurrence).toMatchObject({ startDate: '2026-11-04', endDate: null });
+
+      const dated = await ok<Schedule>(
+        'schedule-create',
+        { ...tueThu, startDate: '2026-12-01', endDate: '2026-12-31' },
+        leader,
+      );
+      expect(dated.recurrence).toMatchObject({ startDate: '2026-12-01', endDate: '2026-12-31' });
+    });
+
+    it('rejects a malformed date or an end date before the start date', async () => {
+      expect(
+        await run('schedule-create', { ...tueThu, startDate: 'not-a-date' }, leader),
+      ).toMatchObject({ error: { code: 'INVALID_DATE' } });
+      expect(
+        await run(
+          'schedule-create',
+          { ...tueThu, startDate: '2026-12-01', endDate: '2026-11-01' },
+          leader,
+        ),
+      ).toMatchObject({ error: { code: 'INVALID_DATE' } });
+    });
+
+    it('schedule-update sets an end date, stopping new raids after it, and can clear it back to indefinite', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      // From Wed 4 Nov 23:00Z for 7 days: Thu 5, Tue 10 Nov.
+      const ended = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: '2026-11-05' },
+        leader,
+      );
+      expect(ended.recurrence.endDate).toBe('2026-11-05');
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      expect(created.map((e) => new Date(e.startsAt).toISOString())).toEqual([
+        '2026-11-06T01:00:00.000Z', // Thu 5 Nov only; Tue 10 Nov is past the end date.
+      ]);
+
+      const reopened = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: null },
+        leader,
+      );
+      expect(reopened.recurrence.endDate).toBeNull();
+      clock.advance(7 * DAY);
+      const { created: later } = await ok<{ created: RaidEvent[] }>(
+        'schedule-materialize',
+        {},
+        leader,
+      );
+      expect(later.map((e) => new Date(e.startsAt).toISOString())).toEqual([
+        '2026-11-13T01:00:00.000Z', // Thu 12 Nov
+        '2026-11-18T01:00:00.000Z', // Tue 17 Nov
+      ]);
+    });
+
     it('rejects digestHours smaller than lockHours', async () => {
       const res = await run('schedule-create', { ...tueThu, digestHours: 1, lockHours: 2 }, leader);
       expect(res.error?.code).toBe('INVALID_TIMINGS');

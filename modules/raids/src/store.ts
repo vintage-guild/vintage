@@ -127,12 +127,28 @@ export interface RaidsProgress {
   ): Promise<CommandResult<KillRecorded>>;
 }
 
+/**
+ * Where raids reads characters' professions, for needs a profession covers (#421). apps/api
+ * runs the armory module's armory-guild-roster through the registry as the same caller: the
+ * roster the site already keeps, synced in the background, never a Blizzard call. Raids never
+ * touches armory's tables (invariant 3).
+ */
+export interface RaidsArmory {
+  /**
+   * Professions by registered character id, as need ids ("Engineering" is `engineering`). A
+   * character the roster can't match is left out.
+   */
+  professionsByCharacter(caller: Caller): Promise<Map<string, string[]>>;
+}
+
 export interface RaidsDeps {
   raids: RaidsStore;
   members: RaidsMembers;
   events: RaidsEventSink;
   raidLoot: RaidsLoot;
   raidProgress: RaidsProgress;
+  /** Optional: without it, profession needs find nobody. */
+  raidArmory?: RaidsArmory;
 }
 
 export const command = commandsFor<RaidsDeps>();

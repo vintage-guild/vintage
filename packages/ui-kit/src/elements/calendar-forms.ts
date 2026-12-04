@@ -479,7 +479,7 @@ const durationField = html<VintageScheduleForm | VintageRaidForm>`
 
 const scheduleTemplate = html<VintageScheduleForm>`
   <form part="form" @submit="${(x, c) => x.submit(c.event)}" novalidate>
-    <h3>${(x) => (x.schedule ? `Edit ${x.schedule.name}` : 'New raid schedule')}</h3>
+    <h3>${(x) => (x.schedule ? `Edit ${x.schedule.name}` : 'New recurring event')}</h3>
     <div class="grid">
       <div class="field">
         <label for="name">Name</label>
@@ -523,6 +523,28 @@ const scheduleTemplate = html<VintageScheduleForm>`
             </label>
           `,
         )}
+      </div>
+      <div class="grid">
+        <div class="field">
+          <label for="startDate">Starts</label>
+          <input id="startDate" type="date" required :value="${(x) => x.startDate}"
+            @input="${(x, c) => x.set('startDate', (c.event.target as HTMLInputElement).value)}" />
+        </div>
+        <div class="field">
+          <label class="toggle">
+            <input id="neverEnds" type="checkbox"
+              :checked="${(x) => x.endsNever}"
+              @change="${(x, c) => x.setEndsNever((c.event.target as HTMLInputElement).checked)}" />
+            No end date
+          </label>
+          ${when(
+            (x) => !x.endsNever,
+            html<VintageScheduleForm>`
+              <input id="endDate" type="date" :value="${(x) => x.endDate}"
+                @input="${(x, c) => x.set('endDate', (c.event.target as HTMLInputElement).value)}" />
+            `,
+          )}
+        </div>
       </div>
     </fieldset>
 
@@ -571,7 +593,7 @@ const scheduleTemplate = html<VintageScheduleForm>`
     )}
     <p class="status error" role="alert">${(x) => x.problem}</p>
     <p class="actions">
-      <button type="submit" class="primary">${(x) => (x.schedule ? 'Save the schedule' : 'Add the schedule')}</button>
+      <button type="submit" class="primary">${(x) => (x.schedule ? 'Save the recurring event' : 'Add the recurring event')}</button>
       <button type="button" @click="${(x) => x.$emit('form-cancel')}">Close</button>
     </p>
   </form>
@@ -589,11 +611,16 @@ export class VintageScheduleForm extends KindedForm {
   @observable schedule: CalendarSchedule | null = null;
   /** The zone a new schedule starts in. */
   @attr({ attribute: 'default-zone' }) defaultZone = '';
+  /** The clock, so a new schedule's start date defaults to today (tests pin it). */
+  @observable now = Date.now();
   @observable name = '';
   @observable instance = '';
   @observable weekdays: WallWeekday[] = [];
   @observable time = '20:00';
   @observable zone = '';
+  @observable startDate = '';
+  @observable endsNever = true;
+  @observable endDate = '';
   @observable durationMinutes = 180;
   @observable leadDays = 7;
   @observable lockHours = 2;
@@ -615,6 +642,9 @@ export class VintageScheduleForm extends KindedForm {
     this.weekdays = [...(s?.recurrence.weekdays ?? GUILD_RAID_NIGHTS)];
     this.time = s?.recurrence.time ?? '20:00';
     this.zone = s?.recurrence.timeZone ?? (this.defaultZone || browserTimeZone());
+    this.startDate = s?.recurrence.startDate ?? dayKey(this.now, this.zone);
+    this.endsNever = !s?.recurrence.endDate;
+    this.endDate = s?.recurrence.endDate ?? '';
     this.durationMinutes = s?.durationMinutes ?? 180;
     this.leadDays = s?.timings.leadDays ?? 7;
     this.lockHours = s?.timings.lockHours ?? 2;
@@ -639,6 +669,12 @@ export class VintageScheduleForm extends KindedForm {
     this.problem = '';
   }
 
+  setEndsNever(never: boolean): void {
+    this.endsNever = never;
+    if (!never && !this.endDate) this.endDate = this.startDate;
+    this.problem = '';
+  }
+
   /** The reminder hours typed, or null when one isn't a whole number from 1 to 336. */
   reminderHours(): number[] | null {
     const parts = this.reminders
@@ -652,16 +688,18 @@ export class VintageScheduleForm extends KindedForm {
     return [...new Set(hours)].sort((a, b) => b - a);
   }
 
-  /** What's wrong with the fields, in the order they appear, or empty. */
-  check(): string {
-    if (!this.name.trim()) return 'Give the schedule a name.';
-    if (!this.instance.trim() && !instanceOptional(this.kind)) return 'Say which instance it runs.';
-    const kindProblem = this.kindProblem();
-    if (kindProblem) return kindProblem;
-    if (this.weekdays.length === 0) return 'Pick at least one raid night.';
-    if (!/^\d{2}:\d{2}$/.test(this.time)) return 'Pick a start time.';
-    if (!isTimeZone(this.zone.trim()))
-      return 'Use a time zone from the list, like America/Chicago.';
+  /** What's wrong with the start and end dates, or empty. */
+  private dateRangeProblem(): string {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(this.startDate)) return 'Pick a start date.';
+    if (this.endsNever) return '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(this.endDate))
+      return 'Pick an end date, or turn off the end date.';
+    if (this.endDate < this.startDate) return 'The end date is before the start date.';
+    return '';
+  }
+
+  /** What's wrong with the signup timings, or empty. */
+  private timingsProblem(): string {
     if (!Number.isInteger(this.leadDays) || this.leadDays < 1 || this.leadDays > 28) {
       return 'Post signups between 1 and 28 days ahead.';
     }
@@ -678,6 +716,21 @@ export class VintageScheduleForm extends KindedForm {
     return '';
   }
 
+  /** What's wrong with the fields, in the order they appear, or empty. */
+  check(): string {
+    if (!this.name.trim()) return 'Give the recurring event a name.';
+    if (!this.instance.trim() && !instanceOptional(this.kind)) return 'Say which instance it runs.';
+    const kindProblem = this.kindProblem();
+    if (kindProblem) return kindProblem;
+    if (this.weekdays.length === 0) return 'Pick at least one raid night.';
+    if (!/^\d{2}:\d{2}$/.test(this.time)) return 'Pick a start time.';
+    if (!isTimeZone(this.zone.trim()))
+      return 'Use a time zone from the list, like America/Chicago.';
+    const dateProblem = this.dateRangeProblem();
+    if (dateProblem) return dateProblem;
+    return this.timingsProblem();
+  }
+
   /** The full input `schedule-create` takes. */
   fields(): Record<string, unknown> {
     const order = WEEK.map((w) => w.day);
@@ -692,6 +745,8 @@ export class VintageScheduleForm extends KindedForm {
       weekdays: [...this.weekdays].sort((a, b) => order.indexOf(a) - order.indexOf(b)),
       time: this.time,
       timeZone: this.zone.trim(),
+      startDate: this.startDate,
+      endDate: this.endsNever ? null : this.endDate,
       durationMinutes: this.durationMinutes,
       leadDays: this.leadDays,
       lockHours: this.lockHours,
@@ -722,6 +777,8 @@ export class VintageScheduleForm extends KindedForm {
       weekdays: WEEK.map((w) => w.day).filter((d) => s.recurrence.weekdays.includes(d)),
       time: s.recurrence.time,
       timeZone: s.recurrence.timeZone,
+      startDate: s.recurrence.startDate ?? this.startDate,
+      endDate: s.recurrence.endDate ?? null,
       durationMinutes: s.durationMinutes,
       leadDays: s.timings.leadDays,
       lockHours: s.timings.lockHours,

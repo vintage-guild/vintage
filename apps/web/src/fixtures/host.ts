@@ -7,6 +7,7 @@ import { createMemoryAgentStore } from '@vintage/agent/testing';
 import { type ApplicationsDeps, applicationsCommands } from '@vintage/applications/commands';
 import { createMemoryApplicationsStore } from '@vintage/applications/testing';
 import { type ArmoryDeps, armoryCommands, fetchArmory } from '@vintage/armory/commands';
+import type { RosterListing } from '@vintage/armory/contract';
 import {
   createMemoryArmoryStore,
   createMemoryCatalogStore,
@@ -38,7 +39,7 @@ import { type ProgressDeps, progressCommands } from '@vintage/progress/commands'
 import type { KillRecorded } from '@vintage/progress/contract';
 import { createMemoryProgressStore } from '@vintage/progress/testing';
 import { type RaidsDeps, raidsCommands } from '@vintage/raids/commands';
-import { DEFAULT_TIMINGS } from '@vintage/raids/contract';
+import { DEFAULT_TIMINGS, professionsByCharacterFrom } from '@vintage/raids/contract';
 import { createMemoryRaidsStore, createRecordingEventSink } from '@vintage/raids/testing';
 import { type SiteDeps, siteCommands } from '@vintage/site/commands';
 import { createMemorySiteStore } from '@vintage/site/testing';
@@ -47,6 +48,7 @@ import { type WishlistDeps, wishlistCommands } from '@vintage/wishlist/commands'
 import { createMemoryWishlistStore, createWishlistReader } from '@vintage/wishlist/testing';
 import { createFixtureAgent } from './agent';
 import { createFixtureArmoryClient } from './armory';
+import { createPersistedBattleNetStore } from './battlenet';
 import { FIXTURE_GUILD_ID, FIXTURE_NOW, ROLE_IDS } from './data';
 
 export type FixtureDeps = IdentityDeps &
@@ -206,6 +208,38 @@ export function createFixtureHost(
     armoryCatalog: createMemoryCatalogStore(),
     // The dev catalog is seeded through armory-catalog-record (seed.ts); there's no Blizzard here.
     armoryCatalogEffects: { sync: async () => {} },
+    armoryBattleNet: createPersistedBattleNetStore(),
+    // No Blizzard redirect in dev: "Connect Battle.net" records every registered character on
+    // the signed-in member at once and sends the page straight back, like a round trip that
+    // always succeeds.
+    armoryBattleNetAuth: {
+      authorizeUrl: async (g, memberId) => {
+        const characters = (await identity.listCharacters(g, { memberId }))
+          .map((c) => {
+            const [name, surname] = c.name.split(' ');
+            return surname
+              ? { name, surname, slug: `${name}-${surname}`.toLowerCase(), level: 42 }
+              : null;
+          })
+          .filter((c): c is NonNullable<typeof c> => c !== null);
+        await registry.execute(
+          {
+            name: 'armory-battlenet-record',
+            input: {
+              memberId,
+              result: {
+                status: 'linked',
+                bnetAccountId: 50000000 + memberId.length,
+                characters,
+              },
+            },
+            caller: system,
+          },
+          deps,
+        );
+        return { ok: true, url: '/characters?bnet=ok' };
+      },
+    },
     armoryCharacters: {
       getCharacter: async (g, id) => {
         const c = await identity.getCharacter(g, id);
@@ -327,6 +361,16 @@ export function createFixtureHost(
           { name: 'kill-record', input: kill, caller },
           deps,
         )) as CommandResult<KillRecorded>,
+    },
+    // Like apps/api: professions from armory-guild-roster.
+    raidArmory: {
+      professionsByCharacter: async (caller) => {
+        const roster = await registry.execute(
+          { name: 'armory-guild-roster', input: {}, caller },
+          deps,
+        );
+        return professionsByCharacterFrom(roster.success ? (roster.data as RosterListing[]) : []);
+      },
     },
     progress: createMemoryProgressStore(),
     site: createMemorySiteStore(),

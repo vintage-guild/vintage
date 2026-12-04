@@ -71,7 +71,14 @@ export const scheduleFields = {
   // Optional so rows written before access existed stay valid; read as 'guild'.
   access: v.optional(raidAccess),
   size: eventSize,
-  recurrence: v.object({ weekdays: v.array(weekday), time: v.string(), timeZone: v.string() }),
+  recurrence: v.object({
+    weekdays: v.array(weekday),
+    time: v.string(),
+    timeZone: v.string(),
+    // Optional so rows written before start/end dates existed stay valid; read as unbounded.
+    startDate: v.optional(v.union(v.string(), v.null())),
+    endDate: v.optional(v.union(v.string(), v.null())),
+  }),
   durationMinutes: v.number(),
   timings: v.object({
     leadDays: v.number(),

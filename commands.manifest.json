@@ -738,6 +738,143 @@
       }
     },
     {
+      "name": "armory-battlenet-connect-start",
+      "description": "Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, and approve access. Vintage then marks any of your linked characters that match as verified, and lists any of your Forever characters you haven’t registered yet.",
+      "tier": "member",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "armory-battlenet-disconnect",
+      "description": "Forget your Battle.net sign-in. Your characters stay registered and linked; they just stop showing as verified until you connect again.",
+      "tier": "member",
+      "mutation": true,
+      "destructive": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "armory-battlenet-get",
+      "description": "Your Battle.net sign-in, if you’ve connected one: the Forever characters it confirmed as of your last sign-in. Null if you’ve never connected one.",
+      "tier": "member",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "armory-battlenet-record",
+      "description": "Record what one Battle.net sign-in found for a member. Run by the OAuth callback. linked replaces the member’s whole character list; error leaves any existing sign-in alone.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "systemOnly": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "linked"
+                  },
+                  "bnetAccountId": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "characters": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "maxLength": 48
+                        },
+                        "surname": {
+                          "type": "string",
+                          "maxLength": 48
+                        },
+                        "slug": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "level": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 200
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "surname",
+                        "slug",
+                        "level"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "bnetAccountId",
+                  "characters"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "error"
+                  },
+                  "error": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "status",
+                  "error"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "memberId",
+          "result"
+        ]
+      }
+    },
+    {
       "name": "armory-catalog-record",
       "description": "Record one profession’s recipe catalog from Blizzard, replacing what was there. Run by the catalog sync.",
       "tier": "officer",
@@ -2090,7 +2227,7 @@
     },
     {
       "name": "guild-profile-set",
-      "description": "Change the guild profile the public pages show. Give any of: `pills` (short hero facts, in order), `intro` (the hero paragraph), `aboutLead`, `aboutSections` (the whole list of {heading, body}; separate paragraphs in a body with a blank line), `discordInvite` (a discord.gg or discord.com/invite link, or null to remove it), `contactEmail` (or null). What you leave out stays as it is. Answers the profile as it now reads.",
+      "description": "Change the guild profile the public pages show. Give any of: `pills` (short hero facts, in order), `intro` (the hero paragraph), `aboutLead` (stored but no longer shown on any page), `aboutSections` (the About page: the whole list of {heading, body}; separate paragraphs in a body with a blank line), `discordInvite` (a discord.gg or discord.com/invite link, or null to remove it), `contactEmail` (or null). What you leave out stays as it is. Answers the profile as it now reads.",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -4316,7 +4453,7 @@
     },
     {
       "name": "roster-draft",
-      "description": "Seat the best comp from who signed up (raid buffs, role targets, then rank) and lay them into party groups. Anyone a leader already placed keeps their group. Going signups the comp leaves out stay unassigned, never benched. Does not approve or post.",
+      "description": "Seat the best comp from who signed up (raid buffs, role targets, then rank) and lay them into party groups, moving party-buff providers where the guild wants them (a Shadow Priest and Shamans with the healers, a Paladin with the tanks). Anyone a leader already placed keeps their group. Going signups the comp leaves out stay unassigned, never benched. Does not approve or post.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5334,7 +5471,7 @@
     },
     {
       "name": "schedule-create",
-      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. notes (what to bring, when to be on) are copied to each raid. Events are created ahead of time by schedule-materialize.",
+      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. startDate defaults to today; endDate (inclusive) defaults to none, so the series runs indefinitely until schedule-update gives it one. notes (what to bring, when to be on) are copied to each raid. Events are created ahead of time by schedule-materialize.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5404,6 +5541,22 @@
           },
           "timeZone": {
             "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "minLength": 1
+          },
+          "endDate": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "durationMinutes": {
             "default": 180,
@@ -5581,7 +5734,7 @@
     },
     {
       "name": "schedule-update",
-      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it with active: false. raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. Raids already created keep their time, size, comp, and notes; use raid-update for those.",
+      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it with active: false. raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids already created keep their time, size, comp, and notes; use raid-update for those.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5651,6 +5804,21 @@
           },
           "timeZone": {
             "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "minLength": 1
+          },
+          "endDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "durationMinutes": {
             "type": "integer",

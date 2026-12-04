@@ -15,8 +15,15 @@ import {
   type ApplicationsConfig,
   defaultApplicationsConfig,
 } from '@vintage/applications/contract';
-import type { ArmoryDeps, ArmoryStore, CatalogStore, RosterStore } from '@vintage/armory/commands';
-import type { ProfessionCatalog } from '@vintage/armory/contract';
+import type {
+  ArmoryBattleNetAuth,
+  ArmoryDeps,
+  ArmoryStore,
+  BattleNetStore,
+  CatalogStore,
+  RosterStore,
+} from '@vintage/armory/commands';
+import type { ProfessionCatalog, RosterListing } from '@vintage/armory/contract';
 import type { CoordinatorDeps, CoordinatorStore, TickSource } from '@vintage/coordinator/commands';
 import { type CoordinatorConfig, defaultConfig } from '@vintage/coordinator/contract';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
@@ -30,7 +37,7 @@ import type { Poll } from '@vintage/polls/contract';
 import type { ProgressDeps, ProgressStore } from '@vintage/progress/commands';
 import type { KillRecorded } from '@vintage/progress/contract';
 import type { RaidsDeps, RaidsEventSink, RaidsStore } from '@vintage/raids/commands';
-import type { Signup } from '@vintage/raids/contract';
+import { professionsByCharacterFrom, type Signup } from '@vintage/raids/contract';
 import type { SiteDeps, SiteStore } from '@vintage/site/commands';
 import type { WishlistDeps, WishlistStore } from '@vintage/wishlist/commands';
 import type { WishlistReader } from '@vintage/wishlist/contract';
@@ -40,6 +47,7 @@ import {
   type GenericQueryCtx,
   makeFunctionReference,
 } from 'convex/server';
+import { battleNetAuthEnv, buildAuthorizeUrl } from '../src/battlenet-oauth';
 import { createLootRaidReader } from '../src/loot-raids';
 import { createTickSource } from '../src/tick-source';
 import { components } from './_generated/api';
@@ -259,6 +267,13 @@ export function raidsDeps(ctx: Ctx, run: RunCommand): RaidsDeps {
       recordKill: async (caller, kill) =>
         (await run(caller, 'kill-record', kill)) as CommandResult<KillRecorded>,
     },
+    // Professions from the roster the site already keeps (#421); a failed read finds nobody.
+    raidArmory: {
+      professionsByCharacter: async (caller) => {
+        const roster = await run(caller, 'armory-guild-roster', {});
+        return professionsByCharacterFrom(roster.success ? (roster.data as RosterListing[]) : []);
+      },
+    },
   };
 }
 
@@ -386,6 +401,27 @@ export function catalogStore(ctx: Ctx): CatalogStore {
   };
 }
 
+export function battleNetStore(ctx: Ctx): BattleNetStore {
+  return {
+    getLink: (guildId, memberId) => ctx.runQuery(armory.battlenet.get, { guildId, memberId }),
+    putLink: (link) => writable(ctx).runMutation(armory.battlenet.put, link),
+    deleteLink: async (guildId, memberId) => {
+      await writable(ctx).runMutation(armory.battlenet.remove, { guildId, memberId });
+    },
+  };
+}
+
+/** Battle.net's sign-in URL for a member, with a short-lived signed state (src/battlenet-oauth.ts). */
+export function battleNetAuth(): ArmoryBattleNetAuth {
+  return {
+    async authorizeUrl(guildId, memberId) {
+      const env = battleNetAuthEnv(process.env);
+      if (typeof env === 'string') return { ok: false, error: env };
+      return { ok: true, url: await buildAuthorizeUrl(env, { memberId, guildId }, Date.now()) };
+    },
+  };
+}
+
 export function rosterStore(ctx: Ctx): RosterStore {
   return {
     listEntries: (guildId) => ctx.runQuery(armory.roster.list, { guildId }),
@@ -452,6 +488,8 @@ export function armoryDeps(ctx: Ctx): ArmoryDeps {
         await writable(ctx).scheduler.runAfter(0, syncCatalog, { guildId });
       },
     },
+    armoryBattleNet: battleNetStore(ctx),
+    armoryBattleNetAuth: battleNetAuth(),
   };
 }
 

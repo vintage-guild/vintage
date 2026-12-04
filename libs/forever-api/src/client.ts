@@ -28,6 +28,7 @@ import {
   type Recipe,
   recipeSchema,
   tokenSchema,
+  userWowProfileSchema,
 } from './schemas';
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -96,6 +97,131 @@ export const guildSlug = (name: string) =>
  */
 export const armoryProfileUrl = (region: ForeverRegion, name: string, surname: string) =>
   `https://worldofwarcraft.blizzard.com/en-us/forever/${region}/armory/character/${characterSlug(name, surname)}`;
+
+/** One Forever character Battle.net confirmed belongs to the signed-in account. */
+export interface BattleNetCharacterRef {
+  name: string;
+  surname: string;
+  /** `{name}-{surname}`, lowercased: matches `ArmoryLink.slug` and `RosterEntry.slug`. */
+  slug: string;
+  level: number | null;
+}
+
+export interface UserCharactersResult {
+  /** Battle.net's account id (not a WoW account id): stable across sign-ins. */
+  bnetAccountId: number;
+  characters: BattleNetCharacterRef[];
+}
+
+/**
+ * Battle.net's sign-in page for the `wow.profile` scope (not a network call): the member signs
+ * in and approves there, then Blizzard redirects to `redirectUri` with `code` and this `state`.
+ */
+export const userAuthorizeUrl = (options: {
+  clientId: string;
+  redirectUri: string;
+  state: string;
+}): string => {
+  const url = new URL('https://oauth.battle.net/authorize');
+  url.search = new URLSearchParams({
+    client_id: options.clientId,
+    redirect_uri: options.redirectUri,
+    response_type: 'code',
+    scope: 'wow.profile',
+    state: options.state,
+  }).toString();
+  return url.toString();
+};
+
+/**
+ * Trades the authorize page's one-time code for a user access token (not cached: used once).
+ * `redirectUri` must match what the authorize request sent.
+ */
+export async function exchangeUserCode(
+  options: { clientId: string; clientSecret: string; fetch?: FetchLike },
+  code: string,
+  redirectUri: string,
+): Promise<string> {
+  const doFetch = options.fetch ?? ((url, init) => fetch(url, init));
+  const path = '/token';
+  let res: Response;
+  try {
+    res = await doFetch(OAUTH_TOKEN_URL, {
+      method: 'POST',
+      headers: {
+        authorization: `Basic ${btoa(`${options.clientId}:${options.clientSecret}`)}`,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: redirectUri,
+      }).toString(),
+    });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new ForeverApiError('network', path, null, `Blizzard user token exchange: ${reason}`);
+  }
+  if (!res.ok) {
+    const kind = res.status === 401 || res.status === 400 ? 'auth' : 'http';
+    throw new ForeverApiError(
+      kind,
+      path,
+      res.status,
+      `Blizzard user token exchange: ${res.status}`,
+    );
+  }
+  const parsed = tokenSchema.safeParse(await res.json().catch(() => null));
+  if (!parsed.success) {
+    throw new ForeverApiError('shape', path, res.status, 'Blizzard token response had no token');
+  }
+  return parsed.data.access_token;
+}
+
+/**
+ * `/profile/user/wow`, Forever namespace only, with a user access token: every Forever character
+ * on the signed-in Battle.net account, flattened across its WoW accounts. Null for a 404 (no
+ * WoW profile at all); a character with no surname is left out, since Forever always gives one
+ * and it can't be matched to anything without it.
+ */
+export async function userCharacters(
+  options: { region: ForeverRegion; fetch?: FetchLike },
+  userAccessToken: string,
+): Promise<UserCharactersResult | null> {
+  const doFetch = options.fetch ?? ((url, init) => fetch(url, init));
+  const path = '/profile/user/wow';
+  const query = new URLSearchParams({
+    namespace: profileNamespace(options.region),
+    locale: LOCALES[options.region],
+  });
+  const url = `${apiBase(options.region)}${path}?${query}`;
+  let res: Response;
+  try {
+    res = await doFetch(url, { headers: { authorization: `Bearer ${userAccessToken}` } });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new ForeverApiError('network', path, null, `Blizzard ${path}: ${reason}`);
+  }
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    const kind = res.status === 401 || res.status === 403 ? 'auth' : 'http';
+    throw new ForeverApiError(kind, path, res.status, `Blizzard ${path}: ${res.status}`);
+  }
+  const parsed = userWowProfileSchema.safeParse(await res.json().catch(() => null));
+  if (!parsed.success) {
+    throw new ForeverApiError('shape', path, res.status, `Blizzard ${path}: unexpected response`);
+  }
+  const characters = parsed.data.wow_accounts
+    .flatMap((account) => account.characters)
+    .filter((c): c is typeof c & { surname: string } => !!c.surname)
+    .map((c) => ({
+      name: c.name,
+      surname: c.surname,
+      slug: characterSlug(c.name, c.surname),
+      level: c.level ?? null,
+    }));
+  return { bnetAccountId: parsed.data.id, characters };
+}
 
 export interface ForeverApi {
   readonly region: ForeverRegion;

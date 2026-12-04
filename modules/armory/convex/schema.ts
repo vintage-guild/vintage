@@ -121,6 +121,21 @@ export const catalogFields = {
   syncedAt: v.number(),
 };
 
+export const battleNetCharacter = v.object({
+  name: v.string(),
+  surname: v.string(),
+  slug: v.string(),
+  level: nullableNumber,
+});
+
+export const battleNetLinkFields = {
+  guildId: v.string(),
+  memberId: v.string(),
+  bnetAccountId: v.number(),
+  characters: v.array(battleNetCharacter),
+  linkedAt: v.number(),
+};
+
 export const recipeDetailFields = {
   guildId: v.string(),
   recipeId: v.number(),
@@ -159,5 +174,10 @@ export default defineSchema({
   professionCatalog: defineTable(catalogFields).index('by_guild_profession', [
     'guildId',
     'profession',
+  ]),
+  /** One row per member who has signed in to Battle.net; replaced outright on each sign-in. */
+  battleNetLinks: defineTable(battleNetLinkFields).index('by_guild_member', [
+    'guildId',
+    'memberId',
   ]),
 });

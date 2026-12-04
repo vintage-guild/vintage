@@ -1,4 +1,4 @@
-import { FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
+import { FASTElement, html, observable, repeat } from '@lushly-dev/fast-element';
 import type { AboutSection, GuildProfile } from '@vintage/site/contract';
 import { readGuildProfile } from '../guild-profile';
 import { pageStyles } from './page-styles';
@@ -6,8 +6,7 @@ import { pageStyles } from './page-styles';
 const template = html<Page>`
   <article class="page" aria-busy="${(x) => !x.profile}">
     <header>
-      <h1>Vintage</h1>
-      ${when((x) => x.profile, html<Page>`<p class="lead">${(x) => x.profile?.aboutLead}</p>`)}
+      <h1>About</h1>
     </header>
     ${repeat(
       (x) => x.profile?.aboutSections ?? [],
@@ -22,8 +21,8 @@ const template = html<Page>`
 `;
 
 /**
- * The public About page, in the guild's own words: `guild-profile-get`'s lead and sections,
- * which officers edit in the quarters' Guild tab.
+ * The public About page, in the guild's own words: `guild-profile-get`'s sections, which
+ * officers edit in the quarters' Guild tab.
  */
 export class Page extends FASTElement {
   @observable profile: GuildProfile | null = null;

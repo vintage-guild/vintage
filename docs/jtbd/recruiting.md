@@ -22,13 +22,13 @@ the recruiting post to the onboarding DM. Automated in
 **When** our needs change, **I (officer) want** to edit the open roles on the site, **so** the
 public recruiting band and the hero's figures change without a deploy.
 - [ ] Before anyone saves, `recruiting-get` as a visitor answers the starter band with
-  `updatedAt: null`. The Recruitment page's eyebrow reads just "Recruiting".
+  `updatedAt: null`.
 - [ ] In the quarters' Recruiting tab, Ana changes the headline, sets Hunter to Medium, adds a
   Druid Healer line at High and a Druid Tank line at Low, and saves. The tab says it saved and
   when; the lines re-sort high, medium, low, closed. The Role menu offers only the roles the
   line's class plays, plus Any.
-- [ ] The Recruitment page (`/recruitment`, in the header nav) shows the new headline and
-  "Recruiting · updated" with today's date, and the table has the new lines (class with its
+- [ ] The Recruitment page (`/recruitment`, in the header nav) shows the new headline under its
+  "Recruitment" title, and the table has the new lines (class with its
   icon, role, special notes, demand). When the member count can't load, the visitor hero's "roles we need most" figure counts
   the high rows.
 - [ ] Ana sets Warrior to Closed and saves. The tab and the Recruitment page list Warrior with the

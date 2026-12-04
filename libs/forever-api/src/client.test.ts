@@ -3,10 +3,13 @@ import {
   armoryProfileUrl,
   characterSlug,
   createForeverApi,
+  exchangeUserCode,
   type FetchLike,
   ForeverApiError,
   guildSlug,
   parseRegion,
+  userAuthorizeUrl,
+  userCharacters,
 } from './client';
 
 interface Call {
@@ -386,5 +389,119 @@ describe('createForeverApi', () => {
         (e: ForeverApiError) => e,
       );
     expect(dropped).toMatchObject({ kind: 'network', retryable: true });
+  });
+});
+
+describe('userAuthorizeUrl', () => {
+  it('builds Battle.net’s sign-in link with the wow.profile scope', () => {
+    const url = new URL(
+      userAuthorizeUrl({
+        clientId: 'id-1',
+        redirectUri: 'https://api.example.test/armory/battlenet/callback',
+        state: 'the-state',
+      }),
+    );
+    expect(url.origin + url.pathname).toBe('https://oauth.battle.net/authorize');
+    expect(url.searchParams.get('client_id')).toBe('id-1');
+    expect(url.searchParams.get('redirect_uri')).toBe(
+      'https://api.example.test/armory/battlenet/callback',
+    );
+    expect(url.searchParams.get('response_type')).toBe('code');
+    expect(url.searchParams.get('scope')).toBe('wow.profile');
+    expect(url.searchParams.get('state')).toBe('the-state');
+  });
+});
+
+describe('exchangeUserCode', () => {
+  it('trades the code for a user access token over Basic auth', async () => {
+    const { fetch, calls } = fakeFetch(tokenOk);
+    const token = await exchangeUserCode(
+      { clientId: 'id-1', clientSecret: 'secret-1', fetch },
+      'the-code',
+      'https://api.example.test/armory/battlenet/callback',
+    );
+    expect(token).toBe('tok-1');
+    expect(calls[0]?.url).toBe('https://oauth.battle.net/token');
+    const init = calls[0]!.init;
+    expect(init.headers).toMatchObject({
+      authorization: `Basic ${btoa('id-1:secret-1')}`,
+      'content-type': 'application/x-www-form-urlencoded',
+    });
+    expect(init.body).toBe(
+      new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: 'the-code',
+        redirect_uri: 'https://api.example.test/armory/battlenet/callback',
+      }).toString(),
+    );
+  });
+
+  it('reports a rejected code without leaking the secret', async () => {
+    const { fetch } = fakeFetch(json(400, { error: 'invalid_grant' }));
+    const err = await exchangeUserCode(
+      { clientId: 'id-1', clientSecret: 'secret-1', fetch },
+      'stale-code',
+      'https://api.example.test/armory/battlenet/callback',
+    ).then(
+      () => {
+        throw new Error('expected a failure');
+      },
+      (e: ForeverApiError) => e,
+    );
+    expect(err).toMatchObject({ kind: 'auth', path: '/token', status: 400, retryable: false });
+    expect(err.message).not.toContain('secret-1');
+  });
+});
+
+describe('userCharacters', () => {
+  const FOREVER_PROFILE = {
+    id: 50254467,
+    wow_accounts: [
+      {
+        id: 46562431,
+        characters: [
+          { id: 1891516, name: 'Moist', surname: 'Brisket', level: 2 },
+          { id: 6210084, name: 'Strattaca', surname: 'Windfury', level: 60 },
+        ],
+      },
+    ],
+  };
+
+  it('flattens every WoW account’s Forever characters, slugged', async () => {
+    const { fetch, calls } = fakeFetch(json(200, FOREVER_PROFILE));
+    const result = await userCharacters({ region: 'us', fetch }, 'user-token-1');
+    expect(calls[0]?.url).toContain('https://us.api.blizzard.com/profile/user/wow?');
+    expect(calls[0]?.url).toContain('namespace=profile-forever-us');
+    expect(calls[0]?.init.headers).toMatchObject({ authorization: 'Bearer user-token-1' });
+    expect(result).toEqual({
+      bnetAccountId: 50254467,
+      characters: [
+        { name: 'Moist', surname: 'Brisket', slug: 'moist-brisket', level: 2 },
+        { name: 'Strattaca', surname: 'Windfury', slug: 'strattaca-windfury', level: 60 },
+      ],
+    });
+  });
+
+  it('drops a character with no surname (unslugged, so unmatchable)', async () => {
+    const { fetch } = fakeFetch(
+      json(200, {
+        id: 1,
+        wow_accounts: [{ characters: [{ id: 1, name: 'Nameless', level: 1 }] }],
+      }),
+    );
+    const result = await userCharacters({ region: 'us', fetch }, 'tok');
+    expect(result).toEqual({ bnetAccountId: 1, characters: [] });
+  });
+
+  it('answers null for no WoW profile at all (404)', async () => {
+    const { fetch } = fakeFetch(json(404, {}));
+    expect(await userCharacters({ region: 'us', fetch }, 'tok')).toBeNull();
+  });
+
+  it('throws on an unexpected shape', async () => {
+    const { fetch } = fakeFetch(json(200, { nope: true }));
+    await expect(userCharacters({ region: 'us', fetch }, 'tok')).rejects.toMatchObject({
+      kind: 'shape',
+    });
   });
 });

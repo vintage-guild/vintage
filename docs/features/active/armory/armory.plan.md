@@ -7,6 +7,11 @@ The website's characters page has an Armory section: one card per character with
 level, race, class, spec, guild, item level, and gear, and Find / Refresh / Unlink (built and
 tested in happy-dom and the dev fixtures; not checked in a visible browser). No Discord surface yet.
 
+Battle.net sign-in (verifying a link, not just claiming it) is also built and tested: a "Battle.net
+sign-in" section on the characters page, the OAuth round trip through `apps/api`, and the
+`Verified` badge on a matching armory card. Not deployed: needs `VINTAGE_BNET_STATE_SECRET` in the
+production Convex env and the callback registered as a redirect URI on the Blizzard client.
+
 ## Why
 
 The WoW: Forever armory went live with launch (Nov 4, 2026), and Blizzard's profile API answers
@@ -28,10 +33,19 @@ the guild sees its level, item level, and gear.
    `armory-record`. Gear and media failing don't stop the profile.
 3. An hourly cron runs `armory-sweep`: up to 25 links not checked in 12 hours, never-checked
    first; it drops links whose character was removed.
-4. `armory-get` / `armory-list` read it back with the character's current owner from identity.
+4. `armory-get` / `armory-list` read it back with the character's current owner from identity,
+   and whether Battle.net has confirmed it (`verified`, read-time against `BattleNetLink`).
+5. `armory-battlenet-connect-start` hands back Battle.net's own sign-in link (`wow.profile`
+   scope, a signed, 10-minute `state`). The member leaves the site, signs in at Blizzard, and
+   Blizzard redirects to `apps/api`'s `/armory/battlenet/callback`, which exchanges the code,
+   reads `/profile/user/wow`, and records every Forever character on the account through the
+   system-only `armory-battlenet-record`. One sign-in per member; a later one replaces it outright
+   (Blizzard gives no refresh token, so a new alt only shows up once the member signs in again).
 
 Config (Convex env): `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET`, `BLIZZARD_REGION` (default
-`us`). Without credentials, links save and each fetch records an error saying so.
+`us`). Without credentials, links save and each fetch records an error saying so. Battle.net
+sign-in additionally needs `VINTAGE_BNET_STATE_SECRET` and the callback registered as the
+client's redirect URI; without it, connecting answers that sign-in isn't configured yet.
 
 ## Not in this slice (follow-ups)
 
@@ -42,9 +56,8 @@ Config (Convex env): `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET`, `BLIZZARD_R
   view.
 - **Surname in identity:** the reconcile branch's live check covers first/last names from the
   game client; once identity stores a surname, `armory-link` can default to it.
-- **Battle.net sign-in** (`/profile/user/wow`, user token, `wow.profile` scope) to verify that
-  an armory character is the member's, and offer one-click linking of every character on the
-  account.
+- **One-click linking from Battle.net:** sign-in lists an alt not yet registered (the characters
+  page's "Not registered yet"), but the member still adds and links it by hand.
 - **Guild roster from the API** (`guildRoster`, already in the client): compare with the addon's
   export in reconciliation.
 - **Raid encounters** (`/encounters/raids`) to cross-check the progress ledger, and **item
@@ -60,3 +73,5 @@ Config (Convex env): `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET`, `BLIZZARD_R
 | 2026-11-07 | Found replaces the stored profile; not-found and errors keep the last good one. |
 | 2026-11-07 | The characters page polls `armory-list` every 3 s (10 times) after a change instead of a reactive read, since the fetch lands after the command; portraits load from `render.worldofwarcraft.com`, added to the site's CSP `img-src`. |
 | 2026-11-07 | The guild plays on US; the active spec comes from `/specializations` (the tree with the most points), since Forever's profile has none. |
+| 2026-11-30 | Battle.net sign-in's OAuth `state` is its own signed ticket (`VINTAGE_BNET_STATE_SECRET`), not guild-kit's confirm-token secret: different purpose (OAuth CSRF across a redirect to Blizzard, not confirming a destructive command), so a change to one never widens the other. |
+| 2026-11-30 | `verified` is computed at read time against `BattleNetLink`, not stored on `ArmoryLink`, matching "owners come from identity at read time": connecting or disconnecting Battle.net needs no backfill. |

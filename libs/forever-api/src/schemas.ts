@@ -197,8 +197,35 @@ export const itemSchema = z.object({
 });
 export type Item = z.infer<typeof itemSchema>;
 
-/** `https://oauth.battle.net/token` with `grant_type=client_credentials`. */
+/** `https://oauth.battle.net/token` with `grant_type=client_credentials` or `authorization_code`. */
 export const tokenSchema = z.object({
   access_token: z.string().min(1),
   expires_in: z.number().positive(),
 });
+
+/**
+ * `/profile/user/wow` with a user access token (`wow.profile` scope): every WoW account on the
+ * signed-in Battle.net account and the Forever characters on each (checked live 2026-11-30,
+ * forum post 60334). `id` is the Battle.net account id; each account's own id is unused here
+ * (Vintage only cares which characters are the member's, not which account owns which).
+ */
+export const userWowProfileSchema = z.object({
+  id: z.number().int(),
+  wow_accounts: z
+    .array(
+      z.object({
+        characters: z
+          .array(
+            z.object({
+              id: z.number().int(),
+              name: z.string(),
+              surname: z.string().optional(),
+              level: z.number().int().optional(),
+            }),
+          )
+          .default([]),
+      }),
+    )
+    .default([]),
+});
+export type UserWowProfile = z.infer<typeof userWowProfileSchema>;

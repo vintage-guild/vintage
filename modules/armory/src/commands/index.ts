@@ -1,5 +1,11 @@
 import { rosterRankAudit } from './audit';
 import {
+  armoryBattleNetConnectStart,
+  armoryBattleNetDisconnect,
+  armoryBattleNetGet,
+  armoryBattleNetRecord,
+} from './battlenet';
+import {
   armoryCatalogRecord,
   armoryCatalogSync,
   armoryProfessionGet,
@@ -44,6 +50,7 @@ export {
   toRosterMembers,
 } from '../domain/roster';
 export type {
+  ArmoryBattleNetAuth,
   ArmoryCharacter,
   ArmoryCharacters,
   ArmoryDeps,
@@ -51,6 +58,7 @@ export type {
   ArmoryMember,
   ArmoryMembers,
   ArmoryStore,
+  BattleNetStore,
   CatalogEffects,
   CatalogStore,
   RosterEffects,
@@ -66,6 +74,10 @@ export const armoryCommands = [
   armoryList,
   armorySweep,
   armoryRecord,
+  armoryBattleNetConnectStart,
+  armoryBattleNetGet,
+  armoryBattleNetDisconnect,
+  armoryBattleNetRecord,
   armoryGuildRoster,
   armoryGuildRosterSync,
   armoryGuildRosterRecord,

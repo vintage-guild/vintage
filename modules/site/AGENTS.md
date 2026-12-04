@@ -34,7 +34,7 @@ Maturity: **official**.
   nine; change both together.
 - **A line's `specs` is its special notes.** The site shows it as "Special notes": free text, up to 100 characters, empty for none (the default). The field kept its name so the command contract didn't change; lines saved when it held specs may say "any", which every surface reads as no note (`needNote`).
 - **The pitch and the About bodies are markdown**, shown with ui-kit's `vintage-markdown` (built as elements, never parsed as HTML; https links only). The pitch takes up to 2,000 characters, enough for the guiding principles in full.
-- **The guiding principles are the GM's words.** `GUIDING_PRINCIPLES` holds them, and wherever the site lists them they read word for word (`tests/principles.test.ts` pins every character). Never reword them.
+- **The guiding principles are the GM's words.** `GUIDING_PRINCIPLES` holds them, and they read word for word (`tests/principles.test.ts` pins every character). Never reword them. They're in the recruiting pitch on the Recruitment page and nowhere else, so the starter About page doesn't list them.
 - **`recruiting-get` is public.** It answers the band and when it was saved, never who saved it
   (`updatedBy` stays in the row).
 - **The profile works like the band.** `guild-profile-get` answers `STARTER_PROFILE` until the
@@ -42,6 +42,11 @@ Maturity: **official**.
   `discordInvite` / `contactEmail` take null to clear. The invite must match
   `DISCORD_INVITE_PATTERN` (https discord.gg or discord.com/invite), so the site's "Join the
   Discord" can never point anywhere else.
-- **Raid nights are not here.** The website derives them and the signup timings from the raids
-  module's `schedule-list`; the hero's facts are the profile's `pills`, which officers keep true.
+- **Raid nights mostly aren't here.** Signed-in pages derive them and the signup timings from
+  the raids module's `schedule-list`. That command is members-only, so the public pages keep
+  them as copy officers keep true: the hero's `pills` and the About page's Raid Schedule
+  section. Don't swap that section for `schedule-list`, or visitors lose the schedule.
+- **No text on two pages.** `aboutSections` are the About page and nothing else; the home page
+  has no About block. `aboutLead` is stored but shown nowhere, kept so `guild-profile-set` keeps
+  its contract.
 - **`guildId` on every row**, read through `by_guild`.

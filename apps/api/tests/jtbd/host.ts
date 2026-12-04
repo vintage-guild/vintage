@@ -10,6 +10,8 @@ import { createMemoryApplicationsStore } from '@vintage/applications/testing';
 import { type ArmoryClient, fetchArmory } from '@vintage/armory/commands';
 import {
   createMemoryArmoryStore,
+  createMemoryBattleNetAuth,
+  createMemoryBattleNetStore,
   createMemoryCatalogStore,
   createMemoryRosterStore,
 } from '@vintage/armory/testing';
@@ -311,6 +313,8 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     armoryRosterEffects: { sync: async (g) => void rosterSyncs.push(g) },
     armoryCatalog: createMemoryCatalogStore(),
     armoryCatalogEffects: { sync: async () => {} },
+    armoryBattleNet: createMemoryBattleNetStore(),
+    armoryBattleNetAuth: createMemoryBattleNetAuth(),
   };
   const registry = testRegistry<VintageDeps>(commands, clock);
   const discord = createFakeDiscord();

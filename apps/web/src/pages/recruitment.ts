@@ -9,7 +9,6 @@ import {
 } from '@vintage/site/contract';
 import { getCommandClient, titleCase } from '@vintage/ui-kit';
 import { classIcon } from '../class-icons';
-import { formatMonthDay } from '../dates';
 import { readGuildProfile } from '../guild-profile';
 import { buttonStyles } from './button-styles';
 import { pageStyles } from './page-styles';
@@ -18,8 +17,8 @@ const template = html<Page>`
   <div class="page wide" id="recruiting" ?data-pending="${(x) => !x.recruiting}">
     <div>
       <header class="head">
-        <span class="eyebrow">${(x) => x.eyebrow}</span>
-        <h1>${(x) => x.band.headline}</h1>
+        <h1>Recruitment</h1>
+        <p class="lead">${(x) => x.band.headline}</p>
       </header>
       <vintage-markdown class="pitch" :text="${(x) => x.band.pitch}"></vintage-markdown>
       <p class="actions">
@@ -31,10 +30,6 @@ const template = html<Page>`
         <a class="btn" href="/about">About</a>
         <a class="btn" href="/roster">Roster</a>
       </p>
-      ${when(
-        (x) => !x.profile.discordInvite,
-        html`<p class="muted small">Ask an officer for a Discord invite.</p>`,
-      )}
       <div class="card">
         <table class="needs">
           <thead><tr><th>Class</th><th>Role</th><th>Special notes</th><th class="end">Demand</th></tr></thead>
@@ -72,8 +67,8 @@ const styles = css`
   ${pageStyles}
   ${buttonStyles}
 
-  /* The shared page column at Roster's and Professions' width, with the standard heading: the
-     headline, the pitch, then the classes. */
+  /* The shared page column at Roster's and Professions' width. The title is the page name, as on
+     every page, and the officers' headline sits under it as the lead. */
   .page.wide {
     max-inline-size: 72rem;
     gap: var(--space-md);
@@ -94,14 +89,6 @@ const styles = css`
     visibility: hidden;
   }
 
-  .eyebrow {
-    font-family: var(--font-family-mono);
-    font-size: var(--font-size-xs);
-    letter-spacing: var(--font-tracking-wider);
-    text-transform: uppercase;
-    color: var(--color-text-accent);
-  }
-
   /* As wide as the page column, like the table under it. */
   .pitch {
     display: block;
@@ -112,10 +99,6 @@ const styles = css`
     margin: 0;
     color: var(--color-text-secondary);
     font-size: var(--font-size-sm);
-  }
-
-  .small {
-    font-size: var(--font-size-xs);
   }
 
   .actions {
@@ -254,11 +237,6 @@ export class Page extends FASTElement {
 
   get profile(): GuildProfile {
     return this.guild ?? STARTER_PROFILE;
-  }
-
-  get eyebrow(): string {
-    const at = this.band.updatedAt;
-    return at === null ? 'Recruiting' : `Recruiting · updated ${formatMonthDay(at)}`;
   }
 
   connectedCallback(): void {

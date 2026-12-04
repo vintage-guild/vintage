@@ -45,6 +45,11 @@ export {
   VintageArmoryCard,
 } from './elements/armory-card';
 export {
+  type BattleNetConnectCharacter,
+  type BattleNetConnectLink,
+  VintageBattlenetConnect,
+} from './elements/battlenet-connect';
+export {
   type LedgerArt,
   type LedgerBoss,
   type LedgerKill,

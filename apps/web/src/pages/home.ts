@@ -32,7 +32,6 @@ import {
   targetsOf,
 } from '@vintage/raids/contract';
 import {
-  type AboutSection,
   type GuildProfile,
   type Recruiting,
   STARTER_PROFILE,
@@ -312,41 +311,6 @@ const template = html<Page>`
             ?open="${(x) => x.ledgerOpen}"
             opens-on="${RAIDS_OPEN_ON}"
           ></vintage-boss-ledger>
-        </div>
-      </section>
-    `,
-  )}
-
-  ${when(
-    (x) => x.shows('about'),
-    html<Page>`
-      <section
-        class="sec about"
-        id="about"
-        data-section
-        data-section-eyebrow="About"
-        data-section-title="About the guild"
-        data-section-action="More about us"
-        data-section-href="/about"
-        aria-labelledby="h-about"
-      >
-        <div class="wrap" ?data-pending="${(x) => !x.guild}">
-          <header>
-            <div class="lead"><span class="eyebrow">About</span><h2 id="h-about">About the guild</h2></div>
-          </header>
-          <p class="about-lead">${(x) => x.profile.aboutLead}</p>
-          <div class="about-grid">
-            ${repeat(
-              (x) => x.profile.aboutSections,
-              html<AboutSection>`
-                <article class="card">
-                  <h3>${(s) => s.heading}</h3>
-                  <vintage-markdown :text="${(s) => s.body}"></vintage-markdown>
-                </article>
-              `,
-            )}
-          </div>
-          <p class="actions"><a class="btn" href="/about">More about the guild</a></p>
         </div>
       </section>
     `,
@@ -730,34 +694,9 @@ const styles = css`
   }
 
   /* Until guild-profile-get answers, the text keeps its place but shows nothing. */
-  .wrap[data-pending],
   [slot='standfirst'][data-pending],
   .how[data-pending] {
     visibility: hidden;
-  }
-
-  .about-lead {
-    margin: 0;
-    max-inline-size: 60ch;
-    font-size: var(--font-size-lg);
-    text-wrap: pretty;
-  }
-
-  .about-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-    gap: var(--space-md);
-  }
-
-  .about-grid h3 {
-    margin: 0;
-    font-size: var(--font-size-md);
-  }
-
-  .about-grid p {
-    margin: 0;
-    max-inline-size: 60ch;
-    text-wrap: pretty;
   }
 
   /* the coordinator feed, with the raven as its byline */

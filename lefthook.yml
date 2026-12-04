@@ -18,9 +18,9 @@ pre-commit:
       run: pnpm check:boundaries
 
 commit-msg:
-  commands:
-    commitlint:
-      run: pnpm exec commitlint --edit '{1}'
+  scripts:
+    commitlint.sh:
+      runner: bash
 
 pre-push:
   commands:

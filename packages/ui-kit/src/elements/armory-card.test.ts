@@ -49,6 +49,7 @@ const FOUND: ArmoryCardEntry = {
   error: null,
   requestedAt: NOW - 30 * MIN,
   checkedAt: NOW - 29 * MIN,
+  verified: false,
 };
 
 async function card(
@@ -97,6 +98,16 @@ describe('vintage-armory-card', () => {
     expect(text).toContain('Main hand');
     expect(button(el, 'Refresh')).toBeTruthy();
     expect(el.shadowRoot!.querySelector('form')).toBeNull();
+  });
+
+  it('shows a Verified badge once Battle.net confirmed the link', async () => {
+    const unverified = await card({ id: 'c1', name: 'Bloodfen Il', class: 'warrior' }, FOUND);
+    expect(shadowText(unverified)).not.toContain('Verified');
+    const verified = await card(
+      { id: 'c1', name: 'Bloodfen Il', class: 'warrior' },
+      { ...FOUND, verified: true },
+    );
+    expect(shadowText(verified)).toContain('Verified');
   });
 
   it('flags an armory class that differs from the registered one', async () => {

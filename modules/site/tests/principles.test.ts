@@ -23,14 +23,16 @@ describe('the guiding principles', () => {
     expect(GUIDING_PRINCIPLES.map((p) => `${p.name} ${p.text}`)).toEqual(AS_WRITTEN);
   });
 
-  it('are listed in full, unchanged, on the About page and in the recruiting pitch', () => {
+  it('are listed in full, unchanged, in the recruiting pitch', () => {
     const plain = (md: string) => md.replace(/\*\*/g, '');
-    const about = STARTER_PROFILE.aboutSections.find((s) => s.heading === 'Guiding principles');
-    expect(about?.body).toBe(GUIDING_PRINCIPLES_MARKDOWN);
-    for (const line of AS_WRITTEN) {
-      expect(plain(about?.body ?? '')).toContain(line);
-      expect(plain(STARTER_RECRUITING.pitch)).toContain(line);
-    }
+    expect(STARTER_RECRUITING.pitch).toContain(GUIDING_PRINCIPLES_MARKDOWN);
+    for (const line of AS_WRITTEN) expect(plain(STARTER_RECRUITING.pitch)).toContain(line);
+  });
+
+  it('are only on the Recruitment page, not the About page (no text on two pages)', () => {
+    const about = STARTER_PROFILE.aboutSections.map((s) => `${s.heading}\n${s.body}`).join('\n');
+    expect(about).not.toMatch(/guiding principles/i);
+    for (const p of GUIDING_PRINCIPLES) expect(about).not.toContain(p.text);
   });
 
   it('fit in the pitch with the text around them', () => {

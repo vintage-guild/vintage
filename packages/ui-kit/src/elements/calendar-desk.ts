@@ -205,7 +205,7 @@ const template = html<VintageCalendarDesk>`
       <div>
         <span class="eyebrow">Calendar</span>
         <h2 id="cal-title">${(x) => x.headline}</h2>
-        <p class="meta">Times in ${(x) => x.viewerZoneName}. Vintage creates each schedule's raids as their signups come due${(x) => (x.canEdit ? '; Create raids now does it straight away' : '')}.</p>
+        <p class="meta">Times in ${(x) => x.viewerZoneName}. Vintage creates each recurring event's raids as their signups come due${(x) => (x.canEdit ? '; Create raids now does it straight away' : '')}.</p>
       </div>
       ${when(
         (x) => x.canEdit,
@@ -252,6 +252,7 @@ const template = html<VintageCalendarDesk>`
       html<VintageCalendarDesk>`
         <vintage-schedule-form
           default-zone="${(x) => x.guildZone}"
+          :now="${(x) => x.now}"
           :schedule="${(x) => (x.editing?.kind === 'schedule' ? x.editing.schedule : null)}"
           @form-submit="${(x, c) => x.save((c.event as CustomEvent<CalendarFormSubmit>).detail)}"
           @form-cancel="${(x) => x.closeForm()}"
@@ -311,15 +312,15 @@ const template = html<VintageCalendarDesk>`
 
     <section class="schedules" aria-labelledby="sched-title">
       <header class="top">
-        <h3 id="sched-title">Schedules</h3>
+        <h3 id="sched-title">Recurring Events</h3>
         ${when(
           (x) => x.canEdit,
-          html<VintageCalendarDesk>`<button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.openSchedule(null)}">New schedule</button>`,
+          html<VintageCalendarDesk>`<button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.openSchedule(null)}">New</button>`,
         )}
       </header>
       ${when(
         (x) => x.schedules.length === 0 && !x.loading,
-        html`<p class="empty">No raid schedules yet. Add one and Vintage posts signups for each raid night.</p>`,
+        html`<p class="empty">No recurring events yet. Add one and Vintage posts signups for each raid night.</p>`,
       )}
       <ul class="list">
         ${repeat((x) => x.schedules, scheduleCard)}
@@ -685,10 +686,10 @@ export class VintageCalendarDesk extends FASTElement {
   @volatile
   get emptyLine(): string {
     if (this.schedules.length === 0) {
-      return 'Nothing on the calendar. Add a schedule below, or a one-off raid.';
+      return 'Nothing on the calendar. Add a recurring event below, or a one-off raid.';
     }
     if (!this.hasActiveSchedule)
-      return 'Every schedule is paused. Resume one, or add a one-off raid.';
+      return 'Every recurring event is paused. Resume one, or add a one-off raid.';
     return 'No raids coming up yet. Vintage creates them as their signups come due, or use Create raids now.';
   }
 
@@ -732,7 +733,7 @@ export class VintageCalendarDesk extends FASTElement {
           ? ''
           : `${guildDay ? formatWhen(raid.startsAt, guild) : guildClock} for the guild`,
       what: `${describeWhat(raid)} · ${formatDuration(raid.durationMinutes)}`,
-      source: raid.scheduleId ? (schedule?.name ?? 'Scheduled') : 'One-off',
+      source: raid.scheduleId ? (schedule?.name ?? 'Recurring') : 'One-off',
       counts: describeCounts(raid),
       warnings,
       status: STATUS_LABEL[raid.status],
@@ -821,8 +822,9 @@ export class VintageCalendarDesk extends FASTElement {
   async save(submit: CalendarFormSubmit): Promise<ElementResult<unknown>> {
     const kind = (submit.input.kind as EventKind | undefined) ?? 'raid';
     const done: Record<CalendarFormSubmit['command'], string> = {
-      'schedule-create': 'Schedule added. Vintage creates its raids as their signups come due',
-      'schedule-update': 'Schedule saved. Raids already created keep their time',
+      'schedule-create':
+        'Recurring event added. Vintage creates its raids as their signups come due',
+      'schedule-update': 'Recurring event saved. Raids already created keep their time',
       'raid-create': `${KIND_LABELS[kind]} added and open for signups`,
       'raid-update': 'Raid saved. Signups and the roster came along',
     };
@@ -1014,9 +1016,9 @@ export class VintageCalendarDesk extends FASTElement {
   }
 
   @command('vintage.schedule-materialize', {
-    label: 'Create raids from schedules',
+    label: 'Create raids from recurring events',
     description:
-      "Create the raids each active schedule needs over its signup window now, instead of waiting for Vintage's next pass.",
+      "Create the raids each active recurring event needs over its signup window now, instead of waiting for Vintage's next pass.",
     category: 'Officers',
   })
   async materialize(): Promise<ElementResult<unknown>> {
@@ -1045,8 +1047,8 @@ export class VintageCalendarDesk extends FASTElement {
   }
 
   @command('vintage.schedule-active', {
-    label: 'Pause or resume a schedule',
-    description: 'Pause a schedule (it creates no new raids) or resume it.',
+    label: 'Pause or resume a recurring event',
+    description: 'Pause a recurring event (it creates no new raids) or resume it.',
     category: 'Officers',
     parameters: {
       type: 'object',
@@ -1056,9 +1058,12 @@ export class VintageCalendarDesk extends FASTElement {
   })
   async setActive(scheduleId: unknown, active: unknown): Promise<ElementResult<unknown>> {
     if (typeof scheduleId !== 'string' || typeof active !== 'boolean') {
-      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a schedule and on or off' });
+      return failure({
+        code: 'INVALID_PARAMETERS',
+        message: 'Give a recurring event and on or off',
+      });
     }
-    const name = this.schedules.find((s) => s.id === scheduleId)?.name ?? 'The schedule';
+    const name = this.schedules.find((s) => s.id === scheduleId)?.name ?? 'The recurring event';
     return this.change(
       'schedule-update',
       { scheduleId, active },

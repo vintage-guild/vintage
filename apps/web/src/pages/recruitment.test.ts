@@ -50,7 +50,10 @@ describe('the Recruitment page', () => {
     const page = await mount();
     try {
       const root = page.shadowRoot!;
-      expect(root.querySelector('h1')?.textContent).toBe(BAND.headline);
+      // The title is the page name, like every page; the headline is the lead under it.
+      expect(root.querySelector('h1')?.textContent).toBe('Recruitment');
+      expect(root.querySelector('header .lead')?.textContent).toBe(BAND.headline);
+      expect(root.querySelector('.eyebrow')).toBeNull();
       // The pitch is markdown, built as elements (never parsed as HTML).
       const pitch = root.querySelector('vintage-markdown.pitch')?.shadowRoot;
       expect(pitch?.querySelector('p')?.textContent).toBe('Come prepared.');
@@ -59,9 +62,6 @@ describe('the Recruitment page', () => {
         'Have fun. Laugh.',
       ]);
       expect(pitch?.querySelector('li strong')?.textContent).toBe('Show up.');
-      expect(root.querySelector('.eyebrow')?.textContent).toMatch(
-        /^Recruiting · updated Nov 2[23]$/,
-      );
       expect([...root.querySelectorAll('.needs th')].map((th) => th.textContent)).toEqual([
         'Class',
         'Role',
@@ -98,9 +98,8 @@ describe('the Recruitment page', () => {
         ['About', '/about'],
         ['Roster', '/roster'],
       ]);
-      expect(root.querySelector('.small')?.textContent).toBe(
-        'Ask an officer for a Discord invite.',
-      );
+      // No note about the missing invite: the buttons are the page's only call to action.
+      expect(root.textContent).not.toContain('Discord invite');
     } finally {
       page.remove();
     }
@@ -115,7 +114,6 @@ describe('the Recruitment page', () => {
         'https://discord.gg/vintage',
       );
       expect(root.querySelector('a[href="/apply"]')?.classList.contains('primary')).toBe(false);
-      expect(root.querySelector('.small')).toBeNull();
     } finally {
       page.remove();
     }

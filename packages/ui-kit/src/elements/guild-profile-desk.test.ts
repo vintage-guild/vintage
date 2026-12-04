@@ -24,7 +24,6 @@ function useClient(run: (name: string, input: unknown) => CommandResult) {
 const PROFILE: GuildProfileDeskProfile = {
   pills: ['Normal ruleset', 'Wed + Thu · 8 pm ET'],
   intro: 'We raid.',
-  aboutLead: 'A guild.',
   aboutSections: [
     { heading: 'Who we are', body: 'Old friends.' },
     { heading: 'Joining', body: 'Ask an officer.' },
@@ -61,7 +60,7 @@ describe('vintage-guild-profile-desk', () => {
     expect(shadowText(el)).toContain('Nobody has saved the profile yet');
   });
 
-  it('saves every field, blank pill lines dropped and empty links as null', async () => {
+  it('saves every field it edits, blank pill lines dropped and empty links as null', async () => {
     const client = useClient(() => ({ success: true, data: PROFILE }));
     const el = await desk();
     const changed = vi.fn();
@@ -77,7 +76,6 @@ describe('vintage-guild-profile-desk', () => {
     expect(client.run).toHaveBeenCalledWith('guild-profile-set', {
       pills: ['Normal ruleset', 'Tue + Thu · 9 pm ET'],
       intro: 'We raid.',
-      aboutLead: 'A guild.',
       aboutSections: [{ heading: 'Joining', body: 'Ask in Discord.' }],
       discordInvite: 'https://discord.gg/vintage',
       contactEmail: null,

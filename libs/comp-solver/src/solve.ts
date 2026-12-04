@@ -79,6 +79,16 @@ function provides(signup: CompSignup, providers: readonly Provider[]): boolean {
   );
 }
 
+/** True when the signup covers the requirement by class/spec or by a profession or item. */
+function covers(signup: CompSignup, req: Requirement): boolean {
+  if (provides(signup, req.providers)) return true;
+  return (req.holders ?? []).some(
+    (h) =>
+      (h.profession !== undefined && (signup.professions?.includes(h.profession) ?? false)) ||
+      (h.item !== undefined && (signup.items?.includes(h.item) ?? false)),
+  );
+}
+
 function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
@@ -180,27 +190,30 @@ class Roster {
     this.counts[c.bucket] += 1;
   }
 
-  providerCount(providers: readonly Provider[]): number {
+  providerCount(req: Requirement): number {
     let n = 0;
-    for (const d of this.picked.values()) if (provides(d.signup, providers)) n += 1;
+    for (const d of this.picked.values()) if (covers(d.signup, req)) n += 1;
     return n;
   }
 }
 
-/** Phase 1: cover each requirement with the best-ranked provider whose role still has room. */
+/**
+ * Phase 1: cover each requirement with the best-ranked provider whose role still has room.
+ * `from` says where they came from in the reason (Standby, for the pull).
+ */
 function pickRequirements(
   roster: Roster,
   candidates: readonly Candidate[],
   requirements: readonly Requirement[],
+  from = '',
 ) {
   for (const req of requirements) {
-    let have = roster.providerCount(req.providers);
+    let have = roster.providerCount(req);
     const need = req.count ?? 1;
     for (const c of candidates) {
-      if (have >= need) break;
-      if (roster.has(c) || !roster.hasRoom(c.bucket) || !provides(c.signup, req.providers))
-        continue;
-      roster.pick(c, 'requirement', `provides ${req.label}`);
+      if (have >= need || roster.isFull()) break;
+      if (roster.has(c) || !roster.hasRoom(c.bucket) || !covers(c.signup, req)) continue;
+      roster.pick(c, 'requirement', `provides ${req.label}${from}`);
       have += 1;
     }
   }
@@ -266,7 +279,7 @@ function requirementGaps(roster: Roster, requirements: readonly Requirement[]): 
   const gaps: CompGap[] = [];
   for (const req of requirements) {
     const need = req.count ?? 1;
-    const have = roster.providerCount(req.providers);
+    const have = roster.providerCount(req);
     if (have >= need) continue;
     const missing = need - have;
     const reason = have === 0 ? `no ${req.label}` : `need ${missing} more ${req.label}`;
@@ -308,19 +321,27 @@ export function solveComp(input: CompInput): CompResult {
   );
 
   pickRequirements(roster, candidates, requirements);
+  if (input.goingOnly && input.pullStandby) {
+    // #421: a need nobody going covers pulls someone who picked Standby, never a leader's bench.
+    const pullable = standby.filter((c) => !c.signup.benchedByLeader);
+    const pulling = requirements.filter((r) => r.fromStandby);
+    pickRequirements(roster, pullable, pulling, ' (pulled from Standby)');
+  }
   pickRoles(roster, candidates);
   pickFill(roster, candidates);
 
   const bench: Decision<BenchCode>[] = [
     ...candidates.filter((c) => !roster.has(c)).map((c) => benchDecision(roster, c)),
-    ...standby.map(
-      (c): Decision<BenchCode> => ({
-        signup: c.signup,
-        role: c.role,
-        code: 'standby',
-        reason: 'signed up as standby',
-      }),
-    ),
+    ...standby
+      .filter((c) => !roster.has(c))
+      .map(
+        (c): Decision<BenchCode> => ({
+          signup: c.signup,
+          role: c.role,
+          code: 'standby',
+          reason: 'signed up as standby',
+        }),
+      ),
   ];
   const selected = [...roster.picked.values()].sort(bySlot);
   const rGaps = roleGaps(roster);

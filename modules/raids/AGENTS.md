@@ -11,13 +11,13 @@ directly. Maturity: **core**.
 | `src/contract.ts` | Public types (`Schedule`, `RaidEvent`, `Signup`), command names, events. The only import other modules may use |
 | `src/domain/recurrence.ts` | Pure: a weekly recurrence in an IANA zone → start times (DST-safe) |
 | `src/domain/clock.ts` | Pure: `resolveGuildClock` (first active schedule's zone and start time, else first schedule's, else Chicago / 20:00) |
-| `src/domain/comp.ts` | Pure: `RANK_PRIORITY`, `solveEventComp` (shared by `comp-suggest`, `roster-approve`, coordinator cards/lock, and Discord signup replies), and `hasRosterDecision` (true once a leader/officer decision applies, so capacity alone never sits anyone before that) |
+| `src/domain/comp.ts` | Pure: `RANK_PRIORITY`, `solveEventComp` (shared by `comp-suggest`, `roster-approve`, coordinator cards/lock, and Discord signup replies), `draftRoster` and `draftEventGroups` (Generate groups with needs, #421), and `hasRosterDecision` (true once a leader/officer decision applies, so capacity alone never sits anyone before that) |
 | `src/domain/absence.ts` | Pure: `absenceCovers`, `resolveAbsenceCoverage` (`away` beats `late`), `excusedAtLock`, calendar date validation |
 | `src/domain/raid-types.ts` | Pure: the built-in launch raid types (from progress's `LAUNCH_RAIDS`), `mergeRaidTypes`, `findRaidType`, `raidTypeKey` (#418) |
 | `src/domain/sub-raids.ts` | Pure: splitting a raid's party groups into sub-raids (#418) — `SUB_RAID_COUNTS`, `groupsPerSubRaid`, `localGroupOf`, `signupsInSubRaid`, `subRaidGroupRange`, `subRaidOfGroup`, `subRaidSplitInvalid` |
 | `src/domain/export-check.ts` | Pure: an addon export (`@vintage/bridge-format` `raid-export`) matched to a raid's signups by name, with or without the realm |
 | `src/domain/export-record.ts` | Pure: the attendance, drops, kills (matched to progress bosses), and boss tally `raid-export-record` stores from a checked export |
-| `src/store.ts` | `RaidsStore` port, `RaidsMembers` (what raids reads from identity), `RaidsEventSink`, `RaidsLoot` (where recorded drops go: the loot module), `RaidsProgress` (where kills go: progress's `kill-record`), `RaidsDeps`, `command` |
+| `src/store.ts` | `RaidsStore` port, `RaidsMembers` (what raids reads from identity), `RaidsEventSink`, `RaidsLoot` (where recorded drops go: the loot module), `RaidsProgress` (where kills go: progress's `kill-record`), `RaidsArmory` (optional: professions by character from armory's `armory-guild-roster`), `RaidsDeps`, `command` |
 | `src/commands/` | `schedule-*`, `raid-*`, `signup-*`, `roster-*`, `comp-suggest`, `raid-split`, `raid-subraid-leader` (#418), `raid-export-check` (read-only: an addon export matched to its raid), `raid-export-record`, `attendance-list` (#29), `absence-*`, and `raid-type-*` (#418) |
 | `src/testing.ts` | Memory store, members, and a recording event sink, same behavior as the component |
 | `convex/` | The `raids` Convex component: `schedules`, `raidEvents`, `signups`, `raidRecords`, `attendance`, `absences`, `raidTypes` tables |
@@ -43,6 +43,12 @@ directly. Maturity: **core**.
 - **Materializing is idempotent.** `schedule-materialize` skips any occurrence that already has
   an event, including a cancelled one, so cancelling a night sticks. Keep it that way: the
   coordinator runs it on a cron.
+- **A recurrence can have a start and end date** (like a calendar event): `Recurrence.startDate`/
+  `endDate` are guild-clock `YYYY-MM-DD`, inclusive; `occurrences()` skips any day outside them.
+  Both are optional (absent or null reads as unbounded, for rows from before this existed).
+  `schedule-create` defaults `startDate` to today in the schedule's own zone and `endDate` to
+  `null`; `schedule-update` can change either, and `endDate: null` reopens an ended series. Only
+  materializing looks at the bounds — raids already made keep their status either way.
 - **One signup per member per raid.** Changing your character, or switching between accepted
   and late, keeps `signedUpAt` as a tie-breaker record. Stepping down to tentative, bench, or
   declined resets it to now. Swapping characters or declining drops the roster spot.
@@ -75,8 +81,20 @@ directly. Maturity: **core**.
   leader's `roster-draft` clear it). `roster-draft` (leader, the Tonight board's **Generate
   groups**) seats `solveEventComp`'s pick into `groupDraft` groups without approving or posting: anyone a
   leader already placed keeps their group, and going signups the comp leaves out stay `pending`,
-  never benched. `groupDraft` places tanks in Group 1, then melee, then the healers together with
-  a Shadow Priest, then ranged; officer-editable priorities are the comp-rules plan's.
+  never benched. `groupDraft` places tanks in Group 1, then melee, then the healers together, then
+  ranged, and moves party-buff providers where comp-solver's `DEFAULT_PARTY_PRIORITIES` want them
+  (Shadow Priest and Shamans with the healers, a Paladin with the tanks); `missing` in its result
+  lists what nobody covers. Officer-editable and per-boss rules are the comp-rules plan's; until
+  they're stored, `draftRoster` takes boss needs only from callers and tests. Professions for
+  profession needs come from `RaidsArmory`: apps/api runs `armory-guild-roster` (the roster the
+  site keeps, synced every 30 minutes) as the caller. `roster-draft` reads it once, and only when
+  a need can be covered by a profession (`holdingsFor`); Blizzard's names become need ids
+  (`professionId`: "First Aid" is `first-aid`).
+- **Standby pull, a deliberate exception** (#421, TJ 2026-12-04): `draftRoster` (roster-draft)
+  may seat a signup who picked Standby (`status: 'bench'`) when a boss need (`seats: true`) has
+  no going provider. Never a leader's bench (`roster: 'benched'`), tentative, or declined, and
+  never for standing raid buffs. Approval and `comp-suggest` don't pull. Their own answer stays
+  `bench`; only `roster` and `group` change.
 - **When signups lock** (`domain/timings.ts`): `locksAt` = start minus the schedule's
   `lockHours`, or `DEFAULT_TIMINGS` for a one-off, the same rule the coordinator's tick source
   uses. `raid-list` rows and `raid-get` carry it.

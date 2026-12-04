@@ -16,6 +16,7 @@ import {
   type Signup,
 } from './contract';
 import type {
+  RaidsArmory,
   RaidsDeps,
   RaidsEventSink,
   RaidsLoot,
@@ -335,6 +336,24 @@ export function createMemoryRaidsLoot(): RaidsLoot & { drops: Map<string, LootDr
   };
 }
 
+/**
+ * Professions by character id, as a host's armory port answers them. `reads` counts calls, so
+ * tests can check the roster is read only when a need asks for a profession.
+ */
+export function createMemoryRaidsArmory(
+  professions: Record<string, string[]> = {},
+): RaidsArmory & { professions: Record<string, string[]>; reads: number } {
+  const armory = {
+    professions,
+    reads: 0,
+    async professionsByCharacter() {
+      armory.reads += 1;
+      return new Map(Object.entries(armory.professions));
+    },
+  };
+  return armory;
+}
+
 export function createMemoryRaidsDeps(
   members: Member[] = [],
   characters: Character[] = [],
@@ -343,6 +362,7 @@ export function createMemoryRaidsDeps(
   events: ReturnType<typeof createRecordingEventSink>;
   raidLoot: ReturnType<typeof createMemoryRaidsLoot>;
   raidProgress: ReturnType<typeof createMemoryRaidsProgress>;
+  raidArmory: ReturnType<typeof createMemoryRaidsArmory>;
 } {
   return {
     raids: createMemoryRaidsStore(),
@@ -350,5 +370,6 @@ export function createMemoryRaidsDeps(
     events: createRecordingEventSink(),
     raidLoot: createMemoryRaidsLoot(),
     raidProgress: createMemoryRaidsProgress(),
+    raidArmory: createMemoryRaidsArmory(),
   };
 }

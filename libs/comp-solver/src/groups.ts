@@ -9,6 +9,7 @@ import {
   DEFAULT_PARTY_PRIORITIES,
   type Need,
   type NeedSource,
+  reachesRaid,
   slotOf,
   sourceKey,
   suppliesSource,
@@ -46,6 +47,8 @@ export interface NeedCoverage {
   /** Providers it wants here: 1 per group, `count` raid-wide. */
   want: number;
   met: boolean;
+  /** Covered from anywhere in the raid (a raid-wide need, or a source that reaches the raid). */
+  raidWide: boolean;
 }
 
 export interface GroupDraftResult {
@@ -170,58 +173,156 @@ interface Cover {
   by: GroupMember[];
   sources: NeedSource[];
   want: number;
+  /** Covered from anywhere in the raid, so it never holds anyone in their group. */
+  raidWide: boolean;
+}
+
+/** Which slots each member has used (a Paladin's one aura). Copied for each branch tried. */
+class SlotBook {
+  private readonly used: Map<string, Set<string>>;
+
+  constructor(
+    private readonly index: Map<string, Requirement>,
+    from?: SlotBook,
+  ) {
+    this.used = new Map([...(from?.used ?? [])].map(([id, set]) => [id, new Set(set)]));
+  }
+
+  free(m: GroupMember, source: NeedSource): boolean {
+    const slot = slotOf(source, this.index);
+    return slot === undefined || !this.used.get(m.id)?.has(slot);
+  }
+
+  use(m: GroupMember, source: NeedSource): void {
+    const slot = slotOf(source, this.index);
+    if (slot === undefined) return;
+    const set = this.used.get(m.id) ?? new Set<string>();
+    set.add(slot);
+    this.used.set(m.id, set);
+  }
+}
+
+/** `a` covers more than `b`: the first cover (in priority order) where they differ is met in `a`. */
+function coversMore(a: readonly Cover[], b: readonly Cover[]): boolean {
+  for (const [i, c] of a.entries()) {
+    const met = c.by.length >= c.want;
+    const other = b[i]!.by.length >= b[i]!.want;
+    if (met !== other) return met;
+  }
+  return false;
+}
+
+interface CoverContext {
+  buckets: readonly GroupMember[][];
+  everyone: readonly GroupMember[];
+  needs: readonly Need[];
+  index: Map<string, Requirement>;
+}
+
+/** Up to `want` members of `pool` who can supply the need, best source first. */
+function pick(
+  ctx: CoverContext,
+  book: SlotBook,
+  pool: readonly GroupMember[],
+  need: Need,
+  want: number,
+): { by: GroupMember[]; sources: NeedSource[] } {
+  const by: GroupMember[] = [];
+  const sources: NeedSource[] = [];
+  for (const source of need.sources) {
+    for (const m of pool) {
+      if (by.length >= want) break;
+      if (by.includes(m) || !suppliesSource(m, source, ctx.index) || !book.free(m, source))
+        continue;
+      by.push(m);
+      sources.push(source);
+      book.use(m, source);
+    }
+  }
+  return { by, sources };
+}
+
+/** The best-ranked raid-wide source someone seated can run, if any. */
+function raidWideSource(ctx: CoverContext, book: SlotBook, need: Need): NeedSource | undefined {
+  return need.sources.find(
+    (s) =>
+      reachesRaid(s, ctx.index) &&
+      ctx.everyone.some((m) => suppliesSource(m, s, ctx.index) && book.free(m, s)),
+  );
+}
+
+/**
+ * Need `n` covered raid-wide by one provider of `source` for every wanted group, then the needs
+ * after it. When the source uses a slot, each provider is tried and the one leaving the lower
+ * needs best covered wins (a handful of Paladins, so this stays small).
+ */
+function raidWideFrom(
+  ctx: CoverContext,
+  book: SlotBook,
+  n: number,
+  groups: readonly number[],
+  source: NeedSource,
+): Cover[] {
+  const options = ctx.everyone.filter(
+    (m) => suppliesSource(m, source, ctx.index) && book.free(m, source),
+  );
+  const branch = (m: GroupMember): Cover[] => {
+    const after = new SlotBook(ctx.index, book);
+    after.use(m, source);
+    const here = groups.map(
+      (group): Cover => ({ need: n, group, by: [m], sources: [source], want: 1, raidWide: true }),
+    );
+    return [...here, ...coverFrom(ctx, after, n + 1)];
+  };
+  let best = branch(options[0]!);
+  if (slotOf(source, ctx.index) === undefined) return best;
+  for (const m of options.slice(1)) {
+    const tried = branch(m);
+    if (coversMore(tried, best)) best = tried;
+  }
+  return best;
+}
+
+/** Covers for needs `start` onward, in priority order. */
+function coverFrom(ctx: CoverContext, book: SlotBook, start: number): Cover[] {
+  const covers: Cover[] = [];
+  for (let n = start; n < ctx.needs.length; n++) {
+    const need = ctx.needs[n]!;
+    if (need.groups === 'raid') {
+      const want = need.count ?? 1;
+      covers.push({
+        need: n,
+        group: null,
+        want,
+        raidWide: true,
+        ...pick(ctx, book, ctx.everyone, need, want),
+      });
+      continue;
+    }
+    const groups = wantedGroups(ctx.buckets, need);
+    const source = raidWideSource(ctx, book, need);
+    if (source && groups.length > 0)
+      return [...covers, ...raidWideFrom(ctx, book, n, groups, source)];
+    for (const g of groups) {
+      const party = pick(ctx, book, ctx.buckets[g - 1]!, need, 1);
+      covers.push({ need: n, group: g, want: 1, raidWide: false, ...party });
+    }
+  }
+  return covers;
 }
 
 /**
  * Who covers what in a layout, need by need in priority order. A member covers a party need for
  * their own group only, and fills each slot once (one aura per Paladin); the best-ranked source
- * anyone in the group can supply wins.
+ * anyone in the group can supply wins. A raid-wide source (a resistance aura or totem) covers
+ * every group at once from wherever its provider sits; when it's available, it covers the need.
  */
 function coverageOf(
   buckets: readonly GroupMember[][],
   needs: readonly Need[],
   index: Map<string, Requirement>,
 ): Cover[] {
-  const usedSlots = new Map<string, Set<string>>();
-  const free = (m: GroupMember, source: NeedSource) => {
-    const slot = slotOf(source, index);
-    return slot === undefined || !usedSlots.get(m.id)?.has(slot);
-  };
-  const use = (m: GroupMember, source: NeedSource) => {
-    const slot = slotOf(source, index);
-    if (slot === undefined) return;
-    const set = usedSlots.get(m.id) ?? new Set<string>();
-    set.add(slot);
-    usedSlots.set(m.id, set);
-  };
-  /** Picks up to `want` members of `pool`, best source first. */
-  const pick = (pool: readonly GroupMember[], need: Need, want: number) => {
-    const by: GroupMember[] = [];
-    const sources: NeedSource[] = [];
-    for (const source of need.sources) {
-      for (const m of pool) {
-        if (by.length >= want) break;
-        if (by.includes(m) || !suppliesSource(m, source, index) || !free(m, source)) continue;
-        by.push(m);
-        sources.push(source);
-        use(m, source);
-      }
-    }
-    return { by, sources };
-  };
-
-  const covers: Cover[] = [];
-  for (const [n, need] of needs.entries()) {
-    if (need.groups === 'raid') {
-      const want = need.count ?? 1;
-      covers.push({ need: n, group: null, want, ...pick(buckets.flat(), need, want) });
-      continue;
-    }
-    for (const g of wantedGroups(buckets, need)) {
-      covers.push({ need: n, group: g, want: 1, ...pick(buckets[g - 1]!, need, 1) });
-    }
-  }
-  return covers;
+  return coverFrom({ buckets, everyone: buckets.flat(), needs, index }, new SlotBook(index), 0);
 }
 
 /**
@@ -251,7 +352,7 @@ function coveringAt(covers: readonly Cover[]): Map<string, number> {
   const covering = new Map<string, number>();
   for (const [at, c] of covers.entries()) {
     // Raid-wide cover doesn't depend on the group, so it never holds a member in place.
-    if (c.group === null) continue;
+    if (c.raidWide) continue;
     for (const m of c.by) if (!covering.has(m.id)) covering.set(m.id, at);
   }
   return covering;
@@ -294,6 +395,8 @@ function nextPin(
     const need = needs[c.need]!;
     const ordered = willingFor(at, movable, covering);
     for (const source of need.sources) {
+      // Moving someone never helps a raid-wide source: it reaches every group already.
+      if (reachesRaid(source, index)) continue;
       const member = ordered.find((m) => suppliesSource(m, source, index));
       if (member) return { member, group: c.group };
     }
@@ -362,6 +465,7 @@ export function groupDraft(
         sources: c.sources.map(sourceKey),
         want: c.want,
         met: c.by.length >= c.want,
+        raidWide: c.raidWide,
       };
     }),
   };

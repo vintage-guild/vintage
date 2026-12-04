@@ -48,6 +48,11 @@ is `'raid'` (anyone seated covers everyone), `'every'` (each group with players 
 or roles in order (`['tank']`; `['healer', 'ranged']` is healer groups first). Profession and
 item needs are raid-wide only.
 
+A source whose buff has raid scope in `BUFFS` (the resistance auras and totems, Strength of
+Earth, Grace of Air, Windfury) reaches every group from wherever its provider sits. So one
+provider covers an `'every'` need on that source, and nobody moves for it. A Paladin's Fire
+Resistance Aura covers the whole raid; Tremor, a party totem, still needs a Shaman in each group.
+
 `DEFAULT_PARTY_PRIORITIES` are the guild's defaults, in priority order: Mana Spring, Mana Tide,
 Vampiric Embrace, and Dark Inspiration with the healers; Retribution (else Devotion) with the
 tanks; Concentration with the healers, then ranged. Tremor, Grounding, and Blood Pact stay off
@@ -55,9 +60,10 @@ until a boss needs them. `needsFor(bossNeeds)` puts a boss's needs ahead of the 
 
 Defaults only move people between groups. A boss need with `seats: true` also seats providers:
 `needRequirements` turns it into a requirement for `solveComp` (one provider per group for
-`'every'`, else `count`), marked `fromStandby`. With `goingOnly` and `pullStandby`, a requirement
-marked `fromStandby` that nobody going covers seats someone who picked Standby, never one a
-leader benched (`benchedByLeader`). Standing raid buffs never pull.
+`'every'` unless every source reaches the raid, else `count`), marked `fromStandby`. With
+`goingOnly` and `pullStandby`, a requirement marked `fromStandby` that nobody going covers
+seats someone who picked Standby, never one a leader benched (`benchedByLeader`). Standing raid
+buffs never pull.
 
 `groupDraft` places in passes:
 
@@ -71,13 +77,14 @@ leader benched (`benchedByLeader`). Standing raid buffs never pull.
    repeats until nothing changes. Role groups are ordered by how many of that role they hold,
    so a lone spilled healer's group comes last.
 4. `coverage` lists every need per group (or raid-wide): who covers it with which source, or
-   that it's missing. A member covers their own group, and fills each slot once (one aura per
-   Paladin). Shaman totem elements have no slot yet.
+   that it's missing. A member covers their own group, or every group with a raid-scope buff
+   (`raidWide`), and fills each slot once (one aura per Paladin). Shaman totem elements have no
+   slot yet.
 
 `libs/comp-solver/src/scenarios.test.ts` holds the cases checked against layouts a raid leader
-would build: a full 40 on defaults, a Protection Paladin covering the tanks, one and two
-Paladins, Tremor in every group, fire resistance by rank, a tank-only need, Standby pulls,
-an Engineer, fire resistance gear, leader picks, an overfilled group, and a 10 with scarce
+would build: a full 40 on defaults, a Protection Paladin covering the tanks, one and two Paladins,
+Tremor in every group, fire resistance from one Paladin or Shaman, a tank-only need, Standby
+pulls, an Engineer, fire resistance gear, leader picks, an overfilled group, and a 10 with scarce
 providers.
 
 ## Event kinds

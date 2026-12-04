@@ -136,6 +136,14 @@ export function suppliesSource(
   return m.items?.includes(source.item) ?? false;
 }
 
+/**
+ * True when the source reaches the whole raid from anywhere (`BUFFS` scope `'raid'`: the
+ * resistance auras and totems, Windfury). One provider covers every group, so nobody moves for it.
+ */
+export function reachesRaid(source: NeedSource, index: Map<string, Requirement>): boolean {
+  return 'buff' in source && (buffOf(index, source.buff).scope ?? 'raid') === 'raid';
+}
+
 /** The slot a source uses up (`'aura'`: one per Paladin), if any. */
 export function slotOf(source: NeedSource, index: Map<string, Requirement>): string | undefined {
   return 'buff' in source ? buffOf(index, source.buff).slot : undefined;
@@ -149,7 +157,8 @@ export function sourceKey(source: NeedSource): string {
 
 /**
  * The requirements `solveComp` seats for needs with `seats`: who can provide any source, and how
- * many. `'every'` asks for one provider per group; roles and `'raid'` for `count` (default 1).
+ * many. `'every'` asks for one provider per group, unless every source reaches the raid; roles
+ * and `'raid'` ask for `count` (default 1).
  */
 export function needRequirements(
   needs: readonly Need[],
@@ -166,7 +175,9 @@ export function needRequirements(
         if ('buff' in s) providers.push(...buffOf(index, s.buff).providers);
         else holders.push('profession' in s ? { profession: s.profession } : { item: s.item });
       }
-      const count = n.groups === 'every' ? groupCount : (n.count ?? 1);
+      // One raid-wide provider covers every group; a party source needs one per group.
+      const raidWide = n.sources.every((s) => reachesRaid(s, index));
+      const count = n.groups === 'every' && !raidWide ? groupCount : (n.count ?? 1);
       return {
         id: n.id,
         label: n.label,

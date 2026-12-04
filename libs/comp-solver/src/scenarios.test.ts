@@ -212,41 +212,66 @@ describe('comp-rules scenarios', () => {
     expect(coverOf(d, 'mana-spring-totem')[healerGroup]).toMatch(/^sh/);
   });
 
-  it('S6: a fire boss takes Paladin auras first, then Shaman totems, over the defaults', () => {
-    const members = [
-      x('pt', 'paladin/protection'),
-      x('w1', 'warrior/protection'),
-      x('pa1', 'paladin/holy'),
-      x('sh1', 'shaman/restoration'),
-      x('pr1', 'priest/holy'),
-      x('dr1', 'druid/restoration'),
-      ...['wa1', 'wa2', 'wa3', 'wa4'].map((id) => x(id, 'warrior/fury')),
-      x('ro1', 'rogue/combat'),
-      x('ro2', 'rogue/combat'),
-      x('el1', 'shaman/elemental'),
-      ...['m1', 'm2', 'm3', 'm4'].map((id) => x(id, 'mage/frost')),
-      x('wl1', 'warlock/destruction'),
-      x('wl2', 'warlock/destruction'),
-      x('hu1', 'hunter/marksmanship'),
-    ];
-    const d = groupDraft(members, { raidSize: 20, needs: needsFor([FIRE_RESISTANCE]) });
-    expect(layout(d)).toEqual([
-      'pt w1 wa1 wa2 wa3',
-      'wa4 ro1 ro2 el1 m1',
-      'pa1 pr1 dr1 m2 m3',
-      'sh1 m4 wl1 wl2 hu1',
-    ]);
+  const fireRaid = () => [
+    x('pt', 'paladin/protection'),
+    x('w1', 'warrior/protection'),
+    x('pa1', 'paladin/holy'),
+    x('sh1', 'shaman/restoration'),
+    x('pr1', 'priest/holy'),
+    x('dr1', 'druid/restoration'),
+    ...['wa1', 'wa2', 'wa3', 'wa4'].map((id) => x(id, 'warrior/fury')),
+    x('ro1', 'rogue/combat'),
+    x('ro2', 'rogue/combat'),
+    x('el1', 'shaman/elemental'),
+    ...['m1', 'm2', 'm3', 'm4'].map((id) => x(id, 'mage/frost')),
+    x('wl1', 'warlock/destruction'),
+    x('wl2', 'warlock/destruction'),
+    x('hu1', 'hunter/marksmanship'),
+  ];
+  /** Groups by role alone: fire resistance reaches the raid, so nobody moves for it. */
+  const fireLayout = [
+    'pt w1 wa1 wa2 wa3',
+    'wa4 ro1 ro2 el1 m1',
+    'pa1 sh1 pr1 dr1 m2',
+    'm3 m4 wl1 wl2 hu1',
+  ];
+
+  it('S6: one Paladin’s Fire Resistance Aura covers the whole raid, and nobody moves for it', () => {
+    const d = groupDraft(fireRaid(), { raidSize: 20, needs: needsFor([FIRE_RESISTANCE]) });
+    expect(layout(d)).toEqual(fireLayout);
     const fire = d.coverage.filter((c) => c.need === 'fire-resistance');
+    // The Holy Paladin runs it, so the Prot Paladin's one aura stays Retribution for the tanks.
     expect(fire.map((c) => [c.group, c.by[0], c.sources[0]])).toEqual([
-      [1, 'pt', 'fire-resistance-aura'],
-      [2, 'el1', 'fire-resistance-totem'],
+      [1, 'pa1', 'fire-resistance-aura'],
+      [2, 'pa1', 'fire-resistance-aura'],
       [3, 'pa1', 'fire-resistance-aura'],
-      [4, 'sh1', 'fire-resistance-totem'],
+      [4, 'pa1', 'fire-resistance-aura'],
     ]);
-    // Both Paladins' one aura is Fire Resistance now, and the only Resto Shaman left the healers
-    // for Group 4's totem: the boss need wins, and the draft says what it cost.
-    expect(coverOf(d, 'tank-aura')).toEqual({ 1: null });
-    expect(coverOf(d, 'mana-spring-totem')[3]).toBeNull();
+    expect(coverOf(d, 'tank-aura')).toEqual({ 1: 'pt' });
+    // The Resto Shaman stays with the healers for Mana Spring; the cost is their Concentration.
+    expect(coverOf(d, 'mana-spring-totem')).toEqual({ 3: 'sh1' });
+    expect(coverOf(d, 'concentration-aura')[3]).toBeNull();
+  });
+
+  it('S6b: ranked the totem first, a Shaman covers fire and both Paladins keep their auras', () => {
+    const totemFirst: Need = {
+      ...FIRE_RESISTANCE,
+      sources: [{ buff: 'fire-resistance-totem' }, { buff: 'fire-resistance-aura' }],
+    };
+    const d = groupDraft(fireRaid(), { raidSize: 20, needs: needsFor([totemFirst]) });
+    expect(layout(d)).toEqual(fireLayout);
+    // Any Shaman reaches the whole raid; el1 is the first one in raid order.
+    expect(coverOf(d, 'fire-resistance')).toEqual({ 1: 'el1', 2: 'el1', 3: 'el1', 4: 'el1' });
+    expect(coverOf(d, 'tank-aura')).toEqual({ 1: 'pt' });
+    expect(coverOf(d, 'concentration-aura')[3]).toBe('pa1');
+  });
+
+  it('S6c: Tremor reaches only its party, so every group still needs its own Shaman', () => {
+    const d = groupDraft(fireRaid(), { raidSize: 20, needs: needsFor([TREMOR]) });
+    const tremor = d.coverage.filter((c) => c.need === 'tremor');
+    expect(tremor.map((c) => c.raidWide)).toEqual([false, false, false, false]);
+    // Two Shamans for four groups: two are covered, two say what's missing.
+    expect(tremor.filter((c) => c.met)).toHaveLength(2);
   });
 
   it('S7: a tank-only need moves a Warlock in for Blood Pact', () => {
@@ -542,11 +567,12 @@ describe('boss needs seat providers, pulling from Standby', () => {
     ]);
   });
 
-  it('turns "every" into one provider per group and roles or raid into the count', () => {
+  it('turns "every" into one provider per group unless it reaches the raid', () => {
     const reqs = needRequirements(
       [
         TREMOR,
-        { ...FIRE_RESISTANCE, groups: ['tank'] },
+        FIRE_RESISTANCE,
+        { ...FIRE_RESISTANCE, id: 'fire-tanks', groups: ['tank'] },
         { id: 'x', label: 'X', sources: [{ buff: 'battle-shout' }], groups: 'raid' },
       ],
       { raidSize: 40 },
@@ -554,6 +580,7 @@ describe('boss needs seat providers, pulling from Standby', () => {
     expect(reqs.map((r) => [r.id, r.count])).toEqual([
       ['tremor', 8],
       ['fire-resistance', 1],
+      ['fire-tanks', 1],
     ]);
     expect(reqs[1]!.providers).toEqual([{ class: 'paladin' }, { class: 'shaman' }]);
   });

@@ -122,7 +122,7 @@ export const STARTER_RECRUITING: Recruiting = {
     "We're taking like-minded players of any class. The table shows where we need people most.",
     '## Guiding principles',
     GUIDING_PRINCIPLES_MARKDOWN,
-    'Apply here, or ask an officer in Discord. Just here to hang out? Join the Discord and say hi.',
+    'Just here to hang out? Join the Discord and say hi.',
   ].join('\n\n'),
   needs: [
     { wowClass: 'warrior', role: 'tank', specs: 'protection', need: 'high' },

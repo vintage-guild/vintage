@@ -98,9 +98,8 @@ describe('the Recruitment page', () => {
         ['About', '/about'],
         ['Roster', '/roster'],
       ]);
-      expect(root.querySelector('.small')?.textContent).toBe(
-        'Ask an officer for a Discord invite.',
-      );
+      // No note about the missing invite: the buttons are the page's only call to action.
+      expect(root.textContent).not.toContain('Discord invite');
     } finally {
       page.remove();
     }
@@ -115,7 +114,6 @@ describe('the Recruitment page', () => {
         'https://discord.gg/vintage',
       );
       expect(root.querySelector('a[href="/apply"]')?.classList.contains('primary')).toBe(false);
-      expect(root.querySelector('.small')).toBeNull();
     } finally {
       page.remove();
     }

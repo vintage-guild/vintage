@@ -30,10 +30,6 @@ const template = html<Page>`
         <a class="btn" href="/about">About</a>
         <a class="btn" href="/roster">Roster</a>
       </p>
-      ${when(
-        (x) => !x.profile.discordInvite,
-        html`<p class="muted small">Ask an officer for a Discord invite.</p>`,
-      )}
       <div class="card">
         <table class="needs">
           <thead><tr><th>Class</th><th>Role</th><th>Special notes</th><th class="end">Demand</th></tr></thead>
@@ -93,7 +89,6 @@ const styles = css`
     visibility: hidden;
   }
 
-
   /* As wide as the page column, like the table under it. */
   .pitch {
     display: block;
@@ -104,10 +99,6 @@ const styles = css`
     margin: 0;
     color: var(--color-text-secondary);
     font-size: var(--font-size-sm);
-  }
-
-  .small {
-    font-size: var(--font-size-xs);
   }
 
   .actions {

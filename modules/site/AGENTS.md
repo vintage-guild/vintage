@@ -42,6 +42,11 @@ Maturity: **official**.
   `discordInvite` / `contactEmail` take null to clear. The invite must match
   `DISCORD_INVITE_PATTERN` (https discord.gg or discord.com/invite), so the site's "Join the
   Discord" can never point anywhere else.
-- **Raid nights are not here.** The website derives them and the signup timings from the raids
-  module's `schedule-list`; the hero's facts are the profile's `pills`, which officers keep true.
+- **Raid nights mostly aren't here.** Signed-in pages derive them and the signup timings from
+  the raids module's `schedule-list`. That command is members-only, so the public pages keep
+  them as copy officers keep true: the hero's `pills` and the About page's Raid Schedule
+  section. Don't swap that section for `schedule-list`, or visitors lose the schedule.
+- **No text on two pages.** `aboutSections` are the About page and nothing else; the home page
+  has no About block. `aboutLead` is stored but shown nowhere, kept so `guild-profile-set` keeps
+  its contract.
 - **`guildId` on every row**, read through `by_guild`.

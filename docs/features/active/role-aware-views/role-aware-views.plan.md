@@ -180,6 +180,7 @@ New jobs for [docs/jtbd](../../../jtbd/README.md), each as a scenario test and a
 | 2026-11-29 | **Send me test DMs** on the Bot tab (TJ): a raid leader or officer gets the next raid's reminder DM and Tentative check in their own DMs, worded as members get them, under a "Test from the Bot tab" line with the Tentative buttons turned off so a click can't change a signup. `coordinator-test-dm` (leader tier) checks there's a raid and a Discord account, then a Convex action sends both through the tick's ports. Each is logged on that raid as `test-dm` / `test-tentative-check`; members' feeds and the raid's progress leave them out. |
 | 2026-11-23 | The member/recruit home composition drops the "On the rolls" roster-wall section (TJ): it duplicated `/roster` (open to everyone, Blizzard armory data with search and filters) under the same word for a different, narrower dataset (`member-list`, mains only, Discord rank groups). The home page keeps the member count in its hero figure and links out to `/roster`; `HOME_SECTIONS` no longer has a `roster` entry. |
 | 2026-11-23 | The header nav drops its in-page jump links (About, Raids, Progress, Recruiting, News) (TJ): mixing them with real pages (Roster, Professions) read as one kind of link when they weren't, and each composition is short enough to scroll without a jump menu. The nav now lists only real routes; `main.ts` no longer prunes jump links by `sectionsFor`, and the hero and in-page CTAs still scroll to a section the normal way. |
+| 2026-12-03 | The home page drops its About block for visitors too (TJ: no text on two pages). Who we are is on `/about` only, so the signed-out home is the hero and Progress. `VISITOR_SECTIONS` is gone, and the Guild tab no longer edits `aboutLead`, which `guild-profile-set` still stores. This replaces the 2026-10-27 About section. |
 
 ## Open questions
 
@@ -288,5 +289,5 @@ is `public`, so visitors see the live progression ledger on the home page.)
 - [x] Roster tab (`vintage-roster-desk`)
 - [x] J19 in `docs/jtbd/raid-night.md` and `raid-night.jtbd.test.ts`, with "what to bring" (raid notes)
 - [x] J20 in `docs/jtbd` and `apps/api/tests/jtbd` (J21 done: `docs/jtbd/recruiting.md`)
-- [x] About for visitors on the home page, from the guild profile
+- [x] About for visitors on the home page, from the guild profile (removed 2026-12-03; it's on `/about`)
 - [ ] Docs: `apps/web/README.md` routes table, `packages/ui-kit/README.md`, architecture status

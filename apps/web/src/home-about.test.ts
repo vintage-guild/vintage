@@ -1,4 +1,4 @@
-// Signed out, the home page tells visitors who we are from the guild profile officers edit.
+// The home page leaves who we are to /about, and shows visitors the public Progress section.
 import type { CommandResult } from '@vintage/guild-kit';
 import {
   LAUNCH_BOSS_COUNT,
@@ -52,27 +52,14 @@ async function mountHome() {
 
 await import('./pages/home');
 
-describe('the home page’s About section', () => {
-  it('tells a visitor who we are, from the guild profile', async () => {
+describe('the home page without an About block', () => {
+  it('leaves who we are to /about, even for a visitor', async () => {
     client();
     const page = await mountHome();
     try {
-      const about = page.shadowRoot?.querySelector('#about');
-      expect(about?.querySelector('.about-lead')?.textContent).toBe(PROFILE.aboutLead);
-      expect([...(about?.querySelectorAll('h3') ?? [])].map((h) => h.textContent)).toEqual([
-        'Our history',
-        'How we raid',
-      ]);
-      // Each section's body is markdown: blank lines make paragraphs.
-      const paras = [...(about?.querySelectorAll('.about-grid vintage-markdown') ?? [])].flatMap(
-        (m) => [...(m.shadowRoot?.querySelectorAll('p') ?? [])],
-      );
-      expect(paras.map((p) => p.textContent)).toEqual([
-        'We met in Blackrock.',
-        'We stayed for Naxx.',
-        'Prepared, on time, and kind.',
-      ]);
-      expect(about?.querySelector('a[href="/about"]')).toBeTruthy();
+      expect(page.shadowRoot?.querySelector('#about')).toBeNull();
+      expect(page.shadowRoot?.textContent).not.toContain('Old friends from Vanilla');
+      expect(page.shadowRoot?.textContent).not.toContain('We met in Blackrock');
     } finally {
       page.remove();
     }

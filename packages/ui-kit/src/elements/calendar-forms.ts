@@ -449,7 +449,7 @@ const durationField = html<VintageScheduleForm | VintageRaidForm>`
 
 const scheduleTemplate = html<VintageScheduleForm>`
   <form part="form" @submit="${(x, c) => x.submit(c.event)}" novalidate>
-    <h3>${(x) => (x.schedule ? `Edit ${x.schedule.name}` : 'New raid schedule')}</h3>
+    <h3>${(x) => (x.schedule ? `Edit ${x.schedule.name}` : 'New recurring event')}</h3>
     <div class="grid">
       <div class="field">
         <label for="name">Name</label>
@@ -557,7 +557,7 @@ const scheduleTemplate = html<VintageScheduleForm>`
     )}
     <p class="status error" role="alert">${(x) => x.problem}</p>
     <p class="actions">
-      <button type="submit" class="primary">${(x) => (x.schedule ? 'Save the schedule' : 'Add the schedule')}</button>
+      <button type="submit" class="primary">${(x) => (x.schedule ? 'Save the recurring event' : 'Add the recurring event')}</button>
       <button type="button" @click="${(x) => x.$emit('form-cancel')}">Close</button>
     </p>
   </form>
@@ -682,7 +682,7 @@ export class VintageScheduleForm extends KindedForm {
 
   /** What's wrong with the fields, in the order they appear, or empty. */
   check(): string {
-    if (!this.name.trim()) return 'Give the schedule a name.';
+    if (!this.name.trim()) return 'Give the recurring event a name.';
     if (!this.instance.trim() && !instanceOptional(this.kind)) return 'Say which instance it runs.';
     const kindProblem = this.kindProblem();
     if (kindProblem) return kindProblem;

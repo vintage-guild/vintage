@@ -720,6 +720,44 @@ describe('runTick', () => {
     expect(separateFinals).toHaveLength(0);
   });
 
+  it('posts a separate addon import string per sub-raid after lock, each naming its leader (#418)', async () => {
+    event = {
+      ...event,
+      size: 20,
+      subRaidCount: 2,
+      subRaidLeaders: [{ subRaid: 1, memberId: 'aeryn' }],
+      rosterApprovedAt: START - 10 * HOUR,
+      rosterApprovedBy: 'rook',
+    };
+    signups = Array.from({ length: 20 }, (_, i) =>
+      signup(`p${i}`, { roster: 'rostered', group: Math.floor(i / 5) + 1 }),
+    );
+    await tick(START - 100 * HOUR);
+    await tick(START - 2 * HOUR); // lock
+
+    const imports = discord.sent.filter(
+      (s) => s.to === OPS && s.message.content?.includes('Addon import'),
+    );
+    expect(imports).toHaveLength(2);
+    expect(imports.some((s) => s.message.content?.includes('Raid 1 of 2'))).toBe(true);
+    expect(imports.some((s) => s.message.content?.includes('Raid 2 of 2'))).toBe(true);
+    expect((await statuses())[`import-string-1|${OPS}`]).toBe('sent');
+    expect((await statuses())[`import-string-2|${OPS}`]).toBe('sent');
+
+    // The party post's groups are headed with each sub-raid's leader, renumbered from 1.
+    const partyPost = discord.sent.find(
+      (s) => s.to === SIGNUPS && s.message.embeds?.[0]?.title?.includes('roster'),
+    );
+    expect(messageText(partyPost!.message)).toContain('Raid 1 of 2 · Leader: aeryn');
+    expect(messageText(partyPost!.message)).toContain('Raid 2 of 2');
+
+    // Running again doesn't repeat either import string.
+    await tick(START - 1 * HOUR);
+    expect(
+      discord.sent.filter((s) => s.to === OPS && s.message.content?.includes('Addon import')),
+    ).toHaveLength(2);
+  });
+
   it('reposts a card deleted in Discord and removes the old message on repost', async () => {
     await tick(START - 100 * HOUR);
     const first = discord.sent[0]!;

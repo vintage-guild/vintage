@@ -37,6 +37,10 @@ export interface TonightRaid {
   rosterApprovedAt?: number | null;
   /** The raid type (#418) this raid is linked to, from raid-type-list; null for none. */
   raidTypeId?: string | null;
+  /** Split into this many sub-raids (#418, 2 or 4); null or absent for one raid. */
+  subRaidCount?: number | null;
+  /** Who leads each sub-raid (#418); null or absent for none assigned. */
+  subRaidLeaders?: { subRaid: number; memberId: string }[] | null;
 }
 
 /** One signup as the Tonight view shows it: the slice of `signup-list`. */
@@ -338,6 +342,8 @@ export interface TonightRecentRaid {
   name: string;
   /** Epoch ms. */
   startsAt: number;
+  /** Split into this many sub-raids (#418); null or absent for one raid. */
+  subRaidCount?: number | null;
 }
 
 /** What `raid-export-check` returns, as far as Tonight shows it (raids' ExportCheck). */
@@ -429,6 +435,19 @@ interface PendingExportRecord {
   token: string;
   preview: TonightExportRecordPreview;
   summary: string;
+}
+
+/** A leader candidate for a sub-raid picker (#418): everyone still playing, deduped by member. */
+interface SubRaidLeaderOption {
+  memberId: string;
+  name: string;
+  selected: boolean;
+}
+
+/** One sub-raid's leader picker, its options pre-marked with who's currently assigned (#418). */
+interface SubRaidLeaderRow {
+  subRaid: number;
+  options: SubRaidLeaderOption[];
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -599,9 +618,40 @@ const template = html<VintageTonight>`
             >Convert raid type</button>
           `,
         )}
-        <button class="btn" ?disabled="${(x) => !x.canAct}" @click="${(x) => x.copyImport()}">
-          Copy addon import
-        </button>
+        ${when(
+          (x) => x.raid && x.raid.rosterApprovedAt == null,
+          html<VintageTonight>`
+            <button
+              class="btn"
+              aria-expanded="${(x) => String(x.splitOpen)}"
+              ?disabled="${(x) => !x.canAct}"
+              @click="${(x) => x.toggleSplit()}"
+            >${(x) => (x.raid?.subRaidCount ? 'Split raid' : 'Split into sub-raids')}</button>
+          `,
+        )}
+        ${when(
+          (x) => !x.raid?.subRaidCount,
+          html<VintageTonight>`
+            <button class="btn" ?disabled="${(x) => !x.canAct}" @click="${(x) => x.copyImport()}">
+              Copy addon import
+            </button>
+          `,
+        )}
+        ${when(
+          (x) => Boolean(x.raid?.subRaidCount),
+          html<VintageTonight>`
+            ${repeat(
+              (x) => x.subRaidNumbers,
+              html<number, VintageTonight>`
+                <button
+                  class="btn"
+                  ?disabled="${(_, c) => !c.parent.canAct}"
+                  @click="${(n, c) => c.parent.copyImport(n)}"
+                >Copy import · Raid ${(n) => n}</button>
+              `,
+            )}
+          `,
+        )}
         <button
           class="btn"
           aria-expanded="${(x) => String(x.exportOpen)}"
@@ -668,6 +718,57 @@ const template = html<VintageTonight>`
     )}
 
     ${when(
+      (x) => x.splitOpen,
+      html<VintageTonight>`
+        <div class="export" part="split">
+          <div class="split-choices">
+            <button
+              class="btn small"
+              ?disabled="${(x) => !x.canAct || x.raid?.subRaidCount === 2}"
+              @click="${(x) => x.splitRaid(2)}"
+            >2 raids</button>
+            <button
+              class="btn small"
+              ?disabled="${(x) => !x.canAct || x.raid?.subRaidCount === 4}"
+              @click="${(x) => x.splitRaid(4)}"
+            >4 raids</button>
+            <button
+              class="btn small"
+              ?disabled="${(x) => !x.canAct || !x.raid?.subRaidCount}"
+              @click="${(x) => x.splitRaid(null)}"
+            >Un-split</button>
+          </div>
+          <small>Each sub-raid is run and recorded separately: its own leader, import string, and export.</small>
+          ${repeat(
+            (x) => x.subRaidLeaderRows,
+            html<SubRaidLeaderRow, VintageTonight>`
+              <label class="import">
+                <span>Raid ${(row) => row.subRaid} leader</span>
+                <select
+                  ?disabled="${(_, c) => c.parent.busy}"
+                  @change="${(row, c) =>
+                    c.parent.setSubRaidLeader(
+                      row.subRaid,
+                      (c.event.target as HTMLSelectElement).value || null,
+                    )}"
+                >
+                  <option value="" ?selected="${(row) => !row.options.some((o) => o.selected)}">No leader</option>
+                  ${repeat(
+                    (row) => row.options,
+                    html<SubRaidLeaderOption>`<option
+                      value="${(o) => o.memberId}"
+                      ?selected="${(o) => o.selected}"
+                    >${(o) => o.name}</option>`,
+                  )}
+                </select>
+              </label>
+            `,
+          )}
+        </div>
+      `,
+    )}
+
+    ${when(
       (x) => x.exportOpen,
       html<VintageTonight>`
         <div class="export" part="export">
@@ -702,6 +803,32 @@ const template = html<VintageTonight>`
                 )}
               </select>
             </label>
+            ${when(
+              (x) => x.exportSubRaidNumbers.length > 0,
+              html<VintageTonight>`
+                <label class="import">
+                  <span>Sub-raid</span>
+                  <select
+                    ?disabled="${(x) => x.busy}"
+                    @change="${(x, c) =>
+                      x.pickExportSubRaid(
+                        Number((c.event.target as HTMLSelectElement).value) || null,
+                      )}"
+                  >
+                    <option value="">Which sub-raid?</option>
+                    ${repeat(
+                      (x) => x.exportSubRaidNumbers,
+                      html<number, VintageTonight>`
+                        <option
+                          value="${(n) => n}"
+                          ?selected="${(n, c) => c.parent.exportSubRaid === n}"
+                        >Raid ${(n) => n}</option>
+                      `,
+                    )}
+                  </select>
+                </label>
+              `,
+            )}
             <button
               class="btn primary"
               ?disabled="${(x) => x.busy || !x.exportText.trim()}"
@@ -1959,6 +2086,8 @@ export class VintageTonight extends FASTElement {
   @observable importNote = '';
   /** The convert panel (#418) is open. */
   @observable convertOpen = false;
+  /** The split panel (#418) is open. */
+  @observable splitOpen = false;
   /** The export panel is open. */
   @observable exportOpen = false;
   @observable exportText = '';
@@ -1981,6 +2110,8 @@ export class VintageTonight extends FASTElement {
   @observable exportRaidId = '';
   /** The leader picked a raid themselves, so new data doesn't move the choice. */
   private exportRaidPicked = false;
+  /** Which sub-raid (#418) the export is for; null until the picker's raid is split and chosen. */
+  @observable exportSubRaid: number | null = null;
 
   recentRaidsChanged(): void {
     const ids = this.exportRaidOptions.map((o) => o.id);
@@ -1989,10 +2120,60 @@ export class VintageTonight extends FASTElement {
     this.exportRaidId = ids[0] ?? '';
   }
 
+  /** How many sub-raids (#418) the export panel's picked raid is split into, or null for one. */
+  @volatile
+  get exportSubRaidCount(): number | null {
+    const id = this.exportRaidId || this.raid?.id;
+    if (!id) return null;
+    if (id === this.raid?.id) return this.raid?.subRaidCount ?? null;
+    return this.recentRaids.find((r) => r.id === id)?.subRaidCount ?? null;
+  }
+
+  /** 1..N for the export panel's picked raid, or empty when it isn't split. */
+  @volatile
+  get exportSubRaidNumbers(): number[] {
+    const count = this.exportSubRaidCount;
+    return count ? Array.from({ length: count }, (_, i) => i + 1) : [];
+  }
+
   /**
    * The raid picker's choices: raids that have started, latest first (the one just finished
    * leads), then upcoming ones, soonest first; then the raid the export names.
    */
+  /** 1..N for the raid's sub-raids (#418), or empty when it isn't split. */
+  @volatile
+  get subRaidNumbers(): number[] {
+    const count = this.raid?.subRaidCount;
+    return count ? Array.from({ length: count }, (_, i) => i + 1) : [];
+  }
+
+  /** Leader candidates for a sub-raid picker (#418): everyone still playing, deduped by member. */
+  @volatile
+  get subRaidLeaderOptions(): { memberId: string; name: string }[] {
+    const byId = new Map<string, string>();
+    for (const s of this.signups) {
+      if (!s.memberId || !playing(s) || byId.has(s.memberId)) continue;
+      byId.set(s.memberId, s.characterName);
+    }
+    return [...byId.entries()]
+      .map(([memberId, name]) => ({ memberId, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** One leader-picker row per sub-raid (#418), options pre-marked with who's assigned now. */
+  @volatile
+  get subRaidLeaderRows(): SubRaidLeaderRow[] {
+    const options = this.subRaidLeaderOptions;
+    const current = new Map((this.raid?.subRaidLeaders ?? []).map((l) => [l.subRaid, l.memberId]));
+    return this.subRaidNumbers.map((subRaid) => {
+      const currentId = current.get(subRaid) ?? null;
+      return {
+        subRaid,
+        options: options.map((o) => ({ ...o, selected: o.memberId === currentId })),
+      };
+    });
+  }
+
   @volatile
   get exportRaidOptions(): { id: string; label: string }[] {
     const now = Date.now();
@@ -2689,16 +2870,25 @@ export class VintageTonight extends FASTElement {
 
   @command('vintage.addon-import-get', {
     label: 'Copy the addon import',
-    description: 'Get tonight’s addon import string and copy it for pasting in game.',
+    description:
+      'Get tonight’s addon import string and copy it for pasting in game. For a split raid ' +
+      '(#418), give which sub-raid.',
     category: 'Officers',
+    parameters: {
+      type: 'object',
+      properties: { subRaid: { type: 'number' } },
+    },
   })
-  async copyImport(): Promise<ElementResult<unknown>> {
+  async copyImport(subRaid?: unknown): Promise<ElementResult<unknown>> {
     if (!this.raid) return failure({ code: 'COMMAND_DISABLED', message: 'No raid' });
+    if (subRaid !== undefined && typeof subRaid !== 'number') {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'subRaid must be a number' });
+    }
     this.busy = true;
     try {
       const raw = await getCommandClient().read<{ importString: string; characters: number }>(
         'addon-import-get',
-        { eventId: this.raid.id },
+        { eventId: this.raid.id, ...(subRaid ? { subRaid } : {}) },
       );
       const result = toElementResult(raw);
       if (!result.success || !raw.success || !raw.data) {
@@ -2711,7 +2901,8 @@ export class VintageTonight extends FASTElement {
         await navigator.clipboard.writeText(raw.data.importString);
         copied = true;
       } catch {}
-      this.importNote = `${raw.data.characters} characters${copied ? ', copied' : ', select and copy'}`;
+      const label = subRaid ? `Raid ${subRaid} · ` : '';
+      this.importNote = `${label}${raw.data.characters} characters${copied ? ', copied' : ', select and copy'}`;
       this.say(
         'success',
         copied ? 'Import copied. Paste it into the Vintage addon.' : 'Import ready below.',
@@ -2728,6 +2919,60 @@ export class VintageTonight extends FASTElement {
 
   toggleConvert(): void {
     this.convertOpen = !this.convertOpen;
+  }
+
+  toggleSplit(): void {
+    this.splitOpen = !this.splitOpen;
+  }
+
+  @command('vintage.raid-split', {
+    label: 'Split into sub-raids',
+    description:
+      "Split tonight's raid into sub-raids (#418), each a contiguous slice of party groups, run " +
+      'and recorded separately. Give null to un-split it back to one raid.',
+    category: 'Officers',
+    parameters: {
+      type: 'object',
+      properties: { subRaidCount: { type: ['number', 'null'] } },
+      required: ['subRaidCount'],
+    },
+  })
+  async splitRaid(subRaidCount: unknown): Promise<ElementResult<unknown>> {
+    if (subRaidCount !== null && subRaidCount !== 2 && subRaidCount !== 4) {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'subRaidCount must be 2, 4, or null' });
+    }
+    return this.change(
+      'raid-split',
+      { eventId: this.raid?.id, subRaidCount },
+      subRaidCount ? `Split into ${subRaidCount} raids` : 'Un-split',
+    );
+  }
+
+  @command('vintage.raid-subraid-leader', {
+    label: 'Set a sub-raid leader',
+    description: "Assign or clear who leads one of tonight's sub-raids (#418).",
+    category: 'Officers',
+    parameters: {
+      type: 'object',
+      properties: {
+        subRaid: { type: 'number' },
+        memberId: { type: ['string', 'null'] },
+      },
+      required: ['subRaid', 'memberId'],
+    },
+  })
+  async setSubRaidLeader(subRaid: unknown, memberId: unknown): Promise<ElementResult<unknown>> {
+    if (typeof subRaid !== 'number') {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'subRaid must be a number' });
+    }
+    if (memberId !== null && typeof memberId !== 'string') {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'memberId must be a string or null' });
+    }
+    return this.change(
+      'raid-subraid-leader',
+      { eventId: this.raid?.id, subRaid, memberId },
+      memberId ? `Raid ${subRaid} leader set` : `Raid ${subRaid} leader cleared`,
+    );
   }
 
   pickConvertType(detail: RaidTypePicked): void {
@@ -2767,13 +3012,20 @@ export class VintageTonight extends FASTElement {
   pickExportRaid(eventId: string): void {
     this.exportRaidPicked = true;
     this.exportRaidId = eventId;
+    this.exportSubRaid = null;
+    this.pendingRecord = null;
+  }
+
+  pickExportSubRaid(subRaid: number | null): void {
+    this.exportSubRaid = subRaid;
     this.pendingRecord = null;
   }
 
   /**
    * Checks the pasted export against `eventId`, or the raid picked in the panel (the one that
    * started last, until the leader picks another). An empty `eventId` leaves it to the raid the
-   * export names, which is set when the addon imported the raid first.
+   * export names, which is set when the addon imported the raid first. For a split raid (#418),
+   * the panel's sub-raid picker says which sub-raid it's for.
    */
   @command('vintage.raid-export-check', {
     label: 'Check a raid export',
@@ -2802,6 +3054,7 @@ export class VintageTonight extends FASTElement {
       const raw = await getCommandClient().read<TonightExportCheck>('raid-export-check', {
         exportString,
         ...(target ? { eventId: target } : {}),
+        ...(this.exportSubRaid ? { subRaid: this.exportSubRaid } : {}),
       });
       const result = toElementResult(raw);
       if (!result.success || !raw.success || !raw.data) {
@@ -2853,6 +3106,7 @@ export class VintageTonight extends FASTElement {
       >('raid-export-record', {
         exportString,
         ...(target ? { eventId: target } : {}),
+        ...(this.exportSubRaid ? { subRaid: this.exportSubRaid } : {}),
       });
       const result = toElementResult(raw);
       if (!result.success || !raw.success || !raw.data) {

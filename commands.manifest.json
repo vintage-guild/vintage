@@ -168,7 +168,7 @@
     },
     {
       "name": "addon-import-get",
-      "description": "The addon import string for an upcoming raid: who goes by the comp, with their groups, ready to paste into the Vintage addon. The same string the coordinator posts to the officer channel after lock.",
+      "description": "The addon import string for an upcoming raid, or one sub-raid of a split raid (#418): who goes by the comp, with their groups, ready to paste into the Vintage addon. The same string the coordinator posts to the officer channel after lock.",
       "tier": "leader",
       "mutation": false,
       "destructive": false,
@@ -179,6 +179,11 @@
           "eventId": {
             "type": "string",
             "minLength": 1
+          },
+          "subRaid": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -1636,7 +1641,7 @@
     },
     {
       "name": "attendance-list",
-      "description": "Who attended a raid, as recorded from the addon export (raid-export-record): each person seen, how many snapshots they were in and which, and their signup when they had one. Empty until an officer records the raid.",
+      "description": "Who attended a raid, as recorded from the addon export (raid-export-record): each person seen, how many snapshots they were in and which, and their signup when they had one. Empty until an officer records the raid. `records` lists one entry per sub-raid (#418) once it’s split, else the one record also given as `record`.",
       "tier": "recruit",
       "mutation": false,
       "destructive": false,
@@ -3623,7 +3628,7 @@
     },
     {
       "name": "raid-export-check",
-      "description": "Read a raid export string from the Vintage addon and match it to the raid: who was seen in each snapshot, the loot, who was not signed up, and who signed up but was not seen. Records nothing. Pass eventId to check it against a raid the export does not name.",
+      "description": "Read a raid export string from the Vintage addon and match it to the raid: who was seen in each snapshot, the loot, who was not signed up, and who signed up but was not seen. Records nothing. Pass eventId to check it against a raid the export does not name. Pass subRaid (#418) once the raid is split, to check it against that sub-raid’s own roster.",
       "tier": "leader",
       "mutation": false,
       "destructive": false,
@@ -3639,6 +3644,11 @@
           "eventId": {
             "type": "string",
             "minLength": 1
+          },
+          "subRaid": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -3648,7 +3658,7 @@
     },
     {
       "name": "raid-export-record",
-      "description": "Record a raid export string from the Vintage addon: who attended (anyone in a snapshot) and what dropped, under the raid’s loot method. Completes the raid if it isn’t already. For a raid, each boss killed goes on the progress ledger (kill-record), matched by encounter id or name; a kill that matches no boss is listed. Shows the check first; confirm to record. A different export for the same raid replaces the earlier one; the same export again changes nothing. Pass eventId when the export names no raid.",
+      "description": "Record a raid export string from the Vintage addon: who attended (anyone in a snapshot) and what dropped, under the raid’s loot method. Completes the raid if it isn’t already. For a raid, each boss killed goes on the progress ledger (kill-record), matched by encounter id or name; a kill that matches no boss is listed. Shows the check first; confirm to record. A different export for the same raid replaces the earlier one; the same export again changes nothing. Pass eventId when the export names no raid. Pass subRaid (#418) once the raid is split; each sub-raid keeps its own record, so recording one never replaces another’s, and the event completes only once every sub-raid is recorded.",
       "tier": "officer",
       "mutation": true,
       "destructive": true,
@@ -3664,6 +3674,11 @@
           "eventId": {
             "type": "string",
             "minLength": 1
+          },
+          "subRaid": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -3951,6 +3966,84 @@
           "name",
           "startTimes",
           "closesAt"
+        ]
+      }
+    },
+    {
+      "name": "raid-split",
+      "description": "Split a raid into sub-raids (#418), still one event: each a contiguous slice of party groups 1..N, run and recorded separately (its own leader, import string, and export). subRaidCount of 2 or 4, each sized to whole party groups; null un-splits it back to one raid. Refused once the roster is approved and posted (use before Approve and post).",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subRaidCount": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 2
+                  },
+                  {
+                    "type": "number",
+                    "const": 4
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "eventId",
+          "subRaidCount"
+        ]
+      }
+    },
+    {
+      "name": "raid-subraid-leader",
+      "description": "Assign or clear who leads one sub-raid of a split raid (#418): shown on the roster post and signup sheet. Give null memberId to clear.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subRaid": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "memberId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "eventId",
+          "subRaid",
+          "memberId"
         ]
       }
     },

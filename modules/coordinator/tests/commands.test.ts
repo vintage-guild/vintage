@@ -169,6 +169,54 @@ describe('coordinator commands', () => {
     });
   });
 
+  it('scopes addon-import-get to one sub-raid of a split raid, and refuses a missing or bad one (#418)', async () => {
+    const splitEvent: RaidEvent = { ...event, size: 20, subRaidCount: 2 };
+    const signup = (n: number, group: number): Signup => ({
+      id: `signup-${n}`,
+      guildId: 'guild-test',
+      eventId: 'raid-1',
+      memberId: `member-${n}`,
+      characterId: `char-${n}`,
+      characterName: `Raider${n}`,
+      class: 'warrior',
+      spec: 'protection',
+      role: 'tank',
+      alsoRoles: [],
+      status: 'accepted',
+      lateMinutes: null,
+      note: null,
+      signedUpAt: clock.now() - 3600 * 1000,
+      updatedAt: clock.now() - 3600 * 1000,
+      updatedBy: null,
+      roster: 'rostered',
+      group,
+      queued: false,
+      promotedAt: null,
+    });
+    const signups = Array.from({ length: 20 }, (_, i) => signup(i, Math.floor(i / 5) + 1));
+    deps = createMemoryCoordinatorDeps(() => ({
+      guildId: 'guild-test',
+      events: [{ event: splitEvent, timings: DEFAULT_TIMINGS, signups }],
+      members: [],
+    }));
+
+    expect(await run('addon-import-get', { eventId: 'raid-1' })).toMatchObject({
+      error: { code: 'SUBRAID_REQUIRED' },
+    });
+    expect(await run('addon-import-get', { eventId: 'raid-1', subRaid: 3 })).toMatchObject({
+      error: { code: 'SUBRAID_NOT_FOUND' },
+    });
+
+    const got = await run('addon-import-get', { eventId: 'raid-1', subRaid: 2 });
+    expect(got).toMatchObject({ success: true, data: { characters: 10 } });
+    const decoded = decodeRaidImport((got as { data: { importString: string } }).data.importString);
+    expect(decoded).toMatchObject({
+      ok: true,
+      value: { raid: { title: expect.stringContaining('Raid 2 of 2') } },
+    });
+    expect(decoded.ok && decoded.value.groups.map((g) => g.group).sort()).toEqual([1, 2]);
+  });
+
   it("puts the leader's bench in the import, with why each one sits out", async () => {
     const signup = (n: number, patch: Partial<Signup>): Signup => ({
       id: `signup-${n}`,

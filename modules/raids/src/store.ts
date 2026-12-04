@@ -58,9 +58,14 @@ export interface RaidsStore {
   ): Promise<Signup>;
   deleteSignup(guildId: string, signupId: string): Promise<void>;
 
-  /** The export recorded for a raid, if any. */
-  getRecord(guildId: string, eventId: string): Promise<RaidRecord | null>;
-  /** A raid's recorded attendance, sorted by name. */
+  /**
+   * The export recorded for a raid, if any. `subRaid` (#418) picks one sub-raid's record once
+   * the raid is split; omitted or null is the whole (unsplit) raid's record.
+   */
+  getRecord(guildId: string, eventId: string, subRaid?: number | null): Promise<RaidRecord | null>;
+  /** Every record for a raid: one, or one per recorded sub-raid (#418) once it's split. */
+  listRecords(guildId: string, eventId: string): Promise<RaidRecord[]>;
+  /** A raid's recorded attendance across every sub-raid, sorted by name. */
   listAttendance(guildId: string, eventId: string): Promise<RaidAttendance[]>;
   /** One member's recorded attendance across raids, latest `lastSeenAt` first, at most `limit`. */
   listAttendanceByMember(
@@ -68,7 +73,10 @@ export interface RaidsStore {
     memberId: string,
     limit: number,
   ): Promise<RaidAttendance[]>;
-  /** Records an export for a raid, replacing any earlier record and its attendance. */
+  /**
+   * Records an export for a raid (or one sub-raid, #418: `record.subRaid`), replacing only the
+   * earlier record and attendance for that same raid or sub-raid.
+   */
   putRecord(record: Omit<RaidRecord, 'id'>, attendance: RaidAttendanceInput[]): Promise<RaidRecord>;
 
   /** Absences for the guild or one member; `activeOnly` (default true) filters `endedAt === null`. */

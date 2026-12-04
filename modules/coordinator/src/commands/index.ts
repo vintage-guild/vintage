@@ -278,12 +278,12 @@ export const coordinatorRepost = command({
 export const addonImportGet = command({
   name: 'addon-import-get',
   description:
-    'The addon import string for an upcoming raid: who goes by the comp, with their groups, ' +
-    'ready to paste into the Vintage addon. The same string the coordinator posts to the ' +
-    'officer channel after lock.',
+    'The addon import string for an upcoming raid, or one sub-raid of a split raid (#418): who ' +
+    'goes by the comp, with their groups, ready to paste into the Vintage addon. The same ' +
+    'string the coordinator posts to the officer channel after lock.',
   tier: 'leader',
-  input: z.object({ eventId: z.string().min(1) }),
-  handler: async ({ eventId }, { guildId, deps, now }) => {
+  input: z.object({ eventId: z.string().min(1), subRaid: z.number().int().min(1).optional() }),
+  handler: async ({ eventId, subRaid }, { guildId, deps, now }) => {
     const at = now();
     const state = await deps.tickSource.load(guildId, at);
     const tick = state.events.find((t) => t.event.id === eventId);
@@ -293,7 +293,23 @@ export const addonImportGet = command({
         retryable: false,
       });
     }
-    const { characters, encoded } = buildImportString(tick, state.members, guildId, at);
+    if (tick.event.subRaidCount && !subRaid) {
+      return error('SUBRAID_REQUIRED', `${tick.event.name} is split; give which sub-raid`, {
+        suggestion: `Give a subRaid from 1 to ${tick.event.subRaidCount}`,
+        retryable: false,
+      });
+    }
+    if (subRaid && (!tick.event.subRaidCount || subRaid > tick.event.subRaidCount)) {
+      return error('SUBRAID_NOT_FOUND', `${tick.event.name} has no such sub-raid`, {
+        suggestion: tick.event.subRaidCount
+          ? `Give a subRaid from 1 to ${tick.event.subRaidCount}`
+          : "This raid isn't split",
+        retryable: false,
+      });
+    }
+    const { characters, encoded } = buildImportString(tick, state.members, guildId, at, {
+      subRaid: subRaid ?? null,
+    });
     if (!encoded.ok) {
       return error('IMPORT_BUILD_FAILED', `Could not build the import: ${encoded.error.message}`, {
         suggestion: 'Check the signups for missing characters, then try again',

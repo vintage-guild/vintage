@@ -131,6 +131,13 @@ export const eventFields = {
   raidTypeId: v.optional(v.union(v.string(), v.null())),
   // The last raid-type change, convert, or split (#418); optional so older rows read as null.
   raidTypeChange: v.optional(v.union(raidTypeChange, v.null())),
+  // Split into this many sub-raids (#418, one of SUB_RAID_COUNTS); optional so older rows, and
+  // raids never split, read as null.
+  subRaidCount: v.optional(v.union(v.number(), v.null())),
+  // Who leads each sub-raid (#418); optional so older rows, and unsplit raids, read as null.
+  subRaidLeaders: v.optional(
+    v.union(v.array(v.object({ subRaid: v.number(), memberId: v.string() })), v.null()),
+  ),
 };
 
 export const signupFields = {
@@ -184,6 +191,8 @@ export const signupFields = {
 export const recordFields = {
   guildId: v.string(),
   eventId: v.string(),
+  // Which sub-raid (#418) this record is for; optional so older, unsplit rows read as null.
+  subRaid: v.optional(v.union(v.number(), v.null())),
   exportKey: v.string(),
   exporter: v.string(),
   exportedAt: v.number(),
@@ -221,6 +230,9 @@ export const attendanceFields = {
   lastSeenAt: v.number(),
   /** Credited for standing by on the bench (#222); in no snapshot. Absent on older rows. */
   stoodBy: v.optional(v.boolean()),
+  // Which sub-raid's export (#418) this attendance came from; optional so older, unsplit rows
+  // read as null.
+  subRaid: v.optional(v.union(v.number(), v.null())),
 };
 
 export const absenceKind = v.union(v.literal('dates'), v.literal('weekly'));
@@ -269,7 +281,8 @@ export default defineSchema({
     .index('by_guild_event_member', ['guildId', 'eventId', 'memberId'])
     // A member's history across raids, for signup-suggest's series guess.
     .index('by_guild_member', ['guildId', 'memberId', 'signedUpAt']),
-  // The export a raid was recorded from (raid-export-record): one per raid.
+  // The export a raid was recorded from (raid-export-record): one per raid, or one per sub-raid
+  // (#418) once it's split.
   raidRecords: defineTable(recordFields).index('by_guild_event', ['guildId', 'eventId']),
   attendance: defineTable(attendanceFields)
     .index('by_guild_event', ['guildId', 'eventId'])

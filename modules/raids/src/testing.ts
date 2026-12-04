@@ -24,6 +24,17 @@ import type {
   RaidsStore,
 } from './store';
 
+/** Deletes every row for this guild/event whose sub-raid (#418) matches, null meaning unsplit. */
+function deleteMatchingSubRaid<
+  T extends { id: string; guildId: string; eventId: string; subRaid?: number | null },
+>(rows: Map<string, T>, guildId: string, eventId: string, subRaid: number | null): void {
+  for (const row of rows.values()) {
+    if (row.guildId === guildId && row.eventId === eventId && (row.subRaid ?? null) === subRaid) {
+      rows.delete(row.id);
+    }
+  }
+}
+
 /** In-memory RaidsStore for tests and local agents. Same behavior contract as the Convex component. */
 export function createMemoryRaidsStore(): RaidsStore & {
   schedules: Map<string, Schedule>;
@@ -170,10 +181,17 @@ export function createMemoryRaidsStore(): RaidsStore & {
       if (inGuild(signups.get(signupId), guildId)) signups.delete(signupId);
     },
 
-    async getRecord(guildId, eventId) {
+    async getRecord(guildId, eventId, subRaid = null) {
       return (
-        [...records.values()].find((r) => r.guildId === guildId && r.eventId === eventId) ?? null
+        [...records.values()].find(
+          (r) => r.guildId === guildId && r.eventId === eventId && (r.subRaid ?? null) === subRaid,
+        ) ?? null
       );
+    },
+    async listRecords(guildId, eventId) {
+      return [...records.values()]
+        .filter((r) => r.guildId === guildId && r.eventId === eventId)
+        .sort((a, b) => (a.subRaid ?? 0) - (b.subRaid ?? 0));
     },
     async listAttendance(guildId, eventId) {
       return [...attendance.values()]
@@ -187,13 +205,9 @@ export function createMemoryRaidsStore(): RaidsStore & {
         .slice(0, limit);
     },
     async putRecord(input, people) {
-      const { guildId, eventId } = input;
-      for (const r of records.values()) {
-        if (r.guildId === guildId && r.eventId === eventId) records.delete(r.id);
-      }
-      for (const a of attendance.values()) {
-        if (a.guildId === guildId && a.eventId === eventId) attendance.delete(a.id);
-      }
+      const { guildId, eventId, subRaid = null } = input;
+      deleteMatchingSubRaid(records, guildId, eventId, subRaid);
+      deleteMatchingSubRaid(attendance, guildId, eventId, subRaid);
       for (const person of people) {
         const row = { ...person, id: id('attendance'), guildId, eventId };
         attendance.set(row.id, row);

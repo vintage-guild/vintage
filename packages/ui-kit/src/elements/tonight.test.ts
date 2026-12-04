@@ -251,6 +251,94 @@ describe('vintage-tonight', () => {
     expect(client.run).not.toHaveBeenCalled();
   });
 
+  it('opens the split panel and runs raid-split for 2 raids, then un-splits (#418)', async () => {
+    const client = useClient((name) => ({
+      success: true,
+      data: {},
+      reasoning: name === 'raid-split' ? 'Split' : undefined,
+    }));
+    const el = await tonight();
+    const changed = vi.fn();
+    el.addEventListener('tonight-changed', changed);
+    const button = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.actions button')].find(
+      (b) => b.textContent?.trim() === 'Split into sub-raids',
+    )!;
+    button.click();
+    await settle();
+    const two = [
+      ...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('[part="split"] button'),
+    ].find((b) => b.textContent?.trim() === '2 raids')!;
+    two.click();
+    await settle();
+    expect(client.run).toHaveBeenCalledWith('raid-split', { eventId: 'e1', subRaidCount: 2 });
+    expect(changed).toHaveBeenCalledTimes(1);
+
+    el.raid = { ...el.raid!, subRaidCount: 2 };
+    await settle();
+    const unsplit = [
+      ...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('[part="split"] button'),
+    ].find((b) => b.textContent?.trim() === 'Un-split')!;
+    unsplit.click();
+    await settle();
+    expect(client.run).toHaveBeenCalledWith('raid-split', { eventId: 'e1', subRaidCount: null });
+  });
+
+  it('hides Split into sub-raids once the roster is approved and posted', async () => {
+    useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    el.raid = { ...el.raid!, rosterApprovedAt: Date.UTC(2026, 10, 5) };
+    await settle();
+    const button = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.actions button')].find(
+      (b) => b.textContent?.trim().startsWith('Split'),
+    );
+    expect(button).toBeUndefined();
+  });
+
+  it('assigns a sub-raid leader from the picker, and shows one Copy import button per sub-raid (#418)', async () => {
+    const client = useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    el.raid = { ...el.raid!, subRaidCount: 2 };
+    el.signups = [
+      ...el.signups,
+      signup('leader-char', { memberId: 'member-rook', group: 1, roster: 'rostered' }),
+    ];
+    await settle();
+    el.splitOpen = true;
+    await settle();
+
+    const select = el.shadowRoot!.querySelector<HTMLSelectElement>('[part="split"] select')!;
+    select.value = 'member-rook';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect(client.run).toHaveBeenCalledWith('raid-subraid-leader', {
+      eventId: 'e1',
+      subRaid: 1,
+      memberId: 'member-rook',
+    });
+
+    const importButtons = [
+      ...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.actions button'),
+    ].filter((b) => b.textContent?.trim().startsWith('Copy import · Raid'));
+    expect(importButtons.map((b) => b.textContent?.trim())).toEqual([
+      'Copy import · Raid 1',
+      'Copy import · Raid 2',
+    ]);
+  });
+
+  it("copies one sub-raid's import string with addon-import-get's subRaid (#418)", async () => {
+    const client = useClient(() => ({
+      success: true,
+      data: { importString: 'STRING2', characters: 10 },
+    }));
+    const el = await tonight();
+    el.raid = { ...el.raid!, subRaidCount: 2 };
+    await settle();
+    const result = await el.copyImport(2);
+    expect(result.success).toBe(true);
+    expect(client.read).toHaveBeenCalledWith('addon-import-get', { eventId: 'e1', subRaid: 2 });
+    expect(el.importNote).toContain('Raid 2 · ');
+  });
+
   it('shows a tank, healer, or DPS icon per chip, one icon for melee and ranged', async () => {
     useClient(() => ({ success: true, data: {} }));
     const el = await tonight();
@@ -862,6 +950,42 @@ describe('vintage-tonight, checking a raid export', () => {
       success: false,
       error: { code: 'INVALID_PARAMETERS' },
     });
+  });
+
+  it('shows a sub-raid picker for a split raid and passes the pick to raid-export-check (#418)', async () => {
+    const client = useClient(() => ({ success: true, data: check() }));
+    const el = await tonight();
+    el.raid = { ...el.raid!, subRaidCount: 2 };
+    await pasted(el, '!VIN:1!abc');
+    const selects = el.shadowRoot!.querySelectorAll<HTMLSelectElement>('[part="export"] select');
+    expect(selects).toHaveLength(2);
+    const subRaidPicker = selects[1]!;
+    expect([...subRaidPicker.options].map((o) => o.textContent)).toEqual([
+      'Which sub-raid?',
+      'Raid 1',
+      'Raid 2',
+    ]);
+    subRaidPicker.value = '2';
+    subRaidPicker.dispatchEvent(new Event('change'));
+    await settle();
+    await el.checkExport();
+    expect(client.read).toHaveBeenLastCalledWith('raid-export-check', {
+      exportString: '!VIN:1!abc',
+      subRaid: 2,
+    });
+
+    // Picking a different raid in the Raid select clears the sub-raid choice.
+    el.pickExportRaid('e0');
+    expect(el.exportSubRaid).toBeNull();
+  });
+
+  it('shows no sub-raid picker when the raid is not split', async () => {
+    useClient(() => ({ success: true, data: check() }));
+    const el = await tonight();
+    await pasted(el, '!VIN:1!abc');
+    expect(
+      el.shadowRoot!.querySelectorAll<HTMLSelectElement>('[part="export"] select'),
+    ).toHaveLength(1);
   });
 
   it('shows the check’s warnings, who declined but came, and who matched without a realm', async () => {

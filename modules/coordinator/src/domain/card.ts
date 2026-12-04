@@ -36,6 +36,7 @@ import {
   hasRoleTargets,
   isRosterOvercommitted,
   kindOf,
+  localGroupOf,
   MAX_EVENT_SIZE,
   type OverSizeGroup,
   overSizeGroups,
@@ -45,6 +46,7 @@ import {
   rosterRoleOf,
   rosterSpecOf,
   type Signup,
+  signupsInSubRaid,
   targetsOf,
 } from '@vintage/raids/contract';
 import type { Role } from '@vintage/wow-data';
@@ -615,15 +617,12 @@ export function renderRosterReply(
   };
 }
 
-/** Build Group 1..N embed fields for a raid's drafted or approved parties. */
-function partyFields(
-  event: RaidEvent,
+/** Group 1..N embed fields for a raid's (or one sub-raid's, #418) drafted or approved parties. */
+function groupDraftFields(
+  raidSize: number,
   going: readonly Signup[],
-  bench: readonly Signup[],
   ranks: ReadonlyMap<string, GuildRank | null>,
-  recommendedSit: readonly Signup[] = [],
 ): EmbedField[] {
-  const raidSize = event.size ?? MAX_EVENT_SIZE;
   const draft = groupDraft(
     going.map((s) => ({
       id: s.id,
@@ -664,6 +663,55 @@ function partyFields(
       ).text,
     });
   }
+  return fields;
+}
+
+/** Display name for each sub-raid's assigned leader (#418), keyed by sub-raid number. */
+function subRaidLeaderNames(
+  event: Pick<RaidEvent, 'subRaidLeaders'>,
+  members: readonly TickMember[],
+): Map<number, string> {
+  const byId = new Map(members.map((m) => [m.memberId, m.displayName]));
+  const out = new Map<number, string>();
+  for (const { subRaid, memberId } of event.subRaidLeaders ?? []) {
+    const name = byId.get(memberId);
+    if (name) out.set(subRaid, name);
+  }
+  return out;
+}
+
+/**
+ * Build Group 1..N embed fields for a raid's drafted or approved parties: one section when it
+ * isn't split, or one per sub-raid (#418) with a "Raid N of M · Leader: …" header and groups
+ * renumbered from 1 within that sub-raid, matching the addon import string. Standby and
+ * recommended sits are shared across sub-raids (nobody's assigned to one yet), so they stay at
+ * the bottom, not split per section.
+ */
+function partyFields(
+  event: RaidEvent,
+  going: readonly Signup[],
+  bench: readonly Signup[],
+  ranks: ReadonlyMap<string, GuildRank | null>,
+  recommendedSit: readonly Signup[] = [],
+  subRaidLeaders: ReadonlyMap<number, string> | null = null,
+): EmbedField[] {
+  const { subRaidCount } = event;
+  const size = event.size ?? MAX_EVENT_SIZE;
+  const fields: EmbedField[] = subRaidCount
+    ? Array.from({ length: subRaidCount }, (_, i) => i + 1).flatMap((subRaid) => {
+        const subGoing = signupsInSubRaid(going, size, subRaidCount, subRaid).map((s) =>
+          s.group === null ? s : { ...s, group: localGroupOf(s.group, size, subRaidCount) },
+        );
+        const leader = subRaidLeaders?.get(subRaid);
+        return [
+          {
+            name: `Raid ${subRaid} of ${subRaidCount}${leader ? ` · Leader: ${leader}` : ''}`,
+            value: BLANK,
+          },
+          ...groupDraftFields(Math.ceil(size / subRaidCount), subGoing, ranks),
+        ];
+      })
+    : groupDraftFields(size, going, ranks);
   if (recommendedSit.length) {
     const sortedSit = [...recommendedSit].sort(byStandbyOrder(ranks));
     fields.push({
@@ -764,7 +812,14 @@ export function renderPartyDraft(
   const recSit = approved ? [] : recommendedSitsFromBench(tick.event, bench);
   const recSitIds = new Set(recSit.map((s) => s.id));
   const otherBench = bench.filter((s) => !recSitIds.has(s.id));
-  const fields = partyFields(tick.event, going, otherBench, ranks, recSit);
+  const fields = partyFields(
+    tick.event,
+    going,
+    otherBench,
+    ranks,
+    recSit,
+    subRaidLeaderNames(tick.event, members),
+  );
   const buttons = [
     button(`party-approve:${tick.event.id}`, 'Approve and post', ButtonStyle.SUCCESS, {
       disabled: approved || overcommitted,
@@ -809,7 +864,14 @@ export function renderPartyPost(
 ): MessageData {
   const ranks = rankMap(members);
   const { going, bench } = finalRoster(tick, members);
-  const fields = partyFields(tick.event, going, bench, ranks);
+  const fields = partyFields(
+    tick.event,
+    going,
+    bench,
+    ranks,
+    [],
+    subRaidLeaderNames(tick.event, members),
+  );
   const memberById = new Map(members.map((m) => [m.memberId, m]));
   const standbyUsers = locked
     ? bench

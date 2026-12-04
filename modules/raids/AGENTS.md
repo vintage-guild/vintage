@@ -14,10 +14,11 @@ directly. Maturity: **core**.
 | `src/domain/comp.ts` | Pure: `RANK_PRIORITY`, `solveEventComp` (shared by `comp-suggest`, `roster-approve`, coordinator cards/lock, and Discord signup replies), and `hasRosterDecision` (true once a leader/officer decision applies, so capacity alone never sits anyone before that) |
 | `src/domain/absence.ts` | Pure: `absenceCovers`, `resolveAbsenceCoverage` (`away` beats `late`), `excusedAtLock`, calendar date validation |
 | `src/domain/raid-types.ts` | Pure: the built-in launch raid types (from progress's `LAUNCH_RAIDS`), `mergeRaidTypes`, `findRaidType`, `raidTypeKey` (#418) |
+| `src/domain/sub-raids.ts` | Pure: splitting a raid's party groups into sub-raids (#418) — `SUB_RAID_COUNTS`, `groupsPerSubRaid`, `localGroupOf`, `signupsInSubRaid`, `subRaidGroupRange`, `subRaidOfGroup`, `subRaidSplitInvalid` |
 | `src/domain/export-check.ts` | Pure: an addon export (`@vintage/bridge-format` `raid-export`) matched to a raid's signups by name, with or without the realm |
 | `src/domain/export-record.ts` | Pure: the attendance, drops, kills (matched to progress bosses), and boss tally `raid-export-record` stores from a checked export |
 | `src/store.ts` | `RaidsStore` port, `RaidsMembers` (what raids reads from identity), `RaidsEventSink`, `RaidsLoot` (where recorded drops go: the loot module), `RaidsProgress` (where kills go: progress's `kill-record`), `RaidsDeps`, `command` |
-| `src/commands/` | `schedule-*`, `raid-*`, `signup-*`, `roster-*`, `comp-suggest`, `raid-export-check` (read-only: an addon export matched to its raid), `raid-export-record`, `attendance-list` (#29), `absence-*`, and `raid-type-*` (#418) |
+| `src/commands/` | `schedule-*`, `raid-*`, `signup-*`, `roster-*`, `comp-suggest`, `raid-split`, `raid-subraid-leader` (#418), `raid-export-check` (read-only: an addon export matched to its raid), `raid-export-record`, `attendance-list` (#29), `absence-*`, and `raid-type-*` (#418) |
 | `src/testing.ts` | Memory store, members, and a recording event sink, same behavior as the component |
 | `convex/` | The `raids` Convex component: `schedules`, `raidEvents`, `signups`, `raidRecords`, `attendance`, `absences`, `raidTypes` tables |
 
@@ -184,8 +185,25 @@ directly. Maturity: **core**.
   (`benchOutOfRangeGroups`), and refuses once the roster is approved and posted (`ROSTER_APPROVED`,
   shared by split, PR3) or when the raid's own `roleTargets` no longer fit the new size
   (`ROLE_TARGETS_TOO_BIG`; `raid-update` instead leaves overflowing groups `pending`, not
-  `benched`, matching its existing shrink behavior for a size change with no type). PR3 and PR4
-  still owe the split itself.
+  `benched`, matching its existing shrink behavior for a size change with no type).
+- **Splitting into sub-raids** (#418, PR3/PR4): a sub-raid is never its own stored entity — it's
+  a derived, contiguous slice of the event's own party groups. `event.subRaidCount` (2 or 4, or
+  `null`) and `event.subRaidLeaders` (`{subRaid, memberId}[]`) are the only new fields;
+  `domain/sub-raids.ts`'s pure helpers (`groupsPerSubRaid`, `localGroupOf`, `signupsInSubRaid`,
+  `subRaidGroupRange`, `subRaidOfGroup`) derive everything else from `event.size` and existing
+  `Signup.group` values, and are re-exported through `contract.ts` for the coordinator and
+  ui-kit to share. `raid-split` (leader) sets or clears `subRaidCount`; like `raid-convert`, it's
+  refused once the roster is approved and posted (`ROSTER_APPROVED`). `raid-subraid-leader`
+  (leader) sets or clears one sub-raid's leader in `subRaidLeaders`; `memberId: null` clears it.
+  Each sub-raid gets its own addon import string (coordinator's `buildImportString`/
+  `renderImportString`, groups renumbered 1-based locally) and its own export record/attendance:
+  `raid-export-check`/`raid-export-record` take an optional `subRaid`, `putRecord` (store and
+  `testing.ts`) scopes records and attendance by `(guildId, eventId, subRaid ?? null)` so
+  recording one sub-raid never replaces another's, and the raid only completes once every
+  sub-raid is recorded (`othersRecorded` in `commands/export.ts`). **Known gap:** loot has no
+  sub-raid dimension of its own — recording a second sub-raid's export still replaces the whole
+  event's drops, same as it always has for one raid; follow-up issue needed (`area:loot`) before
+  split raids see real use with loot-method tracking.
 - **Leaders override** (tier `leader`): signing up anyone's character, changing locked raids,
   and every `roster-*` command. `raid-cancel` and `roster-remove` are destructive (confirm flow).
 - **Events:** `signup-changed` on every real change (not on a no-op re-answer) and on removal

@@ -276,6 +276,64 @@ describe('raid cards', () => {
     expect((partyPost.embeds![0] as Embed).title).toContain('Final roster');
   });
 
+  it('splits the party draft and post into sub-raid sections with leader headers and renumbered groups (#418)', () => {
+    const split: RaidEvent = {
+      ...event,
+      size: 40,
+      subRaidCount: 4,
+      subRaidLeaders: [
+        { subRaid: 1, memberId: 'm0' },
+        { subRaid: 3, memberId: 'm2' },
+      ],
+      rosterApprovedAt: 1,
+      rosterApprovedBy: 'rook',
+    };
+    const base = fullRaid();
+    const signups: Signup[] = base.signups.slice(0, 40).map((s, i) => ({
+      ...s,
+      status: 'accepted',
+      roster: 'rostered',
+      group: Math.floor(i / 5) + 1,
+    }));
+    const members = [
+      {
+        memberId: 'm0',
+        discordId: 'd0',
+        displayName: 'Rook',
+        rank: 'raid-leader' as const,
+        dmOptOut: false,
+      },
+      {
+        memberId: 'm2',
+        discordId: 'd2',
+        displayName: 'Vex',
+        rank: 'raid-leader' as const,
+        dmOptOut: false,
+      },
+    ];
+    const tick = { event: split, timings: DEFAULT_TIMINGS, signups };
+
+    const draft = renderPartyDraft(tick, members);
+    expectWithinLimits(draft);
+    const names = (draft.embeds![0] as Embed).fields!.map((f) => f.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'Raid 1 of 4 · Leader: Rook',
+        'Raid 2 of 4',
+        'Raid 3 of 4 · Leader: Vex',
+        'Raid 4 of 4',
+      ]),
+    );
+    // Each sub-raid's groups are renumbered from 1 (two groups of 5 per 10-player sub-raid).
+    expect(names.filter((n) => n === 'Group 1')).toHaveLength(4);
+    expect(names.filter((n) => n === 'Group 2')).toHaveLength(4);
+    expect(names).not.toContain('Group 3');
+
+    const partyPost = renderPartyPost(tick, members, { locked: true });
+    expectWithinLimits(partyPost);
+    expect(messageText(partyPost)).toContain('Raid 1 of 4 · Leader: Rook');
+  });
+
   it('includes the masked short site link on signup, party, and final roster posts when siteUrl is set', () => {
     const coded: TickEvent = {
       event: { ...event, shortCode: 'k3m9qz' },

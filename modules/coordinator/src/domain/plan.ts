@@ -139,7 +139,14 @@ export type PlannedAction =
     }
   | { kind: 'lock'; tick: TickEvent; rule: 'lock'; target: string }
   | { kind: 'final-roster'; tick: TickEvent; rule: 'final-roster'; target: string }
-  | { kind: 'import-string'; tick: TickEvent; rule: 'import-string'; target: string }
+  | {
+      kind: 'import-string';
+      tick: TickEvent;
+      rule: string;
+      target: string;
+      /** Which sub-raid (#418) this import string is for; null for an unsplit raid. */
+      subRaid: number | null;
+    }
   | {
       kind: 'server-event';
       tick: TickEvent;
@@ -604,8 +611,15 @@ function planLockLeadsFollowups(
       out.push({ kind: 'open-seats', tick, rule: 'lock-open-seats', target: leads });
     }
   }
-  if (!done.has(`import-string|${leads}`)) {
-    out.push({ kind: 'import-string', tick, rule: 'import-string', target: leads });
+  if (event.subRaidCount) {
+    for (let subRaid = 1; subRaid <= event.subRaidCount; subRaid++) {
+      const rule = `import-string-${subRaid}`;
+      if (!done.has(`${rule}|${leads}`)) {
+        out.push({ kind: 'import-string', tick, rule, target: leads, subRaid });
+      }
+    }
+  } else if (!done.has(`import-string|${leads}`)) {
+    out.push({ kind: 'import-string', tick, rule: 'import-string', target: leads, subRaid: null });
   }
   return out;
 }

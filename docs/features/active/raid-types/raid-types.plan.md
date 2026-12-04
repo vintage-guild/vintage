@@ -18,7 +18,7 @@ has its own leader and is run and recorded in game on its own.
 | The launch raids with their bosses | progress `LAUNCH_RAIDS` | ✅ data, not editable |
 | A guild's list of raid types | raids `raid-type-list`, `raid-type-add` | ✅ built (PR 1); its tests run in CI; not deployed; no UI yet |
 | Convert (1x) with bench overflow, type dropdown with Add new, change notice | raids `raid-convert`, ui-kit `vintage-raid-type-select`, coordinator `raid-type-changed` | ✅ built (PR 2); tests run in CI; not deployed |
-| Split, sub-raid leaders, per-raid exports | — | 📋 |
+| Split, sub-raid leaders, per-raid exports | raids `raid-split`, `raid-subraid-leader`, coordinator import/post, ui-kit Tonight board | ✅ built (PR 3+4, combined); tests run in CI; not deployed; no JTBD run yet |
 
 ## Decisions (Artraex, 2026-12-03)
 
@@ -41,6 +41,10 @@ has its own leader and is run and recorded in game on its own.
 
 - [x] PR 1: raid types data and commands (`raid-type-list`, `raid-type-add`), launch raids built in
 - [x] PR 2: raid-type dropdown with Add new on the board and event management; convert (1x) with bench overflow; Discord post update; change notice
-- [ ] PR 3: split into sub-raids within one event; sub-raid leaders; board layout; roster post
-- [ ] PR 4: per-sub-raid import strings and export recording (attendance, loot, kills); lands with or before PR 3
+- [x] PR 3: split into sub-raids within one event; sub-raid leaders; board layout; roster post
+- [x] PR 4: per-sub-raid import strings and export recording (attendance, loot, kills); lands with or before PR 3
 - [ ] JTBD job and scenario once the board can convert (PR 2)
+- [x] Follow-up filed: [#430](https://github.com/vintage-guild/vintage/issues/430) — loot has no
+      sub-raid dimension of its own; recording a second sub-raid's export still replaces the
+      whole event's drops. Attendance and the raid record are correctly scoped per sub-raid
+      (decision #10); loot is not. Fix before split raids see real use with loot-method tracking.

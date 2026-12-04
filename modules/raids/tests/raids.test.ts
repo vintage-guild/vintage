@@ -611,6 +611,139 @@ describe('raids commands', () => {
       });
     });
 
+    describe('raid-split', () => {
+      it('splits a 40 into 2 or 4, and a 20 into 2, recording the count for the coordinator', async () => {
+        const forty = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        const split2 = await ok<RaidEvent>(
+          'raid-split',
+          { eventId: forty.id, subRaidCount: 2 },
+          leader,
+        );
+        expect(split2).toMatchObject({ subRaidCount: 2 });
+        expect(split2.raidTypeChange).toMatchObject({
+          name: "Onyxia's Lair",
+          size: 40,
+          raidsCount: 2,
+        });
+
+        const split4 = await ok<RaidEvent>(
+          'raid-split',
+          { eventId: forty.id, subRaidCount: 4 },
+          leader,
+        );
+        expect(split4).toMatchObject({ subRaidCount: 4 });
+
+        const twenty = await createRaid({ instance: 'Hyjal Summit', size: 20 });
+        expect(
+          await ok<RaidEvent>('raid-split', { eventId: twenty.id, subRaidCount: 2 }, leader),
+        ).toMatchObject({ subRaidCount: 2 });
+      });
+
+      it('refuses a split that doesn’t land on a raid size', async () => {
+        const twenty = await createRaid({ instance: 'Hyjal Summit', size: 20 });
+        expect(
+          await run('raid-split', { eventId: twenty.id, subRaidCount: 4 }, leader),
+        ).toMatchObject({ error: { code: 'SUBRAID_SPLIT_INVALID' } });
+
+        const ten = await createRaid({ instance: 'Barrow Deeps', size: 10 });
+        expect(await run('raid-split', { eventId: ten.id, subRaidCount: 2 }, leader)).toMatchObject(
+          { error: { code: 'SUBRAID_SPLIT_INVALID' } },
+        );
+      });
+
+      it('un-splits back to one raid with null, clearing sub-raid leaders', async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        await ok('raid-split', { eventId: raid.id, subRaidCount: 2 }, leader);
+        await ok(
+          'signup-set',
+          { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
+          as('aeryn'),
+        );
+        await ok(
+          'raid-subraid-leader',
+          { eventId: raid.id, subRaid: 1, memberId: 'aeryn' },
+          leader,
+        );
+        const unsplit = await ok<RaidEvent>(
+          'raid-split',
+          { eventId: raid.id, subRaidCount: null },
+          leader,
+        );
+        expect(unsplit).toMatchObject({ subRaidCount: null, subRaidLeaders: null });
+      });
+
+      it('refuses once the roster is approved and posted', async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        await ok('roster-approve', { eventId: raid.id }, leader);
+        expect(
+          await run('raid-split', { eventId: raid.id, subRaidCount: 2 }, leader),
+        ).toMatchObject({ error: { code: 'ROSTER_APPROVED' } });
+      });
+
+      it('is leader-only', async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        expect(
+          await run('raid-split', { eventId: raid.id, subRaidCount: 2 }, as('aeryn')),
+        ).toMatchObject({ error: { code: 'COMMAND_NOT_FOUND' } });
+      });
+    });
+
+    describe('raid-subraid-leader', () => {
+      it('assigns and clears a sub-raid’s leader', async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        await ok('raid-split', { eventId: raid.id, subRaidCount: 2 }, leader);
+        await ok(
+          'signup-set',
+          { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
+          as('aeryn'),
+        );
+
+        const assigned = await ok<RaidEvent>(
+          'raid-subraid-leader',
+          { eventId: raid.id, subRaid: 1, memberId: 'aeryn' },
+          leader,
+        );
+        expect(assigned.subRaidLeaders).toEqual([{ subRaid: 1, memberId: 'aeryn' }]);
+
+        const cleared = await ok<RaidEvent>(
+          'raid-subraid-leader',
+          { eventId: raid.id, subRaid: 1, memberId: null },
+          leader,
+        );
+        expect(cleared.subRaidLeaders).toBeNull();
+      });
+
+      it('refuses a member who isn’t signed up, or a sub-raid the split doesn’t have', async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        await ok('raid-split', { eventId: raid.id, subRaidCount: 2 }, leader);
+        expect(
+          await run(
+            'raid-subraid-leader',
+            { eventId: raid.id, subRaid: 1, memberId: 'ghost' },
+            leader,
+          ),
+        ).toMatchObject({ error: { code: 'MEMBER_NOT_SIGNED_UP' } });
+        expect(
+          await run(
+            'raid-subraid-leader',
+            { eventId: raid.id, subRaid: 3, memberId: null },
+            leader,
+          ),
+        ).toMatchObject({ error: { code: 'SUBRAID_NOT_FOUND' } });
+      });
+
+      it('refuses a raid that isn’t split', async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        expect(
+          await run(
+            'raid-subraid-leader',
+            { eventId: raid.id, subRaid: 1, memberId: null },
+            leader,
+          ),
+        ).toMatchObject({ error: { code: 'SUBRAID_NOT_FOUND' } });
+      });
+    });
+
     it('schedule-create and schedule-update fill instance and size from raidTypeId', async () => {
       const schedule = await ok<Schedule>(
         'schedule-create',

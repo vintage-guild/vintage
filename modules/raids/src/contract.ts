@@ -104,6 +104,15 @@ export {
   SHORT_CODE_LENGTH,
   SHORT_CODE_MAX_RETRIES,
 } from './domain/short-code';
+export {
+  groupsPerSubRaid,
+  localGroupOf,
+  SUB_RAID_COUNTS,
+  signupsInSubRaid,
+  subRaidGroupRange,
+  subRaidOfGroup,
+  subRaidSplitInvalid,
+} from './domain/sub-raids';
 
 export const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -231,6 +240,17 @@ export interface RaidEvent {
   raidTypeId?: string | null;
   /** The last raid-type change, convert, or split; null until one happens. */
   raidTypeChange?: RaidTypeChange | null;
+  /**
+   * Split into this many sub-raids (#418), each a contiguous slice of party groups 1..N (2 or
+   * 4, from `SUB_RAID_COUNTS`); null or absent for one raid. `raid-split` sets it; refused once
+   * the roster is approved and posted, same as `raid-convert`.
+   */
+  subRaidCount?: number | null;
+  /**
+   * Who leads each sub-raid (#418), set by `raid-subraid-leader`; absent sub-raids have no
+   * leader yet. Null or absent while the raid isn't split.
+   */
+  subRaidLeaders?: { subRaid: number; memberId: string }[] | null;
 }
 
 /** The longest raid or schedule notes, in characters. */
@@ -428,16 +448,26 @@ export interface RaidAttendance {
    * #29): in no snapshot, so `snapshots` is 0. Absent for everyone else.
    */
   stoodBy?: boolean;
+  /**
+   * Which sub-raid's export this came from (#418); null or absent for an unsplit raid's single
+   * record.
+   */
+  subRaid?: number | null;
 }
 
 /** One person's attendance before it is stored. */
 export type RaidAttendanceInput = Omit<RaidAttendance, 'id' | 'guildId' | 'eventId'>;
 
-/** The export a raid's attendance and loot were recorded from; one per raid. */
+/**
+ * The export a raid's attendance and loot were recorded from; one per raid, or one per sub-raid
+ * (#418) once it's split, so recording one sub-raid's export never replaces another's.
+ */
 export interface RaidRecord {
   id: string;
   guildId: string;
   eventId: string;
+  /** Which sub-raid this is (#418); null or absent for an unsplit raid's single record. */
+  subRaid?: number | null;
   /** Who exported and when: the same export pasted again changes nothing. */
   exportKey: string;
   exporter: string;
@@ -547,6 +577,8 @@ export const RAIDS_COMMANDS = [
   'raid-create',
   'raid-update',
   'raid-convert',
+  'raid-split',
+  'raid-subraid-leader',
   'raid-cancel',
   'raid-complete',
   'raid-get',

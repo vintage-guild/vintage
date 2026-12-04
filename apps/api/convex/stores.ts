@@ -208,7 +208,9 @@ export function raidsStore(ctx: Ctx): RaidsStore {
       await writable(ctx).runMutation(raids.signups.remove, { guildId, signupId });
     },
 
-    getRecord: (guildId, eventId) => ctx.runQuery(raids.records.get, { guildId, eventId }),
+    getRecord: (guildId, eventId, subRaid = null) =>
+      ctx.runQuery(raids.records.get, { guildId, eventId, subRaid }),
+    listRecords: (guildId, eventId) => ctx.runQuery(raids.records.list, { guildId, eventId }),
     listAttendance: (guildId, eventId) =>
       ctx.runQuery(raids.records.attendance, { guildId, eventId }),
     listAttendanceByMember: (guildId, memberId, limit) =>

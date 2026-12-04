@@ -23,6 +23,7 @@ import {
 } from './roster';
 import { scheduleCreate, scheduleList, scheduleMaterialize, scheduleUpdate } from './schedule';
 import { signupGet, signupList, signupSet, signupSuggest } from './signup';
+import { raidSplit, raidSubRaidLeader } from './split';
 
 export {
   isValidTimeZone,
@@ -42,6 +43,8 @@ export const raidsCommands = [
   raidCreate,
   raidUpdate,
   raidConvert,
+  raidSplit,
+  raidSubRaidLeader,
   raidCancel,
   raidComplete,
   raidGet,

@@ -15,6 +15,7 @@ import {
   competingGoingSignups,
   describeOverSizeGroups,
   hasRosterDecision,
+  localGroupOf,
   overSizeGroups,
   PARTY_SIZE,
   type RaidEvent,
@@ -22,6 +23,7 @@ import {
   rosterRoleOf,
   rosterSpecOf,
   type Signup,
+  signupsInSubRaid,
   solveEventComp,
 } from '@vintage/raids/contract';
 import { TENTATIVE_CHECK_PREFIX } from '../contract';
@@ -553,23 +555,38 @@ export function benchReason(s: Signup): BenchReason {
 }
 
 /**
- * The addon import string (libs/bridge-format) for a raid: who goes by the comp, with their
- * groups, and the bench the leader can fill in from. Shared by the officer-channel post and
- * `addon-import-get`, so both give the same string. `withBench: false` leaves the bench out, for a
- * post that would otherwise be too long.
+ * The addon import string (libs/bridge-format) for a raid, or for one sub-raid (#418): who goes
+ * by the comp, with their groups renumbered from 1 within that sub-raid, and the bench the leader
+ * can fill in from (shared across sub-raids: Standby isn't assigned to one yet). Shared by the
+ * officer-channel post and `addon-import-get`, so both give the same string. `withBench: false`
+ * leaves the bench out, for a post that would otherwise be too long.
  */
 export function buildImportString(
   tick: TickEvent,
   members: TickMember[],
   guildId: string,
   now: number,
-  { withBench = true }: { withBench?: boolean } = {},
+  { withBench = true, subRaid = null }: { withBench?: boolean; subRaid?: number | null } = {},
 ): { characters: number; encoded: ReturnType<typeof encodeBridge> } {
-  const { going, bench } = finalRoster(tick, members);
+  const { going: allGoing, bench } = finalRoster(tick, members);
+  const { subRaidCount } = tick.event;
+  const going =
+    subRaid !== null && subRaidCount
+      ? signupsInSubRaid(allGoing, tick.event.size ?? 0, subRaidCount, subRaid)
+      : allGoing;
   const groups = new Map<number, string[]>();
   for (const s of going) {
-    if (s.group !== null) groups.set(s.group, [...(groups.get(s.group) ?? []), s.characterId]);
+    if (s.group === null) continue;
+    const g =
+      subRaid !== null && subRaidCount
+        ? localGroupOf(s.group, tick.event.size ?? 0, subRaidCount)
+        : s.group;
+    groups.set(g, [...(groups.get(g) ?? []), s.characterId]);
   }
+  const title =
+    subRaid !== null && subRaidCount
+      ? `${tick.event.name} (Raid ${subRaid} of ${subRaidCount})`
+      : tick.event.name;
   const encoded = encodeBridge({
     v: 1,
     kind: 'raid-import',
@@ -577,7 +594,7 @@ export function buildImportString(
     generatedAt: Math.floor(now / 1000),
     raid: {
       eventId: tick.event.id,
-      title: tick.event.name,
+      title,
       startsAt: Math.floor(tick.event.startsAt / 1000),
     },
     // The roster plays a leader's roster spec and role when set (#411).
@@ -610,15 +627,20 @@ export function buildImportString(
   return { characters: going.length, encoded };
 }
 
-/** The addon import string as the officer-channel message. */
+/** The addon import string as the officer-channel message, or for one sub-raid of a split raid (#418). */
 export function renderImportString(
   tick: TickEvent,
   members: TickMember[],
   guildId: string,
   now: number,
+  subRaid: number | null = null,
 ): MessageData {
-  const { characters, encoded } = buildImportString(tick, members, guildId, now);
-  const header = `Addon import for **${tick.event.name}** (${characters} characters). Paste it into the Vintage addon:`;
+  const { characters, encoded } = buildImportString(tick, members, guildId, now, { subRaid });
+  const label =
+    subRaid !== null && tick.event.subRaidCount
+      ? `**${tick.event.name}**, Raid ${subRaid} of ${tick.event.subRaidCount}`
+      : `**${tick.event.name}**`;
+  const header = `Addon import for ${label} (${characters} characters). Paste it into the Vintage addon:`;
   if (!encoded.ok) {
     return {
       content: `${header}\nCould not build it: ${encoded.error.message}`,
@@ -629,7 +651,10 @@ export function renderImportString(
   const content = header + block(encoded.value);
   if (content.length <= MAX_CONTENT) return { content, allowed_mentions: { parse: [] } };
   // The bench goes first: a string without it still forms the raid.
-  const lean = buildImportString(tick, members, guildId, now, { withBench: false }).encoded;
+  const lean = buildImportString(tick, members, guildId, now, {
+    withBench: false,
+    subRaid,
+  }).encoded;
   const leanContent = lean.ok
     ? `${header}${block(lean.value)}\nThe bench is left out to fit; the website's import string has it.`
     : '';

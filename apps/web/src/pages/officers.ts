@@ -753,6 +753,8 @@ export class Page extends FASTElement {
           status: e.status,
           rosterApprovedAt: e.rosterApprovedAt,
           raidTypeId: e.raidTypeId ?? null,
+          subRaidCount: e.subRaidCount ?? null,
+          subRaidLeaders: e.subRaidLeaders ?? null,
         }
       : null;
   }

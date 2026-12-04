@@ -253,7 +253,7 @@ async function perform(
     case 'final-roster':
       return send(renderFinalRoster(tick, state.members, cardOptions(ports)));
     case 'import-string':
-      return send(renderImportString(tick, state.members, state.guildId, now));
+      return send(renderImportString(tick, state.members, state.guildId, now, action.subRaid));
     case 'server-event': {
       // The Discord event id is stored where posts keep their message id.
       const data = serverEventFor(tick, ports);

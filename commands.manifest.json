@@ -4420,7 +4420,7 @@
     },
     {
       "name": "roster-draft",
-      "description": "Seat the best comp from who signed up (raid buffs, role targets, then rank) and lay them into party groups. Anyone a leader already placed keeps their group. Going signups the comp leaves out stay unassigned, never benched. Does not approve or post.",
+      "description": "Seat the best comp from who signed up (raid buffs, role targets, then rank) and lay them into party groups, moving party-buff providers where the guild wants them (a Shadow Priest and Shamans with the healers, a Paladin with the tanks). Anyone a leader already placed keeps their group. Going signups the comp leaves out stay unassigned, never benched. Does not approve or post.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,

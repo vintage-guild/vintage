@@ -4,15 +4,15 @@ import { CLASSES, roleFor } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   describeOverSizeGroups,
-  groupDraft,
+  draftEventGroups,
+  draftRoster,
+  type GroupDraftResult,
   kindNoun,
   MAX_EVENT_SIZE,
   overSizeGroups,
   PARTY_SIZE,
   type RaidEvent,
   rosteredSignups,
-  rosterRoleOf,
-  rosterSpecOf,
   type Signup,
   solveEventComp,
 } from '../contract';
@@ -76,17 +76,7 @@ export const rosterUnlock = command({
   handler: setStatus('open'),
 });
 
-function draftedGroupsBySignup(selected: readonly Signup[], raidSize: number): Map<string, number> {
-  const draft = groupDraft(
-    selected.map((s) => ({
-      id: s.id,
-      role: rosterRoleOf(s),
-      group: s.group,
-      class: s.class,
-      spec: rosterSpecOf(s),
-    })),
-    { raidSize, groupSize: GROUP_SIZE },
-  );
+function groupsBySignup(draft: GroupDraftResult): Map<string, number> {
   const groupBySignup = new Map<string, number>();
   for (const g of draft.groups) {
     for (const id of g.ids) groupBySignup.set(id, g.group);
@@ -139,7 +129,7 @@ async function materializeApprovedRoster(
 ) {
   if (signups.length === 0) return;
   const { selected, bench } = await resolveApprovalSeats(deps, guildId, event, signups);
-  const groupBySignup = draftedGroupsBySignup(selected, event.size ?? MAX_EVENT_SIZE);
+  const groupBySignup = groupsBySignup(draftEventGroups(selected, event.size ?? MAX_EVENT_SIZE));
 
   for (const s of selected) {
     const group = groupBySignup.get(s.id) ?? s.group;
@@ -223,8 +213,10 @@ export const rosterDraft = command({
   name: 'roster-draft',
   description:
     'Seat the best comp from who signed up (raid buffs, role targets, then rank) and lay them ' +
-    'into party groups. Anyone a leader already placed keeps their group. Going signups the ' +
-    'comp leaves out stay unassigned, never benched. Does not approve or post.',
+    'into party groups, moving party-buff providers where the guild wants them (a Shadow ' +
+    'Priest and Shamans with the healers, a Paladin with the tanks). Anyone a leader already ' +
+    'placed keeps their group. Going signups the comp leaves out stay unassigned, never ' +
+    'benched. Does not approve or post.',
   tier: 'leader',
   mutation: true,
   input: z.object({ eventId: z.string().min(1) }),
@@ -237,12 +229,9 @@ export const rosterDraft = command({
     for (const memberId of new Set(signups.map((s) => s.memberId))) {
       ranks.set(memberId, (await deps.members.getMember(guildId, memberId))?.rank ?? null);
     }
-    const comp = solveEventComp(event, signups, ranks, { goingOnly: true });
-    const byId = new Map(signups.map((s) => [s.id, s]));
-    const selected = comp.selected
-      .map((d) => byId.get(d.signup.id))
-      .filter((s): s is Signup => Boolean(s));
-    const groupBySignup = draftedGroupsBySignup(selected, event.size ?? MAX_EVENT_SIZE);
+    // Guild party priorities for now; boss needs join when they're stored (#421).
+    const { selected, draft } = draftRoster(event, signups, ranks);
+    const groupBySignup = groupsBySignup(draft);
 
     const at = now();
     const by = caller.memberId ?? caller.discordId ?? null;
@@ -268,8 +257,12 @@ export const rosterDraft = command({
     ).length;
     const groups = new Set(groupBySignup.values()).size;
     const seated = groupBySignup.size;
+    // Needs the draft couldn't cover: no provider seated, or none free to move.
+    const missing = draft.coverage
+      .filter((c) => !c.met)
+      .map(({ need, label, group }) => ({ need, label, group }));
     return success(
-      { event, seated, placed, left },
+      { event, seated, placed, left, missing },
       {
         reasoning:
           `Seated ${seated} in ${groups} ${groups === 1 ? 'group' : 'groups'}` +

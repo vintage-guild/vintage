@@ -11,7 +11,7 @@ directly. Maturity: **core**.
 | `src/contract.ts` | Public types (`Schedule`, `RaidEvent`, `Signup`), command names, events. The only import other modules may use |
 | `src/domain/recurrence.ts` | Pure: a weekly recurrence in an IANA zone → start times (DST-safe) |
 | `src/domain/clock.ts` | Pure: `resolveGuildClock` (first active schedule's zone and start time, else first schedule's, else Chicago / 20:00) |
-| `src/domain/comp.ts` | Pure: `RANK_PRIORITY`, `solveEventComp` (shared by `comp-suggest`, `roster-approve`, coordinator cards/lock, and Discord signup replies), and `hasRosterDecision` (true once a leader/officer decision applies, so capacity alone never sits anyone before that) |
+| `src/domain/comp.ts` | Pure: `RANK_PRIORITY`, `solveEventComp` (shared by `comp-suggest`, `roster-approve`, coordinator cards/lock, and Discord signup replies), `draftRoster` and `draftEventGroups` (Generate groups with needs, #421), and `hasRosterDecision` (true once a leader/officer decision applies, so capacity alone never sits anyone before that) |
 | `src/domain/absence.ts` | Pure: `absenceCovers`, `resolveAbsenceCoverage` (`away` beats `late`), `excusedAtLock`, calendar date validation |
 | `src/domain/raid-types.ts` | Pure: the built-in launch raid types (from progress's `LAUNCH_RAIDS`), `mergeRaidTypes`, `findRaidType`, `raidTypeKey` (#418) |
 | `src/domain/export-check.ts` | Pure: an addon export (`@vintage/bridge-format` `raid-export`) matched to a raid's signups by name, with or without the realm |
@@ -80,8 +80,16 @@ directly. Maturity: **core**.
   leader's `roster-draft` clear it). `roster-draft` (leader, the Tonight board's **Generate
   groups**) seats `solveEventComp`'s pick into `groupDraft` groups without approving or posting: anyone a
   leader already placed keeps their group, and going signups the comp leaves out stay `pending`,
-  never benched. `groupDraft` places tanks in Group 1, then melee, then the healers together with
-  a Shadow Priest, then ranged; officer-editable priorities are the comp-rules plan's.
+  never benched. `groupDraft` places tanks in Group 1, then melee, then the healers together, then
+  ranged, and moves party-buff providers where comp-solver's `DEFAULT_PARTY_PRIORITIES` want them
+  (Shadow Priest and Shamans with the healers, a Paladin with the tanks); `missing` in its result
+  lists what nobody covers. Officer-editable and per-boss rules are the comp-rules plan's; until
+  they're stored, `draftRoster` takes boss needs only from callers and tests.
+- **Standby pull, a deliberate exception** (#421, TJ 2026-12-04): `draftRoster` (roster-draft)
+  may seat a signup who picked Standby (`status: 'bench'`) when a boss need (`seats: true`) has
+  no going provider. Never a leader's bench (`roster: 'benched'`), tentative, or declined, and
+  never for standing raid buffs. Approval and `comp-suggest` don't pull. Their own answer stays
+  `bench`; only `roster` and `group` change.
 - **When signups lock** (`domain/timings.ts`): `locksAt` = start minus the schedule's
   `lockHours`, or `DEFAULT_TIMINGS` for a one-off, the same rule the coordinator's tick source
   uses. `raid-list` rows and `raid-get` carry it.

@@ -1,7 +1,16 @@
-import { type CompResult, type CompSignup, solveComp } from '@vintage/comp-solver';
+import {
+  type CompResult,
+  type CompSignup,
+  type GroupDraftResult,
+  groupDraft,
+  type Need,
+  needRequirements,
+  needsFor,
+  solveComp,
+} from '@vintage/comp-solver';
 import type { GuildRank } from '@vintage/identity/contract';
 import type { RaidEvent, Signup } from '../contract';
-import { compSize, eventTemplate } from './kinds';
+import { compSize, eventTemplate, MAX_EVENT_SIZE } from './kinds';
 
 /**
  * Comp and Standby priority by guild rank (signup-improvements §3): raiders and above first,
@@ -136,17 +145,55 @@ export function hasRosterDecision(
   return approved || !pendingGoing || fullByRoster;
 }
 
+/** Professions and items a signup's character has, for profession and item needs. */
+export interface SignupHoldings {
+  professions?: string[];
+  items?: string[];
+}
+
+export interface EventCompOptions {
+  /** Only going signups are seated (default true); Standby and tentative stay out. */
+  goingOnly?: boolean;
+  /**
+   * Needs in priority order (#421). Those with `seats` (boss needs) add requirements; the rest
+   * only steer `draftEventGroups`.
+   */
+  needs?: readonly Need[];
+  /**
+   * Seat a self-selected Standby signup when nobody going covers a need (roster-draft only, a
+   * deliberate exception to "Standby is never assigned automatically"). Never a leader's bench.
+   */
+  pullStandby?: boolean;
+  /** What each signup's character carries, for profession and item needs. */
+  holdings?: (s: Signup) => SignupHoldings | undefined;
+}
+
+/** The holdings fields a comp signup or group member carries, only when known. */
+function heldFields(held: SignupHoldings | undefined): SignupHoldings {
+  return {
+    ...(held?.professions ? { professions: held.professions } : {}),
+    ...(held?.items ? { items: held.items } : {}),
+  };
+}
+
+/** How the comp reads a signup's answer: a leader's bench is Standby, a leader's seat is going. */
+function compStatus(s: Signup): CompSignup['status'] {
+  if (s.roster === 'benched') return 'bench';
+  return s.roster === 'rostered' && s.status !== 'declined' ? 'accepted' : s.status;
+}
+
 /**
  * Solve a raid's comp from its signups and member ranks (going-only by default):
  * - Leader-rostered signups get top priority (100) and count as accepted unless declined.
- * - Leader-benched signups stay on Standby (`bench`).
- * - Pending going signups fill remaining seats by requirements, role targets, and rank priority.
+ * - Leader-benched signups stay on Standby (`bench`), and `pullStandby` never takes them.
+ * - Pending going signups fill remaining seats by requirements (raid buffs, then boss needs),
+ *   role targets, and rank priority.
  */
 export function solveEventComp(
   event: Pick<RaidEvent, 'kind' | 'size' | 'roleTargets'>,
   signups: readonly Signup[],
   ranks: ReadonlyMap<string, GuildRank | null>,
-  { goingOnly = true }: { goingOnly?: boolean } = {},
+  { goingOnly = true, needs = [], pullStandby = false, holdings }: EventCompOptions = {},
 ): CompResult {
   const compSignups: CompSignup[] = signups.map((s) => {
     const rank = ranks.get(s.memberId);
@@ -156,23 +203,78 @@ export function solveEventComp(
       class: s.class,
       spec: rosterSpecOf(s),
       role: rosterRoleOf(s),
-      status:
-        s.roster === 'benched'
-          ? 'bench'
-          : s.roster === 'rostered' && s.status !== 'declined'
-            ? 'accepted'
-            : s.status,
+      status: compStatus(s),
       priority: s.roster === 'rostered' ? 100 : rank ? RANK_PRIORITY[rank] : 0,
       signedUpAt: s.signedUpAt,
+      ...(s.roster === 'benched' ? { benchedByLeader: true } : {}),
+      ...heldFields(holdings?.(s)),
     };
   });
   const goingCount = compSignups.filter((s) =>
     goingOnly ? GOING.has(s.status) : s.status !== 'declined',
   ).length;
+  const raidSize = compSize(event, goingCount);
+  const template = eventTemplate(event);
   return solveComp({
-    raidSize: compSize(event, goingCount),
-    template: eventTemplate(event),
+    raidSize,
+    template: {
+      ...template,
+      requirements: [
+        ...(template.requirements ?? []),
+        ...needRequirements(needs, { raidSize, groupSize: PARTY_SIZE }),
+      ],
+    },
     signups: compSignups,
     goingOnly,
+    pullStandby,
   });
+}
+
+/**
+ * Party groups for seated signups, by their roster spec and role (#411): leaders' groups stay,
+ * then `groupDraft` seats the rest by role and moves providers where `needs` want them.
+ */
+export function draftEventGroups(
+  selected: readonly Signup[],
+  raidSize: number,
+  { needs = needsFor(), holdings }: Pick<EventCompOptions, 'needs' | 'holdings'> = {},
+): GroupDraftResult {
+  return groupDraft(
+    selected.map((s) => ({
+      id: s.id,
+      role: rosterRoleOf(s),
+      group: s.group,
+      class: s.class,
+      spec: rosterSpecOf(s),
+      ...heldFields(holdings?.(s)),
+    })),
+    { raidSize, groupSize: PARTY_SIZE, needs },
+  );
+}
+
+/**
+ * Generate groups (`roster-draft`): who sits (pulling from Standby for a need nobody going
+ * covers) and where. Needs default to the guild's party priorities; boss needs go first.
+ */
+export function draftRoster(
+  event: Pick<RaidEvent, 'kind' | 'size' | 'roleTargets'>,
+  signups: readonly Signup[],
+  ranks: ReadonlyMap<string, GuildRank | null>,
+  { needs = needsFor(), holdings }: Pick<EventCompOptions, 'needs' | 'holdings'> = {},
+): { comp: CompResult; selected: Signup[]; draft: GroupDraftResult } {
+  const comp = solveEventComp(event, signups, ranks, {
+    goingOnly: true,
+    needs,
+    pullStandby: true,
+    ...(holdings ? { holdings } : {}),
+  });
+  const byId = new Map(signups.map((s) => [s.id, s]));
+  const selected = comp.selected
+    .map((d) => byId.get(d.signup.id))
+    .filter((s): s is Signup => Boolean(s));
+  const draft = draftEventGroups(selected, event.size ?? MAX_EVENT_SIZE, {
+    needs,
+    ...(holdings ? { holdings } : {}),
+  });
+  return { comp, selected, draft };
 }

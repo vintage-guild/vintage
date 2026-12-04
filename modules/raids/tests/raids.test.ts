@@ -470,6 +470,205 @@ describe('raids commands', () => {
     });
   });
 
+  describe('raid types on events and schedules (#418)', () => {
+    it('raid-create fills instance and size from raidTypeId, overriding either given', async () => {
+      const raid = await createRaid({
+        raidTypeId: 'hyjal-summit',
+        instance: 'typed by hand',
+        size: 10,
+      });
+      expect(raid).toMatchObject({
+        instance: 'Hyjal Summit',
+        size: 20,
+        raidTypeId: 'hyjal-summit',
+      });
+    });
+
+    it('raid-create refuses an unknown raid type', async () => {
+      expect(
+        await run('raid-create', { ...raidInput(), raidTypeId: 'nope' }, leader),
+      ).toMatchObject({
+        error: { code: 'RAID_TYPE_NOT_FOUND' },
+      });
+    });
+
+    it('raid-update with raidTypeId sets the type and records a change for the coordinator', async () => {
+      const raid = await createRaid({ instance: 'Molten Core', size: 10 });
+      const updated = await ok<RaidEvent>(
+        'raid-update',
+        { eventId: raid.id, raidTypeId: 'onyxias-lair' },
+        leader,
+      );
+      expect(updated).toMatchObject({
+        instance: "Onyxia's Lair",
+        size: 40,
+        raidTypeId: 'onyxias-lair',
+        updatedBy: 'leader-1',
+      });
+      expect(updated.raidTypeChange).toMatchObject({
+        by: 'leader-1',
+        raidTypeId: 'onyxias-lair',
+        name: "Onyxia's Lair",
+        size: 40,
+        raidsCount: 1,
+      });
+    });
+
+    it('raid-update refuses an unknown raid type', async () => {
+      const raid = await createRaid();
+      expect(
+        await run('raid-update', { eventId: raid.id, raidTypeId: 'nope' }, leader),
+      ).toMatchObject({ error: { code: 'RAID_TYPE_NOT_FOUND' } });
+    });
+
+    describe('raid-convert', () => {
+      const seat = (raid: RaidEvent, id: string, group: number): Signup => ({
+        id,
+        guildId: G,
+        eventId: raid.id,
+        memberId: id,
+        characterId: id,
+        characterName: id,
+        class: 'warrior',
+        spec: 'protection',
+        role: 'tank',
+        alsoRoles: [],
+        status: 'accepted',
+        lateMinutes: null,
+        note: null,
+        signedUpAt: 0,
+        updatedAt: 0,
+        updatedBy: null,
+        roster: 'rostered',
+        group,
+        queued: false,
+        promotedAt: null,
+      });
+
+      it('converts to a smaller type, benching anyone whose group no longer exists', async () => {
+        const raid = await createRaid({ instance: 'Hyjal Summit', size: 20 }); // 4 groups
+        for (const [id, group] of [
+          ['a', 1],
+          ['b', 2],
+          ['c', 3],
+          ['d', 4],
+        ] as const) {
+          deps.raids.signups.set(id, seat(raid, id, group));
+        }
+        const converted = await ok<RaidEvent & { benched: Signup[] }>(
+          'raid-convert',
+          { eventId: raid.id, raidTypeId: 'barrow-deeps' },
+          leader,
+        );
+        expect(converted).toMatchObject({
+          instance: 'Barrow Deeps',
+          size: 10,
+          raidTypeId: 'barrow-deeps',
+        });
+        expect(converted.raidTypeChange).toMatchObject({
+          name: 'Barrow Deeps',
+          size: 10,
+          raidsCount: 1,
+        });
+        expect(converted.benched.map((s) => s.id).sort()).toEqual(['c', 'd']);
+        expect(deps.raids.signups.get('a')).toMatchObject({ roster: 'rostered', group: 1 });
+        expect(deps.raids.signups.get('b')).toMatchObject({ roster: 'rostered', group: 2 });
+        expect(deps.raids.signups.get('c')).toMatchObject({ roster: 'benched', group: null });
+        expect(deps.raids.signups.get('d')).toMatchObject({ roster: 'benched', group: null });
+      });
+
+      it('refuses an unknown raid type', async () => {
+        const raid = await createRaid();
+        expect(
+          await run('raid-convert', { eventId: raid.id, raidTypeId: 'nope' }, leader),
+        ).toMatchObject({ error: { code: 'RAID_TYPE_NOT_FOUND' } });
+      });
+
+      it('refuses once the roster is approved and posted', async () => {
+        const raid = await createRaid({ instance: 'Barrow Deeps', size: 10 });
+        await ok('roster-approve', { eventId: raid.id }, leader);
+        expect(
+          await run('raid-convert', { eventId: raid.id, raidTypeId: 'hyjal-summit' }, leader),
+        ).toMatchObject({ error: { code: 'ROSTER_APPROVED' } });
+      });
+
+      it('refuses to convert to a smaller type when its own role targets no longer fit', async () => {
+        const raid = await createRaid({
+          instance: "Onyxia's Lair",
+          size: 40,
+          roleTargets: { tank: 4, healer: 8, melee: 14, ranged: 14 },
+        });
+        expect(
+          await run('raid-convert', { eventId: raid.id, raidTypeId: 'barrow-deeps' }, leader),
+        ).toMatchObject({ error: { code: 'ROLE_TARGETS_TOO_BIG' } });
+      });
+
+      it('is leader-only', async () => {
+        const raid = await createRaid();
+        expect(
+          await run('raid-convert', { eventId: raid.id, raidTypeId: 'hyjal-summit' }, as('aeryn')),
+        ).toMatchObject({ error: { code: 'COMMAND_NOT_FOUND' } });
+      });
+    });
+
+    it('schedule-create and schedule-update fill instance and size from raidTypeId', async () => {
+      const schedule = await ok<Schedule>(
+        'schedule-create',
+        {
+          name: 'MC nights',
+          raidTypeId: 'hyjal-summit',
+          weekdays: ['tue', 'thu'],
+          time: '20:00',
+          timeZone: 'America/New_York',
+        },
+        leader,
+      );
+      expect(schedule).toMatchObject({
+        instance: 'Hyjal Summit',
+        size: 20,
+        raidTypeId: 'hyjal-summit',
+      });
+
+      const updated = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, raidTypeId: 'onyxias-lair' },
+        leader,
+      );
+      expect(updated).toMatchObject({
+        instance: "Onyxia's Lair",
+        size: 40,
+        raidTypeId: 'onyxias-lair',
+      });
+    });
+
+    it('schedule-materialize carries the schedule’s raid type onto the raids it creates', async () => {
+      const schedule = await ok<Schedule>(
+        'schedule-create',
+        {
+          name: 'MC nights',
+          raidTypeId: 'barrow-deeps',
+          weekdays: ['tue', 'thu'],
+          time: '20:00',
+          timeZone: 'America/New_York',
+        },
+        leader,
+      );
+      const { created } = await ok<{ created: RaidEvent[] }>(
+        'schedule-materialize',
+        { scheduleId: schedule.id },
+        leader,
+      );
+      expect(created.length).toBeGreaterThan(0);
+      for (const raid of created) {
+        expect(raid).toMatchObject({
+          instance: 'Barrow Deeps',
+          size: 10,
+          raidTypeId: 'barrow-deeps',
+        });
+      }
+    });
+  });
+
   describe('signups', () => {
     it('signs up with your own character and emits signup-changed', async () => {
       const raid = await createRaid();

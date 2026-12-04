@@ -6,12 +6,17 @@ import {
   aKind,
   EVENT_KINDS,
   type EventKind,
+  findRaidTypeById,
   instanceOptional,
+  kindRules,
+  mergeRaidTypes,
   RAID_NOTES_MAX,
   type RaidEvent,
+  type RaidType,
   sizeFits,
   sizesText,
 } from '../contract';
+import type { RaidsDeps } from '../store';
 
 /** The kind of event; `raid` when left out. */
 export const kindSchema = z.enum(EVENT_KINDS);
@@ -31,6 +36,46 @@ export const scheduleNotFound = () =>
 export const signupNotFound = () =>
   error('SIGNUP_NOT_FOUND', 'No such signup', {
     suggestion: 'Use signup-list for the raid to find the signup id',
+    retryable: false,
+  });
+
+export const raidTypeNotFound = () =>
+  error('RAID_TYPE_NOT_FOUND', 'No such raid type', {
+    suggestion: 'Use raid-type-list to find the raid type id',
+    retryable: false,
+  });
+
+/** The raid type (built in or the guild's) an id names, merging the guild's added types. */
+export async function lookupRaidType(
+  deps: RaidsDeps,
+  guildId: string,
+  raidTypeId: string,
+): Promise<RaidType | null> {
+  const added = await deps.raids.listRaidTypes(guildId);
+  return findRaidTypeById(mergeRaidTypes(added), raidTypeId);
+}
+
+/**
+ * The raid type an optional `raidTypeId` (#418) names: null when none was given, or
+ * `raidTypeNotFound()` when it doesn't match one. Shared by raid-create/-update and
+ * schedule-create/-update so each handler has one line to check instead of nested ifs.
+ */
+export async function resolveRaidTypeId(
+  deps: RaidsDeps,
+  guildId: string,
+  raidTypeId: string | undefined,
+): Promise<
+  { raidType: RaidType | null; error: null } | { raidType: null; error: ReturnType<typeof error> }
+> {
+  if (raidTypeId === undefined) return { raidType: null, error: null };
+  const raidType = await lookupRaidType(deps, guildId, raidTypeId);
+  return raidType ? { raidType, error: null } : { raidType: null, error: raidTypeNotFound() };
+}
+
+/** A raid whose party roster is already approved and posted refuses convert and split (#418). */
+export const rosterApproved = (event: RaidEvent) =>
+  error('ROSTER_APPROVED', `${event.name}'s roster is already approved and posted`, {
+    suggestion: 'Convert or split a raid only before Approve and post',
     retryable: false,
   });
 
@@ -91,6 +136,17 @@ export const instanceUpdateSchema = z.string().trim().max(60).optional();
 
 /** What the kind requires on create (comp-solver's, shared with raid-night-poll). */
 export { kindRules } from '../contract';
+
+/**
+ * `kindRules`, skipped when a raid type (#418) was picked: its name and size (resolved and
+ * checked in the handler) stand in for a typed instance and size, whatever the kind.
+ */
+export function kindRulesOrRaidType(
+  input: { kind: EventKind; size: number | null; instance: string; raidTypeId?: string },
+  ctx: z.RefinementCtx,
+): void {
+  if (input.raidTypeId === undefined) kindRules(input, ctx);
+}
 
 /** A size the kind doesn't allow (a 7-player dungeon, a raid with none), or null when it fits. */
 export function sizeForKind(kind: EventKind, size: number | null) {

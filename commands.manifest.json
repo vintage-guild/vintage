@@ -3425,8 +3425,33 @@
       }
     },
     {
+      "name": "raid-convert",
+      "description": "Convert a raid to another raid type (#418), one raid, not a split: sets its instance and size from the type (raidTypeId from raid-type-list). Groups follow the new size; anyone seated in a group the raid no longer has moves to Standby for the leader to drag back in. Refused once the roster is approved and posted (use before Approve and post).",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "raidTypeId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "eventId",
+          "raidTypeId"
+        ]
+      }
+    },
+    {
       "name": "raid-create",
-      "description": "Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring and when to be on; members see them on the signup card.",
+      "description": "Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring and when to be on; members see them on the signup card.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -3473,6 +3498,10 @@
                 "type": "null"
               }
             ]
+          },
+          "raidTypeId": {
+            "type": "string",
+            "minLength": 1
           },
           "startsAt": {
             "anyOf": [
@@ -3972,7 +4001,7 @@
     },
     {
       "name": "raid-update",
-      "description": "Update a raid after it exists: move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), or change its comp roleTargets (null resets to the kind default). Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.",
+      "description": "Update a raid after it exists: move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4024,6 +4053,10 @@
                 "type": "null"
               }
             ]
+          },
+          "raidTypeId": {
+            "type": "string",
+            "minLength": 1
           },
           "roleTargets": {
             "anyOf": [
@@ -5301,7 +5334,7 @@
     },
     {
       "name": "schedule-create",
-      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). notes (what to bring, when to be on) are copied to each raid. Events are created ahead of time by schedule-materialize.",
+      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. notes (what to bring, when to be on) are copied to each raid. Events are created ahead of time by schedule-materialize.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5498,6 +5531,10 @@
                 "type": "null"
               }
             ]
+          },
+          "raidTypeId": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
@@ -5544,7 +5581,7 @@
     },
     {
       "name": "schedule-update",
-      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it with active: false. Raids already created keep their time, size, comp, and notes; use raid-update for those.",
+      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it with active: false. raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. Raids already created keep their time, size, comp, and notes; use raid-update for those.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5732,6 +5769,10 @@
                 "type": "null"
               }
             ]
+          },
+          "raidTypeId": {
+            "type": "string",
+            "minLength": 1
           },
           "active": {
             "type": "boolean"

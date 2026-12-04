@@ -20,6 +20,8 @@ import {
 } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
 import { roleLabel, titleCase } from '../labels';
+import type { RaidTypePicked } from './raid-type-select';
+import './raid-type-select';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
 /** The raid the Tonight view is about: the slice of `raid-get` / `raid-list` it shows. */
@@ -33,6 +35,8 @@ export interface TonightRaid {
   status: string;
   /** Epoch ms when drafted parties were approved, or null while unapproved. */
   rosterApprovedAt?: number | null;
+  /** The raid type (#418) this raid is linked to, from raid-type-list; null for none. */
+  raidTypeId?: string | null;
 }
 
 /** One signup as the Tonight view shows it: the slice of `signup-list`. */
@@ -584,6 +588,17 @@ const template = html<VintageTonight>`
             >Approve and post</button>
           `,
         )}
+        ${when(
+          (x) => x.raid && x.raid.rosterApprovedAt == null,
+          html<VintageTonight>`
+            <button
+              class="btn"
+              aria-expanded="${(x) => String(x.convertOpen)}"
+              ?disabled="${(x) => !x.canAct}"
+              @click="${(x) => x.toggleConvert()}"
+            >Convert raid type</button>
+          `,
+        )}
         <button class="btn" ?disabled="${(x) => !x.canAct}" @click="${(x) => x.copyImport()}">
           Copy addon import
         </button>
@@ -635,6 +650,20 @@ const template = html<VintageTonight>`
           <span>Addon import · ${(x) => x.importNote}</span>
           <textarea readonly rows="3" @focus="${(_, c) => (c.event.target as HTMLTextAreaElement).select()}">${(x) => x.importString}</textarea>
         </label>
+      `,
+    )}
+
+    ${when(
+      (x) => x.convertOpen,
+      html<VintageTonight>`
+        <div class="export" part="convert">
+          <vintage-raid-type-select
+            label="Convert to"
+            value="${(x) => x.raid?.raidTypeId ?? null}"
+            @raid-type-picked="${(x, c) => x.pickConvertType((c.event as CustomEvent<RaidTypePicked>).detail)}"
+          ></vintage-raid-type-select>
+          <small>Signups keep their spot; anyone whose group no longer fits moves to Standby.</small>
+        </div>
       `,
     )}
 
@@ -1928,6 +1957,8 @@ export class VintageTonight extends FASTElement {
   @observable pending: PendingRemoval | null = null;
   @observable importString = '';
   @observable importNote = '';
+  /** The convert panel (#418) is open. */
+  @observable convertOpen = false;
   /** The export panel is open. */
   @observable exportOpen = false;
   @observable exportText = '';
@@ -2693,6 +2724,39 @@ export class VintageTonight extends FASTElement {
 
   toggleExport(): void {
     this.exportOpen = !this.exportOpen;
+  }
+
+  toggleConvert(): void {
+    this.convertOpen = !this.convertOpen;
+  }
+
+  pickConvertType(detail: RaidTypePicked): void {
+    void this.convertRaid(detail.raidTypeId);
+  }
+
+  @command('vintage.raid-convert', {
+    label: 'Convert raid type',
+    description:
+      "Convert tonight's raid to another raid type (#418): updates its instance and size. Anyone " +
+      'placed in a group the new size no longer has moves to Standby.',
+    category: 'Officers',
+    parameters: {
+      type: 'object',
+      properties: { raidTypeId: { type: 'string' } },
+      required: ['raidTypeId'],
+    },
+  })
+  async convertRaid(raidTypeId: unknown): Promise<ElementResult<unknown>> {
+    if (typeof raidTypeId !== 'string' || !raidTypeId) {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a raid type id' });
+    }
+    const result = await this.change(
+      'raid-convert',
+      { eventId: this.raid?.id, raidTypeId },
+      'Raid type converted',
+    );
+    if (result.success) this.convertOpen = false;
+    return result;
   }
 
   setExportText(value: string): void {

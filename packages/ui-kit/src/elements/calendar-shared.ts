@@ -23,6 +23,8 @@ export interface CalendarRaid {
   /** Guild raid or open to pugs; missing reads as `guild`. */
   access?: CalendarRaidAccess;
   size: CalendarRaidSize;
+  /** The raid type (#418) this raid is linked to, from raid-type-list; null for none. */
+  raidTypeId?: string | null;
   /** The raid's own comp; null means the kind's default for the size. */
   roleTargets?: RoleTargets | null;
   /** Epoch ms. */
@@ -43,6 +45,8 @@ export interface CalendarSchedule {
   /** Guild raid or open to pugs; missing reads as `guild`. */
   access?: CalendarRaidAccess;
   size: CalendarRaidSize;
+  /** The raid type (#418) this schedule is linked to, from raid-type-list; null for none. */
+  raidTypeId?: string | null;
   /** The schedule's own comp; null means the kind's default for the size. */
   roleTargets: RoleTargets | null;
   recurrence: { weekdays: WallWeekday[]; time: string; timeZone: string };

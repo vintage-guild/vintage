@@ -198,6 +198,60 @@ describe('runTick', () => {
     expect(discord.sent.filter((s) => s.to === OPS && s.kind === 'post')).toHaveLength(2);
   });
 
+  it('tells the signup channel once a raid is converted to another type (#418), no pings', async () => {
+    await tick(START - 100 * HOUR); // the signup post goes up first
+    const at = START - 99 * HOUR;
+    event = {
+      ...event,
+      instance: 'Barrow Deeps',
+      size: 10,
+      raidTypeId: 'barrow-deeps',
+      raidTypeChange: {
+        at,
+        by: 'm-leader',
+        raidTypeId: 'barrow-deeps',
+        name: 'Barrow Deeps',
+        size: 10,
+        raidsCount: 1,
+      },
+    };
+    await tick(START - 98 * HOUR);
+    const notices = discord.sent.filter((s) => s.to === SIGNUPS && s.kind === 'post');
+    // One notice, after the post itself (and its edit for the instance/size change).
+    const noticeMsgs = notices.filter((s) => s.message.content?.includes('is now'));
+    expect(noticeMsgs).toHaveLength(1);
+    expect(noticeMsgs[0]!.message.content).toBe('**MC nights** is now Barrow Deeps, 10-player.');
+    expect(noticeMsgs[0]!.message.allowed_mentions).toEqual({ parse: [] });
+    expect((await statuses())[`raid-type-changed-raid-1-${at}|${SIGNUPS}`]).toBe('sent');
+
+    // Running again doesn't repeat the notice.
+    await tick(START - 97 * HOUR);
+    expect(
+      discord.sent.filter((s) => s.to === SIGNUPS && s.message.content?.includes('is now')),
+    ).toHaveLength(1);
+
+    // A split is worded as a split.
+    const later = START - 96 * HOUR;
+    event = {
+      ...event,
+      raidTypeChange: {
+        at: later,
+        by: 'm-leader',
+        raidTypeId: 'barrow-deeps',
+        name: 'Barrow Deeps',
+        size: 10,
+        raidsCount: 2,
+      },
+    };
+    await tick(START - 95 * HOUR);
+    const splitNotice = discord.sent.find(
+      (s) => s.to === SIGNUPS && s.message.content?.includes('split into'),
+    );
+    expect(splitNotice?.message.content).toBe(
+      '**MC nights** is split into 2 × Barrow Deeps, 10-player.',
+    );
+  });
+
   it('edits the post when the raid notes change', async () => {
     await tick(START - 100 * HOUR);
     event = { ...event, notes: 'Fire resist and flasks.' };

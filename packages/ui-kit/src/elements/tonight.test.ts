@@ -202,6 +202,55 @@ describe('vintage-tonight', () => {
     expect(el.statusText).toBe('Seated 3 in 1 group');
   });
 
+  it('opens the convert panel, picks a raid type, and runs raid-convert (#418)', async () => {
+    const client = useClient((name) => {
+      if (name === 'raid-type-list') {
+        return {
+          success: true,
+          data: { types: [{ id: 'zg', name: "Zul'Gurub", size: 20, bosses: 10, builtIn: true }] },
+        };
+      }
+      return { success: true, data: {}, reasoning: "Launch night converted to Zul'Gurub (20)" };
+    });
+    const el = await tonight();
+    const changed = vi.fn();
+    el.addEventListener('tonight-changed', changed);
+    const button = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.actions button')].find(
+      (b) => b.textContent?.trim() === 'Convert raid type',
+    )!;
+    button.click();
+    await settle();
+    const dropdown = el
+      .shadowRoot!.querySelector('vintage-raid-type-select')!
+      .shadowRoot!.querySelector<HTMLSelectElement>('#raid-type')!;
+    dropdown.value = 'zg';
+    dropdown.dispatchEvent(new Event('change'));
+    await settle();
+    expect(client.run).toHaveBeenCalledWith('raid-convert', { eventId: 'e1', raidTypeId: 'zg' });
+    expect(el.statusText).toBe("Launch night converted to Zul'Gurub (20)");
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(el.convertOpen).toBe(false);
+  });
+
+  it('hides Convert raid type once the roster is approved and posted', async () => {
+    useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    el.raid = { ...el.raid!, rosterApprovedAt: Date.UTC(2026, 10, 5) };
+    await settle();
+    const button = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.actions button')].find(
+      (b) => b.textContent?.trim() === 'Convert raid type',
+    );
+    expect(button).toBeUndefined();
+  });
+
+  it('refuses to convert without a raid type id', async () => {
+    const client = useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    const result = await el.convertRaid(42);
+    expect(result.success).toBe(false);
+    expect(client.run).not.toHaveBeenCalled();
+  });
+
   it('shows a tank, healer, or DPS icon per chip, one icon for melee and ranged', async () => {
     useClient(() => ({ success: true, data: {} }));
     const el = await tonight();

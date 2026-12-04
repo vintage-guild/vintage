@@ -1,7 +1,15 @@
 import { absenceAdd, absenceList, absenceRemove, absenceWeeklySet } from './absence';
 import { compSuggest } from './comp';
 import { attendanceList, raidExportCheck, raidExportRecord } from './export';
-import { raidCancel, raidComplete, raidCreate, raidGet, raidList, raidUpdate } from './raid';
+import {
+  raidCancel,
+  raidComplete,
+  raidConvert,
+  raidCreate,
+  raidGet,
+  raidList,
+  raidUpdate,
+} from './raid';
 import { raidTypeAdd, raidTypeList } from './raid-type';
 import {
   rosterApprove,
@@ -33,6 +41,7 @@ export const raidsCommands = [
   scheduleMaterialize,
   raidCreate,
   raidUpdate,
+  raidConvert,
   raidCancel,
   raidComplete,
   raidGet,

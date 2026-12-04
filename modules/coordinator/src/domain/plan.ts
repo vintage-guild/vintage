@@ -16,6 +16,8 @@
 //   approval-hold  a raid at its lock offset with no approved roster: one notice to the leads
 //   spec-unseat-<signup>-<at>  a seated player's own spec change took them off the roster: one
 //                  notice to the ops channel per change (#412)
+//   raid-type-changed-<event>-<at>  a raid's type changed, converted, or split (#418): one
+//                  notice to the signup channel per change, with no pings
 //   final-roster   after lock, the roster to the signup channel
 //   import-string  after lock, the addon import string to the officer channel
 //   server-event   if `serverEvents`, once the post is up: a Discord server event for the raid;
@@ -125,6 +127,7 @@ export type PlannedAction =
     }
   | { kind: 'approval-hold'; tick: TickEvent; rule: 'approval-hold'; target: string }
   | { kind: 'spec-unseat'; tick: TickEvent; rule: string; target: string; signup: Signup }
+  | { kind: 'raid-type-changed'; tick: TickEvent; rule: string; target: string }
   | { kind: 'overcap-approval'; tick: TickEvent; rule: 'overcap-approval'; target: string }
   | { kind: 'overcommitted-notice'; tick: TickEvent; rule: 'overcommitted-notice'; target: string }
   | {
@@ -356,6 +359,20 @@ function planSpecUnseats(state: TickState, tick: TickEvent, done: Set<string>): 
     out.push({ kind: 'spec-unseat', tick, rule, target: ops, signup });
   }
   return out;
+}
+
+/**
+ * One signup-channel notice per raid-type change, convert, or split (#418), keyed by the event
+ * and when it happened, with no pings: everyone in the channel, not just the leads.
+ */
+function planRaidTypeChange(state: TickState, tick: TickEvent, done: Set<string>): PlannedAction[] {
+  const change = tick.event.raidTypeChange;
+  if (!change) return [];
+  const channel = signupChannelFor(state.config, tick.event);
+  if (!channel) return [];
+  const rule = `raid-type-changed-${tick.event.id}-${change.at}`;
+  if (done.has(`${rule}|${channel}`)) return [];
+  return [{ kind: 'raid-type-changed', tick, rule, target: channel }];
 }
 
 function planChanges(
@@ -727,6 +744,7 @@ function planEvent(
     ...planDigest(state, tick, done, now),
     ...planChanges(state, tick, done, now),
     ...planSpecUnseats(state, tick, done),
+    ...planRaidTypeChange(state, tick, done),
     ...planParties(state, tick, done, now, partyDraftHash, partyPostHash),
     ...planTentativeChecks(state, tick, done, now),
     ...planLock(state, tick, done, now),

@@ -119,6 +119,11 @@ export {
   VintageRaidRoster,
 } from './elements/raid-roster';
 export {
+  type RaidTypeOption,
+  type RaidTypePicked,
+  VintageRaidTypeSelect,
+} from './elements/raid-type-select';
+export {
   type RecruitingDeskBand,
   type RecruitingNeed,
   VintageRecruitingDesk,

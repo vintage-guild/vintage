@@ -86,6 +86,7 @@ export {
 export {
   BUILT_IN_RAID_TYPES,
   findRaidType,
+  findRaidTypeById,
   mergeRaidTypes,
   RAID_TYPE_BOSSES_MAX,
   RAID_TYPE_NAME_MAX,
@@ -159,6 +160,26 @@ export interface Schedule {
   active: boolean;
   /** Bumped on every update; events record the version they were created from. */
   configVersion: number;
+  /**
+   * The raid type (#418) its raids are created from, when one was picked in the schedule form;
+   * null for a schedule typed by hand, or one from before raid types existed. Informational only:
+   * `instance` and `size` are what raids actually use.
+   */
+  raidTypeId?: string | null;
+}
+
+/**
+ * A raid type change, convert, or split (#418), kept on the event so the coordinator can tell
+ * the signup channel once per change. `raidsCount` is 1 for a plain type change or a convert,
+ * and the number of sub-raids for a split.
+ */
+export interface RaidTypeChange {
+  at: number;
+  by: string | null;
+  raidTypeId: string | null;
+  name: string;
+  size: number;
+  raidsCount: number;
 }
 
 export const RAID_STATUSES = ['open', 'locked', 'cancelled', 'completed'] as const;
@@ -202,6 +223,14 @@ export interface RaidEvent {
   /** Six-character lowercase short link code (e.g. `k3m9qz`), unique per guild; absent/null on unbackfilled rows. */
   shortCode?: string | null;
   configVersion: number;
+  /**
+   * The raid type (#418) this raid is, when one was picked (create, raid-update, or
+   * raid-convert); null for a raid typed by hand, or one from before raid types existed.
+   * Informational only: `instance` and `size` are what the raid actually uses.
+   */
+  raidTypeId?: string | null;
+  /** The last raid-type change, convert, or split; null until one happens. */
+  raidTypeChange?: RaidTypeChange | null;
 }
 
 /** The longest raid or schedule notes, in characters. */
@@ -517,6 +546,7 @@ export const RAIDS_COMMANDS = [
   'schedule-materialize',
   'raid-create',
   'raid-update',
+  'raid-convert',
   'raid-cancel',
   'raid-complete',
   'raid-get',

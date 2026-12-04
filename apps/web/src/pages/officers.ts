@@ -124,6 +124,7 @@ export function calendarRaid({ event, counts }: RaidRow): CalendarRaid {
     kind: event.kind,
     access: accessOf(event),
     size: event.size,
+    raidTypeId: event.raidTypeId ?? null,
     roleTargets: event.roleTargets,
     startsAt: event.startsAt,
     durationMinutes: event.durationMinutes,
@@ -149,6 +150,7 @@ export function calendarSchedule(s: Schedule): CalendarSchedule {
     kind: s.kind,
     access: accessOf(s),
     size: s.size,
+    raidTypeId: s.raidTypeId ?? null,
     roleTargets: s.roleTargets,
     recurrence: { ...s.recurrence, weekdays: [...s.recurrence.weekdays] },
     durationMinutes: s.durationMinutes,
@@ -743,7 +745,15 @@ export class Page extends FASTElement {
   get raid(): TonightRaid | null {
     const e = this.raids.find((r) => r.event.id === this.selectedId)?.event;
     return e
-      ? { id: e.id, name: e.name, startsAt: e.startsAt, size: e.size, status: e.status }
+      ? {
+          id: e.id,
+          name: e.name,
+          startsAt: e.startsAt,
+          size: e.size,
+          status: e.status,
+          rosterApprovedAt: e.rosterApprovedAt,
+          raidTypeId: e.raidTypeId ?? null,
+        }
       : null;
   }
 

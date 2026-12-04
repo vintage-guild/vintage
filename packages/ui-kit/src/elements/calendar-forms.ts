@@ -44,6 +44,8 @@ import {
   WEEK,
 } from './calendar-shared';
 import { deskStyles } from './desk-styles';
+import './raid-type-select';
+import type { RaidTypePicked } from './raid-type-select';
 
 /** What a form hands the desk: the command to run and its input. */
 export interface CalendarFormSubmit {
@@ -140,6 +142,20 @@ const zoneField = html<VintageScheduleForm | VintageRaidForm>`
   </div>
 `;
 
+/** The raid-type dropdown (#418), shown instead of the manual instance field for kind "raid". */
+const raidTypeField = html<VintageScheduleForm | VintageRaidForm>`
+  <div class="field">
+    <vintage-raid-type-select
+      value="${(x) => x.raidTypeId}"
+      @raid-type-picked="${(x, c) => x.pickRaidType((c.event as CustomEvent<RaidTypePicked>).detail)}"
+    ></vintage-raid-type-select>
+    ${when(
+      (x) => !x.raidTypeId && Boolean(x.instance),
+      html<VintageScheduleForm | VintageRaidForm>`<small>Currently ${(x) => x.instance}.</small>`,
+    )}
+  </div>
+`;
+
 const REQUIRED_COUNT_FIELDS = [
   ['tanks', 'Tanks'],
   ['healers', 'Healers'],
@@ -154,7 +170,7 @@ const sizeAndCompFields = html<KindedForm>`
   <div class="field">
     <label for="size">Size</label>
     ${when(
-      (x) => x.kind !== 'other',
+      (x) => x.kind !== 'other' && x.kind !== 'raid',
       html<KindedForm>`
         <select id="size" :value="${(x) => String(x.size)}"
           @change="${(x, c) => x.setSize(Number((c.event.target as HTMLSelectElement).value))}">
@@ -175,6 +191,7 @@ const sizeAndCompFields = html<KindedForm>`
         <small>Leave it empty for an open event: no cap, no queue.</small>
       `,
     )}
+    ${when((x) => x.kind === 'raid', html<KindedForm>`<small>Set by the raid type.</small>`)}
   </div>
   ${repeat(
     () => REQUIRED_COUNT_FIELDS,
@@ -253,6 +270,8 @@ export abstract class KindedForm extends FASTElement {
   /** Blank (null) until split targets are set, so legacy DPS-only targets stay combined. */
   @observable melee: number | null = null;
   @observable ranged: number | null = null;
+  /** The raid type (#418) picked for a "raid"-kind event or schedule, or null for none yet. */
+  @observable raidTypeId: string | null = null;
   /** True once the officer typed a count; then kind and size changes leave the counts alone. */
   @observable countsTouched = false;
   /** Preserves a loaded legacy combined-DPS target until the officer edits counts or size. */
@@ -294,11 +313,13 @@ export abstract class KindedForm extends FASTElement {
       access?: CalendarRaidAccess;
       size: number | null;
       roleTargets?: RoleTargets | null;
+      raidTypeId?: string | null;
     } | null,
   ): void {
     this.kind = from?.kind ?? 'raid';
     this.access = from?.access ?? 'guild';
     this.size = from ? from.size : 40;
+    this.raidTypeId = from?.raidTypeId ?? null;
     const saved = from?.roleTargets ?? null;
     const targets = saved ?? defaultRoleTargets(this.kind, this.size);
     this.tanks = targets.tank;
@@ -318,6 +339,8 @@ export abstract class KindedForm extends FASTElement {
 
   setKind(kind: EventKind): void {
     this.kind = kind;
+    // A raid type (#418) only makes sense for kind "raid"; leaving it clears the pick.
+    if (kind !== 'raid') this.raidTypeId = null;
     // Keep the size when the new kind allows it; otherwise its first (a dungeon is 5). Every
     // size fits `other`, including none.
     if (!sizeFits(kind, this.size)) {
@@ -333,6 +356,13 @@ export abstract class KindedForm extends FASTElement {
     this.legacyDps = null;
     this.refillCounts();
     this.changed();
+  }
+
+  /** A raid type (#418) picked from the dropdown: fills instance and size, keeps its id to send. */
+  pickRaidType(detail: RaidTypePicked): void {
+    this.raidTypeId = detail.raidTypeId;
+    (this as unknown as { instance: string }).instance = detail.name;
+    this.setSize(detail.size);
   }
 
   setAccess(open: boolean): void {
@@ -457,13 +487,19 @@ const scheduleTemplate = html<VintageScheduleForm>`
           :value="${(x) => x.name}"
           @input="${(x, c) => x.set('name', (c.event.target as HTMLInputElement).value)}" />
       </div>
-      <div class="field">
-        <label for="instance">${(x) => x.instanceLabel()}</label>
-        <input id="instance" maxlength="60" ?required="${(x) => !instanceOptional(x.kind)}"
-          placeholder="${(x) => (instanceOptional(x.kind) ? 'Westfall, levels 10–20' : "Onyxia's Lair")}"
-          :value="${(x) => x.instance}"
-          @input="${(x, c) => x.set('instance', (c.event.target as HTMLInputElement).value)}" />
-      </div>
+      ${when(
+        (x) => x.kind !== 'raid',
+        html<VintageScheduleForm>`
+          <div class="field">
+            <label for="instance">${(x) => x.instanceLabel()}</label>
+            <input id="instance" maxlength="60" ?required="${(x) => !instanceOptional(x.kind)}"
+              placeholder="${(x) => (instanceOptional(x.kind) ? 'Westfall, levels 10–20' : "Onyxia's Lair")}"
+              :value="${(x) => x.instance}"
+              @input="${(x, c) => x.set('instance', (c.event.target as HTMLInputElement).value)}" />
+          </div>
+        `,
+      )}
+      ${when((x) => x.kind === 'raid', raidTypeField)}
     </div>
 
     <fieldset>
@@ -651,6 +687,7 @@ export class VintageScheduleForm extends KindedForm {
       kind: this.kind,
       access: this.access,
       size: this.size,
+      ...(this.raidTypeId ? { raidTypeId: this.raidTypeId } : {}),
       roleTargets: this.roleTargets(),
       weekdays: [...this.weekdays].sort((a, b) => order.indexOf(a) - order.indexOf(b)),
       time: this.time,
@@ -680,6 +717,7 @@ export class VintageScheduleForm extends KindedForm {
       kind: s.kind,
       access: s.access ?? 'guild',
       size: s.size,
+      ...(s.raidTypeId ? { raidTypeId: s.raidTypeId } : {}),
       roleTargets: s.roleTargets,
       weekdays: WEEK.map((w) => w.day).filter((d) => s.recurrence.weekdays.includes(d)),
       time: s.recurrence.time,
@@ -712,13 +750,19 @@ const raidTemplate = html<VintageRaidForm>`
       (x) => x.raid,
       html<VintageRaidForm>`
         <p class="note">Now ${(x) => (x.raid ? formatWhen(x.raid.startsAt, x.zone) : '')}. Signups and the roster come along.</p>
-        <div class="field">
-          <label for="instance">${(x) => x.instanceLabel()}</label>
-          <input id="instance" maxlength="60" ?required="${(x) => !instanceOptional(x.kind)}"
-            placeholder="${(x) => (instanceOptional(x.kind) ? 'Westfall, levels 10–20' : "Onyxia's Lair")}"
-            :value="${(x) => x.instance}"
-            @input="${(x, c) => x.set('instance', (c.event.target as HTMLInputElement).value)}" />
-        </div>
+        ${when(
+          (x) => x.kind !== 'raid',
+          html<VintageRaidForm>`
+            <div class="field">
+              <label for="instance">${(x) => x.instanceLabel()}</label>
+              <input id="instance" maxlength="60" ?required="${(x) => !instanceOptional(x.kind)}"
+                placeholder="${(x) => (instanceOptional(x.kind) ? 'Westfall, levels 10–20' : "Onyxia's Lair")}"
+                :value="${(x) => x.instance}"
+                @input="${(x, c) => x.set('instance', (c.event.target as HTMLInputElement).value)}" />
+            </div>
+          `,
+        )}
+        ${when((x) => x.kind === 'raid', raidTypeField)}
         <fieldset>
           <legend>Size and comp</legend>
           <div class="grid comp">${sizeAndCompFields}</div>
@@ -736,13 +780,19 @@ const raidTemplate = html<VintageRaidForm>`
               :value="${(x) => x.name}"
               @input="${(x, c) => x.set('name', (c.event.target as HTMLInputElement).value)}" />
           </div>
-          <div class="field">
-            <label for="instance">${(x) => x.instanceLabel()}</label>
-            <input id="instance" maxlength="60" ?required="${(x) => !instanceOptional(x.kind)}"
-              placeholder="${(x) => (instanceOptional(x.kind) ? 'Westfall, levels 10–20' : 'Barrow Deeps')}"
-              :value="${(x) => x.instance}"
-              @input="${(x, c) => x.set('instance', (c.event.target as HTMLInputElement).value)}" />
-          </div>
+          ${when(
+            (x) => x.kind !== 'raid',
+            html<VintageRaidForm>`
+              <div class="field">
+                <label for="instance">${(x) => x.instanceLabel()}</label>
+                <input id="instance" maxlength="60" ?required="${(x) => !instanceOptional(x.kind)}"
+                  placeholder="${(x) => (instanceOptional(x.kind) ? 'Westfall, levels 10–20' : 'Barrow Deeps')}"
+                  :value="${(x) => x.instance}"
+                  @input="${(x, c) => x.set('instance', (c.event.target as HTMLInputElement).value)}" />
+              </div>
+            `,
+          )}
+          ${when((x) => x.kind === 'raid', raidTypeField)}
         </div>
         <fieldset>
           <legend>Kind and comp</legend>
@@ -863,7 +913,11 @@ export class VintageRaidForm extends KindedForm {
     const changed = {
       ...(moved ? { startsAt } : {}),
       ...(notes === raid.notes ? {} : { notes }),
-      ...(instance === raid.instance ? {} : { instance }),
+      ...(this.raidTypeId && this.raidTypeId !== (raid.raidTypeId ?? null)
+        ? { raidTypeId: this.raidTypeId }
+        : instance === raid.instance
+          ? {}
+          : { instance }),
       ...(this.size === raid.size ? {} : { size: this.size }),
       ...(JSON.stringify(nextTargets) === JSON.stringify(prevTargets)
         ? {}
@@ -911,6 +965,7 @@ export class VintageRaidForm extends KindedForm {
         kind: this.kind,
         access: this.access,
         size: this.size,
+        ...(this.raidTypeId ? { raidTypeId: this.raidTypeId } : {}),
         roleTargets: this.roleTargets(),
         startsAt,
         durationMinutes: this.durationMinutes,

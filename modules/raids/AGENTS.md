@@ -173,7 +173,19 @@ directly. Maturity: **core**.
   `raid-type-list` (member) returns built-ins first, then the guild's, each by seats then name;
   `raid-type-add` (leader) refuses other sizes (`SIZE_NOT_ALLOWED`), a name that matches any type
   ignoring case, spacing, and apostrophe style (`RAID_TYPE_EXISTS`), and more than 50
-  (`RAID_TYPE_LIMIT`). Events still store `instance` as free text; nothing links them to a type yet.
+  (`RAID_TYPE_LIMIT`). `raid-create`, `raid-update`, `schedule-create`, and `schedule-update` take
+  an optional `raidTypeId` (`lookupRaidType` in `commands/shared.ts`) that fills `instance` and
+  `size` from the type, overriding either given, and is skipped by `kindRules`
+  (`kindRulesOrRaidType`) so the handler's own `sizeForKind`/`instanceForKind` check the resolved
+  values instead. The event or schedule keeps the id (`raidTypeId`); `raid-update` also records
+  `raidTypeChange` (`at`, `by`, `raidTypeId`, `name`, `size`, `raidsCount`) for the coordinator's
+  `raid-type-changed` notice. `raid-convert` (leader) is the Tonight-board op: picks a new type for
+  one raid, moves anyone whose `rostered` group exceeds the new size's group count to `benched`
+  (`benchOutOfRangeGroups`), and refuses once the roster is approved and posted (`ROSTER_APPROVED`,
+  shared by split, PR3) or when the raid's own `roleTargets` no longer fit the new size
+  (`ROLE_TARGETS_TOO_BIG`; `raid-update` instead leaves overflowing groups `pending`, not
+  `benched`, matching its existing shrink behavior for a size change with no type). PR3 and PR4
+  still owe the split itself.
 - **Leaders override** (tier `leader`): signing up anyone's character, changing locked raids,
   and every `roster-*` command. `raid-cancel` and `roster-remove` are destructive (confirm flow).
 - **Events:** `signup-changed` on every real change (not on a no-op re-answer) and on removal

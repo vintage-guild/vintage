@@ -85,7 +85,21 @@ export const scheduleFields = {
   notes,
   active: v.boolean(),
   configVersion: v.number(),
+  // The raid type (#418) raids are created from, when one was picked; optional so rows from
+  // before raid types existed, or a schedule typed by hand, read as null.
+  raidTypeId: v.optional(v.union(v.string(), v.null())),
 };
+
+// A raid type change, convert, or split (#418), for the coordinator's one-time signup-channel
+// notice.
+export const raidTypeChange = v.object({
+  at: v.number(),
+  by: v.union(v.string(), v.null()),
+  raidTypeId: v.union(v.string(), v.null()),
+  name: v.string(),
+  size: v.number(),
+  raidsCount: v.number(),
+});
 
 export const eventFields = {
   guildId: v.string(),
@@ -112,6 +126,11 @@ export const eventFields = {
   // Optional so rows written before short site links existed stay valid until backfilled.
   shortCode: v.optional(v.union(v.string(), v.null())),
   configVersion: v.number(),
+  // The raid type (#418) this raid is, when one was picked; optional so rows from before raid
+  // types existed, or a raid typed by hand, read as null.
+  raidTypeId: v.optional(v.union(v.string(), v.null())),
+  // The last raid-type change, convert, or split (#418); optional so older rows read as null.
+  raidTypeChange: v.optional(v.union(raidTypeChange, v.null())),
 };
 
 export const signupFields = {

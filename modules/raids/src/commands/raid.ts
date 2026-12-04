@@ -7,25 +7,30 @@ import {
   RAID_ACCESS,
   RAID_STATUSES,
   type RaidEvent,
+  type RaidType,
   type Schedule,
   type Signup,
   sizeLabel,
 } from '../contract';
 import { resolveAbsenceCoverage } from '../domain/absence';
 import { locksAt, timingsFor } from '../domain/timings';
-import { command } from '../store';
+import { command, type RaidsDeps } from '../store';
 import {
   eventNotFound,
   instanceForKind,
   instanceUpdateSchema,
   instantSchema,
   isLive,
-  kindRules,
+  kindRulesOrRaidType,
   kindSchema,
+  lookupRaidType,
   notesSchema,
   optionalInstanceSchema,
   optionalSizeSchema,
   raidClosed,
+  raidTypeNotFound,
+  resolveRaidTypeId,
+  rosterApproved,
   sizeForKind,
   targetsTooBig,
 } from './shared';
@@ -51,9 +56,10 @@ export const raidCreate = command({
     'Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a ' +
     'dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a ' +
     'levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). ' +
-    'roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, ' +
-    'no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring ' +
-    'and when to be on; members see them on the signup card.',
+    'raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from ' +
+    'it, overriding either given. roleTargets default to the kind: raid comps by size, 1 ' +
+    'tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to ' +
+    '500 characters) say what to bring and when to be on; members see them on the signup card.',
   tier: 'leader',
   mutation: true,
   input: z
@@ -63,6 +69,7 @@ export const raidCreate = command({
       kind: kindSchema.default('raid'),
       access: z.enum(RAID_ACCESS).default('guild'),
       size: optionalSizeSchema,
+      raidTypeId: z.string().min(1).optional(),
       startsAt: instantSchema,
       durationMinutes: z
         .number()
@@ -74,16 +81,26 @@ export const raidCreate = command({
       lootMethodId: z.string().min(1).nullable().default(null),
       notes: notesSchema.default(null),
     })
-    .superRefine(kindRules),
-  handler: async (input, { guildId, deps, now }) => {
+    .superRefine(kindRulesOrRaidType),
+  handler: async ({ raidTypeId, ...input }, { guildId, deps, now }) => {
+    const resolved = await resolveRaidTypeId(deps, guildId, raidTypeId);
+    if (resolved.error) return resolved.error;
+    const { raidType } = resolved;
+    const instance = raidType ? raidType.name : input.instance;
+    const size = raidType ? raidType.size : input.size;
     const invalid =
-      sizeForKind(input.kind, input.size) ?? targetsTooBig(input.size, input.roleTargets);
+      sizeForKind(input.kind, size) ??
+      instanceForKind(input.kind, instance) ??
+      targetsTooBig(size, input.roleTargets);
     if (invalid) return invalid;
     if (input.startsAt <= now()) return inPast();
     const event = await deps.raids.insertEvent({
       guildId,
       scheduleId: null,
       ...input,
+      instance,
+      size,
+      raidTypeId: raidType?.id ?? null,
       status: 'open',
       rosterApprovedAt: null,
       rosterApprovedBy: null,
@@ -154,14 +171,48 @@ function raidUpdatePatch(input: {
   };
 }
 
+/** raid-update's raid-type fields (#418), or none when no type was picked. */
+function raidTypeUpdatePatch(
+  raidType: RaidType | null,
+  at: number,
+  by: string | null,
+): Partial<RaidEvent> {
+  if (!raidType) return {};
+  return {
+    raidTypeId: raidType.id,
+    raidTypeChange: {
+      at,
+      by,
+      raidTypeId: raidType.id,
+      name: raidType.name,
+      size: raidType.size,
+      raidsCount: 1,
+    },
+  };
+}
+
+/** raid-update's reasoning: the type-change wording when a type was picked, else the usual one. */
+function raidUpdateReasoningWithType(
+  event: RaidEvent,
+  updated: RaidEvent,
+  raidType: RaidType | null,
+  input: Parameters<typeof raidUpdateReasoning>[1],
+): string {
+  return raidType
+    ? `${updated.name} is now ${raidType.name} (${sizeLabel(event.kind, raidType.size)}); signups kept`
+    : raidUpdateReasoning(updated, input);
+}
+
 export const raidUpdate = command({
   name: 'raid-update',
   description:
     'Update a raid after it exists: move its start time, change its notes (what to bring, when to ' +
     'be on; empty or null clears them), change its instance (empty only for kind other), change its ' +
-    'size (nullable for kind other), or change its comp roleTargets (null resets to the kind ' +
-    'default). Give at least one. Allowed while open or locked, including after start; completed ' +
-    'and cancelled raids refuse. Signups and approved seats are kept.',
+    'size (nullable for kind other), change its comp roleTargets (null resets to the kind ' +
+    'default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance ' +
+    'and size from it, overriding either given, and tells the signup channel. Give at least one. ' +
+    'Allowed while open or locked, including after start; completed and cancelled raids refuse. ' +
+    'Signups and approved seats are kept.',
   tier: 'leader',
   mutation: true,
   input: z
@@ -171,6 +222,7 @@ export const raidUpdate = command({
       notes: notesSchema.optional(),
       instance: instanceUpdateSchema,
       size: optionalSizeSchema.optional(),
+      raidTypeId: z.string().min(1).optional(),
       roleTargets: roleTargetsSchema.nullable().optional(),
     })
     .refine(
@@ -179,17 +231,23 @@ export const raidUpdate = command({
         i.notes !== undefined ||
         i.instance !== undefined ||
         i.size !== undefined ||
+        i.raidTypeId !== undefined ||
         i.roleTargets !== undefined,
       {
-        message: 'Give at least one of startsAt, notes, instance, size, or roleTargets',
+        message: 'Give at least one of startsAt, notes, instance, size, raidTypeId, or roleTargets',
       },
     ),
-  handler: async (input, { caller, guildId, deps, now }) => {
-    const { eventId, startsAt, instance, size, roleTargets } = input;
+  handler: async ({ raidTypeId, ...input }, { caller, guildId, deps, now }) => {
+    const { eventId, startsAt, roleTargets } = input;
     const event = await deps.raids.getEvent(guildId, eventId);
     if (!event) return eventNotFound();
     if (!isLive(event)) return raidClosed(event);
     if (startsAt !== undefined && startsAt <= now()) return inPast();
+    const resolved = await resolveRaidTypeId(deps, guildId, raidTypeId);
+    if (resolved.error) return resolved.error;
+    const { raidType } = resolved;
+    const instance = raidType ? raidType.name : input.instance;
+    const size = raidType ? raidType.size : input.size;
     const nextSize = size === undefined ? event.size : size;
     const nextTargets = roleTargets === undefined ? event.roleTargets : roleTargets;
     const nextInstance = instance === undefined ? event.instance : instance;
@@ -199,10 +257,13 @@ export const raidUpdate = command({
       targetsTooBig(nextSize, nextTargets);
     if (invalid) return invalid;
 
+    const at = now();
+    const by = caller.memberId ?? caller.discordId ?? null;
     const updated = await deps.raids.updateEvent(guildId, eventId, {
-      ...raidUpdatePatch(input),
-      updatedAt: now(),
-      updatedBy: caller.memberId ?? caller.discordId ?? null,
+      ...raidUpdatePatch({ ...input, instance, size }),
+      ...raidTypeUpdatePatch(raidType, at, by),
+      updatedAt: at,
+      updatedBy: by,
     });
 
     // Before approval, shrinking a raid clears manual group numbers above the new group count.
@@ -211,7 +272,89 @@ export const raidUpdate = command({
       await clearOutOfRangeGroups(deps, guildId, eventId, nextSize);
     }
 
-    return success(updated, { reasoning: raidUpdateReasoning(updated, input) });
+    const reasoning = raidUpdateReasoningWithType(event, updated, raidType, input);
+    return success(updated, { reasoning });
+  },
+});
+
+/**
+ * Bench (not unassign) anyone seated in a group the new, smaller size no longer has, so the
+ * leader sees them on Standby and drags them back in (#418 convert). Returns who moved.
+ */
+async function benchOutOfRangeGroups(
+  deps: RaidsDeps,
+  guildId: string,
+  eventId: string,
+  nextSize: number,
+  at: number,
+  by: string | null,
+): Promise<Signup[]> {
+  const maxGroup = Math.max(1, Math.ceil(nextSize / GROUP_SIZE));
+  const signups = await deps.raids.listSignups(guildId, eventId);
+  const overflow = signups.filter(
+    (s) => s.roster === 'rostered' && s.group !== null && s.group > maxGroup,
+  );
+  for (const s of overflow) {
+    await deps.raids.updateSignup(guildId, s.id, {
+      roster: 'benched',
+      group: null,
+      rosterDrafted: false,
+      updatedAt: at,
+      updatedBy: by,
+    });
+  }
+  return overflow;
+}
+
+export const raidConvert = command({
+  name: 'raid-convert',
+  description:
+    'Convert a raid to another raid type (#418), one raid, not a split: sets its instance and ' +
+    'size from the type (raidTypeId from raid-type-list). Groups follow the new size; anyone ' +
+    'seated in a group the raid no longer has moves to Standby for the leader to drag back in. ' +
+    'Refused once the roster is approved and posted (use before Approve and post).',
+  tier: 'leader',
+  mutation: true,
+  input: z.object({ eventId: z.string().min(1), raidTypeId: z.string().min(1) }),
+  handler: async ({ eventId, raidTypeId }, { caller, guildId, deps, now }) => {
+    const event = await deps.raids.getEvent(guildId, eventId);
+    if (!event) return eventNotFound();
+    if (!isLive(event)) return raidClosed(event);
+    if (event.rosterApprovedAt !== null) return rosterApproved(event);
+    const raidType = await lookupRaidType(deps, guildId, raidTypeId);
+    if (!raidType) return raidTypeNotFound();
+    const invalid =
+      sizeForKind(event.kind, raidType.size) ??
+      instanceForKind(event.kind, raidType.name) ??
+      targetsTooBig(raidType.size, event.roleTargets);
+    if (invalid) return invalid;
+
+    const at = now();
+    const by = caller.memberId ?? caller.discordId ?? null;
+    const updated = await deps.raids.updateEvent(guildId, eventId, {
+      instance: raidType.name,
+      size: raidType.size,
+      raidTypeId: raidType.id,
+      raidTypeChange: {
+        at,
+        by,
+        raidTypeId: raidType.id,
+        name: raidType.name,
+        size: raidType.size,
+        raidsCount: 1,
+      },
+      updatedAt: at,
+      updatedBy: by,
+    });
+    const benched = await benchOutOfRangeGroups(deps, guildId, eventId, raidType.size, at, by);
+    return success(
+      { ...updated, benched },
+      {
+        reasoning:
+          `${updated.name} converted to ${raidType.name} (${sizeLabel(event.kind, raidType.size)})` +
+          (benched.length ? `; ${benched.length} moved to Standby` : '; signups kept'),
+      },
+    );
   },
 });
 

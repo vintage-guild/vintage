@@ -21,7 +21,11 @@ afterEach(() => {
 
 function useClient(run: (name: string, input: unknown, token?: string) => CommandResult) {
   const client: CommandClient = {
-    read: vi.fn(),
+    // The raid and schedule forms load the raid-type dropdown (#418) on connect.
+    read: vi.fn(async () => ({
+      success: true,
+      data: { types: [] },
+    })) as unknown as CommandClient['read'],
     run: vi.fn(async (name: string, input?: unknown, options?: { confirmToken?: string }) =>
       run(name, input, options?.confirmToken),
     ) as CommandClient['run'],
@@ -367,9 +371,11 @@ describe('vintage-calendar-desk actions', () => {
     const box = form.shadowRoot?.querySelector<HTMLTextAreaElement>('textarea#notes');
     expect(box?.value).toBe('Flasks.');
     expect(box?.maxLength).toBe(500);
-    // Kind is fixed on edit, while size and comp counts are editable.
+    // Kind is fixed on edit; for a raid, size comes from the raid-type dropdown (#418), not a
+    // manual select, but setSize() still works underneath it.
     expect(form.shadowRoot?.querySelector('select#kind')).toBeNull();
-    expect(form.shadowRoot?.querySelector('select#size')).not.toBeNull();
+    expect(form.shadowRoot?.querySelector('select#size')).toBeNull();
+    expect(form.shadowRoot?.querySelector('vintage-raid-type-select')).not.toBeNull();
     const send = () => form.shadowRoot?.querySelector('form')?.requestSubmit();
     send();
     expect(submitted).not.toHaveBeenCalled();
@@ -406,8 +412,10 @@ describe('vintage-calendar-desk actions', () => {
     });
   });
 
-  it("edits a raid's instance through raid-update, and refuses to clear it for a raid", async () => {
-    const el = await desk({ raids: [raid({ instance: "Onyxia's Lair" })] });
+  it("edits a dungeon's instance through raid-update, and refuses to clear it", async () => {
+    const el = await desk({
+      raids: [raid({ kind: 'dungeon', size: 5, instance: "Onyxia's Lair" })],
+    });
     button(el, 'Edit')?.click();
     await settle();
     const form = $<VintageRaidForm>(el, 'vintage-raid-form');
@@ -788,7 +796,9 @@ describe('vintage-raid-form', () => {
     el.openRaid(null);
     await settle();
     const f = $<VintageRaidForm>(el, 'vintage-raid-form');
-    expect(f.shadowRoot?.querySelector<HTMLSelectElement>('#size')?.value).toBe('40');
+    // Default kind is "raid", so size comes from the raid-type dropdown (#418), not a select.
+    expect(f.shadowRoot?.querySelector<HTMLSelectElement>('#size')).toBeNull();
+    expect(f.shadowRoot?.querySelector('vintage-raid-type-select')).not.toBeNull();
     expect(f.shadowRoot?.querySelector<HTMLSelectElement>('#kind')?.value).toBe('raid');
     el.openSchedule({ ...SCHEDULE, kind: 'dungeon', size: 5 });
     await settle();

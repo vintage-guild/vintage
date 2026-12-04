@@ -493,6 +493,26 @@ export function renderSpecUnseatNotice(tick: TickEvent, signup: Signup): Message
 }
 
 /**
+ * Signup-channel notice when a raid's type changed, converted, or split (#418): what it is now,
+ * for everyone in the channel, with no pings.
+ */
+export function renderRaidTypeChangeNotice(tick: TickEvent): MessageData {
+  const change = tick.event.raidTypeChange ?? {
+    name: tick.event.instance,
+    size: tick.event.size ?? 0,
+    raidsCount: 1,
+  };
+  const what =
+    change.raidsCount > 1
+      ? `split into ${change.raidsCount} × ${change.name}, ${change.size}-player`
+      : `now ${change.name}, ${change.size}-player`;
+  return {
+    content: `**${eventTitle(tick.event)}** is ${what}.`.slice(0, MAX_CONTENT),
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/**
  * Leads-channel notice at lock when explicitly seated players exceed `event.size`:
  * the public final roster is held until seated count fits the cap.
  */

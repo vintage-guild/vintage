@@ -17,7 +17,8 @@ has its own leader and is run and recorded in game on its own.
 | Groups from size (5 per group) | raids `roster-move`, ui-kit Tonight board | ✅ |
 | The launch raids with their bosses | progress `LAUNCH_RAIDS` | ✅ data, not editable |
 | A guild's list of raid types | raids `raid-type-list`, `raid-type-add` | ✅ built (PR 1); its tests run in CI; not deployed; no UI yet |
-| Convert, split, sub-raid leaders, per-raid exports, change notice | — | 📋 |
+| Convert (1x) with bench overflow, type dropdown with Add new, change notice | raids `raid-convert`, ui-kit `vintage-raid-type-select`, coordinator `raid-type-changed` | ✅ built (PR 2); tests run in CI; not deployed |
+| Split, sub-raid leaders, per-raid exports | — | 📋 |
 
 ## Decisions (Artraex, 2026-12-03)
 
@@ -39,7 +40,7 @@ has its own leader and is run and recorded in game on its own.
 ## Tasks
 
 - [x] PR 1: raid types data and commands (`raid-type-list`, `raid-type-add`), launch raids built in
-- [ ] PR 2: raid-type dropdown with Add new on the board and event management; convert (1x) with bench overflow; Discord post update; change notice
+- [x] PR 2: raid-type dropdown with Add new on the board and event management; convert (1x) with bench overflow; Discord post update; change notice
 - [ ] PR 3: split into sub-raids within one event; sub-raid leaders; board layout; roster post
 - [ ] PR 4: per-sub-raid import strings and export recording (attendance, loot, kills); lands with or before PR 3
 - [ ] JTBD job and scenario once the board can convert (PR 2)

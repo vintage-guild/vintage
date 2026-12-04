@@ -42,6 +42,12 @@ directly. Maturity: **core**.
 - **Materializing is idempotent.** `schedule-materialize` skips any occurrence that already has
   an event, including a cancelled one, so cancelling a night sticks. Keep it that way: the
   coordinator runs it on a cron.
+- **A recurrence can have a start and end date** (like a calendar event): `Recurrence.startDate`/
+  `endDate` are guild-clock `YYYY-MM-DD`, inclusive; `occurrences()` skips any day outside them.
+  Both are optional (absent or null reads as unbounded, for rows from before this existed).
+  `schedule-create` defaults `startDate` to today in the schedule's own zone and `endDate` to
+  `null`; `schedule-update` can change either, and `endDate: null` reopens an ended series. Only
+  materializing looks at the bounds — raids already made keep their status either way.
 - **One signup per member per raid.** Changing your character, or switching between accepted
   and late, keeps `signedUpAt` as a tie-breaker record. Stepping down to tentative, bench, or
   declined resets it to now. Swapping characters or declining drops the roster spot.

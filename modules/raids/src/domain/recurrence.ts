@@ -104,6 +104,9 @@ export function occurrences(recurrence: Recurrence, from: number, to: number): n
     const date = new Date(Date.UTC(start.year, start.month - 1, start.day + i));
     const weekday = WEEKDAYS[date.getUTCDay()];
     if (!weekday || !days.has(weekday)) continue;
+    const dateStr = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+    if (recurrence.startDate && dateStr < recurrence.startDate) continue;
+    if (recurrence.endDate && dateStr > recurrence.endDate) continue;
     const at = zonedTime(
       {
         year: date.getUTCFullYear(),

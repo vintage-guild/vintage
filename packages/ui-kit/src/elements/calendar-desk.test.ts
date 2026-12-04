@@ -486,6 +486,8 @@ describe('vintage-schedule-form', () => {
         weekdays: ['mon', 'thu'],
         time: '20:00',
         timeZone: 'America/New_York',
+        startDate: '2026-10-26',
+        endDate: null,
         durationMinutes: 180,
         leadDays: 7,
         lockHours: 2,
@@ -493,6 +495,61 @@ describe('vintage-schedule-form', () => {
         digestHours: 12,
         notes: null,
       },
+    });
+  });
+
+  it('starts a new schedule today and lets the officer give it an end date', async () => {
+    const { f, submitted } = await form(null);
+    expect(f.startDate).toBe('2026-10-26');
+    expect(f.endsNever).toBe(true);
+    f.name = 'Raid night';
+    f.instance = 'Molten Core';
+    f.setEndsNever(false);
+    expect(f.endDate).toBe('2026-10-26'); // Filled in from the start date.
+    f.set('endDate', '2026-12-31');
+    submit(f);
+    expect(submitted).toHaveBeenLastCalledWith({
+      command: 'schedule-create',
+      input: expect.objectContaining({ startDate: '2026-10-26', endDate: '2026-12-31' }),
+    });
+  });
+
+  it('refuses an end date before the start date', async () => {
+    const { f, submitted } = await form(null);
+    f.name = 'Raid night';
+    f.instance = 'Molten Core';
+    f.set('startDate', '2026-12-01');
+    f.setEndsNever(false);
+    f.set('endDate', '2026-11-01');
+    submit(f);
+    expect(f.problem).toBe('The end date is before the start date.');
+    expect(submitted).not.toHaveBeenCalled();
+  });
+
+  it('edits a schedule to add an end date, and only that', async () => {
+    const { f, submitted } = await form(SCHEDULE);
+    expect(f.endsNever).toBe(true);
+    f.setEndsNever(false);
+    f.set('endDate', '2026-12-31');
+    submit(f);
+    expect(submitted).toHaveBeenCalledWith({
+      command: 'schedule-update',
+      input: { scheduleId: 's1', endDate: '2026-12-31' },
+    });
+  });
+
+  it('edits a schedule back to running indefinitely', async () => {
+    const { f, submitted } = await form({
+      ...SCHEDULE,
+      recurrence: { ...SCHEDULE.recurrence, endDate: '2026-12-31' },
+    });
+    expect(f.endsNever).toBe(false);
+    expect(f.endDate).toBe('2026-12-31');
+    f.setEndsNever(true);
+    submit(f);
+    expect(submitted).toHaveBeenCalledWith({
+      command: 'schedule-update',
+      input: { scheduleId: 's1', endDate: null },
     });
   });
 

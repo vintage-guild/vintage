@@ -1823,6 +1823,58 @@ describe('JTBD: raid night', () => {
     ).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
   });
 
+  it('J85 · give a recurring schedule an end date, then reopen it', async () => {
+    const { wed, thu } = await scheduleRaidNights(g);
+    const [schedule] = await g.host.ok<{ id: string }[]>(g.aeryn, 'schedule-list', {});
+
+    const ended = await g.host.ok<{ recurrence: { endDate: string | null } }>(
+      g.rook,
+      'schedule-update',
+      { scheduleId: schedule!.id, endDate: '2026-10-29' },
+    );
+    expect(ended.recurrence.endDate).toBe('2026-10-29');
+
+    // A week on, the series has ended: no new raids, and schedule-list shows no next raid.
+    g.host.clock.advance(7 * DAY);
+    const { created } = await g.host.ok<{ created: RaidEvent[] }>(
+      g.rook,
+      'schedule-materialize',
+      {},
+    );
+    expect(created).toEqual([]);
+    const [paused] = await g.host.ok<{ nextStartsAt: number | null }[]>(
+      g.aeryn,
+      'schedule-list',
+      {},
+    );
+    expect(paused?.nextStartsAt).toBeNull();
+
+    // Reopening it (clearing the end date) brings next week's raids back.
+    await g.host.ok(g.rook, 'schedule-update', { scheduleId: schedule!.id, endDate: null });
+    const { created: resumed } = await g.host.ok<{ created: RaidEvent[] }>(
+      g.rook,
+      'schedule-materialize',
+      {},
+    );
+    expect(resumed.length).toBeGreaterThan(0);
+
+    // This week's raids, already made before the end date was ever set, are untouched throughout.
+    const [wedAfter, thuAfter] = await Promise.all([
+      g.host.ok<{ event: RaidEvent }>(g.aeryn, 'raid-get', { eventId: wed.id }),
+      g.host.ok<{ event: RaidEvent }>(g.aeryn, 'raid-get', { eventId: thu.id }),
+    ]);
+    expect(wedAfter.event.status).not.toBe('cancelled');
+    expect(thuAfter.event.status).not.toBe('cancelled');
+
+    // Only a leader can change the schedule's dates.
+    expect(
+      await g.host.run(g.aeryn, 'schedule-update', {
+        scheduleId: schedule!.id,
+        endDate: '2026-11-01',
+      }),
+    ).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
+  });
+
   it('J72 · grow a raid before approval and shrink after approval without unseating anyone', async () => {
     await g.host.configureCoordinator();
     const startsAt = WED;

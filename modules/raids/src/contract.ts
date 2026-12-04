@@ -114,6 +114,16 @@ export interface Recurrence {
   time: string;
   /** IANA zone, e.g. `America/New_York`. */
   timeZone: string;
+  /**
+   * Guild-clock calendar date (`YYYY-MM-DD`) the series begins; no occurrence before it
+   * materializes. Absent or null on rows from before start dates existed (no lower bound).
+   */
+  startDate?: string | null;
+  /**
+   * Guild-clock calendar date (`YYYY-MM-DD`), inclusive, after which the series makes no more
+   * raids. Null (the default) runs indefinitely; set it later with schedule-update.
+   */
+  endDate?: string | null;
 }
 
 export const RAID_ACCESS = ['guild', 'open'] as const;

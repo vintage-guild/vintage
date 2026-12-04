@@ -5438,7 +5438,7 @@
     },
     {
       "name": "schedule-create",
-      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). notes (what to bring, when to be on) are copied to each raid. Events are created ahead of time by schedule-materialize.",
+      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). startDate defaults to today; endDate (inclusive) defaults to none, so the series runs indefinitely until schedule-update gives it one. notes (what to bring, when to be on) are copied to each raid. Events are created ahead of time by schedule-materialize.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5508,6 +5508,22 @@
           },
           "timeZone": {
             "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "minLength": 1
+          },
+          "endDate": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "durationMinutes": {
             "default": 180,
@@ -5681,7 +5697,7 @@
     },
     {
       "name": "schedule-update",
-      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it with active: false. Raids already created keep their time, size, comp, and notes; use raid-update for those.",
+      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it with active: false. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids already created keep their time, size, comp, and notes; use raid-update for those.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5751,6 +5767,21 @@
           },
           "timeZone": {
             "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "minLength": 1
+          },
+          "endDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "durationMinutes": {
             "type": "integer",

@@ -252,6 +252,7 @@ const template = html<VintageCalendarDesk>`
       html<VintageCalendarDesk>`
         <vintage-schedule-form
           default-zone="${(x) => x.guildZone}"
+          :now="${(x) => x.now}"
           :schedule="${(x) => (x.editing?.kind === 'schedule' ? x.editing.schedule : null)}"
           @form-submit="${(x, c) => x.save((c.event as CustomEvent<CalendarFormSubmit>).detail)}"
           @form-cancel="${(x) => x.closeForm()}"

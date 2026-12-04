@@ -532,6 +532,16 @@ want** one post in `#raid-signups` listing the week's raids, and a private list 
   with their answer and character, "Absent" where an absence covers the raid, and a link to the
   card where they haven't answered. It runs `raid-list` as that member and changes nothing.
 
+### J85 · Give a recurring schedule an end date, then reopen it
+**When** a raid night should stop recurring after a known date, **I (leader) want** to give the
+schedule an end date, and clear it later to run the series again.
+- [x] `schedule-update`'s `endDate` (inclusive, guild-clock `YYYY-MM-DD`) stops `schedule-materialize`
+  making any new raid past it; `schedule-list`'s `nextStartsAt` reads null once the series has
+  ended. Raids already made keep their status untouched. Sending `endDate: null` reopens the
+  series; a raider calling `schedule-update` gets `COMMAND_NOT_FOUND`.
+- [x] `schedule-create`'s `startDate` defaults to today in the schedule's own clock, so a brand
+  new schedule needs no date fields to behave as it always has.
+
 ### J72 · Grow or shrink a raid before and after approval
 **When** a raid's size changes before or after roster approval, **I (leader) want** the draft to
 re-seat before approval and never unseat anyone after approval.

@@ -25,6 +25,7 @@ Three asks from TJ (guild master) on 2026-11-22:
 | Schedules from Discord | `/vintage event` has `create`, `pick-night`, `check-export` | ❌ none |
 | Split targets and roster approval | comp-solver `roleTargetsSchema` (melee and ranged, or the older single DPS), raids `rosterApprovedAt` | 🚧 schema and commands ready; lock open-seat suggestions, pre-approval comp Standby, and persisting approved seats are tracked in #324 |
 | A link from the signup post to the site | coordinator `card.ts`: a **Raid page** link button to `<site>/raids/<id>`, where the raid's signup card is | 🚧 `tick.ts` now passes `siteUrl` (#325) and `/raids/<id>` lets signed-in Friends and Members view/answer open raids (#325); link is still a long 32-char id button only, and `vintage-signup-card` v2 controls remain in #322 |
+| A start and end date for a schedule's recurrence | raids `schedule-create`/`schedule-update`, the quarters' schedule form | ✅ `startDate` defaults to today, `endDate` defaults to none (indefinite); Discord's schedule commands don't expose either yet |
 
 Parallel raids for the same raiders already work: each night is its own schedule. What's
 missing is setting them up from Discord.
@@ -161,6 +162,29 @@ Decided: each Discord signup post carries a short link to that raid's signup on 
 - **Setup:** links need `VINTAGE_SITE_URL` in the Convex environment. Without it, the post shows
   no link and no button. Verify `VINTAGE_SITE_URL` is set in production Convex (human step).
 
+### 4. A start and end date for a schedule's recurrence
+
+Decided: a schedule's recurrence has a start date, and an end date that's empty by default and
+can be set (or cleared) later (TJ, 2026-11-30, like a recurring event on a calendar).
+
+- **The model (`raids` contract):** `Recurrence` gains `startDate` and `endDate`, both guild-clock
+  `YYYY-MM-DD`, inclusive. `occurrences()` (`domain/recurrence.ts`) skips any day outside them.
+  Both are optional on the type and in the Convex schema; a row from before this landed reads as
+  unbounded on both ends, same as today.
+- **`schedule-create`:** `startDate` defaults to today in the schedule's own time zone when left
+  out; `endDate` defaults to `null` (runs indefinitely). **`schedule-update`:** either can be
+  changed; sending `endDate: null` reopens a series that had an end date.
+- **Materializing only, same as every other schedule edit:** a new end date stops
+  `schedule-materialize` making raids past it; raids already made keep their status. There's no
+  retroactive cleanup of raids that were skipped while a since-cleared end date was in effect —
+  materializing only looks forward from the lead window.
+- **On the site:** the quarters' schedule form (`calendar-forms.ts`) adds **Starts** (defaults to
+  today) and a **No end date** toggle that reveals an **Ends** date when off, next to the raid
+  nights it already picks.
+- **Discord:** `/vintage schedule create`/`edit` don't expose either field yet (TJ, 2026-11-22's
+  5-field modal limit, decision 15); a schedule made from Discord just gets today's `startDate`
+  and no `endDate`, same as before this landed.
+
 ## Jobs
 
 Added to [raid-night.md](../../../jtbd/raid-night.md) when the work lands.
@@ -187,6 +211,11 @@ Added to [raid-night.md](../../../jtbd/raid-night.md) when the work lands.
   line with `vintageguild.gg/r/k3m9qz`. Aeryn clicks it, lands on the raid's page and answers
   on the signup card; the Discord post shows her answer within a tick. The Raid page button and
   the Discord server event use the same link; a Friend probing a guild raid's code gets not-found.
+- **J84 · Give a recurring schedule an end date, then reopen it.** Rook's Molten Core nights
+  should stop after the season ends. He opens the schedule in the quarters, turns off **No end
+  date**, and picks the date; `schedule-materialize` makes no more raids past it, and the
+  schedule's next-raid line goes blank once it's over. Clearing the end date later starts the
+  series again.
 
 ## Decisions
 
@@ -214,6 +243,7 @@ TJ decides how it behaves; Bloodfen makes the technical calls. Dated rows are de
 | 16 | `/vintage schedule create` is form-only, like the event form, with no inline slash options | One way in, and the form checks every field | TJ (proposed) |
 | 18 | `raid-update` also takes `instance` (empty only for `kind: 'other'`), so one occurrence of a recurring schedule can run a different instance without changing the schedule or any other night it makes; the quarters' raid Edit form gains an Instance box to match | A schedule's weekly time can move for one night (`startsAt` already did this); the instance needs the same per-occurrence override for comp/demand-driven swaps | TJ, 2026-11-29 |
 | 19 | The signup channel can keep one "This week's raids" post (`weekPost`, off until an officer turns it on): the next 7 days of raids with counts and card links, cancelled ones crossed out, edited in place, and moved back below each new signup card. Its only button is **My signups**, a private list of the clicker's own answers. Discord server events stay off | Members see the week at a glance without the "Interested" button on server events, which people would read as a signup. It has to be the newest post to be seen, and moving only after cards keeps it from churning on chat | TJ, 2026-11-30 |
+| 20 | A schedule's recurrence has a `startDate` (defaults to today) and an `endDate` (defaults to none, settable or clearable later via `schedule-update`), like a recurring event on a calendar; Discord's schedule commands don't expose either yet | Raid nights have a season; officers need to say when one stops without deleting the schedule | TJ, 2026-11-30 |
 
 ## Open questions
 
@@ -255,5 +285,9 @@ approved seats).
   collide), checked with the existing `instanceForKind`; quarters raid Edit form gets an Instance
   box (`VintageRaidForm.editProblem()`), `@command('vintage.raid-update')` parameters updated.
   Job J83.
+- [x] **Start and end dates** (raids, ui-kit): `Recurrence.startDate`/`endDate` (optional, unbounded
+  when absent), `occurrences()` clamps to them, `schedule-create` defaults `startDate` to today
+  and `endDate` to `null`, `schedule-update` can change either and clear `endDate` back to `null`;
+  the quarters' schedule form gets Starts and a No end date toggle. Job J84.
 - [ ] **Production setup (human step):** verify `VINTAGE_SITE_URL` is set in production Convex and
   run `npx convex run coordinator:backfillRaidShortCodes` once to assign codes to existing raids.

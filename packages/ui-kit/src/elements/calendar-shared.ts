@@ -45,7 +45,15 @@ export interface CalendarSchedule {
   size: CalendarRaidSize;
   /** The schedule's own comp; null means the kind's default for the size. */
   roleTargets: RoleTargets | null;
-  recurrence: { weekdays: WallWeekday[]; time: string; timeZone: string };
+  recurrence: {
+    weekdays: WallWeekday[];
+    time: string;
+    timeZone: string;
+    /** Guild-clock `YYYY-MM-DD`; missing or null on schedules from before start dates existed. */
+    startDate?: string | null;
+    /** Guild-clock `YYYY-MM-DD`, inclusive; null runs indefinitely. */
+    endDate?: string | null;
+  };
   durationMinutes: number;
   /** `digestHours`: when the roster goes to the leads channel; missing reads as 12. */
   timings: { leadDays: number; reminderHours: number[]; digestHours?: number; lockHours: number };
@@ -132,11 +140,23 @@ const list = (items: string[]) =>
 /** Hours before the pull the roster goes to the leads channel, as raids' `DEFAULT_TIMINGS`. */
 export const DEFAULT_ROSTER_HOURS = 12;
 
-/** "Monday and Wednesday at 20:00 Chicago time". */
+/** "December 31" from a guild-clock `YYYY-MM-DD` date. */
+function formatCalendarDate(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year!, month! - 1, day!)).toLocaleDateString(undefined, {
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/** "Monday and Wednesday at 20:00 Chicago time", with ", through December 31" when it ends. */
 export function describeRecurrence(s: CalendarSchedule): string {
   const days = WEEK.filter((w) => s.recurrence.weekdays.includes(w.day)).map((w) => w.long);
   const city = s.recurrence.timeZone.split('/').at(-1)?.replaceAll('_', ' ') ?? '';
-  return `${list(days)} at ${s.recurrence.time} ${city} time`;
+  const base = `${list(days)} at ${s.recurrence.time} ${city} time`;
+  const { endDate } = s.recurrence;
+  return endDate ? `${base}, through ${formatCalendarDate(endDate)}` : base;
 }
 
 /** "Signups post 7 days ahead and lock 2h before; reminders at 72h and 24h; roster to leads at 12h". */

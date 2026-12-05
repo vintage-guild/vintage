@@ -4310,7 +4310,7 @@
     },
     {
       "name": "raid-update",
-      "description": "Update a raid after it exists: rename it, move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.",
+      "description": "Update a raid after it exists: rename it, move its start time (a recurring raid rescheduled to another day still holds its original night, so the schedule won’t make a new raid there), change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5986,7 +5986,7 @@
     },
     {
       "name": "schedule-materialize",
-      "description": "Create the raid events each active schedule needs over the next 90 days, so they show on the calendar; the coordinator posts each to Discord only leadDays before it starts. Safe to run repeatedly: a night that already has one of the schedule’s raids, even a cancelled or moved one, is skipped.",
+      "description": "Create the raid events each active schedule needs over the next 90 days, so they show on the calendar; the coordinator posts each to Discord only leadDays before it starts. Safe to run repeatedly: a night that already has one of the schedule’s raids, even a cancelled or rescheduled one, is passed over.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,

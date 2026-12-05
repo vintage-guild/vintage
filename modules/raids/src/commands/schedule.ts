@@ -188,7 +188,6 @@ export const scheduleCreate = command({
       roleTargets: input.roleTargets,
       lootMethodId: input.lootMethodId,
       notes: input.notes,
-      active: true,
       configVersion: 1,
     });
     return success(schedule, {
@@ -302,8 +301,8 @@ function invalidScheduleUpdate(
 export const scheduleUpdate = command({
   name: 'schedule-update',
   description:
-    'Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it ' +
-    'with active: false. raidTypeId (#418) picks a raid type from raid-type-list and fills ' +
+    'Change a schedule (time, days, kind, size, timings, comp targets, default notes). ' +
+    'raidTypeId (#418) picks a raid type from raid-type-list and fills ' +
     'instance and size from it, overriding either given; parts sets several raids each night ' +
     'instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; ' +
     'endDate (inclusive) stops it making new raids after that date, or send null to make it run ' +
@@ -315,7 +314,6 @@ export const scheduleUpdate = command({
   input: z.object({
     scheduleId: z.string().min(1),
     ...z.object(scheduleFields).partial().shape,
-    active: z.boolean().optional(),
   }),
   handler: async (
     { scheduleId, raidTypeId, parts: partsInput, ...input },
@@ -366,7 +364,7 @@ function updateReasoning(updated: Schedule, redone: number): string {
   const version = `${updated.name} is now version ${updated.configVersion}`;
   if (!redone) return version;
   const raids = `${redone} raid${redone === 1 ? '' : 's'}`;
-  return `${version}; ${raids} not yet posted ${updated.active ? 'made again' : 'removed'}`;
+  return `${version}; ${raids} not yet posted made again`;
 }
 
 /** Deletes past raids and their signups, for schedule-delete's `deletePastRaids`. */
@@ -387,7 +385,7 @@ export const scheduleDelete = command({
     'Discord that have no signups and no edits; past raids stay on the calendar, and ' +
     'schedule-materialize stops creating new ones. Set deletePastRaids to also delete the past ' +
     'raids themselves (and their signups) instead of keeping them for history. Use schedule-update ' +
-    'with active: false or an endDate instead to stop it without losing the schedule.',
+    'with an endDate instead to stop it without losing the schedule.',
   tier: 'leader',
   destructive: true,
   input: z.object({
@@ -433,20 +431,14 @@ export const scheduleDelete = command({
 export const scheduleList = command({
   name: 'schedule-list',
   description:
-    'List raid schedules (active ones unless includeInactive), each with its nextStartsAt occurrence.',
+    'List raid schedules, each with its nextStartsAt occurrence (null once its endDate has passed).',
   tier: 'member',
-  input: z.object({ includeInactive: z.boolean().default(false) }),
-  handler: async ({ includeInactive }, { guildId, deps, now }) => {
-    const schedules = await deps.raids.listSchedules(
-      guildId,
-      includeInactive ? {} : { active: true },
-    );
+  input: z.object({}),
+  handler: async (_input, { guildId, deps, now }) => {
+    const schedules = await deps.raids.listSchedules(guildId);
     const at = now();
     return success(
-      schedules.map((s) => ({
-        ...s,
-        nextStartsAt: s.active ? nextOccurrence(s.recurrence, at) : null,
-      })),
+      schedules.map((s) => ({ ...s, nextStartsAt: nextOccurrence(s.recurrence, at) })),
     );
   },
 });
@@ -512,7 +504,7 @@ async function materializeSchedule(
 
 /**
  * A schedule's raids nobody has seen yet: not on Discord (after its `leadDays`), no signups, and
- * not edited by a leader. Changing, pausing, or deleting the schedule removes these outright.
+ * not edited by a leader. Changing or deleting the schedule removes these outright.
  */
 async function unseenRaids(
   deps: RaidsDeps,
@@ -535,8 +527,8 @@ async function unseenRaids(
 }
 
 /**
- * After a schedule changes, its raids nobody has seen yet are made again from the new schedule
- * (or just removed, when it's paused). Returns how many were removed.
+ * After a schedule changes, its raids nobody has seen yet are made again from the new schedule.
+ * Returns how many were removed.
  */
 async function redoUnseen(
   deps: RaidsDeps,
@@ -547,14 +539,14 @@ async function redoUnseen(
 ): Promise<number> {
   const unseen = await unseenRaids(deps, guildId, before, at);
   for (const event of unseen) await deps.raids.deleteEvent(guildId, event.id);
-  if (after.active) await materializeSchedule(deps, guildId, after, at);
+  await materializeSchedule(deps, guildId, after, at);
   return unseen.length;
 }
 
 export const scheduleMaterialize = command({
   name: 'schedule-materialize',
   description:
-    `Create the raid events each active schedule needs over the next ${SCHEDULE_AHEAD_DAYS} days, ` +
+    `Create the raid events each schedule needs over the next ${SCHEDULE_AHEAD_DAYS} days, ` +
     'so they show on the calendar; the coordinator posts each to Discord only leadDays before it ' +
     'starts. Safe to run repeatedly: a night that already has one of the schedule’s raids, even a ' +
     'cancelled or moved one, is skipped.',
@@ -566,9 +558,9 @@ export const scheduleMaterialize = command({
     if (scheduleId) {
       const one = await deps.raids.getSchedule(guildId, scheduleId);
       if (!one) return scheduleNotFound();
-      schedules = one.active ? [one] : [];
+      schedules = [one];
     } else {
-      schedules = await deps.raids.listSchedules(guildId, { active: true });
+      schedules = await deps.raids.listSchedules(guildId);
     }
 
     const from = now();

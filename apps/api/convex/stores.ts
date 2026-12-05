@@ -179,8 +179,7 @@ const asSignup = (row: Omit<Signup, 'class'> & { class: string }): Signup => ({
 
 export function raidsStore(ctx: Ctx): RaidsStore {
   return {
-    listSchedules: (guildId, filter = {}) =>
-      ctx.runQuery(raids.schedules.list, { guildId, ...filter }),
+    listSchedules: (guildId) => ctx.runQuery(raids.schedules.list, { guildId }),
     getSchedule: (guildId, scheduleId) =>
       ctx.runQuery(raids.schedules.get, { guildId, scheduleId }),
     insertSchedule: (schedule) => writable(ctx).runMutation(raids.schedules.insert, schedule),

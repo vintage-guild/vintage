@@ -6,15 +6,11 @@
 //                                      `schedform:kind:<kind>` (Size, Tanks, Healers, Melee,
 //                                      Ranged) → preview → Create schedule → schedule-create,
 //                                      schedule-materialize({ scheduleId }), afterChange()
-//   /vintage schedule list           → schedule-list({ includeInactive: true }), showing nights,
-//                                      time, paused status, and nextStartsAt
+//   /vintage schedule list           → schedule-list, showing nights, time, and nextStartsAt
 //   /vintage schedule edit <id>      → filled-in preview straight at step 2 (Save schedule, Edit
 //                                      details, Edit size and comp, Open to pugs, Cancel, Length);
 //                                      sends only changed fields to schedule-update so unshown
 //                                      settings (timeZone, timings, notes, lootMethodId) stay intact
-//   /vintage schedule pause <id>     → schedule-update({ scheduleId, active: false })
-//   /vintage schedule resume <id>    → schedule-update({ scheduleId, active: true }),
-//                                      schedule-materialize({ scheduleId }), afterChange()
 //   /vintage schedule delete <id>    → schedule-delete's preview (upcoming raids that will be
 //                                      cancelled, and past raids kept for history unless
 //                                      delete_past_raids is set), then a Yes, delete it / Keep it
@@ -652,7 +648,7 @@ export function schedulePreviewMessage(draft: ScheduleDraft, refusal?: string): 
 // ── Schedule lookup & commands ───────────────────────────────────────────────────────────────
 
 async function allSchedules(ports: SchedulePorts, caller: Caller): Promise<ScheduleListItem[]> {
-  const res = await ports.run(caller, 'schedule-list', { includeInactive: true });
+  const res = await ports.run(caller, 'schedule-list', {});
   return res.success ? ((res.data as ScheduleListItem[] | undefined) ?? []) : [];
 }
 
@@ -670,41 +666,21 @@ export const NOT_FOUND =
   'I couldn’t find that schedule. Pick one from the suggestions, or run `/vintage schedule list`.';
 
 async function listSchedules(ports: SchedulePorts, caller: Caller): Promise<InteractionResponse> {
-  const res = await ports.run(caller, 'schedule-list', { includeInactive: true });
+  const res = await ports.run(caller, 'schedule-list', {});
   if (!res.success) {
     return ephemeral(failureText(res, 'Listing schedules needs the Member rank or higher.'));
   }
   const items = (res.data as ScheduleListItem[] | undefined) ?? [];
   if (items.length === 0) return ephemeral(NO_SCHEDULES);
   const lines = items.map((s) => {
-    const paused = s.active ? '' : ' *(paused)*';
-    const next = s.active && s.nextStartsAt ? ` · next ${when(s.nextStartsAt)}` : '';
+    const next = s.nextStartsAt ? ` · next ${when(s.nextStartsAt)}` : '';
     return (
-      `• **${s.name}**${paused} (${whatText(s)}) — ` +
+      `• **${s.name}** (${whatText(s)}) — ` +
       `${nightsList(s.recurrence.weekdays)} at ${timeText(s.recurrence.time)} ` +
       `(${zoneCity(s.recurrence.timeZone)})${next}`
     );
   });
   return ephemeral(lines.join('\n').slice(0, 2000));
-}
-
-async function setScheduleActive(
-  ports: SchedulePorts,
-  caller: Caller,
-  query: string,
-  active: boolean,
-): Promise<InteractionResponse> {
-  const target = findSchedule(await allSchedules(ports, caller), query);
-  if (!target) return ephemeral(NOT_FOUND);
-  const res = await ports.run(caller, 'schedule-update', { scheduleId: target.id, active });
-  if (!res.success) return ephemeral(failureText(res, NEEDS_LEADER_SCHEDULE));
-  const updated = res.data as Schedule;
-  if (active) {
-    await ports.run(caller, 'schedule-materialize', { scheduleId: updated.id });
-    await ports.afterChange();
-    return ephemeral(`Resumed **${updated.name}**. Its next raids post shortly.`);
-  }
-  return ephemeral(`Paused **${updated.name}**. No new raids until you resume it.`);
 }
 
 function diffSchedulePatch(
@@ -891,8 +867,6 @@ async function handleSlash(
     if (!target) return ephemeral(NOT_FOUND);
     return reply(schedulePreviewMessage(draftFromSchedule(user, target)), { ephemeral: true });
   }
-  if (sub === 'pause') return setScheduleActive(ports, caller, query, false);
-  if (sub === 'resume') return setScheduleActive(ports, caller, query, true);
   if (sub === 'delete') {
     const target = findSchedule(await allSchedules(ports, caller), query);
     if (!target) return ephemeral(NOT_FOUND);
@@ -995,7 +969,7 @@ export async function handleScheduleInteraction(
     : handleComponentOrModal(interaction, ports, who.caller, user);
 }
 
-/** Autocomplete for `/vintage schedule edit|pause|resume|delete` (`schedule:`). */
+/** Autocomplete for `/vintage schedule edit|delete` (`schedule:`). */
 export async function handleScheduleAutocomplete(
   interaction: Interaction,
   ports: ScheduleAutocompletePorts,
@@ -1014,24 +988,17 @@ export async function handleScheduleAutocomplete(
   const member = user ? await ports.memberByDiscordId(user.id) : null;
   if (!member || !tierAllows(member.tier, 'leader')) return none;
 
-  const [, sub] = subcommandPath(interaction);
   const q = focused.value.trim().toLowerCase();
   const list = (await ports.schedules()).filter(
     (s) => !q || s.name.toLowerCase().includes(q) || s.instance.toLowerCase().includes(q),
   );
-  // Pause leads with active schedules; resume leads with paused ones.
-  const ordered = [...list].sort((a, b) => {
-    if (sub === 'pause' && a.active !== b.active) return a.active ? -1 : 1;
-    if (sub === 'resume' && a.active !== b.active) return a.active ? 1 : -1;
-    return a.name.localeCompare(b.name);
-  });
+  const ordered = [...list].sort((a, b) => a.name.localeCompare(b.name));
   const choices = ordered.slice(0, 25).map((s) => {
     const days = orderedWeekdays(s.recurrence.weekdays)
       .map((d) => WEEKDAY_SHORT[d])
       .join('/');
-    const tag = s.active ? '' : ' (paused)';
     return {
-      name: `${s.name} · ${days} ${timeText(s.recurrence.time)}${tag}`.slice(0, 100),
+      name: `${s.name} · ${days} ${timeText(s.recurrence.time)}`.slice(0, 100),
       value: s.id,
     };
   });

@@ -100,7 +100,9 @@ export const scheduleFields = {
   roleTargets,
   lootMethodId: v.union(v.string(), v.null()),
   notes,
-  active: v.boolean(),
+  // Legacy: pausing a schedule was removed (2026-12-05). `schedules.endPaused` ends any row
+  // still paused and clears the flag; drop this once no row has it.
+  active: v.optional(v.boolean()),
   configVersion: v.number(),
   // The raid type (#418) raids are created from, when one was picked; optional so rows from
   // before raid types existed, or a schedule typed by hand, read as null.

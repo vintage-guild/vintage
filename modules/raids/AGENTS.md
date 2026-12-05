@@ -10,7 +10,7 @@ directly. Maturity: **core**.
 |---|---|
 | `src/contract.ts` | Public types (`Schedule`, `RaidEvent`, `Signup`), command names, events. The only import other modules may use |
 | `src/domain/recurrence.ts` | Pure: a weekly recurrence in an IANA zone → start times (DST-safe) |
-| `src/domain/clock.ts` | Pure: `resolveGuildClock` (first active schedule's zone and start time, else first schedule's, else Chicago / 20:00) |
+| `src/domain/clock.ts` | Pure: `resolveGuildClock` (the first schedule with no end date's zone and start time, else the first schedule's, else Chicago / 20:00) |
 | `src/domain/comp.ts` | Pure: `RANK_PRIORITY`, `solveEventComp` (shared by `comp-suggest`, `roster-approve`, coordinator cards/lock, and Discord signup replies), `draftRoster` and `draftEventGroups` (Generate groups with needs, #421), and `hasRosterDecision` (true once a leader/officer decision applies, so capacity alone never sits anyone before that) |
 | `src/domain/absence.ts` | Pure: `absenceCovers`, `resolveAbsenceCoverage` (`away` beats `late`), `excusedAtLock`, calendar date validation |
 | `src/domain/raid-types.ts` | Pure: the built-in launch raid types (from progress's `LAUNCH_RAIDS`), `mergeRaidTypes`, `findRaidType`, `raidTypeKey` (#418) |
@@ -44,14 +44,19 @@ directly. Maturity: **core**.
   date) that already has one of its raids, including a cancelled or moved one, so cancelling or
   moving a night sticks. Keep it that way: the coordinator runs it on a cron.
 - **Raids are made 90 days ahead; Discord sees them at `leadDays`** (TJ, 2026-12-04).
-  `schedule-materialize` creates each active schedule's raids `SCHEDULE_AHEAD_DAYS` (90,
+  `schedule-materialize` creates each schedule's raids `SCHEDULE_AHEAD_DAYS` (90,
   comp-solver) ahead so the calendar shows them. Discord must not change: `onDiscord` (contract)
   is true for a one-off, and for a recurring event's raid only from its `leadDays` before it
   starts. apps/api's tick source (and the web fixture's) and Discord's **My signups** reply filter
   by it, so the coordinator posts, reminds, and lists exactly what it did when raids were made
   `leadDays` ahead. A raid nobody has seen yet (after `leadDays`, no signups, no `updatedAt`) is
-  made again from the schedule by `schedule-update` (removed when paused), and removed outright
+  made again from the schedule by `schedule-update`, and removed outright
   by `schedule-delete`, which cancels only the rest.
+- **No pausing** (TJ, 2026-12-05): a schedule is stopped with an `endDate` or deleted, and one
+  night with `raid-cancel`. The component's `active` field is legacy and optional: the
+  coordinator's `materialize` runs `schedules.endPaused` first, which ends a schedule still paused
+  the day before (clamping `startDate` so the range stays valid) and clears the flag on every row.
+  Remove both once production has no row with `active`.
 - **A recurrence can have a start and end date** (like a calendar event): `Recurrence.startDate`/
   `endDate` are guild-clock `YYYY-MM-DD`, inclusive; `occurrences()` skips any day outside them.
   Both are optional (absent or null reads as unbounded, for rows from before this existed).
@@ -60,8 +65,7 @@ directly. Maturity: **core**.
   materializing looks at the bounds — raids already made keep their status either way.
 - **Deleting a schedule vs. one raid** (leader, destructive): `raid-cancel` deletes a single
   occurrence (cancels it; signups stay for history; `schedule-materialize` never recreates it).
-  `schedule-delete` deletes the recurring schedule itself, which `active: false` and `endDate`
-  only pause or taper: it cancels every one of the schedule's own open or locked raids
+  `schedule-delete` deletes the recurring schedule itself, which `endDate` only tapers: it cancels every one of the schedule's own open or locked raids
   (`isLive`), then removes the schedule row (`deps.raids.deleteSchedule`). By default, raids
   already completed or cancelled, and their records, stay for history and keep the now-gone
   `scheduleId` (same as a one-off raid's `scheduleId: null`, which every reader already

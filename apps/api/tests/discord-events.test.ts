@@ -159,7 +159,7 @@ describe('/vintage event create', () => {
     expect(reply.content).toContain('signup card goes up');
   });
 
-  it('uses the first active schedule’s zone as the guild clock', async () => {
+  it('uses the zone of the first schedule with no end date as the guild clock', async () => {
     await deps.raids.insertSchedule({
       guildId: GUILD,
       name: 'Old night',
@@ -167,13 +167,17 @@ describe('/vintage event create', () => {
       kind: 'raid',
       access: 'guild',
       size: 40,
-      recurrence: { weekdays: ['wed'], time: '20:00', timeZone: 'Australia/Sydney' },
+      recurrence: {
+        weekdays: ['wed'],
+        time: '20:00',
+        timeZone: 'Australia/Sydney',
+        endDate: '2026-11-01',
+      },
       durationMinutes: 180,
       timings: { leadDays: 7, reminderHours: [72, 24], digestHours: 24, lockHours: 2 },
       roleTargets: null,
       lootMethodId: null,
       notes: null,
-      active: false,
       configVersion: 1,
     });
     await deps.raids.insertSchedule({
@@ -189,7 +193,6 @@ describe('/vintage event create', () => {
       roleTargets: null,
       lootMethodId: null,
       notes: null,
-      active: true,
       configVersion: 1,
     });
     await handleEventInteraction(
@@ -200,7 +203,7 @@ describe('/vintage event create', () => {
     expect(raid?.startsAt).toBe(Date.UTC(2026, 10, 10, 19));
   });
 
-  it('falls back to a paused schedule’s zone, as the site’s calendar does', async () => {
+  it('falls back to an ended schedule’s zone, as the site’s calendar does', async () => {
     await deps.raids.insertSchedule({
       guildId: GUILD,
       name: 'Raid night',
@@ -208,13 +211,17 @@ describe('/vintage event create', () => {
       kind: 'raid',
       access: 'guild',
       size: 40,
-      recurrence: { weekdays: ['tue'], time: '20:00', timeZone: 'Europe/Berlin' },
+      recurrence: {
+        weekdays: ['tue'],
+        time: '20:00',
+        timeZone: 'Europe/Berlin',
+        endDate: '2026-11-01',
+      },
       durationMinutes: 180,
       timings: { leadDays: 7, reminderHours: [72, 24], digestHours: 24, lockHours: 2 },
       roleTargets: null,
       lootMethodId: null,
       notes: null,
-      active: false,
       configVersion: 1,
     });
     await handleEventInteraction(

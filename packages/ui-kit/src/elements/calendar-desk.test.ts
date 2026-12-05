@@ -52,7 +52,6 @@ const SCHEDULE: CalendarSchedule = {
   durationMinutes: 180,
   timings: { leadDays: 7, reminderHours: [72, 24], lockHours: 2 },
   notes: null,
-  active: true,
 };
 
 const raid = (over: Partial<CalendarRaid> = {}): CalendarRaid => ({
@@ -502,21 +501,6 @@ describe('vintage-calendar-desk actions', () => {
     await el.save({ command: 'schedule-create', input: { name: 'Raid night' } });
     await settle();
     expect(text($(el, '.status'))).toBe('Recurring event added. Its raids show here 90 days ahead');
-  });
-
-  it('opens raids on resume but not on pause', async () => {
-    const client = useClient((name) =>
-      name === 'schedule-update'
-        ? { success: true, data: {} }
-        : { success: true, data: { created: [{}, {}] } },
-    );
-    const el = await desk();
-    await el.setActive('s1', false);
-    expect(client.run).toHaveBeenCalledTimes(1);
-    await el.setActive('s1', true);
-    expect(client.run).toHaveBeenLastCalledWith('schedule-materialize', { scheduleId: 's1' });
-    await settle();
-    expect(text($(el, '.status'))).toBe('Raid night resumed with 2 raids on the calendar');
   });
 
   it('shows the server’s refusal with what to do', async () => {

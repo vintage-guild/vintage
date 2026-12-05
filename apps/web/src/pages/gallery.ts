@@ -41,7 +41,6 @@ const GALLERY_SCHEDULES: CalendarSchedule[] = [
     timings: { leadDays: 7, reminderHours: [72, 24], lockHours: 2 },
     roleTargets: null,
     notes: 'Fire resist and flasks. On at 7:45 for buffs.',
-    active: true,
   },
   {
     id: 's2',
@@ -54,7 +53,6 @@ const GALLERY_SCHEDULES: CalendarSchedule[] = [
     timings: { leadDays: 5, reminderHours: [24], lockHours: 1 },
     roleTargets: null,
     notes: null,
-    active: false,
   },
 ];
 
@@ -419,7 +417,7 @@ const template = html<Page>`
     </section>
     <section>
       <h2>Calendar</h2>
-      <p>The quarters' Calendar tab, in London on Oct 26. It opens on the month; choose a raid for its card. The agenda below has the guild's clock beside the viewer's, the week the clocks disagree, an overlap, a paused recurring event, Vintage's progress on the next two raids, and history folded under Earlier. Actions report the gallery client's refusal.</p>
+      <p>The quarters' Calendar tab, in London on Oct 26. It opens on the month; choose a raid for its card. The agenda below has the guild's clock beside the viewer's, the week the clocks disagree, an overlap, Vintage's progress on the next two raids, and history folded under Earlier. Actions report the gallery client's refusal.</p>
       <vintage-calendar-desk
         can-edit
         time-zone="Europe/London"

@@ -10,18 +10,14 @@ import { TENTATIVE_ANSWER_RULE } from '@vintage/coordinator/contract';
 import type { Interaction } from '@vintage/discord-kit';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { Character, Member } from '@vintage/identity/contract';
-import type { Signup, SignupGuess } from '@vintage/raids/contract';
+import { resolveGuildClock, type Signup, type SignupGuess } from '@vintage/raids/contract';
 import { v } from 'convex/values';
 import { handleAbsenceAutocomplete, handleAbsenceInteraction } from '../src/discord-absences';
 import { handleAgentInteraction } from '../src/discord-agent';
 import { handleApplicationInteraction } from '../src/discord-applications';
 import { handleCharacterAutocomplete, handleCharacterInteraction } from '../src/discord-characters';
 import { handleEventFormInteraction } from '../src/discord-event-form';
-import {
-  FALLBACK_TIME_ZONE,
-  handleEventAutocomplete,
-  handleEventInteraction,
-} from '../src/discord-events';
+import { handleEventAutocomplete, handleEventInteraction } from '../src/discord-events';
 import { handleHelpInteraction } from '../src/discord-help';
 import { handleLeadsInteraction } from '../src/discord-leads';
 import { handleManageInteraction } from '../src/discord-manage';
@@ -295,9 +291,7 @@ export const autocomplete = internalQuery({
       memberByDiscordId,
       events: (window) => raids.listEvents(GUILD_ID, window),
       timeZone: async () => {
-        const schedules = await raids.listSchedules(GUILD_ID);
-        const zoned = schedules.find((s) => s.active) ?? schedules[0];
-        return zoned?.recurrence.timeZone ?? FALLBACK_TIME_ZONE;
+        return resolveGuildClock(await raids.listSchedules(GUILD_ID)).zone;
       },
       now: () => Date.now(),
     });

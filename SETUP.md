@@ -69,6 +69,14 @@ create a client at https://develop.battle.net/access/clients, then set `BLIZZARD
 `tw`) in the Convex environment. Without them `armory-link` still saves links, and each fetch
 records an error saying Vintage isn't connected yet.
 
+"Connect Battle.net" on the characters page (verifying which armory links are actually the
+member's) uses the same client in user sign-in mode (the `wow.profile` scope, authorization-code
+grant, rather than the client-credentials grant above). On that same client's page, add this
+deployment's callback to its redirect URIs: `<CONVEX_SITE_URL>/armory/battlenet/callback`. Then
+set `VINTAGE_BNET_STATE_SECRET` (a random string, independent of `VINTAGE_CONFIRM_SECRET`) in the
+Convex environment. Without it, `armory-battlenet-connect-start` reports that Battle.net sign-in
+isn't configured yet, and nothing else about the armory is affected.
+
 The hosted agent and the Decisions API need an OpenAI key in the Convex environment
 (`npx convex env set OPENAI_API_KEY …`); without it `agent-ask` runs fail with a clear error and
 Decisions consumers keep their non-AI behavior. Applications post to the channel officers set
@@ -295,9 +303,16 @@ npx convex run coordinator:tick   # run one tick now instead of waiting
 `coordinator-pause` / `coordinator-resume` stop and restart it; `coordinator-status` shows what
 it did and what is due. DMs to non-responders are on by default (`dmReminders`); `dmRanks`
 limits them to some ranks (`["officer"]` while testing, `null` for everyone). Reminders ping each
-non-responder unless `reminderRoleIds` lists Discord roles to ping instead (the reminder then
-names who hasn't answered without notifying them). The bot's Mention Everyone permission lets it
-ping roles that aren't mentionable.
+non-responder by name, as a reply to the signup post, and are deleted once a newer one goes out
+or signups close. With `tentativeCheck` on (off by default; the quarters' Vintage
+tab has the checkbox), members signed up as Tentative get a DM once the leads have the party draft,
+with buttons that answer Going or Absent, or leave them Tentative.
+
+**This week's raids post (optional, off by default).** With `weekPost` on (the Bot tab's
+checkbox), the signup channel keeps one post listing the next 7 days of raids, edited in place.
+When the bot posts a new signup card, it deletes the week post and posts it again below the card,
+so it stays at the bottom. No pinning needed, and no Manage Messages permission: a bot can delete
+its own messages. Its **My signups** button shows each member their own answers privately.
 
 **Raids in the server's Events list (optional, off by default).** With `serverEvents` on, each
 posted raid also gets a Discord server event at its instance, linking to the signup card; it moves

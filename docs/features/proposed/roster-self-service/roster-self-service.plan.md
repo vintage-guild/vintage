@@ -96,15 +96,15 @@ set, then the ones not updated in 30 days, oldest first.
 
 Added to [raid-night.md](../../../jtbd/raid-night.md) when the work lands.
 
-- **J75 · Set availability once.** Aeryn opens her profile, sets Monday to Thursday Available,
+- **J86 · Set availability once.** Aeryn opens her profile, sets Monday to Thursday Available,
   Thursday Late 15 minutes, and the weekend Unavailable, and saves. On `/roster` her main shows
   the week with Thursday marked late. A Saturday open raid doesn't list her as Absent; a guild
   raid on Saturday does until she answers it.
-- **J76 · Plan a second night.** Rook filters `/roster` to Available on Wednesday. The tables
+- **J87 · Plan a second night.** Rook filters `/roster` to Available on Wednesday. The tables
   and the Raid composition drawer show only raiders free that night.
-- **J77 · Leave a note.** Bram adds "Healing on my priest alt this phase" on his profile. Rook
+- **J88 · Leave a note.** Bram adds "Healing on my priest alt this phase" on his profile. Rook
   sees the note icon on Bram's row; a visitor sees no note and no icon.
-- **J78 · Find stale entries.** The quarters' Roster tab lists two raiders with availability
+- **J89 · Find stale entries.** The quarters' Roster tab lists two raiders with availability
   Not set and one not updated since October. A member calling `member-note-set` with someone
   else's `memberId` is refused.
 
@@ -136,11 +136,11 @@ For Bloodfen: rows 7 to 9.
 
 - [ ] **Availability** (raids, web, ui-kit, apps/api): rename Weekly nights to Availability with
   Available, Late and Unavailable; remember an all-Available save (row 7); the Discord form
-  title; the home page nudge. Job J75.
+  title; the home page nudge. Job J86.
 - [ ] **Roster note** (identity, web): the note field and command (row 8), the profile field,
-  inline editing on `/roster`, officer edits, the manifest. Job J77.
+  inline editing on `/roster`, officer edits, the manifest. Job J88.
 - [ ] **Last updated** (identity, raids, apps/api): `rosterUpdatedAt` stamped on the member's own
-  changes (row 9). Job J78.
+  changes (row 9). Job J89.
 - [ ] **Roster page** (web): Availability, note and Updated on the main's row, the Available on
-  filter, the quarters' Not set and stale lists. Jobs J76 and J78.
+  filter, the quarters' Not set and stale lists. Jobs J87 and J89.
 - [ ] **Import** (apps/api): the one-time notes import with the unmatched list (row 10).

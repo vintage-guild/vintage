@@ -23,6 +23,40 @@ import type { FunctionReference } from "convex/server";
  */
 export type ComponentApi<Name extends string | undefined = string | undefined> =
   {
+    battlenet: {
+      get: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string; memberId: string },
+        any,
+        Name
+      >;
+      put: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          bnetAccountId: number;
+          characters: Array<{
+            level: number | null;
+            name: string;
+            slug: string;
+            surname: string;
+          }>;
+          guildId: string;
+          linkedAt: number;
+          memberId: string;
+        },
+        any,
+        Name
+      >;
+      remove: FunctionReference<
+        "mutation",
+        "internal",
+        { guildId: string; memberId: string },
+        any,
+        Name
+      >;
+    };
     catalog: {
       getRecipeDetail: FunctionReference<
         "query",

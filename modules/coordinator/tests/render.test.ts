@@ -2,8 +2,16 @@ import { decodeRaidImport } from '@vintage/bridge-format';
 import { DEFAULT_TIMINGS, type RaidEvent, type Signup } from '@vintage/raids/contract';
 import type { WowClass } from '@vintage/wow-data';
 import { describe, expect, it } from 'vitest';
-import { benchReason, buildImportString, renderImportString } from '../src/domain/render';
-import type { TickEvent } from '../src/store';
+import {
+  benchReason,
+  buildImportString,
+  dmDetail,
+  reminderDetail,
+  renderImportString,
+  renderReminder,
+  tidyDetail,
+} from '../src/domain/render';
+import type { TickEvent, TickMember } from '../src/store';
 
 const NOW = Date.UTC(2026, 9, 29);
 
@@ -149,5 +157,96 @@ describe('buildImportString', () => {
     const { encoded } = buildImportString(tick, [], 'guild-test', NOW);
     const decoded = decodeRaidImport(encoded.ok ? encoded.value : '');
     expect(decoded).toMatchObject({ ok: true, value: { bench: [] } });
+  });
+});
+
+describe('buildImportString / renderImportString for a split raid (#418)', () => {
+  const split: RaidEvent = { ...event, size: 20, subRaidCount: 2 };
+
+  it('scopes going players to their sub-raid and renumbers groups from 1', () => {
+    const signups = Array.from({ length: 20 }, (_, i) =>
+      signup('mage', 'frost', 'ranged', { roster: 'rostered', group: Math.floor(i / 5) + 1 }),
+    );
+    const tick: TickEvent = { event: split, timings: DEFAULT_TIMINGS, signups };
+
+    const sub1 = buildImportString(tick, [], 'guild-test', NOW, { subRaid: 1 });
+    expect(sub1.characters).toBe(10);
+    const decoded1 = decodeRaidImport(sub1.encoded.ok ? sub1.encoded.value : '');
+    if (!decoded1.ok) throw new Error(decoded1.error.message);
+    expect(decoded1.value.groups.map((g) => g.group).sort()).toEqual([1, 2]);
+    expect(decoded1.value.raid.title).toContain('Raid 1 of 2');
+
+    const sub2 = buildImportString(tick, [], 'guild-test', NOW, { subRaid: 2 });
+    expect(sub2.characters).toBe(10);
+    const decoded2 = decodeRaidImport(sub2.encoded.ok ? sub2.encoded.value : '');
+    if (!decoded2.ok) throw new Error(decoded2.error.message);
+    expect(decoded2.value.groups.map((g) => g.group).sort()).toEqual([1, 2]);
+    expect(decoded2.value.raid.title).toContain('Raid 2 of 2');
+
+    const ids1 = new Set(decoded1.value.roster.map((r) => r.characterId));
+    const ids2 = new Set(decoded2.value.roster.map((r) => r.characterId));
+    expect([...ids1].some((id) => ids2.has(id))).toBe(false);
+  });
+
+  it("renderImportString's header names which sub-raid it's for", () => {
+    const signups = Array.from({ length: 20 }, (_, i) =>
+      signup('mage', 'frost', 'ranged', { roster: 'rostered', group: Math.floor(i / 5) + 1 }),
+    );
+    const tick: TickEvent = { event: split, timings: DEFAULT_TIMINGS, signups };
+    const message = renderImportString(tick, [], 'guild-test', NOW, 1);
+    expect(message.content).toContain('Raid 1 of 2');
+  });
+});
+
+describe('reminder notes and replies', () => {
+  const who = (name: string): TickMember => ({
+    memberId: name,
+    discordId: `2000000000000000${name.length}`,
+    displayName: name,
+    rank: 'raider',
+    dmOptOut: false,
+  });
+
+  it('names one person without a list', () => {
+    expect(reminderDetail([who('Bram')], 'raid-signups', true)).toBe(
+      'Pinged Bram in #raid-signups, as a reply to the signup post.',
+    );
+  });
+
+  it('cuts a long list off after 30 names', () => {
+    const many = Array.from({ length: 33 }, (_, i) => who(`m${i}`));
+    const detail = reminderDetail(many, null, false);
+    expect(detail).toMatch(/m28, m29 and 3 more in the signup channel.$/);
+    expect(detail).not.toContain('m30');
+  });
+
+  it('says whether a DM linked the signup post', () => {
+    expect(dmDetail(who('Bram'), true)).toBe('Sent to Bram with a link to the signup post.');
+    expect(dmDetail(who('Bram'), false)).toBe('Sent to Bram without a link to the signup post.');
+  });
+
+  it('says which reminder came down and why', () => {
+    expect(tidyDetail({ rule: 'remind-72h' }, { rule: 'remind-30h' })).toBe(
+      'Deleted the 72h reminder because the 30h one went out.',
+    );
+    expect(tidyDetail({ rule: 'remind-30h' }, null)).toBe(
+      'Deleted the 30h reminder because signups closed.',
+    );
+  });
+
+  it('pings people, not roles, and leaves out the reply when the post has no message', () => {
+    const event = {
+      id: 'raid-1',
+      name: 'Raid night',
+      startsAt: Date.UTC(2026, 10, 12, 1),
+    } as unknown as TickEvent['event'];
+    const tick = { event } as TickEvent;
+    const message = renderReminder(tick, [who('Bram')], { channelId: 'c1', messageId: null });
+    expect(message.allowed_mentions).toEqual({
+      users: [who('Bram').discordId],
+      replied_user: false,
+    });
+    expect(message.message_reference).toBeUndefined();
+    expect(message.content).toContain('Answer on the signup post.');
   });
 });

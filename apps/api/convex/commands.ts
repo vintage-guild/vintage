@@ -13,6 +13,7 @@ import { onboardAfterSync } from '../src/onboarding';
 import { refuseMutationInRead } from '../src/read-only';
 import { commands, type VintageDeps } from '../src/registry';
 import { discordIdOf, webCaller } from '../src/web-caller';
+import { internal } from './_generated/api';
 import { internalMutation, mutation, query } from './_generated/server';
 import {
   agentDeps,
@@ -28,20 +29,24 @@ import {
   raidsDeps,
   scheduleCoalescedTick,
   siteDeps,
+  wishlistDeps,
 } from './stores';
 
-/** Mutations that affect raid cards, party drafts, or `#leads` change alerts (coalesced ~12s). */
+/** Mutations that affect raid cards, party drafts, summaries, or `#leads` change alerts (coalesced ~12s). */
 const TICK_TRIGGERS = new Set([
   'signup-set',
   'roster-move',
+  'roster-spec',
   'roster-bench',
   'roster-remove',
   'roster-approve',
+  'roster-draft',
   'roster-lock',
   'roster-unlock',
   'raid-create',
-  'raid-reschedule',
+  'raid-update',
   'raid-cancel',
+  'raid-export-record',
   'schedule-materialize',
   'absence-add',
   'absence-weekly-set',
@@ -77,6 +82,7 @@ export const deps = (ctx: Ctx, options: { agentDelivery?: AgentDelivery } = {}):
   ...insightsDeps(ctx),
   ...lootDeps(ctx),
   ...armoryDeps(ctx),
+  ...wishlistDeps(ctx),
 });
 
 /** The website caller: the signed-in member from the token's Discord id (convex/auth.ts), else public. */
@@ -115,8 +121,27 @@ const requestArgsValidator = v.object(requestArgs);
 async function runAs(ctx: Ctx, caller: Caller, { name, input, confirmToken }: RunArgs) {
   const request = confirmToken ? { name, input, caller, confirmToken } : { name, input, caller };
   const result = await registry().execute(request, deps(ctx));
-  if (result.success && TICK_TRIGGERS.has(name) && 'runMutation' in ctx) {
+  const isPreview =
+    result.success &&
+    typeof result.data === 'object' &&
+    result.data !== null &&
+    'confirmToken' in result.data;
+  if (result.success && !isPreview && TICK_TRIGGERS.has(name) && 'runMutation' in ctx) {
     await scheduleCoalescedTick(ctx, caller.guildId);
+  }
+  if (
+    result.success &&
+    !isPreview &&
+    (name === 'response-set' || name === 'survey-close') &&
+    'runMutation' in ctx
+  ) {
+    const surveyId =
+      typeof input === 'object' && input !== null && 'surveyId' in input
+        ? String((input as { surveyId: unknown }).surveyId)
+        : null;
+    if (surveyId) {
+      await ctx.scheduler.runAfter(3000, internal.pollPosts.refreshSurvey, { surveyId });
+    }
   }
   return toConvex(result);
 }

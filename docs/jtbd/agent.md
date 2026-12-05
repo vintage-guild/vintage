@@ -64,8 +64,11 @@ Live checklist:
       everyone's.
 - [ ] With `insights-optin-set dms:true`, an officer's `insights-send` previews me as a recipient,
       and after Confirm I get one DM; without the opt-in I get none.
+- [ ] An officer can remove a wrong import and its findings with `run-delete` (preview, then
+      confirm), freeing its `run_key` to be imported again; already-sent runs refuse unless
+      `allowSent: true`.
 
-### J31 · Find out what I can do, for my rank
+### J77 · Find out what I can do, for my rank
 
 When I can't remember Random's commands, I want help inside Discord that shows what my rank can
 do, with examples, so I can get on with it without asking an officer.
@@ -100,3 +103,18 @@ Live checklist (https://vintageguild.gg/officers, signed in as an officer):
       Tonight shows the raid locked without a reload.
 - [ ] **Stop** (or Escape) on a long question ends it as "Stopped".
 - [ ] A page reload keeps the panel open and the conversation; **New chat** starts over.
+
+### J79 · Sign up with a character, spec, or role by asking
+
+When I want to sign up for a raid with a specific character, spec, or role without clicking
+through menus, I want to tell Random in plain words and confirm the signup it prepares, so my
+chosen character, spec, and role are recorded for that raid only.
+
+Live checklist:
+
+- [ ] `/vintage ask question: put me down as a tank on my warrior for <raid>` routes through as
+      my own change, reads `signup-suggest` and `character-list`, and replies with the character,
+      spec, and role plus **Change 1** (`signup-set: status accepted, spec …, role tank`) and
+      Confirm / Drop buttons; my signup has not changed yet.
+- [ ] Pressing Confirm updates the reply to "Done.", records the signup with that character, spec,
+      and role, and leaves the saved character's own spec and role unchanged.

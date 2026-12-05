@@ -4,7 +4,12 @@ import { type CommandClient, setCommandClient } from '../client';
 import { cleanup, mount, settle, shadowText } from '../test-helpers';
 import type { VintageCalendarDesk } from './calendar-desk';
 import type { VintageRaidForm, VintageScheduleForm } from './calendar-forms';
-import type { CalendarRaid, CalendarSchedule } from './calendar-shared';
+import {
+  type CalendarRaid,
+  type CalendarSchedule,
+  describeScheduleTimings,
+} from './calendar-shared';
+import type { CoordinatorDeskRaid } from './coordinator-desk';
 import './calendar-desk';
 
 let restore: CommandClient | undefined;
@@ -16,7 +21,11 @@ afterEach(() => {
 
 function useClient(run: (name: string, input: unknown, token?: string) => CommandResult) {
   const client: CommandClient = {
-    read: vi.fn(),
+    // The raid and schedule forms load the raid-type dropdown (#418) on connect.
+    read: vi.fn(async () => ({
+      success: true,
+      data: { types: [] },
+    })) as unknown as CommandClient['read'],
     run: vi.fn(async (name: string, input?: unknown, options?: { confirmToken?: string }) =>
       run(name, input, options?.confirmToken),
     ) as CommandClient['run'],
@@ -61,9 +70,16 @@ const raid = (over: Partial<CalendarRaid> = {}): CalendarRaid => ({
   ...over,
 });
 
-async function desk(opts: { zone?: string; canEdit?: boolean; raids?: CalendarRaid[] } = {}) {
+async function desk(
+  opts: {
+    zone?: string;
+    canEdit?: boolean;
+    raids?: CalendarRaid[];
+    view?: 'agenda' | 'month';
+  } = {},
+) {
   const el = await mount<VintageCalendarDesk>(
-    `<vintage-calendar-desk time-zone="${opts.zone ?? 'America/New_York'}" ${opts.canEdit === false ? '' : 'can-edit'}></vintage-calendar-desk>`,
+    `<vintage-calendar-desk time-zone="${opts.zone ?? 'America/New_York'}" view="${opts.view ?? 'agenda'}" ${opts.canEdit === false ? '' : 'can-edit'}></vintage-calendar-desk>`,
   );
   el.now = NOW;
   el.schedules = [SCHEDULE];
@@ -139,25 +155,149 @@ describe('vintage-calendar-desk agenda', () => {
     expect(shadowText(el)).toContain('Raid leaders and officers change the calendar');
   });
 
-  it('switches to the month and back to the agenda on a raid', async () => {
-    const el = await desk();
+  it('opens on the month, and switches to the agenda and back', async () => {
+    const el = await mount<VintageCalendarDesk>(
+      '<vintage-calendar-desk can-edit></vintage-calendar-desk>',
+    );
+    el.now = NOW;
+    el.raids = [raid()];
+    await settle();
+    expect(el.view).toBe('month');
+    expect($(el, 'vintage-raid-month')).toBeTruthy();
+    expect($$(el, '.views button').map(text)).toEqual(['Month', 'Agenda']);
+    expect(button(el, 'Month')?.getAttribute('aria-pressed')).toBe('true');
+    button(el, 'Agenda')?.click();
+    await settle();
+    expect($(el, 'vintage-raid-month')).toBeNull();
+    expect($(el, '#raid-r1')).toBeTruthy();
     button(el, 'Month')?.click();
     await settle();
+    expect($(el, 'vintage-raid-month')).toBeTruthy();
+  });
+
+  it('adds a one-off on the day whose + was pressed', async () => {
+    useClient(() => ({ success: true, data: {} }));
+    const el = await desk({ view: 'month' });
     const month = $(el, 'vintage-raid-month');
-    expect(month).toBeTruthy();
-    expect(button(el, 'Month')?.getAttribute('aria-pressed')).toBe('true');
+    // From today on (Mon 26 Oct in New York); none before it.
+    expect(month.getAttribute('add-from')).toBe('2026-10-26');
+    expect(month.shadowRoot?.querySelector('[data-add="2026-10-25"]')).toBeNull();
+    month.shadowRoot?.querySelector<HTMLElement>('[data-add="2026-10-30"]')?.click();
+    await settle();
+    const form = $<VintageRaidForm>(el, 'vintage-raid-form');
+    expect(form.raid).toBeNull();
+    expect(form.date).toBe('2026-10-30');
+    expect(form.shadowRoot?.querySelector<HTMLInputElement>('#date')?.value).toBe('2026-10-30');
+    // Another day's + moves the open form to that date.
+    month.shadowRoot?.querySelector<HTMLElement>('[data-add="2026-10-31"]')?.click();
+    await settle();
+    expect(form.date).toBe('2026-10-31');
+  });
+
+  it('shows no + to anyone who can’t change the calendar', async () => {
+    const el = await desk({ view: 'month', canEdit: false });
+    const month = $(el, 'vintage-raid-month');
+    expect(month.getAttribute('add-from')).toBe('');
+    expect(month.shadowRoot?.querySelectorAll('.add')).toHaveLength(0);
+  });
+
+  it('opens a card for a raid chosen in the month, with its buttons, until Close', async () => {
+    const el = await desk({ view: 'month' });
+    const month = $(el, 'vintage-raid-month');
+    expect($(el, '.picked')).toBeNull();
     month.shadowRoot?.querySelector<HTMLElement>('[aria-label="Next month"]')?.click();
     await settle();
     month.shadowRoot?.querySelector<HTMLElement>('[data-raid="r1"]')?.click();
     await settle();
-    expect(el.view).toBe('agenda');
-    expect($(el, '#raid-r1')).toBeTruthy();
+    expect(el.view).toBe('month');
+    const card = $(el, '.picked');
+    expect(card?.querySelectorAll('.raid')).toHaveLength(1);
+    expect(text(card?.querySelector('h4'))).toMatch(/Wednesday, November 4/);
+    expect(text(card?.querySelector('.raid'))).toContain('40-player Onyxia');
+    const labels = [...(card?.querySelectorAll('button') ?? [])].map(text);
+    expect(labels).toEqual(expect.arrayContaining(['Edit', 'Cancel', 'Close']));
+    [...(card?.querySelectorAll('button') ?? [])].find((b) => text(b) === 'Edit')?.click();
+    await settle();
+    expect($(el, 'vintage-raid-form')).toBeTruthy();
+    [...(card?.querySelectorAll('button') ?? [])].find((b) => text(b) === 'Close')?.click();
+    await settle();
+    expect($(el, '.picked')).toBeNull();
+    expect($(el, 'vintage-raid-month')).toBeTruthy();
   });
 
   it('says what to do when nothing is coming up', async () => {
     const el = await desk({ raids: [] });
     expect($(el, 'h2').textContent).toBe('No raids coming up');
-    expect(text($(el, '.agenda'))).toContain('Create raids now');
+    expect(text($(el, '.agenda'))).toContain('No raids in the next 90 days.');
+  });
+});
+
+describe('vintage-calendar-desk with Vintage’s progress', () => {
+  const bot = (over: Partial<CoordinatorDeskRaid> = {}): CoordinatorDeskRaid => ({
+    eventId: 'r1',
+    name: 'Raid night',
+    startsAt: Date.UTC(2026, 10, 5, 1),
+    status: 'open',
+    done: [
+      { rule: 'post', status: 'sent', at: 1 },
+      { rule: 'dm-24h', status: 'sent', at: 2 },
+      { rule: 'dm-24h', status: 'sent', at: 3 },
+      { rule: 'remind-72h', status: 'skipped', at: 4 },
+    ],
+    dueNow: ['lock'],
+    waiting: [
+      { memberId: 'm1', displayName: 'Aeryn' },
+      { memberId: 'm2', displayName: 'Borin' },
+    ],
+    ...over,
+  });
+
+  it('shows what Vintage did, what is due, and who hasn’t answered on the raid’s row', async () => {
+    const el = await desk({
+      raids: [raid(), raid({ id: 'r2', startsAt: Date.UTC(2026, 10, 6, 1) })],
+    });
+    el.bot = [bot()];
+    await settle();
+    const [first, second] = $$(el, '.raid');
+    expect(text(first?.querySelector('dl.bot'))).toBe(
+      'Vintage did Posted the signups, Sent reminder DMs ×2 (24 hours before) Due now Lock the roster Hasn’t answered 2: Aeryn, Borin',
+    );
+    expect(second?.querySelector('dl.bot')).toBeNull();
+    el.bot = [bot({ done: [], dueNow: [], waiting: [] })];
+    await settle();
+    expect(text($(el, 'dl.bot'))).toBe('Vintage did Nothing yet Hasn’t answered Nobody');
+  });
+
+  it('replaces a signup post only once Vintage has posted one', async () => {
+    const client = useClient(() => ({ success: true }));
+    const el = await desk({
+      raids: [raid(), raid({ id: 'r2', startsAt: Date.UTC(2026, 10, 6, 1) })],
+    });
+    el.bot = [bot(), bot({ eventId: 'r2', done: [] })];
+    await settle();
+    const replace = $$(el, 'button').filter(
+      (b) => b.textContent?.trim() === 'Replace the signup post',
+    ) as HTMLButtonElement[];
+    expect(replace.map((b) => b.disabled)).toEqual([false, true]);
+    const changed = vi.fn();
+    el.addEventListener('calendar-changed', changed);
+    replace[0]?.click();
+    await vi.waitFor(() =>
+      expect(client.run).toHaveBeenCalledWith('coordinator-repost', { eventId: 'r1' }),
+    );
+    await settle();
+    expect(text($(el, '.status'))).toBe(
+      'A fresh signup post for Raid night goes out on the next check. Signups are kept',
+    );
+    expect(changed).toHaveBeenCalled();
+  });
+
+  it('leaves the button off without can-edit', async () => {
+    const el = await desk({ canEdit: false });
+    el.bot = [bot()];
+    await settle();
+    expect($(el, 'dl.bot')).toBeTruthy();
+    expect(button(el, 'Replace the signup post')).toBeUndefined();
   });
 });
 
@@ -203,11 +343,180 @@ describe('vintage-calendar-desk actions', () => {
     expect(client.run).toHaveBeenCalledTimes(1);
   });
 
+  it('deletes a cancelled raid from its trash button in the month, through the confirm', async () => {
+    const client = useClient((_name, _input, token) =>
+      token
+        ? { success: true, data: { deleted: {}, signups: 3 } }
+        : { success: true, data: { preview: { signups: 3 }, confirmToken: 't1' } },
+    );
+    const gone = raid({ id: 'r2', status: 'cancelled', startsAt: Date.UTC(2026, 10, 6, 1) });
+    const el = await desk({ view: 'month', raids: [raid(), gone] });
+    const month = $(el, 'vintage-raid-month') as HTMLElement;
+    month.shadowRoot?.querySelector<HTMLElement>('[aria-label="Next month"]')?.click();
+    await settle();
+    expect(month.shadowRoot?.querySelectorAll('.delete')).toHaveLength(1);
+    const changed = vi.fn();
+    el.addEventListener('calendar-changed', changed);
+    month.shadowRoot?.querySelector<HTMLButtonElement>('[data-delete="r2"]')?.click();
+    await vi.waitFor(() => expect($(el, '.confirm')).toBeTruthy());
+    expect(client.run).toHaveBeenCalledWith('raid-delete', { eventId: 'r2' });
+    expect(text($(el, '#cal-confirm'))).toBe('Delete Raid night?');
+    expect(text($(el, '.confirm'))).toContain('Its 3 signups go with it. This can’t be undone.');
+    await settle();
+    expect(el.shadowRoot?.activeElement?.textContent?.trim()).toBe('Delete the raid');
+    button(el, 'Delete the raid')?.click();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(client.run).toHaveBeenLastCalledWith(
+      'raid-delete',
+      { eventId: 'r2' },
+      { confirmToken: 't1' },
+    );
+    await settle();
+    expect(text($(el, '.status'))).toBe('Deleted Raid night');
+  });
+
+  it('shows no trash buttons without can-edit, and says why a fresh cancel waits', async () => {
+    const gone = raid({ id: 'r2', status: 'cancelled', startsAt: Date.UTC(2026, 10, 6, 1) });
+    const readOnly = await desk({ view: 'month', canEdit: false, raids: [gone] });
+    const month = $(readOnly, 'vintage-raid-month') as HTMLElement;
+    month.shadowRoot?.querySelector<HTMLElement>('[aria-label="Next month"]')?.click();
+    await settle();
+    expect(month.shadowRoot?.querySelector('[data-raid="r2"]')).toBeTruthy();
+    expect(month.shadowRoot?.querySelectorAll('.delete')).toHaveLength(0);
+
+    useClient(() => ({
+      success: false,
+      error: {
+        code: 'RAID_JUST_CANCELLED',
+        message: 'This raid was cancelled a moment ago',
+        suggestion: 'Try again in 10 minutes, once Discord shows it as cancelled',
+      },
+    }));
+    const el = await desk({ view: 'month', raids: [gone] });
+    await el.deleteRaid('r2');
+    await settle();
+    expect($(el, '.confirm')).toBeNull();
+    expect(text($(el, '.error'))).toContain('This raid was cancelled a moment ago');
+  });
+
+  it('previews a schedule delete, then deletes with the token', async () => {
+    const client = useClient((_name, _input, token) =>
+      token
+        ? { success: true, data: { deleted: { name: 'Raid night' }, cancelled: 2 } }
+        : { success: true, data: { preview: { raids: 2 }, confirmToken: 't1' } },
+    );
+    const el = await desk();
+    const changed = vi.fn();
+    el.addEventListener('calendar-changed', changed);
+    button(el, 'Delete')?.click();
+    await vi.waitFor(() => expect($(el, '.confirm')).toBeTruthy());
+    expect(text($(el, '.confirm'))).toContain('2 upcoming raids will be cancelled');
+    await settle();
+    expect(el.shadowRoot?.activeElement?.textContent?.trim()).toBe('Delete the recurring event');
+    expect(changed).not.toHaveBeenCalled();
+    button(el, 'Delete the recurring event')?.click();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(client.run).toHaveBeenLastCalledWith(
+      'schedule-delete',
+      { scheduleId: 's1', deletePastRaids: false },
+      { confirmToken: 't1' },
+    );
+    await settle();
+    expect(text($(el, '.status'))).toBe('Deleted Raid night');
+  });
+
+  it('offers to also delete past raids, and reports how many it deleted', async () => {
+    const client = useClient((_name, _input, token) =>
+      token
+        ? {
+            success: true,
+            data: { deleted: { name: 'Raid night' }, cancelled: 1, deletedPastRaids: 3 },
+          }
+        : { success: true, data: { preview: { raids: 1, pastRaids: 3 }, confirmToken: 't1' } },
+    );
+    const el = await desk();
+    button(el, 'Delete')?.click();
+    await vi.waitFor(() => expect($(el, '.confirm')).toBeTruthy());
+    expect(text($(el, '.confirm'))).toContain('It has 3 past raids, kept for history');
+    const checkbox = $<HTMLInputElement>(el, '.past-raids-toggle input');
+    expect(checkbox).toBeTruthy();
+    checkbox.click();
+    await settle();
+    expect(text($(el, '.confirm'))).toContain('3 past raids will be deleted too');
+    button(el, 'Delete the recurring event')?.click();
+    await vi.waitFor(() => expect(text($(el, '.status'))).toContain('Deleted'));
+    expect(client.run).toHaveBeenLastCalledWith(
+      'schedule-delete',
+      { scheduleId: 's1', deletePastRaids: true },
+      { confirmToken: 't1' },
+    );
+    expect(text($(el, '.status'))).toBe('Deleted Raid night and 3 past raids');
+  });
+
+  it('keeps the schedule when the officer backs out', async () => {
+    const client = useClient(() => ({
+      success: true,
+      data: { preview: { raids: 0 }, confirmToken: 't' },
+    }));
+    const el = await desk();
+    await el.deleteSchedule('s1');
+    await settle();
+    expect(text($(el, '.confirm'))).toContain('It has no upcoming raids');
+    button(el, 'Keep it')?.click();
+    await settle();
+    expect($(el, '.confirm')).toBeNull();
+    expect(client.run).toHaveBeenCalledTimes(1);
+  });
+
   it('creates raids now and says how many', async () => {
     useClient(() => ({ success: true, data: { created: [{}, {}] } }));
     const el = await desk();
     button(el, 'Create raids now')?.click();
     await vi.waitFor(() => expect(text($(el, '.status'))).toBe('Created 2 raids'));
+  });
+
+  it('opens a new recurring event’s raids before the calendar reloads', async () => {
+    const client = useClient((name) =>
+      name === 'schedule-create'
+        ? { success: true, data: { id: 's2', name: 'Wednesday Raid Night' } }
+        : { success: true, data: { created: [{}] } },
+    );
+    const el = await desk();
+    const changed = vi.fn(() =>
+      expect(client.run).toHaveBeenLastCalledWith('schedule-materialize', { scheduleId: 's2' }),
+    );
+    el.addEventListener('calendar-changed', changed);
+    await el.save({ command: 'schedule-create', input: { name: 'Wednesday Raid Night' } });
+    expect(changed).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(text($(el, '.status'))).toBe('Recurring event added with 1 raid on the calendar');
+  });
+
+  it('keeps the usual message when the signup window has no raids yet', async () => {
+    useClient((name) =>
+      name === 'schedule-create'
+        ? { success: true, data: { id: 's2' } }
+        : { success: true, data: { created: [] } },
+    );
+    const el = await desk();
+    await el.save({ command: 'schedule-create', input: { name: 'Raid night' } });
+    await settle();
+    expect(text($(el, '.status'))).toBe('Recurring event added. Its raids show here 90 days ahead');
+  });
+
+  it('opens raids on resume but not on pause', async () => {
+    const client = useClient((name) =>
+      name === 'schedule-update'
+        ? { success: true, data: {} }
+        : { success: true, data: { created: [{}, {}] } },
+    );
+    const el = await desk();
+    await el.setActive('s1', false);
+    expect(client.run).toHaveBeenCalledTimes(1);
+    await el.setActive('s1', true);
+    expect(client.run).toHaveBeenLastCalledWith('schedule-materialize', { scheduleId: 's1' });
+    await settle();
+    expect(text($(el, '.status'))).toBe('Raid night resumed with 2 raids on the calendar');
   });
 
   it('shows the server’s refusal with what to do', async () => {
@@ -227,7 +536,7 @@ describe('vintage-calendar-desk actions', () => {
     );
   });
 
-  it('runs a moved raid through raid-reschedule and closes the form', async () => {
+  it('runs a moved raid through raid-update and closes the form', async () => {
     const client = useClient(() => ({ success: true, data: {} }));
     const el = await desk();
     button(el, 'Edit')?.click();
@@ -238,7 +547,7 @@ describe('vintage-calendar-desk actions', () => {
     form.time = '21:00';
     form.shadowRoot?.querySelector('form')?.requestSubmit();
     await vi.waitFor(() =>
-      expect(client.run).toHaveBeenCalledWith('raid-reschedule', {
+      expect(client.run).toHaveBeenCalledWith('raid-update', {
         eventId: 'r1',
         startsAt: Date.UTC(2026, 10, 5, 2),
       }),
@@ -247,8 +556,8 @@ describe('vintage-calendar-desk actions', () => {
     expect($(el, 'vintage-raid-form')).toBeNull();
   });
 
-  it("edits a raid's notes alone, sends only what changed, and refuses no change", async () => {
-    const el = await desk({ raids: [raid({ notes: 'Flasks.' })] });
+  it("edits a raid's notes, size, and comp targets through raid-update, sending only what changed", async () => {
+    const el = await desk({ raids: [raid({ notes: 'Flasks.', size: 40, roleTargets: null })] });
     button(el, 'Edit')?.click();
     await settle();
     const form = $<VintageRaidForm>(el, 'vintage-raid-form');
@@ -257,6 +566,11 @@ describe('vintage-calendar-desk actions', () => {
     const box = form.shadowRoot?.querySelector<HTMLTextAreaElement>('textarea#notes');
     expect(box?.value).toBe('Flasks.');
     expect(box?.maxLength).toBe(500);
+    // Kind is fixed on edit; for a raid, size comes from the raid-type dropdown (#418), not a
+    // manual select, but setSize() still works underneath it.
+    expect(form.shadowRoot?.querySelector('select#kind')).toBeNull();
+    expect(form.shadowRoot?.querySelector('select#size')).toBeNull();
+    expect(form.shadowRoot?.querySelector('vintage-raid-type-select')).not.toBeNull();
     const send = () => form.shadowRoot?.querySelector('form')?.requestSubmit();
     send();
     expect(submitted).not.toHaveBeenCalled();
@@ -265,16 +579,85 @@ describe('vintage-calendar-desk actions', () => {
     box!.dispatchEvent(new Event('input'));
     send();
     expect(submitted).toHaveBeenLastCalledWith({
-      command: 'raid-reschedule',
+      command: 'raid-update',
       input: { eventId: 'r1', notes: 'Flasks and fire resist.\n\nOn at 7:45.' },
     });
     // An emptied box clears them.
     form.notes = ' ';
     send();
     expect(submitted).toHaveBeenLastCalledWith({
-      command: 'raid-reschedule',
+      command: 'raid-update',
       input: { eventId: 'r1', notes: null },
     });
+    // Changing size and comp sends size + roleTargets.
+    form.notes = 'Flasks.';
+    form.setSize(20);
+    form.setCount('tanks', 2);
+    form.setCount('healers', 6);
+    form.setSplitCount('melee', 6);
+    form.setSplitCount('ranged', 6);
+    send();
+    expect(submitted).toHaveBeenLastCalledWith({
+      command: 'raid-update',
+      input: {
+        eventId: 'r1',
+        size: 20,
+        roleTargets: { tank: 2, healer: 6, melee: 6, ranged: 6 },
+      },
+    });
+  });
+
+  it("edits a dungeon's instance through raid-update, and refuses to clear it", async () => {
+    const el = await desk({
+      raids: [raid({ kind: 'dungeon', size: 5, instance: "Onyxia's Lair" })],
+    });
+    button(el, 'Edit')?.click();
+    await settle();
+    const form = $<VintageRaidForm>(el, 'vintage-raid-form');
+    const submitted = vi.fn();
+    form.addEventListener('form-submit', (e) => submitted((e as CustomEvent).detail));
+    const box = form.shadowRoot?.querySelector<HTMLInputElement>('input#instance');
+    expect(box?.value).toBe("Onyxia's Lair");
+    const send = () => form.shadowRoot?.querySelector('form')?.requestSubmit();
+
+    box!.value = 'Blackwing Lair';
+    box!.dispatchEvent(new Event('input'));
+    send();
+    expect(submitted).toHaveBeenLastCalledWith({
+      command: 'raid-update',
+      input: { eventId: 'r1', instance: 'Blackwing Lair' },
+    });
+
+    box!.value = '';
+    box!.dispatchEvent(new Event('input'));
+    send();
+    expect(form.problem).toBe('Say which instance it runs.');
+  });
+
+  it('renames a raid through raid-update, and refuses a blank name', async () => {
+    const el = await desk();
+    button(el, 'Edit')?.click();
+    await settle();
+    const form = $<VintageRaidForm>(el, 'vintage-raid-form');
+    const submitted = vi.fn();
+    form.addEventListener('form-submit', (e) => submitted((e as CustomEvent).detail));
+    const box = form.shadowRoot?.querySelector<HTMLInputElement>('input#name');
+    expect(box?.value).toBe('Raid night');
+    const send = () => form.shadowRoot?.querySelector('form')?.requestSubmit();
+
+    box!.value = '  Ony and pizza  ';
+    box!.dispatchEvent(new Event('input'));
+    send();
+    expect(submitted).toHaveBeenLastCalledWith({
+      command: 'raid-update',
+      input: { eventId: 'r1', name: 'Ony and pizza' },
+    });
+
+    box!.value = ' ';
+    box!.dispatchEvent(new Event('input'));
+    send();
+    expect(form.problem).toBe('Give the raid a name.');
+    expect(submitted).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -290,10 +673,19 @@ describe('vintage-schedule-form', () => {
   }
   const submit = (f: VintageScheduleForm) => f.shadowRoot?.querySelector('form')?.requestSubmit();
 
+  it('starts a new schedule on Monday and Wednesday at 20:00 for three hours', async () => {
+    const { f } = await form(null);
+    expect(f.weekdays).toEqual(['mon', 'wed']);
+    expect(f.time).toBe('20:00');
+    expect(f.durationMinutes).toBe(180);
+  });
+
   it('asks for a raid night before adding a schedule', async () => {
     const { f, submitted } = await form(null);
     f.name = 'Raid night';
     f.instance = 'Molten Core';
+    f.toggleDay('mon', false);
+    f.toggleDay('wed', false);
     submit(f);
     await settle();
     expect(submitted).not.toHaveBeenCalled();
@@ -307,8 +699,8 @@ describe('vintage-schedule-form', () => {
     expect(f.zone).toBe('America/New_York');
     f.name = 'Raid night';
     f.instance = 'Molten Core';
+    f.toggleDay('wed', false);
     f.toggleDay('thu', true);
-    f.toggleDay('tue', true);
     f.reminders = '24, 72';
     submit(f);
     expect(submitted).toHaveBeenCalledWith({
@@ -317,18 +709,109 @@ describe('vintage-schedule-form', () => {
         name: 'Raid night',
         instance: 'Molten Core',
         kind: 'raid',
+        access: 'guild',
         size: 40,
         roleTargets: null,
-        weekdays: ['tue', 'thu'],
+        weekdays: ['mon', 'thu'],
         time: '20:00',
         timeZone: 'America/New_York',
+        startDate: '2026-10-26',
+        endDate: null,
         durationMinutes: 180,
         leadDays: 7,
         lockHours: 2,
         reminderHours: [72, 24],
+        digestHours: 12,
         notes: null,
       },
     });
+  });
+
+  it('starts a new schedule today and lets the officer give it an end date', async () => {
+    const { f, submitted } = await form(null);
+    expect(f.startDate).toBe('2026-10-26');
+    expect(f.endsNever).toBe(true);
+    f.name = 'Raid night';
+    f.instance = 'Molten Core';
+    f.setEndsNever(false);
+    expect(f.endDate).toBe('2026-10-26'); // Filled in from the start date.
+    f.set('endDate', '2026-12-31');
+    submit(f);
+    expect(submitted).toHaveBeenLastCalledWith({
+      command: 'schedule-create',
+      input: expect.objectContaining({ startDate: '2026-10-26', endDate: '2026-12-31' }),
+    });
+  });
+
+  it('refuses an end date before the start date', async () => {
+    const { f, submitted } = await form(null);
+    f.name = 'Raid night';
+    f.instance = 'Molten Core';
+    f.set('startDate', '2026-12-01');
+    f.setEndsNever(false);
+    f.set('endDate', '2026-11-01');
+    submit(f);
+    expect(f.problem).toBe('The end date is before the start date.');
+    expect(submitted).not.toHaveBeenCalled();
+  });
+
+  it('edits a schedule to add an end date, and only that', async () => {
+    const { f, submitted } = await form(SCHEDULE);
+    expect(f.endsNever).toBe(true);
+    f.setEndsNever(false);
+    f.set('endDate', '2026-12-31');
+    submit(f);
+    expect(submitted).toHaveBeenCalledWith({
+      command: 'schedule-update',
+      input: { scheduleId: 's1', endDate: '2026-12-31' },
+    });
+  });
+
+  it('edits a schedule back to running indefinitely', async () => {
+    const { f, submitted } = await form({
+      ...SCHEDULE,
+      recurrence: { ...SCHEDULE.recurrence, endDate: '2026-12-31' },
+    });
+    expect(f.endsNever).toBe(false);
+    expect(f.endDate).toBe('2026-12-31');
+    f.setEndsNever(true);
+    submit(f);
+    expect(submitted).toHaveBeenCalledWith({
+      command: 'schedule-update',
+      input: { scheduleId: 's1', endDate: null },
+    });
+  });
+
+  it('says when the roster goes to the leads in the schedule summary', () => {
+    expect(describeScheduleTimings(SCHEDULE)).toBe(
+      'Signups post 7 days ahead and lock 2h before; reminders at 72h and 24h; roster to leads at 12h',
+    );
+    expect(
+      describeScheduleTimings({ ...SCHEDULE, timings: { ...SCHEDULE.timings, digestHours: 6 } }),
+    ).toContain('roster to leads at 6h');
+  });
+
+  it('edits when the roster goes to the leads, and only that', async () => {
+    const { f, submitted } = await form(SCHEDULE);
+    expect(f.shadowRoot?.querySelector<HTMLInputElement>('input#roster')?.value).toBe('12');
+    f.digestHours = 8;
+    submit(f);
+    expect(submitted).toHaveBeenCalledWith({
+      command: 'schedule-update',
+      input: { scheduleId: 's1', digestHours: 8 },
+    });
+  });
+
+  it('asks for the roster to go to the leads before signups lock', async () => {
+    const { f, submitted } = await form(SCHEDULE);
+    f.lockHours = 6;
+    f.digestHours = 4;
+    submit(f);
+    await settle();
+    expect(submitted).not.toHaveBeenCalled();
+    expect(text(f.shadowRoot?.querySelector('.status') as Element)).toBe(
+      'Send the roster to leads at or before signups lock.',
+    );
   });
 
   it("edits a schedule's default notes, and only those", async () => {
@@ -368,14 +851,15 @@ describe('vintage-schedule-form', () => {
     });
   });
 
-  it('pre-fills the comp from the kind and size, and follows them until a count is typed', async () => {
+  it('pre-fills tanks and healers, keeps melee and ranged blank until set, and follows size', async () => {
     const { f, submitted } = await form(null);
-    expect([f.tanks, f.healers, f.dps]).toEqual([4, 10, 26]);
+    expect([f.tanks, f.healers, f.melee, f.ranged]).toEqual([4, 10, null, null]);
     f.setKind('dungeon');
     expect(f.size).toBe(5);
-    expect([f.tanks, f.healers, f.dps]).toEqual([1, 1, 3]);
+    expect([f.tanks, f.healers, f.melee, f.ranged]).toEqual([1, 1, null, null]);
     await settle();
-    expect(f.shadowRoot?.querySelector<HTMLInputElement>('#dps')?.value).toBe('3');
+    expect(f.shadowRoot?.querySelector<HTMLInputElement>('#melee')?.value).toBe('');
+    expect(f.shadowRoot?.querySelector<HTMLInputElement>('#ranged')?.value).toBe('');
     expect(text(f.shadowRoot?.querySelector('.counts-note') as Element)).toContain(
       '5-player dungeon',
     );
@@ -386,25 +870,33 @@ describe('vintage-schedule-form', () => {
     // The usual comp goes out as null, so it keeps following the kind's default.
     expect(submitted).toHaveBeenLastCalledWith({
       command: 'schedule-create',
-      input: expect.objectContaining({ kind: 'dungeon', size: 5, roleTargets: null }),
+      input: expect.objectContaining({
+        kind: 'dungeon',
+        access: 'guild',
+        size: 5,
+        roleTargets: null,
+      }),
     });
 
     f.setKind('battleground');
     f.setSize(15);
-    expect([f.tanks, f.healers, f.dps]).toEqual([0, 3, 12]);
+    expect([f.tanks, f.healers, f.melee, f.ranged]).toEqual([0, 3, null, null]);
     f.setCount('healers', 4);
+    f.setSplitCount('melee', 6);
+    f.setSplitCount('ranged', 6);
     f.setSize(10);
-    expect([f.tanks, f.healers, f.dps]).toEqual([0, 4, 12]);
+    expect([f.tanks, f.healers, f.melee, f.ranged]).toEqual([0, 4, 6, 6]);
     submit(f);
     expect(f.problem).toBe('The counts add up to more than 10 players.');
-    f.setCount('dps', 6);
+    f.setSplitCount('melee', 3);
+    f.setSplitCount('ranged', 3);
     submit(f);
     expect(submitted).toHaveBeenLastCalledWith({
       command: 'schedule-create',
       input: expect.objectContaining({
         kind: 'battleground',
         size: 10,
-        roleTargets: { tank: 0, healer: 4, dps: 6 },
+        roleTargets: { tank: 0, healer: 4, melee: 3, ranged: 3 },
       }),
     });
   });
@@ -430,7 +922,7 @@ describe('vintage-schedule-form', () => {
     expect(submitted).not.toHaveBeenCalled();
   });
 
-  it('edits a schedule’s kind and its own counts', async () => {
+  it('edits a schedule’s kind, split/legacy counts, and Open to pugs access', async () => {
     const { f, submitted } = await form({
       ...SCHEDULE,
       kind: 'dungeon',
@@ -438,14 +930,40 @@ describe('vintage-schedule-form', () => {
       roleTargets: { tank: 1, healer: 2, dps: 2 },
     });
     expect(f.kind).toBe('dungeon');
-    expect([f.tanks, f.healers, f.dps]).toEqual([1, 2, 2]);
+    // Legacy DPS-only targets keep melee and ranged blank until the officer sets them.
+    expect([f.tanks, f.healers, f.melee, f.ranged]).toEqual([1, 2, null, null]);
+    // Saving with only access changed preserves the legacy roleTargets without sending it.
+    f.setAccess(true);
+    submit(f);
+    expect(submitted).toHaveBeenLastCalledWith({
+      command: 'schedule-update',
+      input: { scheduleId: 's1', access: 'open' },
+    });
+    f.setAccess(false);
     f.setCount('healers', 1);
-    f.setCount('dps', 3);
     submit(f);
     // Back to the dungeon's usual 1/1/3: stored as null, the kind's default.
-    expect(submitted).toHaveBeenCalledWith({
+    expect(submitted).toHaveBeenLastCalledWith({
       command: 'schedule-update',
       input: { scheduleId: 's1', roleTargets: null },
+    });
+
+    // Loading a schedule with split melee/ranged targets pre-fills both boxes.
+    const split = await form({
+      ...SCHEDULE,
+      access: 'open',
+      kind: 'raid',
+      size: 20,
+      roleTargets: { tank: 2, healer: 5, melee: 6, ranged: 7 },
+    });
+    expect(split.f.access).toBe('open');
+    expect([split.f.tanks, split.f.healers, split.f.melee, split.f.ranged]).toEqual([2, 5, 6, 7]);
+    split.f.setSplitCount('melee', 7);
+    split.f.setSplitCount('ranged', 6);
+    submit(split.f);
+    expect(split.submitted).toHaveBeenLastCalledWith({
+      command: 'schedule-update',
+      input: { scheduleId: 's1', roleTargets: { tank: 2, healer: 5, melee: 7, ranged: 6 } },
     });
   });
 });
@@ -469,7 +987,7 @@ describe('vintage-raid-form', () => {
     expect(f.problem).toContain('already passed');
   });
 
-  it('adds a one-off dungeon with its kind and counts', async () => {
+  it('adds a one-off dungeon with its kind, split counts, and Open to pugs', async () => {
     const el = await desk();
     el.openRaid(null);
     await settle();
@@ -479,7 +997,9 @@ describe('vintage-raid-form', () => {
     f.setKind('dungeon');
     f.setCount('tanks', 1);
     f.setCount('healers', 1);
-    f.setCount('dps', 2);
+    f.setSplitCount('melee', 1);
+    f.setSplitCount('ranged', 1);
+    f.setAccess(true);
     Object.assign(f, {
       name: 'Cathedral run',
       instance: 'Scarlet Monastery',
@@ -493,8 +1013,9 @@ describe('vintage-raid-form', () => {
       command: 'raid-create',
       input: expect.objectContaining({
         kind: 'dungeon',
+        access: 'open',
         size: 5,
-        roleTargets: { tank: 1, healer: 1, dps: 2 },
+        roleTargets: { tank: 1, healer: 1, melee: 1, ranged: 1 },
       }),
     });
   });
@@ -553,7 +1074,9 @@ describe('vintage-raid-form', () => {
     el.openRaid(null);
     await settle();
     const f = $<VintageRaidForm>(el, 'vintage-raid-form');
-    expect(f.shadowRoot?.querySelector<HTMLSelectElement>('#size')?.value).toBe('40');
+    // Default kind is "raid", so size comes from the raid-type dropdown (#418), not a select.
+    expect(f.shadowRoot?.querySelector<HTMLSelectElement>('#size')).toBeNull();
+    expect(f.shadowRoot?.querySelector('vintage-raid-type-select')).not.toBeNull();
     expect(f.shadowRoot?.querySelector<HTMLSelectElement>('#kind')?.value).toBe('raid');
     el.openSchedule({ ...SCHEDULE, kind: 'dungeon', size: 5 });
     await settle();

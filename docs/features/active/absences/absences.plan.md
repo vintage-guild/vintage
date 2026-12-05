@@ -131,7 +131,7 @@ button on that raid's post, which is up a week ahead.
 - Events: `absence-changed` on add, weekly-set and remove. Nothing subscribes yet; the
   coordinator reads absences on each tick, as it reads signups.
 - The guild clock moves from apps/api into raids (`domain/clock.ts`: the first active
-  schedule's zone, else the first schedule's, else New York) as a shared pure resolver that
+  schedule's zone, else the first schedule's, else Chicago) as a shared pure resolver that
   apps/api and apps/web both call (Bloodfen, 2026-11-20). Commands need it to read "today" and
   stamp `timeZone`.
 
@@ -250,8 +250,8 @@ Added to [raid-night.md](../../../jtbd/raid-night.md) when the work lands.
 
 - **J50 · Mark myself absent before the raids are up.** Cade picks Dec 3 to Dec 7 on the
   Absences calendar with "work trip". The Wednesday and Thursday raids get posted later: he
-  shows as absent on both (the card's absent count and Roster's Absent section), no T-72h ping,
-  no T-30h DM, and the digest has "Absent (1): Cade (work trip)".
+  shows as absent on both (the card's absent count and Roster's Absent section), no reminder ping,
+  no T-24h DM, and the digest has "Absent (1): Cade (work trip)".
 - **J51 · A night I can never make.** Dara sets Wednesday as absent with `/random absence
   weekly`. Every Wednesday raid shows her absent and leaves her alone; Thursdays still remind
   her. She clears it and the next Wednesday reminds her again.

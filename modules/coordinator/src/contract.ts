@@ -27,12 +27,6 @@ export interface CoordinatorConfig {
   /** DM non-responders at the last reminder. Members can still opt out in their prefs. */
   dmReminders: boolean;
   /**
-   * Discord role ids the channel reminder pings instead of each non-responder. Empty: ping the
-   * non-responders by name (the default). With roles, the reminder still lists who hasn't
-   * answered, as plain names that don't notify.
-   */
-  reminderRoleIds: string[];
-  /**
    * Only non-responders with one of these ranks get the reminder DM; null DMs every
    * non-responder (the default). `['officer']` keeps DMs to officers while testing.
    */
@@ -44,6 +38,18 @@ export interface CoordinatorConfig {
   serverEvents: boolean;
   /** Post the weekly roster and recruitment check to the ops channel (Mondays from 16:00 UTC). Off until an officer turns it on. */
   weeklyAssessment: boolean;
+  /** Open a short anonymous feedback survey when a raid completes (#65). Off by default. */
+  postRaidFeedbackSurvey: boolean;
+  /**
+   * Once the leads get the party draft, DM everyone signed up as Tentative to ask whether they
+   * can make it, with buttons that update their signup. Off until an officer turns it on.
+   */
+  tentativeCheck: boolean;
+  /**
+   * Keep one "This week's raids" post in the signup channel, edited in place, with a My signups
+   * button. Off until an officer turns it on.
+   */
+  weekPost: boolean;
   /** Paused: ticks do nothing until resumed. */
   paused: boolean;
   updatedAt: number;
@@ -65,17 +71,20 @@ export function defaultConfig(guildId: string): CoordinatorConfig {
     opsChannelId: null,
     expectedRanks: [...DEFAULT_EXPECTED_RANKS],
     dmReminders: true,
-    reminderRoleIds: [],
     dmRanks: null,
     serverEvents: false,
     weeklyAssessment: false,
+    postRaidFeedbackSurvey: false,
+    tentativeCheck: false,
+    weekPost: false,
     paused: false,
     updatedAt: 0,
   };
 }
 
 /**
- * What triggered an action: `post`, `remind-72h`, `dm-24h`, `digest`, `lock`, `final-roster`,
+ * What triggered an action: `post`, `remind-72h`, `dm-24h`, `digest`, `tentative-check`,
+ * `tentative-answer` (logged when the member answers that DM), `lock`, `final-roster`,
  * `import-string`, `server-event`, `server-event-cancel`, or `raid-summary`. Together with the event and target it is the idempotency key.
  */
 export type CoordinatorRule = string;
@@ -116,6 +125,32 @@ export const COORDINATOR_COMMANDS = [
   'addon-import-get',
 ] as const;
 export type CoordinatorCommandName = (typeof COORDINATOR_COMMANDS)[number];
+
+/**
+ * The tentative-check DM's buttons: `tentative-check:<eventId>:<answer>`. `yes` answers Going,
+ * `no` answers Absent, and `unsure` leaves the signup Tentative (apps/api/src/discord-tentative.ts).
+ */
+export const TENTATIVE_CHECK_PREFIX = 'tentative-check';
+/** The log rule for a member's answer to the tentative-check DM; its detail says what they chose. */
+export const TENTATIVE_ANSWER_RULE = 'tentative-answer';
+/**
+ * Log rules for the Bot tab's test DMs (`coordinator-test-dm`) start with this. They're logged on
+ * the next raid so the Bot tab shows them, but a raid's progress and members' feeds leave them out.
+ */
+export const TEST_RULE_PREFIX = 'test-';
+export const TENTATIVE_ANSWERS = ['yes', 'no', 'unsure'] as const;
+export type TentativeAnswer = (typeof TENTATIVE_ANSWERS)[number];
+
+/** The week post belongs to no single raid; the action log files it under this event id. */
+export const WEEK_POST_EVENT_ID = 'week-post';
+/** The week post's log rule; its target is the signup channel. */
+export const WEEK_POST_RULE = 'week-post';
+/** One move of the week post below a new signup card, claimed per card (target: its action id). */
+export const WEEK_POST_MOVE_RULE = 'week-post-move';
+/** How many days ahead the week post and the My signups reply look. */
+export const WEEK_POST_DAYS = 7;
+/** Custom id of the week post's My signups button (apps/api/src/discord-week.ts). */
+export const MY_SIGNUPS_ID = 'my-signups';
 
 /** The polls tag the coordinator owns: polls it opened to pick a raid night. */
 export const RAID_NIGHT_TAG = 'raid-night';
@@ -178,6 +213,9 @@ export interface AnnouncedMemberState {
   updatedAt: number;
   updatedBy: string | null;
   absenceSummary: string | null;
+  /** For the sentinel `__raid__` metadata row: last announced event size and comp targets. */
+  eventSize?: number | null;
+  eventRoleTargets?: RoleTargets | null;
   announcedAt: number;
 }
 

@@ -14,6 +14,7 @@ import { createMemoryProgressDeps } from '@vintage/progress/testing';
 import { createMemoryRaidsDeps } from '@vintage/raids/testing';
 import { createMemorySiteDeps } from '@vintage/site/testing';
 import { makeCaller, TEST_GUILD_ID, testRegistry } from '@vintage/testing';
+import { createMemoryWishlistDeps } from '@vintage/wishlist/testing';
 import { describe, expect, it } from 'vitest';
 import {
   callFor,
@@ -133,6 +134,7 @@ async function guild() {
     ...createMemoryInsightsDeps().deps,
     ...createMemoryLootDeps(),
     ...createMemoryArmoryDeps(),
+    ...createMemoryWishlistDeps(),
   };
   const registry = testRegistry<VintageDeps>(commands);
   const system = makeCaller('officer', { surface: 'system', memberId: undefined });
@@ -250,5 +252,42 @@ describe('tools and calls on the real registry', () => {
     expect(result).toMatchObject({
       result: { success: false, error: { code: 'COMMAND_NOT_FOUND' } },
     });
+  });
+
+  it('stops a rate-limited caller before running the command, and never charges a refused token', async () => {
+    const g = await guild();
+    let ran = false;
+    let charged = false;
+    const limited = await callFor(
+      { caller: g.raider },
+      { name: 'member-me', input: {} },
+      async () => {
+        ran = true;
+        return { success: true };
+      },
+      async () => {
+        charged = true;
+        return {
+          success: false,
+          error: { code: 'RATE_LIMITED', message: 'slow down', retryable: true },
+        };
+      },
+    );
+    expect(limited).toMatchObject({ result: { success: false, error: { code: 'RATE_LIMITED' } } });
+    expect(ran).toBe(false);
+    expect(charged).toBe(true);
+
+    charged = false;
+    const refused = await callFor(
+      { refused: 'expired' },
+      { name: 'member-me', input: {} },
+      g.execute,
+      async () => {
+        charged = true;
+        return null;
+      },
+    );
+    expect(refused).toEqual({ refused: 'expired' });
+    expect(charged).toBe(false);
   });
 });

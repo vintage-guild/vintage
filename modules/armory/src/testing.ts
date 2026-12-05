@@ -1,11 +1,21 @@
 import type {
   ArmoryLink,
+  BattleNetLink,
   ProfessionCatalog,
   RecipeDetail,
   RosterEntry,
   RosterRecipe,
 } from './contract';
-import type { ArmoryCharacter, ArmoryDeps, ArmoryStore, CatalogStore, RosterStore } from './store';
+import type {
+  ArmoryBattleNetAuth,
+  ArmoryCharacter,
+  ArmoryDeps,
+  ArmoryMember,
+  ArmoryStore,
+  BattleNetStore,
+  CatalogStore,
+  RosterStore,
+} from './store';
 
 /** Code-point order, like the component's `by_guild_name` index (not the locale's). */
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -152,12 +162,54 @@ export function createMemoryCatalogStore(): CatalogStore & {
   };
 }
 
+/** In-memory BattleNetStore for tests. One row per member, like the component. */
+export function createMemoryBattleNetStore(): BattleNetStore & {
+  links: Map<string, BattleNetLink>;
+} {
+  const links = new Map<string, BattleNetLink>();
+  let seq = 0;
+  const key = (guildId: string, memberId: string) => `${guildId}:${memberId}`;
+  return {
+    links,
+    async getLink(guildId, memberId) {
+      return links.get(key(guildId, memberId)) ?? null;
+    },
+    async putLink(input) {
+      const existing = links.get(key(input.guildId, input.memberId));
+      const link = { ...input, id: existing?.id ?? `bnet_${++seq}` };
+      links.set(key(input.guildId, input.memberId), link);
+      return link;
+    },
+    async deleteLink(guildId, memberId) {
+      links.delete(key(guildId, memberId));
+    },
+  };
+}
+
+/** A fake Battle.net auth port for tests: always configured, a predictable URL. */
+export function createMemoryBattleNetAuth(): ArmoryBattleNetAuth & {
+  calls: { guildId: string; memberId: string }[];
+} {
+  const calls: { guildId: string; memberId: string }[] = [];
+  return {
+    calls,
+    async authorizeUrl(guildId, memberId) {
+      calls.push({ guildId, memberId });
+      return { ok: true, url: `https://oauth.battle.net/authorize?state=${guildId}.${memberId}` };
+    },
+  };
+}
+
 export interface MemoryArmoryDeps extends ArmoryDeps {
   armory: ReturnType<typeof createMemoryArmoryStore>;
   armoryRoster: ReturnType<typeof createMemoryRosterStore>;
   armoryCatalog: ReturnType<typeof createMemoryCatalogStore>;
+  armoryBattleNet: ReturnType<typeof createMemoryBattleNetStore>;
+  armoryBattleNetAuth: ReturnType<typeof createMemoryBattleNetAuth>;
   /** Registered characters by guild; tests add and remove them. */
   characters: Map<string, ArmoryCharacter[]>;
+  /** Synced Discord members by guild; tests add and remove them (#353). */
+  auditMembers: Map<string, ArmoryMember[]>;
   /** Every fetch asked for, in order. */
   fetches: { guildId: string; linkIds: string[] }[];
   /** Every roster sync asked for, in order. */
@@ -168,6 +220,7 @@ export interface MemoryArmoryDeps extends ArmoryDeps {
 
 export function createMemoryArmoryDeps(): MemoryArmoryDeps {
   const characters = new Map<string, ArmoryCharacter[]>();
+  const auditMembers = new Map<string, ArmoryMember[]>();
   const fetches: MemoryArmoryDeps['fetches'] = [];
   const rosterSyncs: MemoryArmoryDeps['rosterSyncs'] = [];
   const catalogSyncs: MemoryArmoryDeps['catalogSyncs'] = [];
@@ -175,7 +228,10 @@ export function createMemoryArmoryDeps(): MemoryArmoryDeps {
     armory: createMemoryArmoryStore(),
     armoryRoster: createMemoryRosterStore(),
     armoryCatalog: createMemoryCatalogStore(),
+    armoryBattleNet: createMemoryBattleNetStore(),
+    armoryBattleNetAuth: createMemoryBattleNetAuth(),
     characters,
+    auditMembers,
     fetches,
     rosterSyncs,
     catalogSyncs,
@@ -190,6 +246,11 @@ export function createMemoryArmoryDeps(): MemoryArmoryDeps {
       },
       async listCharacters(guildId) {
         return [...(characters.get(guildId) ?? [])];
+      },
+    },
+    armoryMembers: {
+      async listMembers(guildId) {
+        return [...(auditMembers.get(guildId) ?? [])];
       },
     },
     armoryEffects: {

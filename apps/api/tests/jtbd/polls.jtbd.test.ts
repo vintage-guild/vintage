@@ -5,17 +5,22 @@ import { messageText } from '@vintage/coordinator/testing';
 import { type Caller, publicCaller } from '@vintage/guild-kit';
 import type { Poll, PollResults } from '@vintage/polls/contract';
 import type { RaidEvent } from '@vintage/raids/contract';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createHost,
   GUILD,
   HOUR,
   type Host,
+  LEADS_CHANNEL,
   OPS_CHANNEL,
   POLL_CHANNEL,
   ROLES,
   SIGNUP_CHANNEL,
 } from './host';
+
+// These tests cover the poll surfaces, so they run with Polls on; help-polls-off.test.ts covers
+// the flag being off.
+vi.mock('@vintage/features', () => ({ FEATURES: { polls: true }, featureOn: () => true }));
 
 interface Guild {
   host: Host;
@@ -252,9 +257,9 @@ describe('JTBD: polls', () => {
   });
 
   describe('J18 · pick the raid night by vote', () => {
-    /** Tue 3 Nov and Thu 5 Nov 2026, 20:00 New York (EST). */
-    const TUE = Date.UTC(2026, 10, 4, 1);
-    const THU = Date.UTC(2026, 10, 6, 1);
+    /** Tue 3 Nov and Thu 5 Nov 2026, 20:00 Chicago (CST). */
+    const TUE = Date.UTC(2026, 10, 4, 2);
+    const THU = Date.UTC(2026, 10, 6, 2);
 
     async function askWhichNight() {
       await g.host.configureCoordinator();
@@ -278,10 +283,10 @@ describe('JTBD: polls', () => {
       (await g.host.ok<{ event: RaidEvent }[]>(g.aeryn, 'raid-list')).map((r) => r.event);
 
     it('J18 · a raid leader asks which night works, and the winner becomes the raid', async () => {
-      // The poll goes up in the signup channel with the two times, labelled in New York time.
+      // The poll goes up in the signup channel with the two times, labelled in Chicago time.
       const poll = await askWhichNight();
       expect(ui.pollPosts.get(poll.id)?.channelId).toBe(SIGNUP_CHANNEL);
-      expect(ui.postText(poll.id)).toContain('Thu 5 Nov, 8:00 PM EST');
+      expect(ui.postText(poll.id)).toContain('Thu 5 Nov, 8:00 PM CST');
       expect(ui.postText(poll.id)).toContain(`<t:${THU / 1000}:F>`);
 
       // Raiders vote from the post; Thursday wins two to one.
@@ -329,5 +334,173 @@ describe('JTBD: polls', () => {
       });
       expect(tried).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
     });
+  });
+
+  it('J71 · leader and officer polls stay out of public channels and post only in configured ones', async () => {
+    const ana = await g.host.discordMember('500000000000000001', 'Ana', [ROLES.officer]);
+
+    // Before officer/leads channels are configured, Discord creation for officer polls is refused.
+    const unconfigured = await ui.create(
+      ana.discordId!,
+      { question: 'Promote Bram?', options: 'Yes; Not yet', audience: 'officer' },
+      POLL_CHANNEL,
+    );
+    expect(flags(unconfigured)).toBe(EPHEMERAL);
+    expect(content(unconfigured)).toContain('coordinator-config-set');
+    expect(ui.pollPosts.size).toBe(0);
+
+    // Web-only creation (no channelId) still works because every command hides officer polls by tier.
+    const webOnly = await g.host.ok<Poll>(ana, 'poll-create', {
+      question: 'Policy draft?',
+      options: ['Approve', 'Revise'],
+      eligibleTier: 'officer',
+    });
+    expect(webOnly.eligibleTier).toBe('officer');
+
+    // Configure both the officer and leads channels.
+    await g.host.configureCoordinator({ leadsChannelId: LEADS_CHANNEL });
+
+    // Officer poll in a public channel or in #leads is refused privately; nothing is posted.
+    const officerPublic = await ui.create(
+      ana.discordId!,
+      { question: 'Promote Bram?', options: 'Yes; Not yet', audience: 'officer' },
+      POLL_CHANNEL,
+    );
+    expect(flags(officerPublic)).toBe(EPHEMERAL);
+    expect(content(officerPublic)).toContain(`<#${OPS_CHANNEL}>`);
+    expect(ui.pollPosts.size).toBe(0);
+
+    const officerInLeads = await ui.create(
+      ana.discordId!,
+      { question: 'Promote Bram?', options: 'Yes; Not yet', audience: 'officer' },
+      LEADS_CHANNEL,
+    );
+    expect(flags(officerInLeads)).toBe(EPHEMERAL);
+    expect(content(officerInLeads)).toContain(`<#${OPS_CHANNEL}>`);
+    expect(ui.pollPosts.size).toBe(0);
+
+    // Officer poll in #vintage-ops succeeds and posts there.
+    const officerOk = await ui.create(
+      ana.discordId!,
+      { question: 'Promote Bram?', options: 'Yes; Not yet', audience: 'officer' },
+      OPS_CHANNEL,
+    );
+    expect(flags(officerOk)).toBe(EPHEMERAL);
+    expect(content(officerOk)).toMatch(/going up in this channel/);
+    const [opsPost] = [...ui.pollPosts.values()];
+    expect(opsPost?.channelId).toBe(OPS_CHANNEL);
+
+    // Raid-leader poll in a public channel is refused; in #leads or #vintage-ops it succeeds.
+    const leaderPublic = await ui.create(
+      g.rook.discordId!,
+      { question: 'Raid roster order?', options: 'A; B', audience: 'leader' },
+      POLL_CHANNEL,
+    );
+    expect(flags(leaderPublic)).toBe(EPHEMERAL);
+    expect(content(leaderPublic)).toContain(`<#${LEADS_CHANNEL}>`);
+    expect(content(leaderPublic)).toContain(`<#${OPS_CHANNEL}>`);
+    expect(ui.pollPosts.size).toBe(1);
+
+    const leaderInLeads = await ui.create(
+      g.rook.discordId!,
+      { question: 'Raid roster order?', options: 'A; B', audience: 'leader' },
+      LEADS_CHANNEL,
+    );
+    expect(content(leaderInLeads)).toMatch(/going up in this channel/);
+    expect([...ui.pollPosts.values()].some((p) => p.channelId === LEADS_CHANNEL)).toBe(true);
+
+    const leaderInOps = await ui.create(
+      ana.discordId!,
+      { question: 'Loot split?', options: 'A; B', audience: 'leader' },
+      OPS_CHANNEL,
+    );
+    expect(content(leaderInOps)).toMatch(/going up in this channel/);
+    expect(ui.pollPosts.size).toBe(3);
+
+    // A raid-night poll targeting leaders cannot be posted to the public signup channel either.
+    const TUE = Date.UTC(2026, 10, 4, 2);
+    const THU = Date.UTC(2026, 10, 6, 2);
+    const badNight = await g.host.run(g.rook, 'raid-night-poll', {
+      name: 'Leads sync',
+      instance: 'Onyxia',
+      size: 40,
+      eligibleTier: 'leader',
+      startTimes: [TUE, THU],
+      closesAt: g.host.clock.now() + 48 * HOUR,
+    });
+    expect(badNight).toMatchObject({ success: false, error: { code: 'CHANNEL_NOT_ALLOWED' } });
+  });
+
+  it('J81 · post-raid feedback survey, Discord invite, non-responder nudges respecting DM opt-out, and CSV export', async () => {
+    const ana = await g.host.discordMember('500000000000000001', 'Ana', [ROLES.officer]);
+    await g.host.configureCoordinator();
+    await g.host.ok(g.bram, 'member-prefs-set', { dmOptOut: true });
+
+    // Create a raid in the past hour and complete it. With postRaidFeedbackSurvey off (default),
+    // ticking opens no survey.
+    const raidStart = g.host.clock.now() + HOUR;
+    const raid = await g.host.ok<RaidEvent>(ana, 'raid-create', {
+      name: 'Molten Core',
+      instance: 'Molten Core',
+      size: 40,
+      startsAt: raidStart,
+    });
+    g.host.clock.advance(2 * HOUR);
+    await g.host.ok(g.rook, 'raid-complete', { eventId: raid.id });
+    await g.host.tick({ siteUrl: 'https://vintageguild.gg' });
+    expect(await g.host.ok<unknown[]>(g.aeryn, 'survey-list', {})).toEqual([]);
+
+    // Enable postRaidFeedbackSurvey: the next tick opens an anonymous feedback survey and posts
+    // the Discord invite embed with a link button.
+    await g.host.ok(ana, 'coordinator-config-set', { postRaidFeedbackSurvey: true });
+    await g.host.tick({ siteUrl: 'https://vintageguild.gg' });
+    const surveys = await g.host.ok<{ id: string; title: string; anonymous: boolean }[]>(
+      g.aeryn,
+      'survey-list',
+      { tag: 'raid-feedback' },
+    );
+    expect(surveys).toHaveLength(1);
+    const survey = surveys[0]!;
+    expect(survey.title).toBe('Feedback: Molten Core');
+    expect(survey.anonymous).toBe(true);
+
+    const invite = g.host
+      .sentTo(SIGNUP_CHANNEL)
+      .find((m) => m.message.embeds?.[0]?.title === 'Feedback: Molten Core');
+    expect(invite?.message.embeds?.[0]?.description).toContain('**0 / 4** responded');
+    expect(JSON.stringify(invite?.message.components)).toContain(
+      `https://vintageguild.gg/surveys/${survey.id}`,
+    );
+
+    // Aeryn submits a response on the website.
+    await g.host.ok(g.aeryn, 'response-set', {
+      surveyId: survey.id,
+      answers: [
+        { questionId: 'q1', choices: ['o1'] },
+        { questionId: 'q2', text: 'Great pulls, keep it up' },
+      ],
+    });
+
+    // Advance inside the 24h nudge window: non-responders without dmOptOut (Ana, Rook) are DMed;
+    // Aeryn (already answered) and Bram (dmOptOut) are NOT DMed.
+    g.host.clock.advance(25 * HOUR);
+    await g.host.tick({ siteUrl: 'https://vintageguild.gg' });
+    const dmRecipients = g.host.discord.sent
+      .filter((d) => d.kind === 'dm' && d.message.content?.includes('Feedback: Molten Core'))
+      .map((d) => d.to);
+    expect(dmRecipients).toContain(ana.discordId);
+    expect(dmRecipients).toContain(g.rook.discordId);
+    expect(dmRecipients).not.toContain(g.aeryn.discordId);
+    expect(dmRecipients).not.toContain(g.bram.discordId);
+
+    // Close and export CSV: anonymous omits member identities.
+    await g.host.ok(ana, 'survey-close', { surveyId: survey.id });
+    const exported = await g.host.ok<{ csv: string; responses: number }>(ana, 'survey-export', {
+      surveyId: survey.id,
+    });
+    expect(exported.responses).toBe(1);
+    expect(exported.csv).toContain('Smooth');
+    expect(exported.csv).toContain('Great pulls, keep it up');
+    expect(exported.csv).not.toContain('Aeryn');
   });
 });

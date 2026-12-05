@@ -11,8 +11,9 @@ import {
   type LedgerKill,
   type RaidEvent,
   type Signup,
+  signupsInSubRaid,
 } from '../contract';
-import { checkExport, summarize } from '../domain/export-check';
+import { checkExport, expectedSignups, summarize } from '../domain/export-check';
 import {
   attendanceFrom,
   attendeesOf,
@@ -30,18 +31,76 @@ const MAX_EXPORT_LENGTH = 1_000_000;
 const exportInput = z.object({
   exportString: z.string().min(1).max(MAX_EXPORT_LENGTH),
   eventId: z.string().min(1).optional(),
+  /** Which sub-raid (#418) this export is for; required once the raid is split. */
+  subRaid: z.number().int().min(1).optional(),
 });
 
 interface ReadExport {
   exported: RaidExport;
   event: RaidEvent | null;
   signups: Signup[];
+  /** The sub-raid (#418) this export was read for; null for an unsplit raid. */
+  subRaid: number | null;
   check: ExportCheck;
+}
+
+const subRaidRequired = (event: RaidEvent) =>
+  error('SUBRAID_REQUIRED', `${event.name} is split; say which sub-raid this export is for`, {
+    suggestion: `Pass subRaid from 1 to ${event.subRaidCount}`,
+    retryable: false,
+  });
+
+const subRaidOutOfRange = (event: RaidEvent) =>
+  error('SUBRAID_NOT_FOUND', `${event.name} has no such sub-raid`, {
+    suggestion: `Pass subRaid from 1 to ${event.subRaidCount}`,
+    retryable: false,
+  });
+
+/**
+ * The sub-raid (#418) this export is for: null when the raid isn't split (any given subRaid is
+ * ignored), required and range-checked once it is.
+ */
+function resolveSubRaid(
+  event: RaidEvent,
+  subRaid: number | undefined,
+): number | null | CommandResult {
+  if (!event.subRaidCount) return null;
+  if (subRaid === undefined) return subRaidRequired(event);
+  if (subRaid > event.subRaidCount) return subRaidOutOfRange(event);
+  return subRaid;
+}
+
+/** The caller's eventId wins; otherwise the export's own, when it's for this guild. */
+async function resolveEvent(
+  exported: RaidExport,
+  eventId: string | undefined,
+  guildId: string,
+  deps: RaidsDeps,
+): Promise<RaidEvent | null | CommandResult> {
+  const sameGuild = exported.guildId === undefined || exported.guildId === guildId;
+  const wanted = eventId ?? (sameGuild ? exported.eventId : undefined);
+  const event = wanted ? await deps.raids.getEvent(guildId, wanted) : null;
+  return eventId && !event ? eventNotFound() : event;
+}
+
+/** Who's expected, scoped to `subRaid` (#418) when the raid is split and a sub-raid was resolved. */
+function expectedForSubRaid(
+  event: RaidEvent,
+  signups: Signup[],
+  subRaid: number | null,
+): Signup[] | undefined {
+  if (event.size === null || subRaid === null) return undefined;
+  return signupsInSubRaid(
+    expectedSignups(signups),
+    event.size,
+    event.subRaidCount ?? null,
+    subRaid,
+  );
 }
 
 /** Decodes the export and matches it: the caller's raid wins, else the export's own in this guild. */
 async function readExport(
-  { exportString, eventId }: z.output<typeof exportInput>,
+  { exportString, eventId, subRaid: subRaidInput }: z.output<typeof exportInput>,
   guildId: string,
   deps: RaidsDeps,
 ): Promise<ReadExport | CommandResult> {
@@ -56,17 +115,20 @@ async function readExport(
   }
   const exported = decoded.value;
 
-  const sameGuild = exported.guildId === undefined || exported.guildId === guildId;
-  const wanted = eventId ?? (sameGuild ? exported.eventId : undefined);
-  const event = wanted ? await deps.raids.getEvent(guildId, wanted) : null;
-  if (eventId && !event) return eventNotFound();
-  const signups = event ? await deps.raids.listSignups(guildId, event.id) : [];
+  const event = await resolveEvent(exported, eventId, guildId, deps);
+  if (event !== null && 'success' in event) return event;
+  const resolvedSubRaid = event ? resolveSubRaid(event, subRaidInput) : null;
+  if (typeof resolvedSubRaid !== 'number' && resolvedSubRaid !== null) return resolvedSubRaid;
+  const subRaid = resolvedSubRaid;
 
+  const signups = event ? await deps.raids.listSignups(guildId, event.id) : [];
+  const expected = event ? expectedForSubRaid(event, signups, subRaid) : undefined;
   const check = checkExport(exported, event, signups, {
     guildId,
     eventSource: event ? (eventId ? 'input' : 'export') : null,
+    ...(expected ? { expected } : {}),
   });
-  return { exported, event, signups, check };
+  return { exported, event, signups, subRaid, check };
 }
 
 const failed = (read: ReadExport | CommandResult): read is CommandResult => 'success' in read;
@@ -142,7 +204,8 @@ export const raidExportCheck = command({
   description:
     'Read a raid export string from the Vintage addon and match it to the raid: who was seen in ' +
     'each snapshot, the loot, who was not signed up, and who signed up but was not seen. ' +
-    'Records nothing. Pass eventId to check it against a raid the export does not name.',
+    'Records nothing. Pass eventId to check it against a raid the export does not name. Pass ' +
+    'subRaid (#418) once the raid is split, to check it against that sub-raid’s own roster.',
   tier: 'leader',
   input: exportInput,
   handler: async (input, { guildId, deps }) => {
@@ -157,6 +220,36 @@ const notMatched = () =>
     suggestion: 'Pass the eventId of the raid it belongs to (raid-list shows recent raids)',
     retryable: false,
   });
+
+/** Every other sub-raid (#418) already has its own record; true for an unsplit raid. */
+async function othersRecorded(
+  event: RaidEvent,
+  subRaid: number | null,
+  guildId: string,
+  deps: RaidsDeps,
+): Promise<boolean> {
+  if (subRaid === null) return true;
+  const others = Array.from({ length: event.subRaidCount ?? 0 }, (_, i) => i + 1).filter(
+    (n) => n !== subRaid,
+  );
+  const records = await Promise.all(others.map((n) => deps.raids.getRecord(guildId, event.id, n)));
+  return records.every((r) => r !== null);
+}
+
+/** "12 attended, 2 drops; replaces the export recorded before; completes MC nights". */
+function describeRecord(
+  eventName: string,
+  attendedCount: number,
+  dropCount: number,
+  replacesPrevious: boolean,
+  completes: boolean,
+): string {
+  return (
+    `${attendedCount} attended, ${plural(dropCount, 'drop')}` +
+    (replacesPrevious ? '; replaces the export recorded before' : '') +
+    (completes ? `; completes ${eventName}` : '')
+  );
+}
 
 /** Why an export can't be recorded against this raid, or null when it can. */
 function refusal(event: RaidEvent, exported: RaidExport, at: number): CommandResult | null {
@@ -189,39 +282,48 @@ export const raidExportRecord = command({
     'raid, each boss killed goes on the progress ledger (kill-record), matched by encounter id or ' +
     'name; a kill that matches no boss is listed. Shows the check first; confirm to record. A different ' +
     'export for the same raid replaces the earlier one; the same export again changes nothing. ' +
-    'Pass eventId when the export names no raid.',
+    'Pass eventId when the export names no raid. Pass subRaid (#418) once the raid is split; each ' +
+    'sub-raid keeps its own record, so recording one never replaces another’s, and the event ' +
+    'completes only once every sub-raid is recorded.',
   tier: 'officer',
   destructive: true,
   input: exportInput,
   handler: async (input, { caller, guildId, deps, dryRun, now }) => {
     const read = await readExport(input, guildId, deps);
     if (failed(read)) return read;
-    const { exported, event, signups, check } = read;
+    const { exported, event, signups, subRaid, check } = read;
 
     if (!event) return notMatched();
     const refused = refusal(event, exported, now());
     if (refused) return refused;
 
     const raid = { id: event.id, name: event.name, startsAt: event.startsAt, status: event.status };
-    const previous = await deps.raids.getRecord(guildId, event.id);
+    const previous = await deps.raids.getRecord(guildId, event.id, subRaid);
     const key = exportKey(exported);
+    const subRaidLabel = subRaid !== null ? ` (Raid ${subRaid} of ${event.subRaidCount})` : '';
     if (previous?.exportKey === key) {
       return success(
         { event: raid, unchanged: true, record: previous },
-        { reasoning: `${event.name} already has this export recorded; nothing changed` },
+        {
+          reasoning: `${event.name}${subRaidLabel} already has this export recorded; nothing changed`,
+        },
       );
     }
 
     const recordedAt = now();
     const attendance = attendanceFrom(exported, check, signups);
     const drops = dropsFrom(check, event, signups, recordedAt);
-    const completes = isLive(event);
+    // Split (#418): the event completes only once every sub-raid is recorded, this one included.
+    const completes = isLive(event) && (await othersRecorded(event, subRaid, guildId, deps));
     // Only raids have a progress ledger; a dungeon's bosses aren't on it.
     const kills = kindOf(event) === 'raid' ? killsFrom(check) : [];
-    const what =
-      `${attendance.length} attended, ${plural(drops.length, 'drop')}` +
-      (previous ? '; replaces the export recorded before' : '') +
-      (completes ? `; completes ${event.name}` : '');
+    const what = describeRecord(
+      event.name,
+      attendance.length,
+      drops.length,
+      previous !== null,
+      completes,
+    );
     if (dryRun) {
       const ledger = ledgerPreview(kills);
       return success(
@@ -235,7 +337,9 @@ export const raidExportRecord = command({
           kills,
           check,
         },
-        { reasoning: `Records ${event.name}: ${what}${ledger ? `; ${ledger}` : ''}` },
+        {
+          reasoning: `Records ${event.name}${subRaidLabel}: ${what}${ledger ? `; ${ledger}` : ''}`,
+        },
       );
     }
 
@@ -243,6 +347,7 @@ export const raidExportRecord = command({
       {
         guildId,
         eventId: event.id,
+        subRaid,
         exportKey: key,
         exporter: exported.exporter,
         exportedAt: exported.exportedAt * 1000,
@@ -254,8 +359,10 @@ export const raidExportRecord = command({
         recordedBy: caller.memberId ?? caller.surface,
         bosses: tallyBosses(exported, check),
       },
-      attendance,
+      attendance.map((a) => ({ ...a, subRaid })),
     );
+    // Loot has no sub-raid dimension of its own (#418 follow-up): recording a second sub-raid's
+    // export still replaces the whole event's drops, same as it always has for one raid.
     await deps.raidLoot.replaceDrops(guildId, event.id, drops);
     const ledger = await recordKills(kills, event, caller, deps);
     const attendees = attendeesOf(attendance);
@@ -285,7 +392,7 @@ export const raidExportRecord = command({
         ledger,
         warnings: check.warnings,
       },
-      { reasoning: `Recorded ${event.name}: ${what}${note ? `; ${note}` : ''}` },
+      { reasoning: `Recorded ${event.name}${subRaidLabel}: ${what}${note ? `; ${note}` : ''}` },
     );
   },
 });
@@ -295,18 +402,20 @@ export const attendanceList = command({
   description:
     'Who attended a raid, as recorded from the addon export (raid-export-record): each person ' +
     'seen, how many snapshots they were in and which, and their signup when they had one. ' +
-    'Empty until an officer records the raid.',
+    'Empty until an officer records the raid. `records` lists one entry per sub-raid (#418) ' +
+    'once it’s split, else the one record also given as `record`.',
   tier: 'recruit',
   input: z.object({ eventId: z.string().min(1) }),
   handler: async ({ eventId }, { guildId, deps }) => {
     const event = await deps.raids.getEvent(guildId, eventId);
     if (!event) return eventNotFound();
-    const record = await deps.raids.getRecord(guildId, eventId);
-    const attendance = record ? await deps.raids.listAttendance(guildId, eventId) : [];
+    const records = await deps.raids.listRecords(guildId, eventId);
+    const record = records.find((r) => (r.subRaid ?? null) === null) ?? null;
+    const attendance = records.length ? await deps.raids.listAttendance(guildId, eventId) : [];
     return success(
-      { eventId, record, attendance },
+      { eventId, record, records, attendance },
       {
-        reasoning: record
+        reasoning: records.length
           ? `${event.name}: ${attendance.length} attended`
           : `${event.name} has no recorded attendance yet`,
       },

@@ -1,3 +1,10 @@
+import { rosterRankAudit } from './audit';
+import {
+  armoryBattleNetConnectStart,
+  armoryBattleNetDisconnect,
+  armoryBattleNetGet,
+  armoryBattleNetRecord,
+} from './battlenet';
 import {
   armoryCatalogRecord,
   armoryCatalogSync,
@@ -20,6 +27,12 @@ import {
 } from './roster';
 import { armoryRecord, armorySweep } from './system';
 
+export {
+  auditRosterRanks,
+  expectedDiscordRank,
+  inGameRankName,
+  ranksCompatible,
+} from '../domain/audit';
 export { type CatalogClient, catalogProfessions, fetchCatalog } from '../domain/catalog';
 export { type ArmoryClient, fetchArmory } from '../domain/fetch';
 export {
@@ -37,11 +50,15 @@ export {
   toRosterMembers,
 } from '../domain/roster';
 export type {
+  ArmoryBattleNetAuth,
   ArmoryCharacter,
   ArmoryCharacters,
   ArmoryDeps,
   ArmoryEffects,
+  ArmoryMember,
+  ArmoryMembers,
   ArmoryStore,
+  BattleNetStore,
   CatalogEffects,
   CatalogStore,
   RosterEffects,
@@ -57,10 +74,15 @@ export const armoryCommands = [
   armoryList,
   armorySweep,
   armoryRecord,
+  armoryBattleNetConnectStart,
+  armoryBattleNetGet,
+  armoryBattleNetDisconnect,
+  armoryBattleNetRecord,
   armoryGuildRoster,
   armoryGuildRosterSync,
   armoryGuildRosterRecord,
   armoryGuildRosterRoleSet,
+  rosterRankAudit,
   armoryRecipeSearch,
   armoryCatalogSync,
   armoryCatalogRecord,

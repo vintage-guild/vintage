@@ -24,7 +24,7 @@ Members, characters, and Discord roles → guild rank → permission tier (PLAN 
 - `member-sync` also writes `rankSince`: the sync time when the rank changes or the member is
   first seen, otherwise the stored value. Rows from before 2026-10-27 have none and read as null
   ("before tracking began") until their rank changes; never backfill it with a guessed date. A
-  recruit's trial runs from it; how long a trial lasts is still open (vintage-guild/vintage#30).
+  recruit's trial runs from it; a trial lasts two weeks (decided 2026-11-23, vintage-guild/vintage#30); the Roster flag is #244.
 - The Discord role id → rank map lives in `roleRanks`, read with `guild-roles-get` (leader) and
   replaced with `guild-roles-set` (officer, destructive). The map must keep an officer role, so
   officers can't lock themselves out. Tiers follow at the next sync, not at save time. The first
@@ -38,6 +38,10 @@ Members, characters, and Discord roles → guild rank → permission tier (PLAN 
   the last 30 seconds gets the stored answer (`current`) without asking Discord; otherwise it
   answers `checking`, and the caller reads again a few seconds later. Each call by a
   non-member schedules one Discord read; the 30-second floor only covers known members.
+- `member-sync-request` (officer, #243) schedules a full Discord role sync (`roleSync:syncAllMembers`)
+  through the optional `RoleSyncScheduler` port instead of waiting for the 15-minute cron.
+  `apps/api` guards in-flight runs in `roleSyncRequests` (with a 2-minute TTL cleared in
+  `syncAllMembers`'s `finally`), refusing concurrent calls with `SYNC_ALREADY_PENDING`.
 - Role sync (`apps/api/convex/roleSync.ts`, every 15 min) reads the whole `GuildDirectory` before
   planning. Never plan from a partial or empty directory: missing members are synced as gone.
 - Rank decides tier (`RANK_TIER` in the contract). Discord-only Friends get the `friend` tier (can

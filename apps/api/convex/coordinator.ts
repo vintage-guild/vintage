@@ -2,18 +2,38 @@
 // `coordinator-run`. Planning and idempotency live in @vintage/coordinator (runTick); this file
 // adapts its ports to Convex and the Discord REST API.
 //   npx convex run coordinator:tick
-import { type CoordinatorDiscord, runTick, type TickReport } from '@vintage/coordinator/commands';
+import {
+  type CoordinatorDiscord,
+  renderStepFailure,
+  runTick,
+  sendReminderNow,
+  sendTestDms,
+  type TickPorts,
+  type TickReport,
+} from '@vintage/coordinator/commands';
 import { createDiscordRest } from '@vintage/discord-kit';
 import { STARTER_RECRUITING } from '@vintage/site/contract';
 import { v } from 'convex/values';
-import { internal } from './_generated/api';
-import { internalAction, internalMutation, internalQuery } from './_generated/server';
+import { describeError } from '../src/ops-alerts';
+import { components, internal } from './_generated/api';
+import {
+  type ActionCtx,
+  internalAction,
+  internalMutation,
+  internalQuery,
+} from './_generated/server';
 import { GUILD_ID, runSystemCommand } from './commands';
 import { decisionsFor } from './decisions';
+import { reportCronFailure } from './opsAlerts';
 import { coordinatorStore, pollsStore, raidsStore, siteStore, tickSource } from './stores';
 import { writeWording } from './wording';
 
-/** One-time migration (signup-improvements row 29): move saved schedules with `[72, 24]` to `[72, 30]`. */
+/**
+ * One-time migration (signup-improvements rows 49 and 62): saved schedules on an old default move
+ * to the new ones. Reminders `[72, 30]` or `[72, 24]` become `[24]`, and a 24h roster to the leads
+ * becomes 12h. Custom values stay as they are.
+ *   npx convex run coordinator:migrateReminderHours
+ */
 export const migrateReminderHours = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -22,15 +42,31 @@ export const migrateReminderHours = internalMutation({
     let updated = 0;
     for (const s of schedules) {
       const hours = s.timings.reminderHours;
-      if (hours.length === 2 && hours[0] === 72 && hours[1] === 24) {
-        await store.updateSchedule(GUILD_ID, s.id, {
-          timings: { ...s.timings, reminderHours: [72, 30] },
-        });
-        updated += 1;
-      }
+      const oldReminders =
+        hours.length === 2 && hours[0] === 72 && (hours[1] === 30 || hours[1] === 24);
+      const oldRoster = s.timings.digestHours === 24;
+      if (!oldReminders && !oldRoster) continue;
+      await store.updateSchedule(GUILD_ID, s.id, {
+        timings: {
+          ...s.timings,
+          ...(oldReminders ? { reminderHours: [24] } : {}),
+          ...(oldRoster ? { digestHours: 12 } : {}),
+        },
+      });
+      updated += 1;
     }
     return { scanned: schedules.length, updated };
   },
+});
+
+/** One-time backfill (raid-scheduling plan §3): assign shortCode to older raids that lack one. */
+export const backfillRaidShortCodes = internalMutation({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, { limit }) =>
+    ctx.runMutation(components.raids.raidEvents.backfillShortCodes, {
+      guildId: GUILD_ID,
+      ...(limit === undefined ? {} : { limit }),
+    }),
 });
 
 export const state = internalQuery({
@@ -125,11 +161,52 @@ export const poll = internalQuery({
   handler: (ctx, { guildId, pollId }) => pollsStore(ctx).getPoll(guildId, pollId),
 });
 
+export const openSurveys = internalQuery({
+  args: { guildId: v.string() },
+  handler: async (ctx, { guildId }) => {
+    const store = pollsStore(ctx);
+    const list = await store.listSurveys(guildId, { statuses: ['open'] });
+    return Promise.all(
+      list.map(async (survey) => ({
+        survey,
+        respondedMemberIds: (await store.listSurveyResponses(guildId, survey.id)).map(
+          (r) => r.memberId,
+        ),
+      })),
+    );
+  },
+});
+
+export const createFeedbackSurvey = internalMutation({
+  args: {
+    input: v.any(),
+    channelId: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, { input, channelId }) => {
+    const result = await runSystemCommand(ctx, 'survey-create', input);
+    if (!result.success) throw new Error(`survey-create failed: ${result.error?.message}`);
+    const { id } = result.data as { id: string };
+    if (channelId) {
+      await ctx.scheduler.runAfter(0, internal.pollPosts.postSurvey, { surveyId: id, channelId });
+    }
+    return { id };
+  },
+});
+
 export const lock = internalMutation({
   args: { eventId: v.string() },
   handler: async (ctx, { eventId }) => {
     const result = await runSystemCommand(ctx, 'roster-lock', { eventId });
     if (!result.success) throw new Error(`roster-lock failed: ${result.error?.message}`);
+  },
+});
+
+/** Save the party draft's seats and groups for the Tonight board (#416). */
+export const draft = internalMutation({
+  args: { eventId: v.string() },
+  handler: async (ctx, { eventId }) => {
+    const result = await runSystemCommand(ctx, 'roster-draft', { eventId });
+    if (!result.success) throw new Error(`roster-draft failed: ${result.error?.message}`);
   },
 });
 
@@ -220,102 +297,180 @@ function discordPorts(token: string, discordGuildId: string | undefined): Coordi
     editEvent: async (discordEventId, patch) => {
       await rest.editScheduledEvent(guild(), discordEventId, patch);
     },
+    channel: async (channelId) => {
+      const channel = await rest.getChannel(channelId);
+      return { name: channel.name ?? null, guildId: channel.guild_id ?? null };
+    },
   };
 }
+
+/** The tick's ports over Convex and the Discord REST API; the test DMs share them. */
+function tickPorts(ctx: ActionCtx, token: string): TickPorts {
+  return {
+    store: {
+      getConfig: (guildId) => ctx.runQuery(internal.coordinator.config, { guildId }),
+      setConfig: () => Promise.reject(new Error('a tick never changes config')),
+      listActions: () => Promise.reject(new Error('a tick reads actions through state')),
+      claimAction: (key, at, staleMs) =>
+        ctx.runMutation(internal.coordinator.claim, { ...key, now: at, staleMs }),
+      completeAction: (guildId, actionId, result, at) =>
+        ctx.runMutation(internal.coordinator.complete, {
+          guildId,
+          actionId,
+          status: result.status,
+          discordMessageId: result.discordMessageId ?? null,
+          detail: result.detail ?? null,
+          renderHash: result.renderHash ?? null,
+          now: at,
+        }),
+      setRenderHash: async (guildId, actionId, renderHash) => {
+        await ctx.runMutation(internal.coordinator.setRenderHash, {
+          guildId,
+          actionId,
+          renderHash,
+        });
+      },
+      listRaidNights: (guildId) => ctx.runQuery(internal.coordinator.raidNights, { guildId }),
+      insertRaidNight: () => Promise.reject(new Error('a tick never starts a raid-night poll')),
+      updateRaidNight: (guildId, raidNightId, patch) => {
+        if (patch.outcome !== 'cancelled' && patch.outcome !== 'unresolved') {
+          return Promise.reject(new Error('a tick only cancels or unresolves a raid night'));
+        }
+        return ctx.runMutation(internal.coordinator.updateRaidNight, {
+          guildId,
+          raidNightId,
+          outcome: patch.outcome,
+          detail: patch.detail ?? '',
+        });
+      },
+      upsertAnnouncedState: async (rows) => {
+        if (rows.length === 0) return;
+        await ctx.runMutation(internal.coordinator.upsertAnnouncedState, { rows });
+      },
+    },
+    polls: {
+      get: (guildId, pollId) => ctx.runQuery(internal.coordinator.poll, { guildId, pollId }),
+    },
+    surveys: {
+      createFeedback: (_guildId, input, channelId) =>
+        ctx.runMutation(internal.coordinator.createFeedbackSurvey, { input, channelId }),
+      listOpen: (guildId) => ctx.runQuery(internal.coordinator.openSurveys, { guildId }),
+    },
+    source: {
+      load: (guildId, at) => ctx.runQuery(internal.coordinator.state, { guildId, now: at }),
+    },
+    raids: {
+      materialize: async () => {
+        await ctx.runMutation(internal.coordinator.materialize, {});
+      },
+      lock: async (_guildId, eventId) => {
+        await ctx.runMutation(internal.coordinator.lock, { eventId });
+      },
+      draft: async (_guildId, eventId) => {
+        await ctx.runMutation(internal.coordinator.draft, { eventId });
+      },
+      createForRaidNight: (guildId, raidNightId, raid, detail) =>
+        ctx.runMutation(internal.coordinator.createForRaidNight, {
+          guildId,
+          raidNightId,
+          raid,
+          detail,
+        }),
+    },
+    discord: discordPorts(token, process.env.DISCORD_GUILD_ID),
+    // Server events and reminder DMs link to the signup card, or to the site without a
+    // Discord server id.
+    links: {
+      discordGuildId: process.env.DISCORD_GUILD_ID ?? null,
+      siteUrl: process.env.VINTAGE_SITE_URL ?? null,
+    },
+    // Signup-note labels for the digest (#132); null without a key, and the digest prints notes raw.
+    decisions: decisionsFor(ctx, 'note-triage'),
+    // The weekly assessment (#130): the site's needs, and Terra (low) to word the facts.
+    recruiting: {
+      needs: async () => (await ctx.runQuery(internal.coordinator.recruitingNeeds, {})) ?? [],
+    },
+    wording: {
+      write: (instructions, facts) => writeWording(ctx, 'weekly-assessment', instructions, facts),
+    },
+    // Hourly-deduplicated ops alerts for every tick step and action failure (#262).
+    opsAlert: {
+      report: async (failure, at) => {
+        await reportCronFailure(
+          ctx,
+          {
+            job: 'coordinator',
+            step: failure.step,
+            subject: failure.subject,
+            error: failure.error,
+            key: failure.key,
+            message:
+              failure.message ?? renderStepFailure(failure.step, failure.error, failure.subject),
+          },
+          at,
+        );
+      },
+    },
+  };
+}
+
+/** The Bot tab's test DMs (coordinator-test-dm): the next raid's reminder DM and Tentative check. */
+export const testDm = internalAction({
+  args: { memberId: v.string() },
+  handler: async (ctx, { memberId }) => {
+    const token = process.env.DISCORD_BOT_TOKEN;
+    if (!token) {
+      console.error('Test DMs: DISCORD_BOT_TOKEN is not set');
+      return [];
+    }
+    return sendTestDms(tickPorts(ctx, token), GUILD_ID, memberId, Date.now());
+  },
+});
+
+/** A leader's manual, one-off reminder DM (coordinator-remind-now), outside the schedule. */
+export const reminderNow = internalAction({
+  args: { eventId: v.string(), memberId: v.string() },
+  handler: async (ctx, { eventId, memberId }) => {
+    const token = process.env.DISCORD_BOT_TOKEN;
+    if (!token) {
+      console.error('Reminder: DISCORD_BOT_TOKEN is not set');
+      return;
+    }
+    return sendReminderNow(tickPorts(ctx, token), GUILD_ID, eventId, memberId, Date.now());
+  },
+});
 
 export const tick = internalAction({
   args: {},
   handler: async (ctx): Promise<TickReport> => {
     const token = process.env.DISCORD_BOT_TOKEN;
     if (!token) return { skipped: 'DISCORD_BOT_TOKEN is not set', outcomes: [] };
-    const report = await runTick(
-      {
-        store: {
-          getConfig: (guildId) => ctx.runQuery(internal.coordinator.config, { guildId }),
-          setConfig: () => Promise.reject(new Error('a tick never changes config')),
-          listActions: () => Promise.reject(new Error('a tick reads actions through state')),
-          claimAction: (key, now, staleMs) =>
-            ctx.runMutation(internal.coordinator.claim, { ...key, now, staleMs }),
-          completeAction: (guildId, actionId, result, now) =>
-            ctx.runMutation(internal.coordinator.complete, {
-              guildId,
-              actionId,
-              status: result.status,
-              discordMessageId: result.discordMessageId ?? null,
-              detail: result.detail ?? null,
-              renderHash: result.renderHash ?? null,
-              now,
-            }),
-          setRenderHash: async (guildId, actionId, renderHash) => {
-            await ctx.runMutation(internal.coordinator.setRenderHash, {
-              guildId,
-              actionId,
-              renderHash,
-            });
-          },
-          listRaidNights: (guildId) => ctx.runQuery(internal.coordinator.raidNights, { guildId }),
-          insertRaidNight: () => Promise.reject(new Error('a tick never starts a raid-night poll')),
-          updateRaidNight: (guildId, raidNightId, patch) => {
-            if (patch.outcome !== 'cancelled' && patch.outcome !== 'unresolved') {
-              return Promise.reject(new Error('a tick only cancels or unresolves a raid night'));
-            }
-            return ctx.runMutation(internal.coordinator.updateRaidNight, {
-              guildId,
-              raidNightId,
-              outcome: patch.outcome,
-              detail: patch.detail ?? '',
-            });
-          },
-          upsertAnnouncedState: async (rows) => {
-            if (rows.length === 0) return;
-            await ctx.runMutation(internal.coordinator.upsertAnnouncedState, { rows });
-          },
+    const now = Date.now();
+    try {
+      const report = await runTick(tickPorts(ctx, token), GUILD_ID, now);
+      const counts: Record<string, number> = {};
+      for (const o of report.outcomes) counts[o.status] = (counts[o.status] ?? 0) + 1;
+      console.log(`Coordinator tick: ${report.skipped ?? JSON.stringify(counts)}`);
+      return report;
+    } catch (err) {
+      const error = describeError(err);
+      console.error(`Coordinator tick failed: ${error}`);
+      await reportCronFailure(
+        ctx,
+        {
+          job: 'coordinator',
+          step: 'tick',
+          error,
+          key: 'coordinator:tick',
+          message: renderStepFailure('tick', error),
         },
-        polls: {
-          get: (guildId, pollId) => ctx.runQuery(internal.coordinator.poll, { guildId, pollId }),
-        },
-        source: {
-          load: (guildId, now) => ctx.runQuery(internal.coordinator.state, { guildId, now }),
-        },
-        raids: {
-          materialize: async () => {
-            await ctx.runMutation(internal.coordinator.materialize, {});
-          },
-          lock: async (_guildId, eventId) => {
-            await ctx.runMutation(internal.coordinator.lock, { eventId });
-          },
-          createForRaidNight: (guildId, raidNightId, raid, detail) =>
-            ctx.runMutation(internal.coordinator.createForRaidNight, {
-              guildId,
-              raidNightId,
-              raid,
-              detail,
-            }),
-        },
-        discord: discordPorts(token, process.env.DISCORD_GUILD_ID),
-        // Server events and reminder DMs link to the signup card, or to the site without a
-        // Discord server id.
-        links: {
-          discordGuildId: process.env.DISCORD_GUILD_ID ?? null,
-          siteUrl: process.env.VINTAGE_SITE_URL ?? null,
-        },
-        // Signup-note labels for the digest (#132); null without a key, and the digest prints notes raw.
-        decisions: decisionsFor(ctx, 'note-triage'),
-        // The weekly assessment (#130): the site's needs, and Terra (low) to word the facts.
-        recruiting: {
-          needs: async () => (await ctx.runQuery(internal.coordinator.recruitingNeeds, {})) ?? [],
-        },
-        wording: {
-          write: (instructions, facts) =>
-            writeWording(ctx, 'weekly-assessment', instructions, facts),
-        },
-      },
-      GUILD_ID,
-      Date.now(),
-    );
-    const counts: Record<string, number> = {};
-    for (const o of report.outcomes) counts[o.status] = (counts[o.status] ?? 0) + 1;
-    console.log(`Coordinator tick: ${report.skipped ?? JSON.stringify(counts)}`);
-    return report;
+        now,
+      );
+      return {
+        outcomes: [
+          { eventId: 'tick', rule: 'tick', target: GUILD_ID, status: 'failed', detail: error },
+        ],
+      };
+    }
   },
 });

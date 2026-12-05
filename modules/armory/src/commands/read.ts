@@ -2,7 +2,7 @@ import { error, success, tierAllows } from '@vintage/guild-kit';
 import { z } from 'zod';
 import type { ArmoryEntry } from '../contract';
 import { command } from '../store';
-import { characterNotFound, toEntry } from './shared';
+import { characterNotFound, toEntry, verifiedSlugsOf } from './shared';
 
 export const armoryGet = command({
   name: 'armory-get',
@@ -22,7 +22,8 @@ export const armoryGet = command({
       return characterNotFound();
     }
     const link = await deps.armory.getLinkByCharacter(guildId, characterId);
-    return success({ link: link && toEntry(link, character) });
+    const verifiedSlugs = link ? await verifiedSlugsOf(deps, guildId, character.memberId) : null;
+    return success({ link: link && verifiedSlugs && toEntry(link, character, verifiedSlugs) });
   },
 });
 
@@ -50,11 +51,19 @@ export const armoryList = command({
     const characters = new Map(
       (await deps.armoryCharacters.listCharacters(guildId)).map((c) => [c.id, c]),
     );
+    const verifiedSlugsByMember = new Map<string, ReadonlySet<string>>();
+    const verifiedSlugsFor = async (memberId: string) => {
+      const cached = verifiedSlugsByMember.get(memberId);
+      if (cached) return cached;
+      const slugs = await verifiedSlugsOf(deps, guildId, memberId);
+      verifiedSlugsByMember.set(memberId, slugs);
+      return slugs;
+    };
     const entries: ArmoryEntry[] = [];
     for (const link of await deps.armory.listLinks(guildId)) {
       const character = characters.get(link.characterId);
       if (!character || (wanted !== null && character.memberId !== wanted)) continue;
-      entries.push(toEntry(link, character));
+      entries.push(toEntry(link, character, await verifiedSlugsFor(character.memberId)));
     }
     return success(entries);
   },

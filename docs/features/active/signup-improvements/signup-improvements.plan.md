@@ -45,7 +45,7 @@ roster stops sending an empty field. Small enough to land before anything below.
 ### 1. The card
 
 Decided: while signups are open, four role columns with everyone shown (TJ, 2026-11-20).
-Parties come later, at T-24h (§1a).
+Parties come later, at T-12h (§1a).
 
 - **Four role columns:** Tanks and Healers on the first row, Melee and Ranged on the second.
   Discord fits three inline fields per row, so each row ends with an empty inline field to keep
@@ -93,20 +93,21 @@ The private reply to an answer is at Discord's limit of 5 action rows: Switch ch
 spec, Role, Can also play (§5) and On time this week (absences plan §3). Anything new there has
 to replace something (Bloodfen).
 
-### 1a. Parties at T-24h, approved by leads
+### 1a. Parties at T-12h, approved by leads
 
 Decided: the bot drafts the parties, raid leaders and officers adjust and approve them, and
 only then does the party post go to the signup channel (TJ, 2026-11-20). Raids only: dungeons,
 battlegrounds and other events get no party draft or approval (TJ, 2026-11-20).
 
-- **The draft:** at the digest (T-24h, §1c), the leads channel gets the seated roster laid
-  out as Group 1 to 8, with **Approve and post**, **Edit in the quarters** (a link to the raid's
-  roster desk) and **Redraft**. Empty seats show as open in their group.
-- **How it drafts: to be solved later** (TJ, 2026-11-20). WoW Forever changed buffs: some are
-  raid-wide now and some are still party-only, so the group rules need their own look (see
-  Later). Until then the draft only places one tank and one healer per group where there are
-  enough, fills the rest by role, and leaves the arranging to leaders. Groups a leader already
-  set with `roster-move` are kept.
+- **The draft:** at the digest (T-12h, §1c), the leads channel gets the seated roster laid
+  out as Group 1 to 8, with **Approve and post** and **Edit on the website** (a link to the
+  quarters' Tonight tab, `/officers/events`, row 50). Empty seats show as open in their group.
+  Posting it saves those groups as the board's starting point; **Redraft** and the `[Seat X]`
+  buttons are gone, and every party and roster change is made on the website (row 66, #416).
+- **How it drafts** (TJ, 2026-11-30, row 57; replaces the 2026-11-20 placeholder of one tank and
+  one healer per group): tanks in Group 1, melee in the next groups, the healers together with
+  the Shadow Priest (Dark Inspiration), then ranged. Groups a leader already set with
+  `roster-move` are kept. Officer-editable party-buff priorities are the comp-rules plan's.
 - **Live draft** (TJ, 2026-11-20): while it waits for approval, the leads draft is edited in
   place as leaders move people on the site or with `roster-move`, so it never looks stale.
 - **Approving:** **Approve and post** on the leads draft or on the quarters' roster desk. Any
@@ -145,23 +146,24 @@ Decided: melee and ranged get their own targets, and targets are suggestions a r
 
 ### 1c. Reminder timing
 
-Decided: the last reminder moves from T-24h to T-30h, so answers are in before raid leaders
-decide at T-24h (TJ, 2026-11-20).
+Decided: the last reminder and DM go out at T-24h and the digest and party draft at T-12h
+(TJ, 2026-11-29, row 49). This replaces T-30h and T-24h (TJ, 2026-11-20, row 28).
 
 | When | What | Where |
 |---|---|---|
-| T-72h | Reminder, pinging guild raid non-responders | Signup channel |
-| T-30h | Last reminder, and the DM to non-responders who allow DMs | Signup channel, DM |
-| T-24h | Digest and party draft (§1a); from here every seat and Standby change goes to leads straight away (§4) | Leads channel |
+| T-24h | The reminder (the only one since row 62), and the DM to non-responders who allow DMs | Signup channel, DM |
+| T-12h | Digest and party draft (§1a); from here every seat and Standby change goes to leads straight away (§4) | Leads channel |
 | T-2h | Lock; the approved party post becomes the final roster (§1a) | Signup and leads channels |
 
 - **The digest stops following the last reminder.** Today it goes out at the smallest
   `reminderHours`; it gets its own `digestHours` so the reminder can move without dragging it
-  along. `digestHours` is optional in Convex and reads as 24 when missing, and must be at least
-  `lockHours` (Bloodfen).
+  along. `digestHours` is optional in Convex and reads as 12 when missing (24 before row 49),
+  and must be at least `lockHours` (Bloodfen). Officers set it per schedule on the Calendar page.
 - `DEFAULT_TIMINGS.reminderHours` becomes `[72, 30]`. Schedules saved with `[72, 24]` move to
   `[72, 30]` in a one-time migration, not in the mapper; any other custom offsets stay as they
-  are (Bloodfen).
+  are (Bloodfen). Row 49 moves the defaults to `[72, 24]` and a 12h digest; the same one-time
+  migration, rewritten, moves schedules still on `[72, 30]` or a 24h digest. Row 50 drops the
+  T-72h reminder: the default is `[24]`, and the migration moves `[72, 30]` and `[72, 24]` to `[24]`.
 
 ### 2. How late
 
@@ -204,34 +206,41 @@ This reverses three things built today:
 
 How it works:
 
-- **Who's seated before any leader acts:** raiders, recruits and above who answer going (in an
-  open raid, everyone who answers going, §3a). When more answer than the raid holds, the bot's
-  draft seats the ideal comp among them (`comp-solver`: role targets, buffs, then rank), never
-  answer order, and the rest go to Standby. Until leaders approve at T-24h (§1a), the draft can
-  change as answers come in; after that, only leaders change seats, and new answers go to
-  Standby. Recruits are seated like raiders and carry the recruit mark (§1) (TJ, 2026-11-20).
-- **Other event kinds** (dungeons, battlegrounds, other): the same comp-based seating; anyone
-  past the size goes to Standby and the leader picks (TJ, 2026-11-20). A 5-player dungeon's
-  sixth answer is on Standby.
-- **Standby** is everyone else who could play: raiders and recruits the comp left out, people
-  who press Standby, and everyone with a Standby-only rank. It's ordered by rank: Raiders,
-  Recruits, Flex Raiders, Members, then Friends (TJ, 2026-11-20). Within a rank, people the comp
-  needs most come first. Leaders seat whoever fits the comp.
+- **A sign-up has no cap before a leader acts** (reversed 2026-11-27, row 48): raiders, recruits
+  and above who answer going (in an open raid, everyone who answers going, §3a) all show as
+  going on the signup post, however many there are — the role columns just read past their
+  target ("12/10") as §1b already does for target overflow. The bot's draft (`comp-solver`: role
+  targets, buffs, then rank) still runs continuously underneath, and leads see it at T-12h as the
+  party draft and the digest's recommended sits (§1a, §4) — that draft is how leaders and
+  officers review a proposed roster before anyone sits out. Nobody moves to Standby on the card
+  or in their private reply for capacity alone until a leader or officer actually decides: they
+  approve the party draft, they explicitly seat or bench someone (`roster-move`), or (for a kind
+  with no approval step) signups lock. A new answer always stays pending until then. Recruits are
+  seated like raiders and carry the recruit mark (§1) (TJ, 2026-11-20; reversed 2026-11-27).
+- **Other event kinds** (dungeons, battlegrounds, other): the same comp draft underneath, but
+  since they get no leader approval step (§1a), the real cutoff is lock: everyone going shows as
+  going on the card up to lock, and only then does the comp decide who's seated and who's on
+  Standby (row 48). A 5-player dungeon's sixth answer shows as going until lock, not on Standby
+  the moment they sign up.
+- **Standby** is everyone else who could play: raiders and recruits the comp left out, and
+  people who press Standby themselves. It's ordered by rank: Raiders, Recruits, Flex Raiders,
+  Members, then Friends (TJ, 2026-11-20). Within a rank, people the comp needs most come first.
+  Leaders seat whoever fits the comp.
 - **Rank order:** `RANK_PRIORITY` puts Recruit above Flex Raider for seating and Standby only.
   The guild's rank list in identity (`GUILD_RANKS`) doesn't change (TJ, 2026-11-20).
-- **Why am I on Standby?** (TJ, 2026-11-20): the private reply and the site's signup card tell
-  the person why, using the reason `comp-solver` already writes on each bench decision
-  ("melee slots full (10/10)", "raid full (40/40)", "Flex Raiders start on Standby for guild
-  raids"). Only they see it.
-- **Who can answer depends on the kind of raid** (§3a). In a guild raid, Flex Raiders only go on
-  Standby, and Members and Friends can't sign up, as today. In an open raid, everyone with a
-  character signs up in full (TJ, 2026-11-20).
-- **Standby-only in guild raids:** on Discord everyone sees the same buttons, so a Flex Raider
-  pressing Accept, Late or Tentative goes on Standby, and the private reply says so: "You're on
-  standby for Raid night · Molten Core. A raid leader will seat you if a spot opens." Absent
-  still takes them off. On the site, the signup card shows them Standby only, and Leave standby
-  once they're on it. This is a seating rule in raids, not a permission: Flex Raiders stay at
-  the `raider` tier (Bloodfen).
+- **Why am I on Standby?** (TJ, 2026-11-20): once a real decision has put them there, the private
+  reply and the site's signup card tell the person why, using the reason `comp-solver` already
+  writes on each bench decision ("melee slots full (10/10)", "raid full (40/40)"). Only they see
+  it. Before any decision, there's no reason to give, since nobody is on Standby for capacity
+  alone (row 48).
+- **Who can answer depends on the kind of raid** (§3a). In a guild raid, Flex Raiders sign up in
+  full, the same as Raiders and Recruits; Members and Friends still can't sign up. In an open
+  raid, everyone with a character signs up in full (TJ, 2026-11-20).
+- **No rank is Standby-only** (reversed 2026-11-27, row 47): a Flex Raider's Accept, Late, or
+  Tentative is recorded as given, never overridden to Standby. `RANK_PRIORITY` still ranks Flex
+  Raiders behind Raiders and Recruits, so the comp is more likely to leave one on Standby when
+  the raid is full — but that's the comp's call, not a forced answer. Flex Raiders stay at the
+  `raider` tier (Bloodfen).
 - **Friends** get their own tier, `friend`, between `public` and `member`:
   `['public', 'friend', 'member', 'recruit', 'raider', 'leader', 'officer']` (Bloodfen). They
   can add characters and sign up for open raids. `signup-set` opens at the `friend` tier and
@@ -262,12 +271,12 @@ Decided: a raid is either a **guild raid** (usually recurring, the guild's own n
 
 | | Guild raid | Open raid |
 |---|---|---|
-| Who signs up in full | Raiders, Recruits and above | Everyone with a character: Raiders, Recruits, Flex Raiders, Members, Friends |
-| Flex Raiders | Standby only | Full signup |
+| Who signs up in full | Raiders, Recruits, Flex Raiders and above | Everyone with a character: Raiders, Recruits, Flex Raiders, Members, Friends |
+| Flex Raiders | Full signup (ranked behind Raiders and Recruits by the comp, reversed 2026-11-27) | Full signup |
 | Members | See it, can't sign up ("needs the Recruit rank") | Full signup |
 | Friends | Don't see it | Full signup |
 | Signup channel | The guild signup channel | A separate open-raid channel |
-| Reminders and DMs | T-72h ping and T-30h DM to non-responders | None. Nobody is expected; leaders can ping a role themselves |
+| Reminders and DMs | T-24h ping and DM to non-responders | None. Nobody is expected; leaders can ping a role themselves |
 | Absences | Cover it (absences plan) | Don't apply |
 | Seating, Standby order, parties, leads alerts | Same rules for both: comp draft, Standby ordered Raiders, Recruits, Flex Raiders, Members, Friends, T-24h party draft for leads | Same |
 
@@ -284,7 +293,7 @@ Decided: a raid is either a **guild raid** (usually recurring, the guild's own n
 ### 4. Change alerts and the leads channel
 
 Decided: a new channel for officers and raid leaders, and it gets everything a raid lead needs
-(TJ, 2026-11-20). Once the T-24h digest is out, seat and Standby changes go there straight away,
+(TJ, 2026-11-20). Once the T-12h digest is out, seat and Standby changes go there straight away,
 new signups included (TJ, 2026-11-20). Raids only (TJ, 2026-11-20).
 
 - **The channel** is a human step: create it in the Vintage server (officers and raid leaders
@@ -369,7 +378,7 @@ absences plan's.)
 - **J60 · Flex raiders wait on Standby.** Bram (flex raider) presses Accept with seats open: he's
   on Standby, after the raiders and recruits there, and the private reply says so and why.
   Rook seats him from the quarters; the bot mentions him once.
-- **J61 · A tank drops the night before.** Aeryn declines at T-20h. The leads channel gets the
+- **J61 · A tank drops the day of the raid.** Aeryn declines at T-10h. The leads channel gets the
   dropout post with Seat buttons for Ironhide and Moonglade and Thorgrim listed as text. Rook
   presses Seat Moonglade: she's in Aeryn's group as a tank, and her mention says "as **tank**".
   A raider pressing the button is refused. No seat goes to anyone automatically.
@@ -378,7 +387,7 @@ absences plan's.)
   is seated without a leader.
 - **J63 · A druid who can also heal.** Moonglade saves "can also heal" on her character. A healer
   gap's digest and dropout post name her; the public card doesn't.
-- **J64 · Approve the parties the night before.** At T-24h the leads channel gets Molten Core's
+- **J64 · Approve the parties the day of the raid.** At T-12h the leads channel gets Molten Core's
   draft in 8 groups. Rook moves Stormfist into the rogues' group in the quarters; the leads
   draft updates in place, and the move doesn't post in the change feed. Rook presses Approve
   and post on the roster desk. The party post appears in the signup channel. Aeryn drops later:
@@ -398,9 +407,9 @@ absences plan's.)
 - **J68 · An open raid for pugs.** Rook makes Saturday's Zul'Gurub with Open to pugs. It posts in
   the open-raid channel. Pip (Member), Bram (Flex Raider) and Kestrel (Friend, Discord only,
   who adds a character first) all press Accept and count as going; the comp draft seats them.
-  No T-72h ping and no DMs go out. Standby, if any, reads Raiders, Recruits, Flex Raiders,
+  No reminder ping and no DMs go out. Standby, if any, reads Raiders, Recruits, Flex Raiders,
   Members, Friends.
-- **J69 · Leads see seat and Standby changes after T-24h.** The digest is out for Wednesday's
+- **J69 · Leads see seat and Standby changes after T-12h.** The digest is out for Wednesday's
   Molten Core. Within seconds of each, the leads channel shows "Kestrel signed up (Friend): Holy
   Priest, on Standby.", "Gorrak is now Late, 15 minutes." and, when Rook seats Ironhide,
   "Rook seated Ironhide." Rook seating ten people on the site arrives as one post. Before the
@@ -426,18 +435,18 @@ calls. Dated rows are decided; "(proposed)" rows wait on their owner.
 | 9 | Changes after the digest are found by diffing against an `announcedState` table, claimed per change, batched per tick, with immediate ticks coalesced over 10 to 15 seconds; `Signup.updatedBy`, and `roster-move` and `roster-bench` bump `updatedAt` | Fits the claim-before-send tick; no event bus subscriber needed; catches removals | Bloodfen, 2026-11-20 |
 | 10 | Seating replaces the queue's auto-promotion: a going-only comp mode, `RANK_PRIORITY` with Recruit above Flex Raider, `rosterApprovedAt` and `rosterApprovedBy` on raids, no more `queued`, and `raid-export-check` and `bridge-format` updated where they read `queued` | Biggest technical change here; the queue rules in raids `AGENTS.md` change with it | Bloodfen, 2026-11-20 |
 | 11 | No Blizzard icons or screenshots of them are committed; the mock lives outside the repo | Same rule as `scripts/discord-emojis.json` | Bloodfen, 2026-11-20 |
-| 12 | Flex raiders who answer going start on Standby, even when seats are open | They're the guild's fill players; leaders seat them where the comp needs them. First "listed first", changed by row 22 | TJ, 2026-11-20 |
+| 12 | Flex raiders who answer going start on Standby, even when seats are open | They're the guild's fill players; leaders seat them where the comp needs them. First "listed first", changed by row 22; reversed by row 47 | TJ, 2026-11-20 |
 | 13 | At T-24h the bot drafts parties for the leads channel; a raid leader or officer approves before the party post goes to the signup channel | Leaders know the comp; the bot does the first pass | TJ, 2026-11-20 |
 | 14 | The bot drafts parties and leaders' moves are kept. The class and buff rules for the draft are solved later, after a look at Forever's buffs | Some Forever buffs are raid-wide now, some party-only | TJ, 2026-11-20 |
 | 15 | Melee and ranged get separate targets, and every target is a suggestion a raid can go over. The default numbers per raid size are solved later | Leaders want the split, and flexibility on the night | TJ, 2026-11-20 |
 | 16 | Parties not approved by lock: a separate final roster shows role columns and leads are told once | The bot never posts groups nobody approved | TJ, 2026-11-20 |
 | 17 | `roleTargets` splits `dps` into `melee` and `ranged` in all three tables, with a union schema during the migration and the four targets at most the size; raids with only a DPS target show plain Melee and Ranged counts | Contract change; `breaking-contract` label if the manifest changes | Bloodfen, 2026-11-20 |
 | 18 | Recruits who answer going are seated like raiders, with a small `recruit` mark after their name | Recruits need raid time to be judged; leaders still see who's on trial | TJ, 2026-11-20 |
-| 19 | Signups are never first-come: the raid fills by the ideal comp, and place in line goes away | Composition wins raids, not who clicked first. Reverses J05, J13 and J14 | TJ, 2026-11-20 |
-| 20 | In guild raids, Flex Raiders only go on Standby (their Accept, Late and Tentative put them there), and Members and Friends can't sign up | Discord can't hide buttons per person, so the click decides | TJ, 2026-11-20 |
+| 19 | Signups are never first-come: the raid fills by the ideal comp, and place in line goes away | Composition wins raids, not who clicked first. Reverses J05, J13 and J14 (its live pre-approval Standby cutoff is reversed by row 48) | TJ, 2026-11-20 |
+| 20 | In guild raids, Flex Raiders only go on Standby (their Accept, Late and Tentative put them there), and Members and Friends can't sign up | Discord can't hide buttons per person, so the click decides. Reversed by row 47 | TJ, 2026-11-20 |
 | 21 | Friends can add characters, to sign up for open raids | Fills off-night seats with people outside the guild | TJ, 2026-11-20 |
 | 22 | Standby is ordered Raiders, Recruits, Flex Raiders, Members, Friends | Rank first; leaders still seat whoever fits | TJ, 2026-11-20 |
-| 23 | A new `friend` tier between `public` and `member`; `signup-set` opens at `friend` and requires `recruit` for guild raids; Flex Raiders stay `raider`, and Standby-only is a seating rule | Keeps "gate on tier" and keeps Friends apart from signed-out users | Bloodfen, 2026-11-20 |
+| 23 | A new `friend` tier between `public` and `member`; `signup-set` opens at `friend` and requires `recruit` for guild raids; Flex Raiders stay `raider` (the Standby-only seating rule it names is reversed by row 47) | Keeps "gate on tier" and keeps Friends apart from signed-out users | Bloodfen, 2026-11-20 |
 | 24 | Raids are guild raids or open raids (`access`), posted in separate channels | Guild nights and pug nights have different people and rules | TJ, 2026-11-20 |
 | 25 | In open raids, Flex Raiders, Members and Friends sign up in full | Open raids exist to fill seats with them | TJ, 2026-11-20 |
 | 26 | Open raids send no reminders or DMs, and absences don't apply to them | Nobody is expected at an open raid | TJ, 2026-11-20 |
@@ -449,7 +458,7 @@ calls. Dated rows are decided; "(proposed)" rows wait on their owner.
 | 32 | Missing shows on the signup post, full or not, and never on the party post or final roster | Gaps matter while signups are open; once parties are set, leads work from the change feed | TJ, 2026-11-20 |
 | 33 | Party drafts, approval and change alerts are for raids only; other kinds send overflow to Standby | Five-person groups don't need a party step | TJ, 2026-11-20 |
 | 34 | Members see guild raids; Friends see only open raids | Members are in the guild; Friends aren't | TJ, 2026-11-20 |
-| 35 | A Flex Raider's Late on a guild raid keeps the minutes on Standby | Leads see how late before seating them | TJ, 2026-11-20 |
+| 35 | A Flex Raider's Late on a guild raid keeps the minutes on Standby | Leads see how late before seating them. Reversed by row 47 | TJ, 2026-11-20 |
 | 36 | Moving someone between party groups isn't a change alert | Seats and Standby are what leads need to hear about | TJ, 2026-11-20 |
 | 37 | Recruit above Flex Raider applies to seating and Standby only; `GUILD_RANKS` doesn't change | Rank order elsewhere stays as it is | TJ, 2026-11-20 |
 | 38 | People on Standby see why, privately | Comp-based seating is new; the reason heads off "why was I benched?" | TJ, 2026-11-20 |
@@ -459,6 +468,28 @@ calls. Dated rows are decided; "(proposed)" rows wait on their owner.
 | 42 | Columns are capped by a per-field character budget, never cut mid-emoji | Long names and emoji reach 1,024 characters before 20 names | Bloodfen, 2026-11-20 |
 | 43 | Seat buttons are for Standby only, seat into the dropout's group, and set the role when seating through "can also play" | A click never opens a hole elsewhere | Bloodfen, 2026-11-20 |
 | 44 | `secondaryRole` (#301) migrates into `alsoRoles`; internal status and roster names stay as they are | One model for other roles; addon and bridge-format compatibility | Bloodfen, 2026-11-20 |
+| 45 | Once the leads get the party draft, Tentative signups get a DM asking if they can make it: **I can make it** answers Going, **I can't make it** answers Absent, **Still don't know** changes nothing. Officers turn it on or off on the quarters' Vintage tab (`tentativeCheck`) | Leads know who is really coming while they set the groups | TJ, 2026-11-25 |
+| 46 | The check is off until an officer turns it on. One DM per raid, before lock, only to members who were Tentative when the draft went out; DM opt-outs and `dmRanks` apply as for reminder DMs. Going clears the Tentative reason; Absent keeps it | Nobody gets a DM they didn't expect, and a locked raid can't take the answer | TJ, 2026-11-25 |
+| 47 | Reverses rows 12, 20, and 35: the bot never overrides a signup's answer to Standby. Flex Raiders answer and compete for seats in guild raids the same as Raiders and Recruits (full signup, not Standby-only); `RANK_PRIORITY` still ranks them behind Raiders and Recruits, so the comp is more likely to leave one on Standby when the raid is full. Separately, a new signup after the roster is approved now stays `roster: 'pending'` instead of defaulting to `'benched'` | Standby is only ever self-selected (pressing the Standby button) or an officer's explicit call when seating or approving the roster — never automatic, including for an officer who signs up after the roster fills | TJ, 2026-11-27 |
+| 48 | Reverses the part of row 19 (and §3's "who's seated before any leader acts") that put overflow on Standby on its own: the signup card and private reply never put a going signup on Standby for capacity alone. The comp draft keeps running underneath and still drives the leads-only party draft, digest recommended sits, and dropout/open-seat suggestions (§1a, §4) — that's the officer reviewing the proposed roster. Standby only shows once a real decision exists: a self-selected Standby, an explicit leader bench or seat (`roster-move`), an approved roster, or (for kinds with no approval step) lock | A sign-up has no cap; the cap isn't in place until an officer reviews the proposed roster and approves it. Capacity math alone was blocking people from signing up and defaulting them to Standby, including an officer signing themselves up | TJ, 2026-11-27 |
+| 49 | Reverses row 28: the last reminder and DM go out at T-24h, and the digest and party draft at T-12h. New defaults are `[72, 24]` and `digestHours` 12; officers can change both per schedule on the Calendar page | TJ moved both after the first T-30h reminder went out under the new reminder rules | TJ, 2026-11-29 |
+| 50 | The party draft's **Edit in the quarters** button is renamed **Edit on the website** and its link fixed from the stale `/officers/roster` (which resolved to the Discord-roles tab) to `/officers/events` (the Tonight tab, where `roster-move` and `roster-bench` already live) | The old link predated the 2026-11-27 three-section split and never pointed at party editing | TJ, 2026-11-30 |
+| 51 | The quarters' Tonight tab replaces its role-grouped signup list with a board: a full-width Unassigned pool on top, Group 1..N four across with five dashed seat slots each, and a full-width Standby pool below. Chips are single-line and class-colored, draggable onto a group (`roster-move`) or Standby (`roster-bench`), dim while dragging, and the target column highlights. A chip shows no controls by default: its group `<select>`, Bench, and Remove live behind a small "⋯" menu, kept because native HTML5 drag has no keyboard equivalent. A chip only shows status when it isn't a plain "going", and only shows its place in Unassigned when it says something the column doesn't (queued, over size). A **Buffs** card shows every requirement from `eventTemplate`, met or Missing (row 52 has the wording), grouped under **Raid buffs** / **Situational utility** sub-headings by the comp-solver's new `category`; role/size gaps keep their own **Comp** card | Modeled on raidstrats.gg's comp builder (drag specs into groups, buffs covered/missing live); situational utility like Tremor Totem reads oddly next to a standing buff like Fortitude, hence the category split; TJ flagged the first pass as cluttered and not reading as draggable, with the per-row select/buttons competing with the drag interaction | TJ, 2026-11-30 |
+| 52 | `comp-solver`'s `Requirement` gains an optional `category: 'buff' \| 'utility'` (defaults to `'buff'`), and the catalog gains `tremor-totem` (Shaman, `'utility'`) as its first entry. Tremor Totem reaches the shaman's party only (30 yd, confirmed in game 2026-11-30), but the entry only checks for a shaman in the raid; per-group scope is a later change. So the Buffs card says **In raid** for a met utility item and keeps **Covered** for standing buffs, and nothing calls Tremor raid coverage | TJ asked that situational totems be represented, not just standing stat buffs; the raid team's tooltip check showed Tremor is party-wide | TJ, 2026-11-30 |
+| 53 | Each Tonight chip shows a role icon: a shield for tank, a cross for healer, and a sword for DPS (melee and ranged share it, colored with the WoW group-finder colors). When the signup has `alsoRoles`, the icon is a button that opens a picker of their current role plus those roles. Picking one calls `signup-set` with `role` for this raid only, and sends `alsoRoles` with the old role swapped in, so an officer can always switch them back. No new command: leaders could already set anyone's role through `signup-set` | Lets officers flex a member into a role they said they can play while building groups, without leaving the board; the icon distinguishes only tank/healer/DPS because the spec already says melee or ranged | TJ, 2026-11-30 |
+| 54 | Tonight chips drag with pointer events, not HTML5 drag-and-drop: a press past 5 px lifts the chip, the column under it highlights, and releasing drops it (`roster-move` on a group, `roster-bench` on Standby). Presses on a chip's own buttons never start a drag | FAST's event bindings cancel any event whose handler doesn't return `true`, which cancelled `dragstart`, so real mouse drags never started; pointer events also work on touch screens | TJ, 2026-11-30 |
+| 55 | **Generate groups** on the Tonight board runs a new leader command, `roster-draft`: `solveEventComp`'s pick (raid buffs, role targets, then rank) laid into `groupDraft` groups. It keeps anyone a leader already placed, leaves going signups it has no seat for in Unassigned (never benched), and doesn't approve or post. Placing party-only buffs by group stays with the comp-rules feature, which changes `groupDraft` | TJ asked for a button that builds the groups from who signed up; the existing draft ran only inside approval | TJ, 2026-11-30 |
+| 56 | The board shows buffs as in-game icons with no text, each counted only when a provider is seated in Group 1 to N (not when they've only signed up). The Buffs card holds raid-wide ones under Raid buffs, Debuffs, and Situational, each icon with a ✓ or ✗. Each group's header shows the party-only buffs that group has, from who's in it (Mana Spring, Mana Tide, Tremor, Devotion, Retribution, Concentration, Vampiric Embrace, Dark Inspiration, Blood Pact), so Tremor never reads as raid coverage. Hovering or focusing an icon shows its max-rank tooltip and who gives it. The list is comp-solver's `BUFFS` (31 entries, Windfury but never Flametongue); only `REQUIREMENTS` still steer the comp. Spells come from Wowhead's WoW: Forever tooltip API (`nether.wowhead.com/forever/tooltip/spell/<id>`) through `scripts/fetch-wowhead-spells.mjs`, stored in `@vintage/wow-data` `SPELLS`; icons load from Wowhead's image CDN like the class icons | TJ, 2026-11-30: "Covered" should mean the buff is in the raid; icons, not text; many buffs were missing; party buffs belong with their group. Stored rather than fetched live so the page makes no Wowhead calls beyond images. The Forever tooltips also show Gift of the Wild, Prayer of Fortitude, and Arcane Brilliance reaching "all party and raid members". Showing what a group has is not the comp-rules plan's priorities, which say what a group should have | TJ, 2026-11-30 |
+| 57 | `groupDraft` (Generate groups, the `#leads` party draft, and approval) puts tanks in Group 1, then melee from the first group with room, then the healers together starting at the first empty group, then ranged. Each healer group of up to four gets a Shadow Priest playing dps while there are any; spare ones are seated as ranged. Leader-set groups stay. Replaces the placeholder of one tank and one healer per group | TJ: "we typically always put tanks in group 1, and melee in earlier groups"; healers stay together so they share the Shadow Priest's Spirit buff (Dark Inspiration). This answers the comp-rules plan's "healers together or spread?" | TJ, 2026-11-30 |
+| 58 | `roster-move` takes `group: null` to take someone out of their group or Standby and back to unassigned (`roster: 'pending'`). The Tonight board drops onto Unassigned with it, and the chip menu's group picker offers **Unassigned** | TJ found the board let people be dragged into groups but never back out; no command could unseat anyone. Widening the input is additive, not a breaking contract change | TJ, 2026-11-30 |
+| 59 | comp-solver entries gain an optional `slot`; every Paladin aura has `slot: 'aura'`. In a group's header, party buffs sharing a slot sit in one dashed box with "N of M": with one Paladin, "1 of 3" over Devotion, Retribution, and Concentration; with two, "2 of 3"; with three or more, plain icons, since all can run. Each aura's tooltip adds "One aura per Paladin, so 1 of these 3 can run." | TJ asked to show that one Paladin runs only one of the three auras, and how two or three Paladins look. `slot` matches the comp-rules plan's proposed field (its row 10) | TJ, 2026-11-30 |
+| 60 | The Tonight board drops its **Lock the roster** / **Unlock signups** button; **Approve and post** is its main action. Before approval a **saved, not posted** pill says every move is already stored and nothing reaches the signup channel until approval. No Save button: moves save as they're made. The coordinator still locks an approved raid at its lock time, and the assistant can still lock or unlock | TJ: "We can just use Approve and post"; leads wanted to save and review before a post, which the board already did without saying so | TJ, 2026-11-30 |
+| 61 | The Comp card shows "Comp · 26 / 40 seated", then a row per role with a target: seated against the target, a bar, and "+N waiting" (going signups in Unassigned who can fill it). Green at target, amber when Unassigned can fill it, red when it can't ("none waiting"). Split targets get Melee and Ranged rows, older combined ones a DPS row. Below, every class's icon with how many are seated (none dimmed), and Enchanting, Engineering, Alchemy, Herbalism, and Mining with how many seated have each, from `armory-guild-roster`'s professions matched by `characterId`. No Enchanter seated is a red warning, since nobody could disenchant; seated characters the roster has no data for are counted in a note. Replaces the role/size gap list from `comp-suggest`, which the page no longer reads | TJ found the old card "bare with little detail"; mocked up and approved 2026-11-30. Professions need no backend change: the armory already syncs them from Blizzard for the Professions page | TJ, 2026-11-30 |
+| 62 | Only one reminder, at T-24h, with the DM. The T-72h reminder is gone. New default `reminderHours` is `[24]`; officers can still add more per schedule on the Calendar page | TJ asked for just the 24-hour reminder | TJ, 2026-11-29 |
+| 63 | A party group may hold more than five on the Tonight board (#410). `roster-move` no longer refuses a sixth (`GROUP_FULL` is gone); the group's header reads "6/5" in red. `roster-approve` refuses with `GROUP_OVER_SIZE` ("Group 3 has 6 of 5 seats") until every group has five or fewer, and the Discord party draft titles the group "Group 3 (6/5, over)" with **Approve and post** off. After approval, the public party post and final roster hold, as for an overcommitted roster, until the group is back to five. Moves still save as they're made; locking signups isn't blocked, since it only closes signups | Swapping two players between full groups needed a stop in Unassigned; leads want to drag one in, then one out | Artraex, 2026-12-02 |
+| 64 | A leader changes a player's spec for one raid's roster only (#411), never their signup. `roster-spec` stores `rosterSpec`/`rosterRole` on the row; the Tonight board's ▾ lists the class's specs for the roles they signed up for or also play ("Restoration · Healer"), replacing the role picker that rewrote the signup through `signup-set`. The party draft, party post, final roster, comp, and addon import play the roster spec; a changed player reads "🔄 Restoration healer (signed up Enhancement)". The signup card keeps what they chose. A seated player who changes their own spec is taken off the roster, and any spec or character change or dropped seat clears the leader's spec. The ⋯ menu's **Remove** becomes **Remove from roster** (back to Unassigned) | The signup is the source of truth for what a player chose; the posted roster is what goes to the raid, and a player moved to healer must see it on the roster | Artraex, 2026-12-02 |
+| 65 | Leaders hear about signup changes two ways (#412). The ops channel gets one notice when a seated player's own spec change takes them off the roster: "**Isk** changed their spec from Enhancement to Elemental for **Raid night**, …, and is off the roster (was in Group 2)" (raids' `specUnseat`, the coordinator's `spec-unseat-<signup>-<at>` rule). The Tonight board shows a notice that stays until **Dismiss** when anyone but the viewer changes a signup while it's open: answer and late minutes, own spec, character, a new note, a new signup, or a removal ("Isk: Going → Tentative"); group moves and roster spec changes aren't news. The first list after a raid loads is only the starting point | Leads asked to be told, in the ops channel and on the page they're building the roster on, when a raider changes something | Artraex, 2026-12-02 |
+| 66 | Every party and roster change is made on the website (#416). When the coordinator posts the T-12h party draft it first saves it with `roster-draft` as the system, so **Edit on the website** opens the Tonight board on the same groups instead of an empty board. Those seats are marked `rosterDrafted` and aren't a leader's decision (row 48 still holds: the public card gets no cap from the bot's draft) until a leader moves, benches, or Generates groups. The draft's **Redraft** button and the dropout and open-seat alerts' `[Seat X]` buttons are gone; old ones reply that changes are made on the website. **Approve and post** stays in Discord | The website link opened empty parties; leads want one place to change the roster | Artraex, 2026-12-02 |
 
 ## Open questions
 
@@ -505,8 +536,8 @@ cleanup).
   page always on the second row, columns capped by character budget, the 40-person limits test
   with long names.
 - [x] **Parties and the final roster** (comp-solver, coordinator, raids, apps/api, web):
-  `groupDraft` with the placeholder rule (a tank and a healer per group, the rest by role; real
-  rules are Later), the live T-24h leads draft with Approve and post, Redraft and the quarters
+  `groupDraft` (first with a placeholder rule; since row 57, tanks first, then melee, healers
+  together with the Shadow Priest, then ranged), the live T-24h leads draft with Approve and post, Redraft and the quarters
   link, Approve and post on the roster desk, `rosterApprovedAt` and `rosterApprovedBy`, the
   party post and its edits, the party post turning into the final roster at lock, raids only.
 - [x] **Role targets** (raids, coordinator, comp-solver, apps/api, web): `roleTargets` with melee
@@ -538,3 +569,17 @@ cleanup).
   migrating #301's `secondaryRole`, the Can also play menu and site control, the leads'
   suggestions.
 - [x] **Jobs** J58–J70 in `raid-night.md` and the scenario test.
+- [x] **Tentative check** (coordinator, apps/api, ui-kit): rows 45 and 46, the `tentative-check`
+  rule and DM, its buttons (`apps/api/src/discord-tentative.ts`), and the checkbox on the quarters' coordinator tab (now Bot). Each answer is logged as
+  `tentative-answer` for the Bot tab's log (TJ, 2026-11-27).
+- [x] **No automatic Standby** (raids, apps/api, web, ui-kit): row 47, reversing rows 12/20/35.
+  `signup.ts` no longer overrides a Flex Raider's answer to `bench`, and a new signup after
+  roster approval stays `roster: 'pending'` instead of defaulting to `'benched'`. Updated the
+  private reply (`discord-signups.ts`), the site's signup card and pages (dropped
+  `flex-standby-only`), and jobs J60/J67 in `raid-night.md` (TJ, 2026-11-27).
+- [x] **A sign-up has no cap** (raids, coordinator, apps/api): row 48, reversing row 19's
+  pre-approval Standby cutoff for members. Added `hasRosterDecision` (raids `domain/comp.ts`) and
+  `visibleRoster` (coordinator `domain/render.ts`), used by the signup card's `partitionSignups`
+  and the private reply's `compBenchReason` so nobody sits on Standby for capacity alone before a
+  leader or officer decides. `finalRoster` and the leads-only party draft, digest, and dropout
+  tooling are unchanged (TJ, 2026-11-27).

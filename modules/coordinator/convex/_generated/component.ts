@@ -86,6 +86,11 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             characterName: string | null;
             class: string | null;
             eventId: string;
+            eventRoleTargets?:
+              | { healer: number; melee: number; ranged: number; tank: number }
+              | { dps: number; healer: number; tank: number }
+              | null;
+            eventSize?: number | null;
             group: number | null;
             guildId: string;
             lateMinutes: 5 | 15 | 30 | null;
@@ -119,6 +124,15 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "internal",
         {
           config: {
+            dmRanks?: Array<
+              | "officer"
+              | "raid-leader"
+              | "raider"
+              | "flex-raider"
+              | "recruit"
+              | "member"
+              | "friend"
+            > | null;
             dmReminders: boolean;
             expectedRanks: Array<
               | "officer"
@@ -133,8 +147,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             openSignupChannelId?: string | null;
             opsChannelId: string | null;
             paused: boolean;
+            postRaidFeedbackSurvey?: boolean;
+            reminderRoleIds?: Array<string>;
             serverEvents?: boolean;
             signupChannelId: string | null;
+            tentativeCheck?: boolean;
+            weekPost?: boolean;
             weeklyAssessment?: boolean;
           };
           guildId: string;

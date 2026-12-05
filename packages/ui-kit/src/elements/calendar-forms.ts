@@ -19,6 +19,13 @@ import {
   KIND_SIZES,
   kindNoun,
   MAX_EVENT_SIZE,
+  PART_GROUPS,
+  type PartGroups,
+  partsInvalid,
+  partsLabel,
+  partsSeats,
+  RAID_PARTS_MAX,
+  type RaidPart,
   type RoleTargets,
   sizeFits,
   sizeLabel,
@@ -52,6 +59,22 @@ export interface CalendarFormSubmit {
   command: 'schedule-create' | 'schedule-update' | 'raid-create' | 'raid-update';
   input: Record<string, unknown>;
 }
+
+/** A raid after the first on a night of several; no type yet until one is picked. */
+export interface MoreRaid {
+  raidTypeId: string | null;
+  name: string;
+  size: number;
+  groups: PartGroups;
+}
+
+/** A stored raid's or schedule's type as the form sends it, to tell whether it changed. */
+const storedType = (from: { raidTypeId?: string | null; parts?: RaidPart[] | null }) =>
+  from.parts
+    ? { parts: from.parts.map((p) => ({ raidTypeId: p.raidTypeId, groups: p.groups })) }
+    : from.raidTypeId
+      ? { raidTypeId: from.raidTypeId }
+      : {};
 
 /** A raid runs 30 minutes to 8 hours, as the raids commands take it. */
 const okDuration = (m: number) => Number.isInteger(m) && m >= 30 && m <= 480;
@@ -122,6 +145,30 @@ const formStyles = css`
   textarea {
     background: var(--color-surface-canvas);
   }
+
+  /* A raid type with its groups beside it; more raids stack below. */
+  .raids {
+    grid-column: 1 / -1;
+  }
+
+  .raid-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    align-items: end;
+  }
+
+  .raid-row vintage-raid-type-select {
+    flex: 1 1 14rem;
+  }
+
+  .raid-row .groups {
+    flex: 0 0 5rem;
+  }
+
+  .raids p {
+    margin: 0;
+  }
 `;
 
 const zoneField = html<VintageScheduleForm | VintageRaidForm>`
@@ -142,13 +189,65 @@ const zoneField = html<VintageScheduleForm | VintageRaidForm>`
   </div>
 `;
 
-/** The raid-type dropdown (#418), shown instead of the manual instance field for kind "raid". */
-const raidTypeField = html<VintageScheduleForm | VintageRaidForm>`
-  <div class="field">
+/**
+ * How many groups a raid runs as: whole, or split in 2 or 4. Each option marks itself selected,
+ * since a select's value binding runs before `repeat` adds its options.
+ */
+const groupsOptions = <T>(current: (source: T) => number) => html<T>`
+  ${repeat(
+    () => PART_GROUPS,
+    html<
+      PartGroups,
+      T
+    >`<option value="${(g) => g}" ?selected="${(g, c) => current(c.parent) === g}">${(g) => g}</option>`,
+  )}
+`;
+
+/** One more raid after the first on a night of several: its type, groups, and Remove. */
+const moreRaidRow = html<MoreRaid, KindedForm>`
+  <div class="raid-row">
     <vintage-raid-type-select
-      value="${(x) => x.raidTypeId}"
-      @raid-type-picked="${(x, c) => x.pickRaidType((c.event as CustomEvent<RaidTypePicked>).detail)}"
+      label="Then"
+      value="${(r) => r.raidTypeId}"
+      @raid-type-picked="${(_, c) => c.parent.pickMoreRaid(c.index, (c.event as CustomEvent<RaidTypePicked>).detail)}"
     ></vintage-raid-type-select>
+    <div class="field groups">
+      <label>Groups</label>
+      <select
+        @change="${(_, c) => c.parent.setMoreGroups(c.index, Number((c.event.target as HTMLSelectElement).value) as PartGroups)}">
+        ${groupsOptions<MoreRaid>((r) => r.groups)}
+      </select>
+    </div>
+    <button type="button" class="small" @click="${(_, c) => c.parent.removeRaid(c.index)}">Remove</button>
+  </div>
+`;
+
+/**
+ * The raid-type dropdown (#418), shown instead of the manual instance field for kind "raid",
+ * with how many groups it runs as and more raids after it on the same night.
+ */
+const raidTypeField = html<VintageScheduleForm | VintageRaidForm>`
+  <div class="field raids">
+    <div class="raid-row">
+      <vintage-raid-type-select
+        value="${(x) => x.raidTypeId}"
+        @raid-type-picked="${(x, c) => x.pickRaidType((c.event as CustomEvent<RaidTypePicked>).detail)}"
+      ></vintage-raid-type-select>
+      <div class="field groups">
+        <label for="groups">Groups</label>
+        <select id="groups"
+          @change="${(x, c) => x.setFirstGroups(Number((c.event.target as HTMLSelectElement).value) as PartGroups)}">
+          ${groupsOptions<VintageScheduleForm | VintageRaidForm>((x) => x.firstGroups)}
+        </select>
+      </div>
+    </div>
+    ${repeat((x) => x.more, moreRaidRow, { positioning: true })}
+    ${when(
+      (x) => x.more.length < RAID_PARTS_MAX - 1,
+      html<VintageScheduleForm | VintageRaidForm>`
+        <p><button type="button" class="small" @click="${(x) => x.addRaid()}">Add a raid</button></p>
+      `,
+    )}
     ${when(
       (x) => !x.raidTypeId && Boolean(x.instance),
       html<VintageScheduleForm | VintageRaidForm>`<small>Currently ${(x) => x.instance}.</small>`,
@@ -272,6 +371,12 @@ export abstract class KindedForm extends FASTElement {
   @observable ranged: number | null = null;
   /** The raid type (#418) picked for a "raid"-kind event or schedule, or null for none yet. */
   @observable raidTypeId: string | null = null;
+  /** The first raid's groups: 1, or 2 or 4 to split it. */
+  @observable firstGroups: PartGroups = 1;
+  /** More raids after the first, the same night, in the order they run. */
+  @observable more: MoreRaid[] = [];
+  /** The first raid type's name and seats, for the night's label and seats. */
+  private first = { name: '', size: 0 };
   /** True once the officer typed a count; then kind and size changes leave the counts alone. */
   @observable countsTouched = false;
   /** Preserves a loaded legacy combined-DPS target until the officer edits counts or size. */
@@ -314,12 +419,15 @@ export abstract class KindedForm extends FASTElement {
       size: number | null;
       roleTargets?: RoleTargets | null;
       raidTypeId?: string | null;
+      instance?: string;
+      parts?: RaidPart[] | null;
     } | null,
   ): void {
     this.kind = from?.kind ?? 'raid';
     this.access = from?.access ?? 'guild';
     this.size = from ? from.size : 40;
     this.raidTypeId = from?.raidTypeId ?? null;
+    this.loadParts(from);
     const saved = from?.roleTargets ?? null;
     const targets = saved ?? defaultRoleTargets(this.kind, this.size);
     this.tanks = targets.tank;
@@ -337,10 +445,104 @@ export abstract class KindedForm extends FASTElement {
     this.syncSelects();
   }
 
+  /** The first raid, its groups, and any more raids, from a stored night (or none). */
+  private loadParts(
+    from: {
+      raidTypeId?: string | null;
+      instance?: string;
+      size: number | null;
+      parts?: RaidPart[] | null;
+    } | null,
+  ): void {
+    const [head, ...rest] = from?.parts ?? [];
+    this.first = head
+      ? { name: head.name, size: head.size }
+      : { name: from?.instance ?? '', size: from?.size ?? 0 };
+    this.firstGroups = (head?.groups ?? 1) as PartGroups;
+    this.more = rest.map((p) => ({ ...p, groups: p.groups as PartGroups }));
+  }
+
+  /** True when the raid runs split or with more raids after it: a night of several. */
+  isNight(): boolean {
+    return this.firstGroups > 1 || this.more.length > 0;
+  }
+
+  /** The night's raids with a type picked, in order, for its label and seats. */
+  private nightParts(): Pick<RaidPart, 'name' | 'size' | 'groups'>[] {
+    return [
+      { ...this.first, groups: this.firstGroups },
+      ...this.more.filter((r) => r.raidTypeId !== null),
+    ];
+  }
+
+  /** Set the instance and seats from the raids picked, once the first has a type. */
+  private applyNight(): void {
+    if (!this.raidTypeId) return;
+    const parts = this.nightParts();
+    (this as unknown as { instance: string }).instance = partsLabel(parts);
+    this.setSize(partsSeats(parts));
+  }
+
+  setFirstGroups(groups: PartGroups): void {
+    this.firstGroups = groups;
+    this.applyNight();
+  }
+
+  addRaid(): void {
+    this.more = [...this.more, { raidTypeId: null, name: '', size: 0, groups: 1 }];
+    this.changed();
+  }
+
+  pickMoreRaid(index: number, detail: RaidTypePicked): void {
+    this.more = this.more.map((r, i) =>
+      i === index
+        ? { ...r, raidTypeId: detail.raidTypeId, name: detail.name, size: detail.size }
+        : r,
+    );
+    this.applyNight();
+  }
+
+  setMoreGroups(index: number, groups: PartGroups): void {
+    this.more = this.more.map((r, i) => (i === index ? { ...r, groups } : r));
+    this.applyNight();
+  }
+
+  removeRaid(index: number): void {
+    this.more = this.more.filter((_, i) => i !== index);
+    this.applyNight();
+    this.changed();
+  }
+
+  /** What's wrong with the night's raids, or empty. */
+  partsProblem(): string {
+    if (this.kind !== 'raid' || !this.isNight()) return '';
+    if (!this.raidTypeId || this.more.some((r) => r.raidTypeId === null)) {
+      return 'Pick a raid type for each raid, or remove the empty one.';
+    }
+    const invalid = partsInvalid(this.nightParts());
+    return invalid ? `${invalid}.` : '';
+  }
+
+  /** The raid type to send: one `raidTypeId`, the night's `parts`, or nothing picked. */
+  typeFields(): Record<string, unknown> {
+    if (this.kind !== 'raid' || !this.raidTypeId) return {};
+    if (!this.isNight()) return { raidTypeId: this.raidTypeId };
+    return {
+      parts: [
+        { raidTypeId: this.raidTypeId, groups: this.firstGroups },
+        ...this.more.map((r) => ({ raidTypeId: r.raidTypeId, groups: r.groups })),
+      ],
+    };
+  }
+
   setKind(kind: EventKind): void {
     this.kind = kind;
     // A raid type (#418) only makes sense for kind "raid"; leaving it clears the pick.
-    if (kind !== 'raid') this.raidTypeId = null;
+    if (kind !== 'raid') {
+      this.raidTypeId = null;
+      this.firstGroups = 1;
+      this.more = [];
+    }
     // Keep the size when the new kind allows it; otherwise its first (a dungeon is 5). Every
     // size fits `other`, including none.
     if (!sizeFits(kind, this.size)) {
@@ -361,8 +563,8 @@ export abstract class KindedForm extends FASTElement {
   /** A raid type (#418) picked from the dropdown: fills instance and size, keeps its id to send. */
   pickRaidType(detail: RaidTypePicked): void {
     this.raidTypeId = detail.raidTypeId;
-    (this as unknown as { instance: string }).instance = detail.name;
-    this.setSize(detail.size);
+    this.first = { name: detail.name, size: detail.size };
+    this.applyNight();
   }
 
   setAccess(open: boolean): void {
@@ -410,8 +612,10 @@ export abstract class KindedForm extends FASTElement {
   /** Called after any kind/size/count/access change, to clear the form's problem line. */
   protected abstract changed(): void;
 
-  /** What's wrong with kind, size, or counts, or empty. */
+  /** What's wrong with the raids, kind, size, or counts, or empty. */
   kindProblem(): string {
+    const partsProblem = this.partsProblem();
+    if (partsProblem) return partsProblem;
     if (!sizeFits(this.kind, this.size)) {
       return this.kind === 'other'
         ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
@@ -740,7 +944,7 @@ export class VintageScheduleForm extends KindedForm {
       kind: this.kind,
       access: this.access,
       size: this.size,
-      ...(this.raidTypeId ? { raidTypeId: this.raidTypeId } : {}),
+      ...this.typeFields(),
       roleTargets: this.roleTargets(),
       weekdays: [...this.weekdays].sort((a, b) => order.indexOf(a) - order.indexOf(b)),
       time: this.time,
@@ -772,7 +976,7 @@ export class VintageScheduleForm extends KindedForm {
       kind: s.kind,
       access: s.access ?? 'guild',
       size: s.size,
-      ...(s.raidTypeId ? { raidTypeId: s.raidTypeId } : {}),
+      ...storedType(s),
       roleTargets: s.roleTargets,
       weekdays: WEEK.map((w) => w.day).filter((d) => s.recurrence.weekdays.includes(d)),
       time: s.recurrence.time,
@@ -967,15 +1171,15 @@ export class VintageRaidForm extends KindedForm {
     const nextTargets = this.roleTargets();
     const prevTargets = raid.roleTargets ?? null;
     const instance = this.instance.trim();
+    const type = this.typeFields();
+    const typeChanged =
+      this.raidTypeId !== null && JSON.stringify(type) !== JSON.stringify(storedType(raid));
     const changed = {
       ...(moved ? { startsAt } : {}),
       ...(notes === raid.notes ? {} : { notes }),
-      ...(this.raidTypeId && this.raidTypeId !== (raid.raidTypeId ?? null)
-        ? { raidTypeId: this.raidTypeId }
-        : instance === raid.instance
-          ? {}
-          : { instance }),
-      ...(this.size === raid.size ? {} : { size: this.size }),
+      ...(typeChanged ? type : instance === raid.instance ? {} : { instance }),
+      // The raid type or the night's raids set the seats.
+      ...(typeChanged || this.size === raid.size ? {} : { size: this.size }),
       ...(JSON.stringify(nextTargets) === JSON.stringify(prevTargets)
         ? {}
         : { roleTargets: nextTargets }),
@@ -1022,7 +1226,7 @@ export class VintageRaidForm extends KindedForm {
         kind: this.kind,
         access: this.access,
         size: this.size,
-        ...(this.raidTypeId ? { raidTypeId: this.raidTypeId } : {}),
+        ...this.typeFields(),
         roleTargets: this.roleTargets(),
         startsAt,
         durationMinutes: this.durationMinutes,

@@ -5,7 +5,7 @@ import { error, success } from '@vintage/guild-kit';
 import { z } from 'zod';
 import { type RaidEvent, SUB_RAID_COUNTS, subRaidSplitInvalid } from '../contract';
 import { command } from '../store';
-import { eventNotFound, isLive, raidClosed, rosterApproved } from './shared';
+import { eventNotFound, isLive, raidClosed, rosterApproved, splitByParts } from './shared';
 
 const subRaidSplitInvalidError = (event: RaidEvent, subRaidCount: number) => {
   const reason = subRaidSplitInvalid(event.size, subRaidCount);
@@ -16,6 +16,14 @@ const subRaidSplitInvalidError = (event: RaidEvent, subRaidCount: number) => {
       })
     : null;
 };
+
+/** Why this raid can't be split or un-split now: finished, approved, or split by its raids. */
+function splitRefused(event: RaidEvent) {
+  if (!isLive(event)) return raidClosed(event);
+  if (event.rosterApprovedAt !== null) return rosterApproved(event);
+  if (event.parts) return splitByParts(event);
+  return null;
+}
 
 const subRaidNotFound = (event: RaidEvent) =>
   error('SUBRAID_NOT_FOUND', `${event.name} has no such sub-raid`, {
@@ -41,8 +49,8 @@ export const raidSplit = command({
   handler: async ({ eventId, subRaidCount }, { caller, guildId, deps, now }) => {
     const event = await deps.raids.getEvent(guildId, eventId);
     if (!event) return eventNotFound();
-    if (!isLive(event)) return raidClosed(event);
-    if (event.rosterApprovedAt !== null) return rosterApproved(event);
+    const refused = splitRefused(event);
+    if (refused) return refused;
     if (subRaidCount !== null) {
       const invalid = subRaidSplitInvalidError(event, subRaidCount);
       if (invalid) return invalid;

@@ -1,6 +1,6 @@
 // Public surface of the raids module. Other modules import only this file.
 
-import type { RoleTargets, SignupStatus } from '@vintage/comp-solver';
+import type { RaidPart, RoleTargets, SignupStatus } from '@vintage/comp-solver';
 import type { RaidId } from '@vintage/progress/contract';
 import type { Role, WowClass } from '@vintage/wow-data';
 import type { EventKind } from './domain/kinds';
@@ -19,7 +19,16 @@ export {
   type NeedCoverage,
   needSchema,
   needsFor,
+  PART_GROUPS,
+  type PartGroups,
   type PartyGroup,
+  partLabel,
+  partsInvalid,
+  partsLabel,
+  partsSeats,
+  partsSplit,
+  RAID_PARTS_MAX,
+  type RaidPart,
   type RaidSize,
   type RoleTargets,
   type SignupStatus,
@@ -197,6 +206,12 @@ export interface Schedule {
    * `instance` and `size` are what raids actually use.
    */
   raidTypeId?: string | null;
+  /**
+   * The raids each night runs back to back (`RaidPart`), when it runs more than one or splits
+   * one; `instance` and `size` are set from them (`partsLabel`, `partsSeats`). Null or absent for
+   * a night of one raid.
+   */
+  parts?: RaidPart[] | null;
 }
 
 /**
@@ -273,6 +288,12 @@ export interface RaidEvent {
    * leader yet. Null or absent while the raid isn't split.
    */
   subRaidLeaders?: { subRaid: number; memberId: string }[] | null;
+  /**
+   * The raids this night runs back to back ("Onyxia's Lair, then Barrow Deeps ×2"), when more
+   * than one or a split one was picked; `instance`, `size`, and `subRaidCount` come from them.
+   * Null or absent for one raid. Changing the raid type, instance, or size by hand clears them.
+   */
+  parts?: RaidPart[] | null;
 }
 
 /** The longest raid or schedule notes, in characters. */

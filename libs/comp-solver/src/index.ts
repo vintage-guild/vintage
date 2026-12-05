@@ -19,5 +19,6 @@ export {
   needSourceSchema,
   needsFor,
 } from './needs';
+export * from './parts';
 export { compareSignups, solveComp } from './solve';
 export * from './types';

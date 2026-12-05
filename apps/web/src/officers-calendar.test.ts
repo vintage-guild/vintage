@@ -66,6 +66,7 @@ describe('the Calendar tab’s reads', () => {
       access: 'guild',
       size: 40,
       raidTypeId: null,
+      parts: null,
       roleTargets: null,
       startsAt: Date.UTC(2026, 10, 5, 1),
       durationMinutes: 180,

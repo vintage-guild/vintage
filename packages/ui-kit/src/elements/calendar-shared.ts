@@ -1,7 +1,13 @@
 // What the officers' calendar reads (the raids module's `RaidEvent` and `Schedule`, the slices
 // the elements use) and the wording they share. ui-kit can't import modules, so the shapes are
 // restated here; the page maps `raid-list` and `schedule-list` onto them.
-import { type EventKind, KIND_LABELS, RAID_SIZES, type RoleTargets } from '@vintage/comp-solver';
+import {
+  type EventKind,
+  KIND_LABELS,
+  RAID_SIZES,
+  type RaidPart,
+  type RoleTargets,
+} from '@vintage/comp-solver';
 import { offsetMinutes, type WallWeekday, wallClock } from '../zoned';
 
 export type CalendarRaidStatus = 'open' | 'locked' | 'cancelled' | 'completed';
@@ -25,6 +31,8 @@ export interface CalendarRaid {
   size: CalendarRaidSize;
   /** The raid type (#418) this raid is linked to, from raid-type-list; null for none. */
   raidTypeId?: string | null;
+  /** The raids it runs back to back, when more than one or a split one; null for one raid. */
+  parts?: RaidPart[] | null;
   /** The raid's own comp; null means the kind's default for the size. */
   roleTargets?: RoleTargets | null;
   /** Epoch ms. */
@@ -47,6 +55,8 @@ export interface CalendarSchedule {
   size: CalendarRaidSize;
   /** The raid type (#418) this schedule is linked to, from raid-type-list; null for none. */
   raidTypeId?: string | null;
+  /** The raids each night runs back to back, when more than one or a split one. */
+  parts?: RaidPart[] | null;
   /** The schedule's own comp; null means the kind's default for the size. */
   roleTargets: RoleTargets | null;
   recurrence: {

@@ -966,6 +966,189 @@ describe('raids commands', () => {
     });
   });
 
+  describe('several raids in one night', () => {
+    const onyThenBd = [{ raidTypeId: 'onyxias-lair' }, { raidTypeId: 'barrow-deeps', groups: 2 }];
+
+    it('raid-create runs the raids back to back on one signup, split by its split raid', async () => {
+      const raid = await createRaid({ parts: onyThenBd, instance: 'ignored', size: 40 });
+      expect(raid).toMatchObject({
+        instance: "Onyxia's Lair, then Barrow Deeps ×2",
+        size: 20,
+        subRaidCount: 2,
+        raidTypeId: 'onyxias-lair',
+        parts: [
+          { raidTypeId: 'onyxias-lair', name: "Onyxia's Lair", size: 40, groups: 1 },
+          { raidTypeId: 'barrow-deeps', name: 'Barrow Deeps', size: 10, groups: 2 },
+        ],
+      });
+    });
+
+    it('raid-create makes Barrow Deeps ×2 a 20 split in two', async () => {
+      const raid = await createRaid({ parts: [{ raidTypeId: 'barrow-deeps', groups: 2 }] });
+      expect(raid).toMatchObject({ instance: 'Barrow Deeps ×2', size: 20, subRaidCount: 2 });
+    });
+
+    it('treats one raid in one group as a plain raid type', async () => {
+      const raid = await createRaid({ parts: [{ raidTypeId: 'hyjal-summit' }] });
+      expect(raid).toMatchObject({ instance: 'Hyjal Summit', size: 20, parts: null });
+      expect(raid.subRaidCount ?? null).toBeNull();
+    });
+
+    it('refuses raids that cannot share a night, an unknown type, other kinds, and both fields', async () => {
+      expect(
+        await run(
+          'raid-create',
+          {
+            ...raidInput(),
+            parts: [
+              { raidTypeId: 'barrow-deeps', groups: 2 },
+              { raidTypeId: 'hyjal-summit', groups: 2 },
+            ],
+          },
+          leader,
+        ),
+      ).toMatchObject({ error: { code: 'PARTS_INVALID' } });
+      expect(
+        await run('raid-create', { ...raidInput(), parts: [{ raidTypeId: 'nope' }] }, leader),
+      ).toMatchObject({ error: { code: 'RAID_TYPE_NOT_FOUND' } });
+      expect(
+        await run(
+          'raid-create',
+          { ...raidInput(), kind: 'dungeon', size: 5, parts: onyThenBd },
+          leader,
+        ),
+      ).toMatchObject({ error: { code: 'PARTS_RAID_ONLY' } });
+      expect(
+        await run(
+          'raid-create',
+          { ...raidInput(), raidTypeId: 'hyjal-summit', parts: onyThenBd },
+          leader,
+        ),
+      ).toMatchObject({ success: false });
+    });
+
+    it('raid-update changes the raids and tells the coordinator, then a type by hand drops them', async () => {
+      const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+      const night = await ok<RaidEvent>(
+        'raid-update',
+        { eventId: raid.id, parts: onyThenBd },
+        leader,
+      );
+      expect(night).toMatchObject({ size: 20, subRaidCount: 2 });
+      expect(night.raidTypeChange).toMatchObject({
+        name: "Onyxia's Lair, then Barrow Deeps ×2",
+        size: 20,
+        raidsCount: 1,
+      });
+      const one = await ok<RaidEvent>(
+        'raid-update',
+        { eventId: raid.id, raidTypeId: 'hyjal-summit' },
+        leader,
+      );
+      expect(one).toMatchObject({
+        instance: 'Hyjal Summit',
+        size: 20,
+        parts: null,
+        subRaidCount: null,
+      });
+    });
+
+    it('raid-update refuses new raids once the roster is approved and posted', async () => {
+      const raid = await createRaid({ parts: onyThenBd });
+      await ok('roster-approve', { eventId: raid.id }, leader);
+      expect(
+        await run(
+          'raid-update',
+          { eventId: raid.id, parts: [{ raidTypeId: 'hyjal-summit' }] },
+          leader,
+        ),
+      ).toMatchObject({ error: { code: 'ROSTER_APPROVED' } });
+    });
+
+    it('raid-split refuses a night split by its raids; raid-convert makes it one raid', async () => {
+      const raid = await createRaid({ parts: onyThenBd });
+      expect(
+        await run('raid-split', { eventId: raid.id, subRaidCount: null }, leader),
+      ).toMatchObject({ error: { code: 'SPLIT_BY_PARTS' } });
+      const converted = await ok<RaidEvent>(
+        'raid-convert',
+        { eventId: raid.id, raidTypeId: 'hyjal-summit' },
+        leader,
+      );
+      expect(converted).toMatchObject({
+        instance: 'Hyjal Summit',
+        parts: null,
+        subRaidCount: null,
+      });
+    });
+
+    it('a schedule copies its raids and split onto every raid it makes', async () => {
+      const schedule = await ok<Schedule>(
+        'schedule-create',
+        {
+          name: 'Wednesday',
+          parts: onyThenBd,
+          weekdays: ['thu', 'sat'],
+          time: '20:00',
+          timeZone: 'America/New_York',
+        },
+        leader,
+      );
+      expect(schedule).toMatchObject({
+        instance: "Onyxia's Lair, then Barrow Deeps ×2",
+        size: 20,
+        parts: [{ groups: 1 }, { groups: 2 }],
+      });
+      const { created } = await ok<{ created: RaidEvent[] }>(
+        'schedule-materialize',
+        { scheduleId: schedule.id },
+        leader,
+      );
+      expect(created).toHaveLength(2);
+      for (const raid of created) {
+        expect(raid).toMatchObject({
+          instance: "Onyxia's Lair, then Barrow Deeps ×2",
+          size: 20,
+          subRaidCount: 2,
+          parts: schedule.parts,
+        });
+      }
+    });
+
+    it('schedule-update sets new raids, refuses both fields, and drops them for a hand-typed size', async () => {
+      const schedule = await ok<Schedule>(
+        'schedule-create',
+        {
+          name: 'Wednesday',
+          raidTypeId: 'hyjal-summit',
+          weekdays: ['wed'],
+          time: '20:00',
+          timeZone: 'America/New_York',
+        },
+        leader,
+      );
+      const night = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, parts: [{ raidTypeId: 'barrow-deeps', groups: 4 }] },
+        leader,
+      );
+      expect(night).toMatchObject({ instance: 'Barrow Deeps ×4', size: 40 });
+      expect(
+        await run(
+          'schedule-update',
+          { scheduleId: schedule.id, raidTypeId: 'hyjal-summit', parts: onyThenBd },
+          leader,
+        ),
+      ).toMatchObject({ success: false });
+      const typed = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, instance: 'Molten Core', size: 40 },
+        leader,
+      );
+      expect(typed).toMatchObject({ instance: 'Molten Core', parts: null });
+    });
+  });
+
   describe('signups', () => {
     it('signs up with your own character and emits signup-changed', async () => {
       const raid = await createRaid();

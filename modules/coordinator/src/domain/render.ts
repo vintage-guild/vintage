@@ -28,7 +28,7 @@ import {
 } from '@vintage/raids/contract';
 import { TENTATIVE_CHECK_PREFIX } from '../contract';
 import type { TickEvent, TickMember } from '../store';
-import { countOf, eventTitle, noun } from './kind-words';
+import { countOf, eventTitle, noun, subRaidTitle } from './kind-words';
 import type { NoteInput, NoteLabel } from './notes';
 
 /** Discord's message content limit. */
@@ -585,7 +585,7 @@ export function buildImportString(
   }
   const title =
     subRaid !== null && subRaidCount
-      ? `${tick.event.name} (Raid ${subRaid} of ${subRaidCount})`
+      ? `${tick.event.name} (${subRaidTitle(tick.event, subRaid)})`
       : tick.event.name;
   const encoded = encodeBridge({
     v: 1,
@@ -638,7 +638,7 @@ export function renderImportString(
   const { characters, encoded } = buildImportString(tick, members, guildId, now, { subRaid });
   const label =
     subRaid !== null && tick.event.subRaidCount
-      ? `**${tick.event.name}**, Raid ${subRaid} of ${tick.event.subRaidCount}`
+      ? `**${tick.event.name}**, ${subRaidTitle(tick.event, subRaid)}`
       : `**${tick.event.name}**`;
   const header = `Addon import for ${label} (${characters} characters). Paste it into the Vintage addon:`;
   if (!encoded.ok) {

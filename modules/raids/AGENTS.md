@@ -234,6 +234,20 @@ directly. Maturity: **core**.
   sub-raid dimension of its own — recording a second sub-raid's export still replaces the whole
   event's drops, same as it always has for one raid; follow-up issue needed (`area:loot`) before
   split raids see real use with loot-method tracking.
+- **Several raids in one night** ([raid-types](../../docs/features/active/raid-types/raid-types.plan.md)
+  decisions 13–18): `raid-create`, `raid-update`, `schedule-create`, and `schedule-update` take
+  `parts` (raid type and groups 1/2/4 each, at most `RAID_PARTS_MAX`) instead of `raidTypeId`;
+  giving both is refused. `resolveParts` and `resolveTyped` in `commands/shared.ts` read them
+  against the guild's raid types (`RAID_TYPE_NOT_FOUND`, `PARTS_RAID_ONLY` for another kind,
+  `PARTS_INVALID` from comp-solver's `partsInvalid`) and set `instance` to the label
+  (`partsLabel`), `size` to the seats (`partsSeats`), `raidTypeId` to the first raid, and
+  `subRaidCount` to the split (`partsSplit`). One raid in one group stores no `parts`. A
+  schedule keeps `parts`, and `schedule-materialize` copies them and their split onto each raid.
+  On `raid-update`, new parts keep `subRaidLeaders` only when the split is unchanged, record
+  `raidTypeChange` with the label and `raidsCount: 1`, and are refused after approval
+  (`ROSTER_APPROVED`). A `raidTypeId`, `instance`, or `size` without parts, and `raid-convert`,
+  clear `parts`, `subRaidCount`, and `subRaidLeaders`. `raid-split` refuses a night with parts
+  (`SPLIT_BY_PARTS`).
 - **Leaders override** (tier `leader`): signing up anyone's character, changing locked raids,
   and every `roster-*` command. `raid-cancel` and `roster-remove` are destructive (confirm flow).
 - **Events:** `signup-changed` on every real change (not on a no-op re-answer) and on removal

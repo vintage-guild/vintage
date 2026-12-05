@@ -41,6 +41,10 @@ export interface TonightRaid {
   subRaidCount?: number | null;
   /** Who leads each sub-raid (#418); null or absent for none assigned. */
   subRaidLeaders?: { subRaid: number; memberId: string }[] | null;
+  /** True for a night of several raids: its split comes from them, not the Split buttons. */
+  splitByParts?: boolean;
+  /** True when that night also runs a raid with everyone together, so it needs a whole import. */
+  runsWhole?: boolean;
 }
 
 /** One signup as the Tonight view shows it: the slice of `signup-list`. */
@@ -650,7 +654,7 @@ const template = html<VintageTonight>`
           `,
         )}
         ${when(
-          (x) => !x.raid?.subRaidCount,
+          (x) => !x.raid?.subRaidCount || x.raid?.runsWhole,
           html<VintageTonight>`
             <button class="btn" ?disabled="${(x) => !x.canAct}" @click="${(x) => x.copyImport()}">
               Copy addon import
@@ -741,24 +745,32 @@ const template = html<VintageTonight>`
       (x) => x.splitOpen,
       html<VintageTonight>`
         <div class="export" part="split">
-          <div class="split-choices">
-            <button
-              class="btn small"
-              ?disabled="${(x) => !x.canAct || x.raid?.subRaidCount === 2}"
-              @click="${(x) => x.splitRaid(2)}"
-            >2 raids</button>
-            <button
-              class="btn small"
-              ?disabled="${(x) => !x.canAct || x.raid?.subRaidCount === 4}"
-              @click="${(x) => x.splitRaid(4)}"
-            >4 raids</button>
-            <button
-              class="btn small"
-              ?disabled="${(x) => !x.canAct || !x.raid?.subRaidCount}"
-              @click="${(x) => x.splitRaid(null)}"
-            >Un-split</button>
-          </div>
-          <small>Each sub-raid is run and recorded separately: its own leader, import string, and export.</small>
+          ${when(
+            (x) => !x.raid?.splitByParts,
+            html<VintageTonight>`
+              <div class="split-choices">
+                <button
+                  class="btn small"
+                  ?disabled="${(x) => !x.canAct || x.raid?.subRaidCount === 2}"
+                  @click="${(x) => x.splitRaid(2)}"
+                >2 raids</button>
+                <button
+                  class="btn small"
+                  ?disabled="${(x) => !x.canAct || x.raid?.subRaidCount === 4}"
+                  @click="${(x) => x.splitRaid(4)}"
+                >4 raids</button>
+                <button
+                  class="btn small"
+                  ?disabled="${(x) => !x.canAct || !x.raid?.subRaidCount}"
+                  @click="${(x) => x.splitRaid(null)}"
+                >Un-split</button>
+              </div>
+            `,
+          )}
+          <small>${(x) =>
+            x.raid?.splitByParts
+              ? 'Its raids set the split. Change them from the calendar.'
+              : 'Each sub-raid is run and recorded separately: its own leader, import string, and export.'}</small>
           ${repeat(
             (x) => x.subRaidLeaderRows,
             html<SubRaidLeaderRow, VintageTonight>`

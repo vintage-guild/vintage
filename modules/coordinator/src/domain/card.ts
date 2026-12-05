@@ -52,7 +52,7 @@ import {
 import type { Role } from '@vintage/wow-data';
 import type { TickAway, TickEvent, TickMember } from '../store';
 import { EMOJI_IDS } from './emoji-ids';
-import { cardTitle, countOf, eventTitle, noun, sizeWords } from './kind-words';
+import { cardTitle, countOf, eventTitle, noun, sizeWords, subRaidTitle } from './kind-words';
 import { compFor, finalRoster, recommendedSitsFromBench, visibleRoster } from './render';
 
 const ROLE_ROWS: readonly (readonly [Role, string][])[] = [
@@ -705,7 +705,7 @@ function partyFields(
         const leader = subRaidLeaders?.get(subRaid);
         return [
           {
-            name: `Raid ${subRaid} of ${subRaidCount}${leader ? ` · Leader: ${leader}` : ''}`,
+            name: `${subRaidTitle(event, subRaid)}${leader ? ` · Leader: ${leader}` : ''}`,
             value: BLANK,
           },
           ...groupDraftFields(Math.ceil(size / subRaidCount), subGoing, ranks),

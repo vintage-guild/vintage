@@ -39,6 +39,7 @@ import {
 import type { AnnouncedMemberState, CoordinatorAction, CoordinatorConfig } from '../contract';
 import type { TickEvent, TickMember, TickRecorded, TickState } from '../store';
 import { type DropoutAlert, diffEventChanges } from './changes';
+import { runsWhole } from './kind-words';
 import { finalRoster, hashJson } from './render';
 import { MAX_SERVER_EVENTS } from './server-event';
 
@@ -618,7 +619,10 @@ function planLockLeadsFollowups(
         out.push({ kind: 'import-string', tick, rule, target: leads, subRaid });
       }
     }
-  } else if (!done.has(`import-string|${leads}`)) {
+  }
+  // A night that also runs a raid with everyone together (Onyxia, then Barrow Deeps ×2) needs
+  // the whole roster's import as well as each split raid's.
+  if ((!event.subRaidCount || runsWhole(event)) && !done.has(`import-string|${leads}`)) {
     out.push({ kind: 'import-string', tick, rule: 'import-string', target: leads, subRaid: null });
   }
   return out;

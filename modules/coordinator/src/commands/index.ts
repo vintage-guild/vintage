@@ -16,6 +16,7 @@ import { GUILD_RANKS } from '@vintage/identity/contract';
 import { z } from 'zod';
 import { TEST_RULE_PREFIX } from '../contract';
 import { renderSignupPost } from '../domain/card';
+import { runsWhole } from '../domain/kind-words';
 import { nonResponders, planTick } from '../domain/plan';
 import { buildImportString, hashMessage } from '../domain/render';
 import { command } from '../store';
@@ -341,7 +342,8 @@ export const coordinatorRepost = command({
 export const addonImportGet = command({
   name: 'addon-import-get',
   description:
-    'The addon import string for an upcoming raid, or one sub-raid of a split raid (#418): who ' +
+    'The addon import string for an upcoming raid, or one sub-raid of a split raid (#418; a ' +
+    'night of several raids that runs one with everyone also takes no subRaid): who ' +
     'goes by the comp, with their groups, ready to paste into the Vintage addon. The same ' +
     'string the coordinator posts to the officer channel after lock.',
   tier: 'leader',
@@ -356,7 +358,9 @@ export const addonImportGet = command({
         retryable: false,
       });
     }
-    if (tick.event.subRaidCount && !subRaid) {
+    // A night that also runs a raid with everyone together (Onyxia, then Barrow Deeps ×2) has a
+    // whole-roster import as well as one per split raid.
+    if (tick.event.subRaidCount && !subRaid && !runsWhole(tick.event)) {
       return error('SUBRAID_REQUIRED', `${tick.event.name} is split; give which sub-raid`, {
         suggestion: `Give a subRaid from 1 to ${tick.event.subRaidCount}`,
         retryable: false,

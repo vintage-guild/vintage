@@ -62,6 +62,14 @@ export const role = v.union(
 // Optional so rows written before notes existed stay valid; the mappers read a missing one as null.
 export const notes = v.optional(v.union(v.string(), v.null()));
 
+// One raid of a night that runs several back to back: its raid type and how many groups.
+export const raidPart = v.object({
+  raidTypeId: v.string(),
+  name: v.string(),
+  size: v.number(),
+  groups: v.number(),
+});
+
 export const scheduleFields = {
   guildId: v.string(),
   name: v.string(),
@@ -95,6 +103,8 @@ export const scheduleFields = {
   // The raid type (#418) raids are created from, when one was picked; optional so rows from
   // before raid types existed, or a schedule typed by hand, read as null.
   raidTypeId: v.optional(v.union(v.string(), v.null())),
+  // The raids each night runs back to back; optional so single-raid schedules read as null.
+  parts: v.optional(v.union(v.array(raidPart), v.null())),
 };
 
 // A raid type change, convert, or split (#418), for the coordinator's one-time signup-channel
@@ -145,6 +155,8 @@ export const eventFields = {
   subRaidLeaders: v.optional(
     v.union(v.array(v.object({ subRaid: v.number(), memberId: v.string() })), v.null()),
   ),
+  // The raids this night runs back to back; optional so single-raid events read as null.
+  parts: v.optional(v.union(v.array(raidPart), v.null())),
 };
 
 export const signupFields = {

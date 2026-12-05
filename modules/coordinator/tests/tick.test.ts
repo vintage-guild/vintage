@@ -758,6 +758,45 @@ describe('runTick', () => {
     ).toHaveLength(2);
   });
 
+  it('names the split raid on a night of several raids, and imports the whole night too', async () => {
+    event = {
+      ...event,
+      instance: "Onyxia's Lair, then Barrow Deeps ×2",
+      size: 20,
+      subRaidCount: 2,
+      parts: [
+        { raidTypeId: 'onyxias-lair', name: "Onyxia's Lair", size: 40, groups: 1 },
+        { raidTypeId: 'barrow-deeps', name: 'Barrow Deeps', size: 10, groups: 2 },
+      ],
+      rosterApprovedAt: START - 10 * HOUR,
+      rosterApprovedBy: 'rook',
+    };
+    signups = Array.from({ length: 20 }, (_, i) =>
+      signup(`p${i}`, { roster: 'rostered', group: Math.floor(i / 5) + 1 }),
+    );
+    await tick(START - 100 * HOUR);
+    await tick(START - 2 * HOUR); // lock
+
+    const imports = discord.sent
+      .filter((s) => s.to === OPS && s.message.content?.includes('Addon import'))
+      .map((s) => s.message.content ?? '');
+    expect(imports).toHaveLength(3);
+    expect(imports.some((c) => c.includes('Barrow Deeps 1 of 2'))).toBe(true);
+    expect(imports.some((c) => c.includes('Barrow Deeps 2 of 2'))).toBe(true);
+    expect(imports.some((c) => c.includes('(20 characters)'))).toBe(true);
+
+    const partyPost = discord.sent.find(
+      (s) => s.to === SIGNUPS && s.message.embeds?.[0]?.title?.includes('roster'),
+    );
+    expect(messageText(partyPost!.message)).toContain('Barrow Deeps 1 of 2');
+    // The signup post's title carries the night's raids in order.
+    expect(
+      discord.sent.some((s) =>
+        s.message.embeds?.[0]?.title?.endsWith("Onyxia's Lair, then Barrow Deeps ×2"),
+      ),
+    ).toBe(true);
+  });
+
   it('reposts a card deleted in Discord and removes the old message on repost', async () => {
     await tick(START - 100 * HOUR);
     const first = discord.sent[0]!;

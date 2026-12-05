@@ -104,6 +104,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           lootMethodId: string | null;
           name: string;
           notes?: string | null;
+          parts?: Array<{
+            groups: number;
+            name: string;
+            raidTypeId: string;
+            size: number;
+          }> | null;
           raidTypeChange?: {
             at: number;
             by: string | null;
@@ -167,6 +173,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             lootMethodId?: string | null;
             name?: string;
             notes?: string | null;
+            parts?: Array<{
+              groups: number;
+              name: string;
+              raidTypeId: string;
+              size: number;
+            }> | null;
             raidTypeChange?: {
               at: number;
               by: string | null;
@@ -316,6 +328,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           lootMethodId: string | null;
           name: string;
           notes?: string | null;
+          parts?: Array<{
+            groups: number;
+            name: string;
+            raidTypeId: string;
+            size: number;
+          }> | null;
           raidTypeId?: string | null;
           recurrence: {
             endDate?: string | null;
@@ -370,6 +388,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             lootMethodId?: string | null;
             name?: string;
             notes?: string | null;
+            parts?: Array<{
+              groups: number;
+              name: string;
+              raidTypeId: string;
+              size: number;
+            }> | null;
             raidTypeId?: string | null;
             recurrence?: {
               endDate?: string | null;

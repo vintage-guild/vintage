@@ -168,7 +168,7 @@
     },
     {
       "name": "addon-import-get",
-      "description": "The addon import string for an upcoming raid, or one sub-raid of a split raid (#418): who goes by the comp, with their groups, ready to paste into the Vintage addon. The same string the coordinator posts to the officer channel after lock.",
+      "description": "The addon import string for an upcoming raid, or one sub-raid of a split raid (#418; a night of several raids that runs one with everyone also takes no subRaid): who goes by the comp, with their groups, ready to paste into the Vintage addon. The same string the coordinator posts to the officer channel after lock.",
       "tier": "leader",
       "mutation": false,
       "destructive": false,
@@ -3618,7 +3618,7 @@
     },
     {
       "name": "raid-create",
-      "description": "Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring and when to be on; members see them on the signup card.",
+      "description": "Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. parts (instead of raidTypeId) runs several raids back to back on one signup, e.g. [{raidTypeId: onyxias-lair}, {raidTypeId: barrow-deeps, groups: 2}] for \"Onyxia's Lair, then Barrow Deeps ×2\": groups 2 or 4 splits that raid into sub-raids, and the night seats its largest split raid. roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring and when to be on; members see them on the signup card.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -3669,6 +3669,40 @@
           "raidTypeId": {
             "type": "string",
             "minLength": 1
+          },
+          "parts": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "raidTypeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "groups": {
+                  "default": 1,
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 1
+                    },
+                    {
+                      "type": "number",
+                      "const": 2
+                    },
+                    {
+                      "type": "number",
+                      "const": 4
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "raidTypeId"
+              ]
+            }
           },
           "startsAt": {
             "anyOf": [
@@ -4256,7 +4290,7 @@
     },
     {
       "name": "raid-update",
-      "description": "Update a raid after it exists: move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.",
+      "description": "Update a raid after it exists: move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4312,6 +4346,40 @@
           "raidTypeId": {
             "type": "string",
             "minLength": 1
+          },
+          "parts": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "raidTypeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "groups": {
+                  "default": 1,
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 1
+                    },
+                    {
+                      "type": "number",
+                      "const": 2
+                    },
+                    {
+                      "type": "number",
+                      "const": 4
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "raidTypeId"
+              ]
+            }
           },
           "roleTargets": {
             "anyOf": [
@@ -5589,7 +5657,7 @@
     },
     {
       "name": "schedule-create",
-      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. startDate defaults to today; endDate (inclusive) defaults to none, so the series runs indefinitely until schedule-update gives it one. notes (what to bring, when to be on) are copied to each raid. Events are created ahead of time by schedule-materialize.",
+      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts instead runs several raids back to back each night, as raid-create takes them. startDate defaults to today; endDate (inclusive) defaults to none, so the series runs indefinitely until schedule-update gives it one. notes (what to bring, when to be on) are copied to each raid. Events are created ahead of time by schedule-materialize.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5806,6 +5874,40 @@
           "raidTypeId": {
             "type": "string",
             "minLength": 1
+          },
+          "parts": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "raidTypeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "groups": {
+                  "default": 1,
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 1
+                    },
+                    {
+                      "type": "number",
+                      "const": 2
+                    },
+                    {
+                      "type": "number",
+                      "const": 4
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "raidTypeId"
+              ]
+            }
           }
         },
         "required": [
@@ -5876,7 +5978,7 @@
     },
     {
       "name": "schedule-update",
-      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it with active: false. raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids already created keep their time, size, comp, and notes; use raid-update for those.",
+      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it with active: false. raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts sets several raids each night instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids already created keep their time, size, comp, and notes; use raid-update for those.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -6083,6 +6185,40 @@
           "raidTypeId": {
             "type": "string",
             "minLength": 1
+          },
+          "parts": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "raidTypeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "groups": {
+                  "default": 1,
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 1
+                    },
+                    {
+                      "type": "number",
+                      "const": 2
+                    },
+                    {
+                      "type": "number",
+                      "const": 4
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "raidTypeId"
+              ]
+            }
           },
           "active": {
             "type": "boolean"

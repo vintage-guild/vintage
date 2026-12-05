@@ -271,8 +271,8 @@ function raidUpdateReasoningWithType(
 export const raidUpdate = command({
   name: 'raid-update',
   description:
-    'Update a raid after it exists: rename it, move its start time (a scheduled raid moved to ' +
-    'another day leaves its old night empty: the schedule won’t make it again), change its notes (what to bring, when to ' +
+    'Update a raid after it exists: rename it, move its start time (a recurring raid rescheduled ' +
+    'to another day still holds its original night, so the schedule won’t make a new raid there), change its notes (what to bring, when to ' +
     'be on; empty or null clears them), change its instance (empty only for kind other), change its ' +
     'size (nullable for kind other), change its comp roleTargets (null resets to the kind ' +
     'default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance ' +
@@ -348,8 +348,8 @@ export const raidUpdate = command({
       updatedBy: by,
     });
 
-    // A scheduled raid moved to another day keeps its old night, so the schedule can't refill it.
-    if (startsAt !== undefined) await skipNight(deps, guildId, event, startsAt);
+    // A recurring raid rescheduled to another day still holds its original night.
+    if (startsAt !== undefined) await holdNight(deps, guildId, event, startsAt);
 
     // Before approval, shrinking a raid clears manual group numbers above the new group count.
     // After approval, seats and groups stay for leaders to move or bench.
@@ -493,10 +493,11 @@ const justCancelled = () =>
   });
 
 /**
- * A recurring raid's date, added to its schedule's skipDates so materializing skips it. With
- * `movedTo` (raid-update), only when the move takes the raid to another day in the schedule's zone.
+ * Keeps a recurring raid's original night from being made again by adding it to the schedule's
+ * skipDates: the raid was deleted, or rescheduled to another day. With `movedTo` (raid-update),
+ * only when the new start is another day in the schedule's zone.
  */
-async function skipNight(
+async function holdNight(
   deps: RaidsDeps,
   guildId: string,
   event: RaidEvent,
@@ -540,7 +541,7 @@ export const raidDelete = command({
       );
     }
     for (const signup of signups) await deps.raids.deleteSignup(guildId, signup.id);
-    await skipNight(deps, guildId, event);
+    await holdNight(deps, guildId, event);
     await deps.raids.deleteEvent(guildId, eventId);
     return success(
       { deleted: event, signups: signups.length },

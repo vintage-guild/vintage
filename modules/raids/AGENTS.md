@@ -42,9 +42,10 @@ directly. Maturity: **core**.
   local times on events; Discord and the website render them per viewer.
 - **Materializing is idempotent.** `schedule-materialize` skips any night (the schedule's local
   date) that already has one of its raids, including a cancelled one, and any date in
-  `Recurrence.skipDates`, so cancelling or moving a night sticks. A raid holds only the date it
-  currently starts on, so `raid-update` adds a scheduled raid's old date to `skipDates` when a move takes
-  it to another day. Keep it that way: the coordinator runs it on a cron.
+  `Recurrence.skipDates`, so cancelling a night or rescheduling its raid sticks. A raid holds
+  only the date it currently starts on, so when `raid-update` reschedules a recurring raid to
+  another day, it adds the original date to `skipDates`. The raid still exists, on its new day;
+  call it rescheduled, never skipped. Keep it that way: the coordinator runs it on a cron.
 - **Raids are made 90 days ahead; Discord sees them at `leadDays`** (TJ, 2026-12-04).
   `schedule-materialize` creates each active schedule's raids `SCHEDULE_AHEAD_DAYS` (90,
   comp-solver) ahead so the calendar shows them. Discord must not change: `onDiscord` (contract)

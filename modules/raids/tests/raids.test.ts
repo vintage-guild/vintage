@@ -358,7 +358,7 @@ describe('raids commands', () => {
       ).toEqual([]);
     });
 
-    it('a raid moved to another day keeps its old night: the schedule never makes it again', async () => {
+    it('a raid rescheduled to another day holds its original night: the schedule never makes it again', async () => {
       const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
       const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
       const thursday = created[2]!;
@@ -375,7 +375,7 @@ describe('raids commands', () => {
       expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.skipDates).toEqual([night]);
     });
 
-    it('deleting a moved raid keeps its old night deleted too', async () => {
+    it('deleting a rescheduled raid keeps its original night from coming back', async () => {
       const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
       const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
       const thursday = created[2]!;

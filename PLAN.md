@@ -1,6 +1,6 @@
 # Vintage — Guild Platform Plan
 
-> Status: **draft v2, ready to build** · Created 2026-10-25 · Owner: Bloodfen · Stakeholder: Stridulent (GM)
+> Status: **v3, re-baselined 2026-12-05 for the first raid** (§8) · Created 2026-10-25 · Owner: Bloodfen · Stakeholder: Stridulent (GM)
 >
 > A guild platform for **Vintage** on WoW: Forever: an autonomous raid coordinator, guild website, loot system, and in-game addon — all on one typed command surface that people, Discord, and AI agents share.
 
@@ -45,7 +45,7 @@ Prior art exists (CoGM for guild management, Forever Loot Manager for in-game ma
 |---|---|---|
 | 2026-10-27 → 11-03 | Forever early name reservation | Lock in "Vintage" |
 | **2026-11-04** | WoW: Forever launches (3 pm PST) | Foundation live; coordinator testable on dungeon/attunement runs; addon API spike against the live client |
-| **2026-12-09** | Barrow Deeps, Hyjal Summit, Onyxia's Lair unlock | Coordinator + addon + loot must be raid-ready. **This is the real deadline.** |
+| **2026-12-09** | Barrow Deeps, Hyjal Summit, Onyxia's Lair unlock | Coordinator + addon + loot must be raid-ready. **This is the real deadline.** The code is built; what's left is the raid-ready list in §8 |
 
 Sources: [Icy Veins roadmap](https://www.icy-veins.com/wow-forever/roadmap), [wowforever.co](https://wowforever.co/release-date/).
 
@@ -681,70 +681,81 @@ AFD, botcore, Mechanic, FenCore, FenUI, MechanicLib, Violet, FAST-AF, and the AF
 
 ## 8. Phased MVP
 
-Phase 0 has about ten days and one maintainer, so it is cut to the minimum that unblocks the coordinator. Everything cosmetic or in-game waits. The deadline that matters is **2026-12-09**.
+> **Re-baselined 2026-12-05.** Live tracking is on GitHub: epic vintage-guild/vintage#2, phases #3, #4, #5, and the [project board](https://github.com/orgs/vintage-guild/projects/1).
 
-### Phase 0 — Foundation (now → 2026-11-04)
+### Where things stand (2026-12-05)
 
-> Live tracking moved to GitHub: epic vintage-guild/vintage#2, Phase 0 #3, and the [project board](https://github.com/orgs/vintage-guild/projects/1). The boxes below are updated at milestones.
+The code for all three phases has shipped. Since the plan was written, about 300 PRs landed: the foundation, the coordinator, the website, the addon, loot, and a good deal the plan didn't name (raid types and split raids, recurring events with a calendar, the drag-and-drop roster board, Battle.net-first characters, recruitment and applications, polls, the officers' agent). Of the 26 task issues under the three phases, 20 are closed.
 
-**Spikes first (days 1–2), each a yes/no with a fallback already named:**
+What is left is almost entirely **human-only**: production settings, live checks in Discord and the game client, and the first real raid. Production has never recorded a raid, a drop, or a kill. The deadline is unchanged: **2026-12-09**, when Barrow Deeps, Hyjal Summit, and Onyxia's Lair unlock.
 
-- [x] Convex local components as the module pattern: auth context handoff, parent-orchestrated cross-module call, scheduled fan-out (Q8; fallback: namespaced folders) **Passed.**
-- [x] **Dependency, not a spike:** AFD 2.2+ (stateless Streamable HTTP) shipped (`@lushly-dev/afd-core`, `afd-server`, `afd-cli` 2.4.0) and wired in `/mcp` and `apps/cli` (#334).
-- [x] Violet CLI export from in-repo nodes in CI (Q14; fallback: plain DTCG script) **No**: plain DTCG fallback (#45); upstream lushly-dev/violet#30.
-- [x] Vercel plan decision: Pro seat or public repo (Q10); Convex preview availability on the chosen plan **Public repo**, so Vercel Hobby works; Convex production is set up (Q10 answered 2026-11-23).
+### Raid-ready by 2026-12-09
 
-**Build:**
+The minimum path to running the first raid through Vintage. Anything not on this list waits until after it.
 
-- [x] Create GitHub org + `vintage` monorepo (pnpm, Turbo, `botcore-vintage` with `module.new` and `repo.check`); secrets only in Vercel/Convex env vintage-guild/vintage (#6).
-- [x] CI: `select` → lanes → `ci-ok`; `validate:final` / `check` local gates; lefthook + commitlint (§7.2) Plus DCO, PR-title, lockfile, and CodeQL checks (#6).
-- [x] Agent-native setup: lean AGENTS.md + INIT.md, seeded skills + `vintage-afd-commands` + `vintage-convex-modules`, three reviewer agents, safety hooks, label taxonomy, issue forms (§7.4) (#6).
-- [x] `packages/guild-kit` on AFD 2.4: caller resolution, permission tiers, `guildId`, dryRun/confirm tokens, transport adapter, command manifest + `contract.diff` (#6, #334).
-- [x] `identity` module as the first component: members, characters, role → tier sync Now guild rank → tier (#42) with role sync (#44).
-- [x] Better Auth with Discord sign-in (`@convex-dev/better-auth`) and the MCP OAuth plugin (`oauthProvider`); sign-in + cron role sync live on https://vintageguild.gg (#7, #8, #176, #179, #186).
-- [ ] `/mcp` on `afd-server`'s stateless handler with AFD's meta-tools and the confirm-token flow; `apps/cli` = `afd-cli --transport streamable`; verified from Claude and the CLI Handler and `apps/cli` shipped and deployed (#334); only live verification from Claude remains (#9).
-- [x] `libs/design-tokens`: `afd-site` + `vintage` nodes exporting CSS/TS as-is (no reskin yet); `docs/design/` forked from the AFD site Includes the emblem palette and a FenUI Lua theme (#12, #45); `docs/design/` still to do.
-- [x] FAST-AF vendored in `vendor/` (fast-element, fast-router, violet-elements), pinned to a commit
-- [x] `packages/ui-kit` on FAST-AF + `violet-elements` (vendored): sign-in, profile, and character components with `@command`; Custom Elements Manifest in CI (#13).
-- [x] `apps/web`: shell on the FAST-AF Router, public about/recruitment page, member profile + characters, deployed to Vercel (`vintage-web`, https://vintageguild.gg) on every push to `main` with PR previews (#13).
-- [x] Discord application created ✅; `/discord/interactions` built and tested (#10, #43), deployed on Vercel (`vintage-gateway`) and verified by Discord; live in the Vintage server.
+**1. Finish Phase 0 (#3)**
+
+- [ ] Verify `/mcp` from Claude as an officer: connect, sign in with Discord, list members (#9). The handler, OAuth, and CLI are live; only this check is left.
+- [x] ~~Per-PR Convex previews (#11)~~ Moved to Later: production deploys on every push to `main`, and previews wait on a Convex plan decision.
+
+**2. Production settings (officers, no code)**
+
+- [ ] Coordinator channels: set `opsChannelId` and `leadsChannelId` in `coordinator-config-set`, so cron errors and the 12h roster reach someone (#165). The role map, role sync, and signup channel are already set.
+- [ ] Battle.net sign-in: the redirect URI and `VINTAGE_BNET_STATE_SECRET` (#423). Adding a character by hand still works without it.
+- [ ] The guild profile, recruiting band, and Discord invite on vintageguild.gg (#341), and the applications channel and recruit role (#216). Not raid-blocking, but they're what a recruit sees on launch week.
+
+**3. Live checks before the raid**
+
+- [ ] The signup flow in live Discord, on desktop and phone: the week post, a signup, the 24h reminder, a leader's approval and the lock (#241, #22).
+- [ ] The addon installed from CurseForge on the Forever client (#25), and its screens checked in a client (#251). Retail works for the screens.
+
+**4. Raid night (2026-12-09 onward)**
+
+- [ ] The first raid end to end: the coordinator posts and locks it → the addon imports the roster, invites, and arranges groups → loot is recorded under MS/OS → the export is pasted → the summary is posted (Phase 2's done-when).
+- [ ] The live-client API checks in the first raid, since raids weren't open before it (#21): `C_PartyInfo.InviteUnit`, `SetRaidSubgroup`, the loot events, `ENCOUNTER_START`/`ENCOUNTER_END` ids, and the `GiveMasterLoot` handout (Q6, Q7). **Fallback:** invite by hand and keep the paste export; recording doesn't depend on any of these calls.
+- [ ] Don't split a raid that records loot until #430 lands: a second sub-raid's export replaces the event's drops.
+
+### Phase 0 — Foundation (→ 2026-11-04): done but one check
+
+Everything shipped: the monorepo, CI gates and agent setup (#6), `guild-kit` on AFD 2.4 (#334), the `identity` module with role → tier sync (#7, #8, #42, #44), Discord sign-in and the MCP OAuth server (#176, #179, #186), design tokens (#12, #45), FAST-AF and `ui-kit` (#13), the website on https://vintageguild.gg, and the Discord application and interactions endpoint, live in the Vintage server (#10, #43). The spikes all resolved (Q8 passed; Q14 fell back to plain DTCG; Q10 chose a public repo on Vercel Hobby).
+
+Open: the live `/mcp` check from Claude (#9). Per-PR Convex previews (#11) moved to Later.
 
 **Done when:** a guildie signs in with Discord, sees the tier matching their Discord role, adds characters, and an officer's agent lists members over MCP from Claude or the CLI.
 
-### Phase 1 — Raid coordinator (2026-11-04 → ~11-25)
+### Phase 1 — Raid coordinator (2026-11-04 → ~11-25): built, not yet run for real
 
-- [x] `raids`: schedules, events, signups, roster, `comp-suggest` via `libs/comp-solver` (#14)
-- [x] `coordinator`: materialize events, post signups, button flow, T-24h reminder, officer digest, lock + final roster, `CoordinatorAction` log, `#vintage-ops` errors (#262: tick, poll sweep, and role sync failures post hourly-deduplicated errors to `opsChannelId`)
-- [x] `libs/discord-kit`: signature verification, embeds, components, timestamps Landed early in Phase 0 (#43).
-- [x] `libs/comp-solver`: selected roster, bench, and gaps with reasons (part of #15; `comp-suggest` lands with `raids`)
-- [x] Member prefs (DM opt-out, default character, timezone); live roster board on the website (#17)
-- [ ] Hosted agent v0 (§3.10): `/ask` in Discord + site chat, read commands + own signups, spend caps, `agent.pause`. The runtime, the `agent` module, caps, the ledger, and confirmations are built and checked live on the local backend (#129); Discord `/random ask` with Confirm buttons and the Decisions router are built and tested (#18, #133); site chat is left
-- [ ] First reskin pass once the GM answers Q12: guild colors, class/quality/role/status tokens, display font. Started with the home page (2026-10-25): plum, verdigris, and rose tokens, Bitter display, Plex body ([home page plan](docs/features/completed/home-page/home-page.plan.md))
-- [x] Triage + fleet loops live (`do-triage`, `do-run-fleet`); `vintage-discord` skill (#20)
-- [ ] **Addon spike at launch (Nov 4–6):** scaffold `addon/Vintage` from the Weekly layout; on the live Forever client confirm `C_PartyInfo.InviteUnit`, `SetRaidSubgroup`, `LOOT_OPENED`/`CHAT_MSG_LOOT`, and the `GiveMasterLoot` handout (Q6, Q7); check Mechanic sandbox stubs against the 1.60.1 changes. The scaffold is done (2026-10-27, tested on a fake client); the live checks remain
-- [ ] Dogfood the coordinator on dungeon/attunement runs
+Shipped: `raids` with schedules, events, signups, roster, and `comp-suggest` (#14, #15); the `coordinator` with posting, a week-of-raids post in the signup channel, a single 24h reminder, the 12h roster to the leads, a leader's approval before the lock, Tentative check-ins by DM, and ops errors (#16, #262, #380, #404, #405, #408); member prefs and the live roster board (#17), now a drag-and-drop board with comp and buffs (#409, #417); the hosted agent as `/random ask` and the officers' assistant panel (#18, epic #126); the triage and fleet loops (#20).
 
-**Done when:** a week of raid nights is posted, reminded, and locked without an officer touching it, and officers receive a correct comp-gap digest.
+Beyond the original plan: raid types with the launch raids built in, converting and splitting an event (#418, #419, #424, #432), recurring events 90 days ahead with a calendar (#426, #433, #438, #439), back-to-back raids on one signup (#437), absences, and `/vintage schedule` in Discord (#344).
 
-### Phase 2 — In-game + loot (→ 2026-12-09)
+Open:
 
-- [x] `libs/bridge-format` + Lua side with shared fixtures (#23: TS side #49; Lua side `addon/Vintage/Core/BridgeFormat`, 2026-10-27)
-- [ ] Addon: import roster → invite all → arrange groups (FenUI), attendance snapshot, loot capture, item data capture, export string; `vintage-addon` skill
-- [ ] CurseForge project **Vintage**; `release-addon.yml` with `BigWigsMods/packager@v2` (workflow built 2026-10-29, not yet run; the project and secret are human steps, #25)
-- [x] `loot` host module + `libs/loot-core`; first method mainspec over offspec (`msos`, Q5), with `loot-methods-list`, `loot-method-configure`, `loot-candidates`, `loot-award`, and `loot-history` (#26); soft-reserve and council follow later
-- [ ] `wishlist` module; wishlists feed council candidates
-- [ ] Addon loot popup showing precomputed candidates
-- [x] Post-raid: paste export → attendance + loot recorded → bot posts raid summary (#29: `raid-export-check` J44, `raid-export-record` + `loot` module J46, first kills on the progress ledger + raid summary post J47/#221, standby credit #235, and website recording in `/officers` Tonight tab + attendance/loot report on `/raids/<id>`)
+- [ ] Run it for a real week (#22): needs the GM and officers. This is the Phase 1 done-when.
+- [ ] The GM's visual review of the dark and parchment themes (#19). The palette and display font shipped; this is no longer raid-blocking.
+
+**Done when:** a week of raid nights is posted, reminded, and locked without an officer touching it, and officers receive a correct comp-gap digest. (Since #380, "locked" means locked after a leader approves the roster.)
+
+### Phase 2 — In-game + loot (→ 2026-12-09): built, waiting on the first raid
+
+Shipped: `libs/bridge-format` with shared fixtures (#23); the addon, with roster import, invites, group arranging, attendance, loot capture, the export string, and the `vintage-addon` skill (#24); the loot popup (#28); boss kills and wipes (#221); the standby list and standby credit (#222); the `loot` module with MS/OS (#26); wishlists feeding council candidates (#27); post-raid recording with a raid summary post (#29); and the CurseForge project and release workflow (`addon-v0.1.0-beta.1`, Nov 8).
+
+Open: installing from CurseForge in the client (#25), and the live-client checks (#21), which wait for the raids to open.
 
 **Done when:** the end-to-end loop works for a real raid: coordinator → roster → addon forms raid → loot recorded under the chosen method → summary posted.
+
+### After the first raid
+
+The next work comes from what the first raids show. Already filed: loot per sub-raid (#430), the raid-types JTBD job (#418), boss requirements for the comp (#421), dungeon loot matching (#420), a raid calendar for members (#451), Battle.net follow-ups (#454, #457, #458, #461), and the security hardening items (#175, #263, #264).
 
 ### Later
 
 - Companion app (automatic SavedVariables sync both ways)
-- More loot methods (prio lists, DKP, EPGP; MS>OS shipped in #26)
+- More loot methods (prio lists, DKP, EPGP; MS>OS shipped in #26; council candidates from wishlists in #27)
 - Boss strategy docs + content notes the agent can draw on
-- Battle.net / Armory sync: Blizzard exposes Forever profile data (undocumented, `profile-forever-{region}`). First slice: the `armory` module links characters by surname and keeps level, item level, gear, and portrait ([armory](docs/features/active/armory/armory.plan.md), #269); Battle.net sign-in to confirm ownership has shipped too (same doc). Remaining: one-click adding an alt Battle.net found but the member hasn't registered
+- Battle.net / Armory: shipped as the `armory` module (#269), Battle.net sign-in (#407), and Battle.net-first characters (#455, #456, #459). Remaining is the production setup (#423) and its follow-ups.
 - Guild bank, crafting orders (recruitment pipeline shipped in #126/#134/#135; non-raid events shipped in #151)
+- Per-PR Convex previews and the reaper (#11), once the Convex plan is decided
 - Always-on Discord gateway worker if the bot needs to read channel chatter
 - Fold `apps/gateway` into Convex HTTP actions if they prove sufficient
 
@@ -752,12 +763,12 @@ Phase 0 has about ten days and one maintainer, so it is cut to the minimum that 
 
 | Risk | Mitigation |
 |---|---|
-| Ten-day Phase 0 with one maintainer | Phase 0 is the minimum that unblocks Phase 1; spikes have named fallbacks; reskin and addon wait; Dec 9 is the real deadline |
-| AFD 2.2 (stateless Streamable HTTP) lands later than Phase 0 needs it | The transport sits behind one `guild-kit` adapter; `/mcp` runs on the raw v2 SDK with the same registry until 2.2 is published, then swaps back |
-| Forever behavior unverifiable until launch | Forever uses the Mainline API family and documents master loot, so the risk is small; a live-client spike on Nov 4–6 confirms the handful of calls the addon needs; the loot module works with master or group loot |
-| Vercel Hobby can't deploy a private org repo | Decide Pro seat vs. public repo before the first deploy (Q10) |
-| Reminder fatigue or Discord policy issues | Opt-out, rate limits, channel pings first, DMs only for non-responders, officer kill switch |
-| Agent cost runaway | Luna by default, per-member and global caps, template fallback, `agent.pause` |
+| The first raid is the first live run of the whole loop | Live-check the Discord flows and the addon screens before Dec 9; each in-game step has a manual fallback (invite by hand, paste export) so recording never depends on an unverified API |
+| Remaining work is human-only and sits with one maintainer and the GM | The raid-ready list above is short and ordered; anything not on it waits until after the first raid |
+| Forever behavior unverifiable until raids open | Forever uses the Mainline API family and documents master loot; the loot module works with master or group loot; the checks in #21 run in the first raid |
+| Split raids lose loot | Don't split a raid that records loot until #430 lands |
+| Reminder fatigue or Discord policy issues | One reminder at 24h, opt-out, channel pings first, DMs only for non-responders, officer kill switch |
+| Agent cost runaway | Luna by default, per-member and global caps, template fallback, `agent-pause` |
 | Volunteer contributors drift the architecture | Boundary checks in CI, `module.new`, AGENTS.md routing, notification-only owners, labs tier |
 
 ---

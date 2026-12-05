@@ -142,7 +142,7 @@ const ANSWER: Record<SignupStatus, readonly [icon: string, word: string]> = {
   declined: ['status_out', 'Absent'],
 };
 
-/** "<icon> **Late 15 min** · Bloodfen", "<icon> **Not answered**". */
+/** "<icon> **Late 15 min**", "<icon> **Not answered**". */
 function answer(row: MySignupRow): string {
   const [icon, word] = row.status
     ? ANSWER[row.status]
@@ -150,17 +150,21 @@ function answer(row: MySignupRow): string {
       ? ANSWER.declined
       : (['status_queued', 'Not answered'] as const);
   const late = row.status === 'late' && row.lateMinutes ? ` ${row.lateMinutes} min` : '';
-  const who = row.status && row.characterName ? ` · ${row.characterName}` : '';
-  return `${emoji(icon)} **${word}${late}**${who}`.trim();
+  return `${emoji(icon)} **${word}${late}**`.trim();
 }
 
-/** One raid in the reply: the answer on top, then when and the raid, linked to its card. */
+/**
+ * One raid in the reply: the answer, the raid linked to its card, and their character on top
+ * ("<icon> **Going** · [Raid night · Molten Core](card) · Bloodfen"), then when.
+ */
 function signupBlock(row: MySignupRow): string {
   const title = cardTitle(row.event);
-  return [
+  const top = [
     answer(row),
-    `${when(row.event.startsAt)} · ${row.link ? `[${title}](${row.link})` : title}`,
-  ].join('\n');
+    row.link ? `[${title}](${row.link})` : title,
+    ...(row.status && row.characterName ? [row.characterName] : []),
+  ];
+  return [top.join(' · '), when(row.event.startsAt)].join('\n');
 }
 
 /** Whole blocks up to the embed's limit, then how many more didn't fit. */

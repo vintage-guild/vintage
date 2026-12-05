@@ -222,9 +222,9 @@ describe('renderMySignups', () => {
     ]);
     expect(data.embeds?.[0]?.title).toBe('Your upcoming signups');
     expect(description(data).split('\n\n')).toEqual([
-      `${icon('status_late')} **Late 15 min** · Bloodfen\n${at(WED)} · [Raid night · Molten Core](https://discord.com/m)`,
-      `${icon('status_queued')} **Not answered**\n${at(WED + DAY)} · [Raid night · Blackwing Lair](https://discord.com/x)`,
-      `${icon('status_out')} **Absent**\n${at(WED + 2 * DAY)} · Raid night · Zul’Gurub`,
+      `${icon('status_late')} **Late 15 min** · [Raid night · Molten Core](https://discord.com/m) · Bloodfen\n${at(WED)}`,
+      `${icon('status_queued')} **Not answered** · [Raid night · Blackwing Lair](https://discord.com/x)\n${at(WED + DAY)}`,
+      `${icon('status_out')} **Absent** · Raid night · Zul’Gurub\n${at(WED + 2 * DAY)}`,
     ]);
     expect(renderMySignups([]).content).toBe('No upcoming raids.');
   });
@@ -246,10 +246,10 @@ describe('renderMySignups', () => {
       .split('\n\n')
       .map((b) => b.split('\n')[0]);
     expect(lines).toEqual([
-      `${icon('status_going')} **Going**`,
-      `${icon('status_tentative')} **Tentative**`,
-      `${icon('status_standby')} **Standby**`,
-      `${icon('status_out')} **Absent**`,
+      `${icon('status_going')} **Going** · Raid night · Molten Core`,
+      `${icon('status_tentative')} **Tentative** · Raid night · Molten Core`,
+      `${icon('status_standby')} **Standby** · Raid night · Molten Core`,
+      `${icon('status_out')} **Absent** · Raid night · Molten Core`,
     ]);
   });
 

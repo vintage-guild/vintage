@@ -2182,7 +2182,8 @@ describe('JTBD: raid night', () => {
     expect(latest.message.embeds![0]!.description).toContain('1/40 going');
 
     // My signups answers privately, in each member's own terms.
-    // Each raid is the answer, bold with its status icon, over the raid linked to its card.
+    // Each raid's top line is the answer (bold, with its status icon), the raid linked to its
+    // card, and their character; the time is under it.
     const reply = async (who: Caller) => {
       const r = (await g.host.weekUi(who.discordId!)) as {
         data?: MessageData & { flags?: number };
@@ -2191,15 +2192,17 @@ describe('JTBD: raid night', () => {
       expect(r.data?.embeds?.[0]?.title).toBe('Your upcoming signups');
       return (r.data?.embeds?.[0]?.description ?? '').split('\n\n');
     };
-    const card = /· \[Raid night · Molten Core\]\(https:\/\/discord\.com\/channels\/\S+\)$/;
+    const card = String.raw`\[Raid night · Molten Core\]\(https:\/\/discord\.com\/channels\/\S+\)`;
     const aeryn = await reply(g.aeryn);
-    expect(aeryn[0]).toMatch(/^<:status_going:\d+> \*\*Going\*\* · \S+\n/);
-    expect(aeryn[0]).toMatch(card);
-    expect(aeryn[1]).toMatch(/^<:status_queued:\d+> \*\*Not answered\*\*\n/);
-    expect(aeryn[1]).toMatch(card);
+    expect(aeryn[0]).toMatch(
+      new RegExp(String.raw`^<:status_going:\d+> \*\*Going\*\* · ${card} · \S+\n<t:\d+:F>$`),
+    );
+    expect(aeryn[1]).toMatch(
+      new RegExp(String.raw`^<:status_queued:\d+> \*\*Not answered\*\* · ${card}\n<t:\d+:F>$`),
+    );
     const cade = await reply(g.cade);
     expect(cade[0]).toMatch(/\*\*Not answered\*\*/);
-    expect(cade[1]).toMatch(/^<:status_out:\d+> \*\*Absent\*\*\n/);
+    expect(cade[1]).toMatch(new RegExp(String.raw`^<:status_out:\d+> \*\*Absent\*\* · ${card}\n`));
   });
 
   it('J82 · Tentative signups confirm by DM once the leads have the party draft', async () => {

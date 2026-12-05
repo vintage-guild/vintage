@@ -118,7 +118,10 @@ Every reply is private.
 - **After Create schedule**, the bot runs `schedule-materialize` (scoped to `{ scheduleId }`)
   and `afterChange()` straight away, so the week's signup posts go up within seconds, as
   `/vintage event create` does for one raid (`schedule-materialize` is already in `TICK_TRIGGERS`
-  since #325, so site and MCP callers stay consistent too).
+  since #325, so the tick follows). The site's Calendar tab does the same on save and resume
+  (`calendar-desk`'s `openRaids`); before that, a recurring event added on the site waited for
+  the coordinator's next tick, and never appeared while the coordinator was paused or had no
+  signup channel.
 - **Tiers:** create, edit, pause, resume and delete need raid leader, as their commands do; list
   is open to members. Anyone below gets "needs the Raid Leader rank".
 - **Delete vs. pause/end date:** `raid-cancel` already removes a single occurrence; `active:

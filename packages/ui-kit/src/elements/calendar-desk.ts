@@ -867,7 +867,15 @@ export class VintageCalendarDesk extends FASTElement {
       'raid-create': `${KIND_LABELS[kind]} added and open for signups`,
       'raid-update': 'Raid saved. Signups and the roster came along',
     };
-    const result = await this.change(submit.command, submit.input, done[submit.command]);
+    const result = await this.change(
+      submit.command,
+      submit.input,
+      done[submit.command],
+      submit.command === 'schedule-create'
+        ? (data) =>
+            this.openRaids((data as { id?: string } | undefined)?.id, 'Recurring event added')
+        : undefined,
+    );
     if (result.success) this.editing = null;
     return result;
   }
@@ -1155,6 +1163,7 @@ export class VintageCalendarDesk extends FASTElement {
       'schedule-update',
       { scheduleId, active },
       active ? `${name} resumed` : `${name} paused; raids already created stay`,
+      active ? () => this.openRaids(scheduleId, `${name} resumed`) : undefined,
     );
   }
 
@@ -1241,7 +1250,13 @@ export class VintageCalendarDesk extends FASTElement {
     );
   }
 
-  private async change(name: string, input: unknown, done: string) {
+  /** Runs a command; `then` can do a follow-up step and say something else on success. */
+  private async change(
+    name: string,
+    input: unknown,
+    done: string,
+    then?: (data: unknown) => Promise<string | undefined>,
+  ) {
     if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     this.busy = true;
     try {
@@ -1250,12 +1265,26 @@ export class VintageCalendarDesk extends FASTElement {
         this.say('error', describeError(result));
         return result;
       }
-      this.say('success', done);
+      this.say('success', (await then?.(result.data)) ?? done);
       this.$emit('calendar-changed');
       return result;
     } finally {
       this.busy = false;
     }
+  }
+
+  /**
+   * Creates the raids a schedule's signup window already covers, as Discord's create and resume
+   * do, so they show without waiting for the coordinator. Undefined (keep the usual message) when
+   * there were none to create.
+   */
+  private async openRaids(scheduleId: string | undefined, lead: string) {
+    if (!scheduleId) return undefined;
+    const raw = await getCommandClient().run<{ created?: unknown[] }>('schedule-materialize', {
+      scheduleId,
+    });
+    const n = raw.success ? (raw.data?.created?.length ?? 0) : 0;
+    return n ? `${lead}; ${n} raid${n === 1 ? ' is' : 's are'} open for signups` : undefined;
   }
 
   private say(kind: 'idle' | 'error' | 'success', text: string): void {

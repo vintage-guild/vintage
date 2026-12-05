@@ -393,6 +393,52 @@ describe('vintage-calendar-desk actions', () => {
     await vi.waitFor(() => expect(text($(el, '.status'))).toBe('Created 2 raids'));
   });
 
+  it('opens a new recurring event’s raids before the calendar reloads', async () => {
+    const client = useClient((name) =>
+      name === 'schedule-create'
+        ? { success: true, data: { id: 's2', name: 'Wednesday Raid Night' } }
+        : { success: true, data: { created: [{}] } },
+    );
+    const el = await desk();
+    const changed = vi.fn(() =>
+      expect(client.run).toHaveBeenLastCalledWith('schedule-materialize', { scheduleId: 's2' }),
+    );
+    el.addEventListener('calendar-changed', changed);
+    await el.save({ command: 'schedule-create', input: { name: 'Wednesday Raid Night' } });
+    expect(changed).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(text($(el, '.status'))).toBe('Recurring event added; 1 raid is open for signups');
+  });
+
+  it('keeps the usual message when the signup window has no raids yet', async () => {
+    useClient((name) =>
+      name === 'schedule-create'
+        ? { success: true, data: { id: 's2' } }
+        : { success: true, data: { created: [] } },
+    );
+    const el = await desk();
+    await el.save({ command: 'schedule-create', input: { name: 'Raid night' } });
+    await settle();
+    expect(text($(el, '.status'))).toBe(
+      'Recurring event added. Vintage creates its raids as their signups come due',
+    );
+  });
+
+  it('opens raids on resume but not on pause', async () => {
+    const client = useClient((name) =>
+      name === 'schedule-update'
+        ? { success: true, data: {} }
+        : { success: true, data: { created: [{}, {}] } },
+    );
+    const el = await desk();
+    await el.setActive('s1', false);
+    expect(client.run).toHaveBeenCalledTimes(1);
+    await el.setActive('s1', true);
+    expect(client.run).toHaveBeenLastCalledWith('schedule-materialize', { scheduleId: 's1' });
+    await settle();
+    expect(text($(el, '.status'))).toBe('Raid night resumed; 2 raids are open for signups');
+  });
+
   it('shows the server’s refusal with what to do', async () => {
     useClient(() => ({
       success: false,

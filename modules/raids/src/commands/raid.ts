@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   accessOf,
   normalizeShortCode,
+  onDiscord,
   RAID_ACCESS,
   RAID_STATUSES,
   type RaidEvent,
@@ -13,7 +14,7 @@ import {
   sizeLabel,
 } from '../contract';
 import { localDateOf, resolveAbsenceCoverage } from '../domain/absence';
-import { locksAt, timingsFor } from '../domain/timings';
+import { locksAt, postsAt, timingsFor } from '../domain/timings';
 import { command, type RaidsDeps } from '../store';
 import {
   eventNotFound,
@@ -622,8 +623,9 @@ export const raidList = command({
   name: 'raid-list',
   description:
     'Raids in a time window, soonest first, with signup counts, your own answer (and the ' +
-    'character and late minutes), whether an absence of yours covers it, and when signups ' +
-    'lock. Defaults to open and locked raids in the next 14 days. Friends see open raids only.',
+    'character and late minutes), whether an absence of yours covers it, when signups lock, ' +
+    'and whether its signup is posted on Discord (posted, postsAt: a recurring raid leadDays ' +
+    'before it starts, a one-off at once with postsAt null). Defaults to open and locked raids in the next 14 days. Friends see open raids only.',
   tier: 'friend',
   input: z.object({
     from: instantSchema.optional(),
@@ -659,6 +661,7 @@ export const raidList = command({
           scheduleOf(event.scheduleId),
         ]);
         const mine = signups.find((s) => s.memberId === caller.memberId);
+        const timings = timingsFor(schedule);
         return {
           event,
           counts: countByStatus(signups),
@@ -666,7 +669,9 @@ export const raidList = command({
           myCharacterName: mine?.characterName ?? null,
           myLateMinutes: mine?.lateMinutes ?? null,
           myAway: resolveAbsenceCoverage(myAbsences, event.startsAt).coverage === 'away',
-          locksAt: locksAt(event, timingsFor(schedule)),
+          locksAt: locksAt(event, timings),
+          postsAt: postsAt(event, timings),
+          posted: onDiscord(event, timings, now()),
         };
       }),
     );

@@ -1377,6 +1377,19 @@ describe('vintage-tonight, data arriving late', () => {
 });
 
 describe('vintage-tonight, an open event', () => {
+  it('says a raid not yet posted on Discord is not posted, instead of who it is waiting on', async () => {
+    const el = await tonight();
+    el.waiting = [];
+    el.postsLabel = 'Tue, Dec 1, 8:00 PM EST';
+    await settle();
+    expect(text(el, 'waiting')).toBe(
+      'Not posted yet Vintage posts this signup on Discord Tue, Dec 1, 8:00 PM EST. Raiders can still answer early on the website.',
+    );
+    el.postsLabel = '';
+    await settle();
+    expect(text(el, 'waiting')).toBe('Waiting on 0 Everyone expected has answered.');
+  });
+
   it('counts without a cap and offers all eight groups', async () => {
     const el = await tonight();
     el.raid = { ...el.raid!, size: null };

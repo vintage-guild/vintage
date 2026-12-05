@@ -102,16 +102,13 @@ const STATUS_LABELS: Record<SignupStatus | 'none', string> = {
   none: 'No answer yet',
 };
 
-/** Counts the card shows: `raid-list` gives the statuses, `signup-list` the roles. */
+/** Counts the card shows: `raid-list` gives the answers, `signup-list` the legacy queue. */
 export interface SignupCounts {
   accepted: number;
   late: number;
   tentative: number;
   bench: number;
   declined: number;
-  tank: number;
-  healer: number;
-  dps: number;
   queued: number;
 }
 
@@ -121,9 +118,6 @@ export const EMPTY_COUNTS: SignupCounts = {
   tentative: 0,
   bench: 0,
   declined: 0,
-  tank: 0,
-  healer: 0,
-  dps: 0,
   queued: 0,
 };
 
@@ -831,20 +825,18 @@ export class VintageSignupCard extends FASTElement {
   }
 
   /**
-   * The counts as [label, value, class] rows: who is going and the comp, then the secondary
-   * states (late, tentative, standby, queued) only when someone is in them.
+   * The counts as [label, value, class] rows: one per answer, in the answer buttons' order, then
+   * the legacy queue only when someone is in it.
    */
   get countRows(): [string, number, string][] {
     const c = this.counts;
     const rows: [string, number, string][] = [
       ['Going', c.accepted, 'accepted'],
-      ['Tanks', c.tank, 'tank'],
-      ['Healers', c.healer, 'healer'],
-      ['DPS', c.dps, 'dps'],
+      ['Late', c.late, 'late'],
+      ['Tentative', c.tentative, 'tentative'],
+      ['Standby', c.bench, 'bench'],
+      ['Absent', c.declined, 'declined'],
     ];
-    if (c.late) rows.push(['Late', c.late, 'late']);
-    if (c.tentative) rows.push(['Tentative', c.tentative, 'tentative']);
-    if (c.bench) rows.push(['Standby', c.bench, 'bench']);
     if (c.queued) rows.push(['Queued', c.queued, 'queued']);
     return rows;
   }

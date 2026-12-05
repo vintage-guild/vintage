@@ -992,11 +992,23 @@ const template = html<VintageTonight>`
         )}
       </div>
       <div class="card" part="waiting">
-        <span class="eyebrow">Waiting on ${(x) => (x.loading ? '…' : x.waiting.length)}</span>
-        ${when((x) => x.loading, html`<p class="muted">Checking…</p>`)}
         ${when(
-          (x) => !x.loading && x.waiting.length === 0,
-          html`<p class="ok">Everyone expected has answered.</p>`,
+          (x) => x.postsLabel,
+          html<VintageTonight>`
+            <span class="eyebrow">Not posted yet</span>
+            <p class="muted">Vintage posts this signup on Discord ${(x) => x.postsLabel}. Raiders can still answer early on the website.</p>
+          `,
+        )}
+        ${when(
+          (x) => !x.postsLabel,
+          html<VintageTonight>`
+            <span class="eyebrow">Waiting on ${(x) => (x.loading ? '…' : x.waiting.length)}</span>
+            ${when((x) => x.loading, html`<p class="muted">Checking…</p>`)}
+            ${when(
+              (x) => !x.loading && x.waiting.length === 0,
+              html`<p class="ok">Everyone expected has answered.</p>`,
+            )}
+          `,
         )}
         <ul class="waiting-grid">
           ${repeat(
@@ -2179,6 +2191,11 @@ export class VintageTonight extends FASTElement {
   @observable buffs: TonightBuff[] = [];
   /** Who among the expected ranks hasn't answered, from `coordinator-status`. */
   @observable waiting: TonightWaiting[] = [];
+  /**
+   * When Vintage will post this raid's signup on Discord ("Tue, Dec 1, 8:00 PM EST"), or empty
+   * once it's posted. Until then nobody is chased, so the waiting card says so instead.
+   */
+  @attr({ attribute: 'posts-label' }) postsLabel = '';
   /** When a manual reminder (`coordinator-remind-now`) was last sent to each memberId this session. */
   @observable reminderSentAt: Record<string, number> = {};
   /** The signup being dragged, for the `.dragging` style; null once it's dropped or cancelled. */

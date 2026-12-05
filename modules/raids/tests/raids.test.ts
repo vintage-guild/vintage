@@ -358,6 +358,52 @@ describe('raids commands', () => {
       ).toEqual([]);
     });
 
+    it('a raid moved to another day keeps its old night: the schedule never makes it again', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      const thursday = created[2]!;
+      const night = localDateOf(thursday.startsAt, 'America/New_York');
+      await ok(
+        'raid-update',
+        { eventId: thursday.id, startsAt: thursday.startsAt + 2 * DAY },
+        leader,
+      );
+
+      expect(
+        (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
+      ).toEqual([]);
+      expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.skipDates).toEqual([night]);
+    });
+
+    it('deleting a moved raid keeps its old night deleted too', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      const thursday = created[2]!;
+      const night = localDateOf(thursday.startsAt, 'America/New_York');
+      await ok(
+        'raid-update',
+        { eventId: thursday.id, startsAt: thursday.startsAt + 2 * DAY },
+        leader,
+      );
+      await previewAndConfirm(
+        registry,
+        { name: 'raid-cancel', input: { eventId: thursday.id }, caller: leader },
+        deps,
+      );
+      clock.advance(11 * 60 * 1000);
+      const { result } = await previewAndConfirm(
+        registry,
+        { name: 'raid-delete', input: { eventId: thursday.id }, caller: leader },
+        deps,
+      );
+      expect(result.success).toBe(true);
+
+      expect(
+        (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
+      ).toEqual([]);
+      expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.skipDates).toContain(night);
+    });
+
     describe('schedule-delete', () => {
       it('cancels upcoming raids, deletes the schedule, and stops future materializing', async () => {
         const schedule = await ok<Schedule>('schedule-create', tueThu, leader);

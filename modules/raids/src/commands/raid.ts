@@ -271,7 +271,8 @@ function raidUpdateReasoningWithType(
 export const raidUpdate = command({
   name: 'raid-update',
   description:
-    'Update a raid after it exists: rename it, move its start time, change its notes (what to bring, when to ' +
+    'Update a raid after it exists: rename it, move its start time (a scheduled raid moved to ' +
+    'another day leaves its old night empty: the schedule won’t make it again), change its notes (what to bring, when to ' +
     'be on; empty or null clears them), change its instance (empty only for kind other), change its ' +
     'size (nullable for kind other), change its comp roleTargets (null resets to the kind ' +
     'default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance ' +
@@ -346,6 +347,9 @@ export const raidUpdate = command({
       updatedAt: at,
       updatedBy: by,
     });
+
+    // A scheduled raid moved to another day keeps its old night, so the schedule can't refill it.
+    if (startsAt !== undefined) await skipNight(deps, guildId, event, startsAt);
 
     // Before approval, shrinking a raid clears manual group numbers above the new group count.
     // After approval, seats and groups stay for leaders to move or bench.
@@ -488,12 +492,23 @@ const justCancelled = () =>
     retryable: true,
   });
 
-/** A recurring night's date, added to its schedule's skipDates so materializing skips it. */
-async function skipNight(deps: RaidsDeps, guildId: string, event: RaidEvent): Promise<void> {
+/**
+ * A recurring raid's date, added to its schedule's skipDates so materializing skips it. With
+ * `movedTo` (raid-update), only when the move takes the raid to another day in the schedule's zone.
+ */
+async function skipNight(
+  deps: RaidsDeps,
+  guildId: string,
+  event: RaidEvent,
+  movedTo?: number,
+): Promise<void> {
   if (!event.scheduleId) return;
   const schedule = await deps.raids.getSchedule(guildId, event.scheduleId);
   if (!schedule) return;
-  const date = localDateOf(event.startsAt, schedule.recurrence.timeZone);
+  const zone = schedule.recurrence.timeZone;
+  const date = localDateOf(event.startsAt, zone);
+  if (movedTo !== undefined && localDateOf(movedTo, zone) === date) return;
+  if (schedule.recurrence.skipDates?.includes(date)) return;
   const skipDates = [...new Set([...(schedule.recurrence.skipDates ?? []), date])].sort();
   await deps.raids.updateSchedule(guildId, schedule.id, {
     recurrence: { ...schedule.recurrence, skipDates },

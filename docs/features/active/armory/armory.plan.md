@@ -2,17 +2,17 @@
 
 Status: first slice built and tested (`libs/forever-api`, `modules/armory`, the fetch action and
 cron in `apps/api`), and J49 run live on the local backend against Blizzard US
-([run](../../../jtbd/runs/2026-11-07.md)). Production has `BLIZZARD_CLIENT_ID` (checked
-2026-12-05: "Connect Battle.net" no longer lists it as missing); not yet checked live there.
+([run](../../../jtbd/runs/2026-11-07.md)). Production has the `BLIZZARD_*` credentials (checked
+2026-12-05); an armory fetch there is not yet checked live.
 The website's characters page has an Armory section: one card per character with the portrait,
 level, race, class, spec, guild, item level, and gear, and Find / Refresh / Unlink (built and
 tested in happy-dom and the dev fixtures; not checked in a visible browser). No Discord surface yet.
 
 Battle.net sign-in (verifying a link, not just claiming it) is also built and tested: a "Battle.net
 sign-in" section on the characters page, the OAuth round trip through `apps/api`, and the
-`Verified` badge on a matching armory card. Merged (#407) but not working in production yet: it
-needs the callback registered as a redirect URI on the Blizzard client, then
-`VINTAGE_BNET_STATE_SECRET` in the production Convex env ([#423](https://github.com/vintage-guild/vintage/issues/423)).
+`Verified` badge on a matching armory card. Deployed and checked live on vintageguild.gg
+(2026-12-05, [#423](https://github.com/vintage-guild/vintage/issues/423)): a sign-in confirmed 6
+characters and listed the 4 not registered yet.
 
 ## Why
 
@@ -51,9 +51,10 @@ client's redirect URI; without it, connecting answers that sign-in isn't configu
 
 ## Not in this slice (follow-ups)
 
-- **Production:** confirm an armory fetch works live (that also proves `BLIZZARD_CLIENT_SECRET`,
-  which the connect check doesn't cover; `BLIZZARD_REGION` defaults to `us`). Names with
-  accents work: the lowercased slug, URL-encoded (checked live 2026-11-19).
+- **Production:** confirm an armory fetch works live (`BLIZZARD_CLIENT_ID` and
+  `BLIZZARD_CLIENT_SECRET` are set, and Battle.net sign-in's token exchange works with them;
+  `BLIZZARD_REGION` defaults to `us`). Names with accents work: the lowercased slug, URL-encoded
+  (checked live 2026-11-19).
 - **Website:** item level on rosters and the raid roster. Discord: an `/random character armory`
   view.
 - **Surname in identity:** the reconcile branch's live check covers first/last names from the

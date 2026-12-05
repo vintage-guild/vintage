@@ -180,7 +180,7 @@ const template = html<VintageRaidMonth>`
                         ${repeat(
                           (c) => c.raids,
                           html<Chip>`
-                            <div class="slot">
+                            <div class="${(r) => (r.remove ? 'slot removable' : 'slot')}">
                               <button type="button" class="${(r) => `chip ${r.status}`}" data-raid="${(r) => r.id}">
                                 <span class="time">${(r) => r.time}</span>
                                 <span class="name">${(r) => r.name}</span>
@@ -315,17 +315,23 @@ const styles = css`
   }
 
   .slot {
-    display: flex;
-    align-items: stretch;
-    gap: 0.15rem;
+    position: relative;
     margin-block-end: 0.2rem;
   }
 
+  /* The trash sits inside the chip's top right; the chip's text stops short of it. */
+  .slot.removable .chip {
+    padding-inline-end: 1.7rem;
+  }
+
   .delete {
-    flex: none;
+    position: absolute;
+    inset-block-start: 0.15rem;
+    inset-inline-end: 0.15rem;
     display: grid;
     place-items: center;
     inline-size: 1.4rem;
+    block-size: 1.4rem;
     padding: 0;
     border: var(--border-width-thin) solid transparent;
     border-radius: 0.25rem;
@@ -348,6 +354,7 @@ const styles = css`
     display: grid;
     inline-size: 100%;
     gap: 0.05rem;
+    margin: 0;
     padding: 0.2rem 0.35rem;
     border: 0;
     border-inline-start: 3px solid var(--color-accent-secondary);
@@ -409,6 +416,10 @@ const styles = css`
 
     .delete {
       display: none;
+    }
+
+    .slot.removable .chip {
+      padding: 0;
     }
 
     .chip {

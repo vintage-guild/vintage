@@ -9,8 +9,10 @@ import type {
 import type {
   ArmoryBattleNetAuth,
   ArmoryCharacter,
+  ArmoryCharacterAdd,
   ArmoryDeps,
   ArmoryMember,
+  ArmoryNewCharacter,
   ArmoryStore,
   BattleNetStore,
   CatalogStore,
@@ -216,6 +218,9 @@ export interface MemoryArmoryDeps extends ArmoryDeps {
   rosterSyncs: string[];
   /** Every catalog sync asked for, in order. */
   catalogSyncs: string[];
+  armoryCharacterAdd: ArmoryCharacterAdd;
+  /** Every character `armoryCharacterAdd` registered, with the class and spec it was given. */
+  added: (ArmoryNewCharacter & { id: string; memberId: string })[];
 }
 
 export function createMemoryArmoryDeps(): MemoryArmoryDeps {
@@ -224,7 +229,33 @@ export function createMemoryArmoryDeps(): MemoryArmoryDeps {
   const fetches: MemoryArmoryDeps['fetches'] = [];
   const rosterSyncs: MemoryArmoryDeps['rosterSyncs'] = [];
   const catalogSyncs: MemoryArmoryDeps['catalogSyncs'] = [];
+  const added: MemoryArmoryDeps['added'] = [];
   return {
+    added,
+    // Like identity's character-add, just enough: a guild-wide unique name, the caller's own.
+    armoryCharacterAdd: {
+      async add(caller, input) {
+        const list = characters.get(caller.guildId) ?? [];
+        if (!caller.memberId) return { ok: false, code: 'NOT_SIGNED_IN', message: 'No member' };
+        if (list.some((c) => c.name.toLowerCase() === input.name.toLowerCase())) {
+          return {
+            ok: false,
+            code: 'CHARACTER_NAME_TAKEN',
+            message: `${input.name} is already registered`,
+            suggestion: 'Pick another name',
+          };
+        }
+        const character = {
+          id: `c-added-${added.length + 1}`,
+          memberId: caller.memberId,
+          name: input.name,
+          class: input.class,
+        };
+        characters.set(caller.guildId, [...list, character]);
+        added.push({ ...input, id: character.id, memberId: caller.memberId });
+        return { ok: true, character };
+      },
+    },
     armory: createMemoryArmoryStore(),
     armoryRoster: createMemoryRosterStore(),
     armoryCatalog: createMemoryCatalogStore(),

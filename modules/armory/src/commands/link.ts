@@ -1,7 +1,8 @@
 import { characterSlug } from '@vintage/forever-api';
-import { error, success } from '@vintage/guild-kit';
+import { type Caller, type CommandResult, error, success } from '@vintage/guild-kit';
 import { z } from 'zod';
-import { ARMORY_REFRESH_COOLDOWN_MS } from '../contract';
+import { ARMORY_REFRESH_COOLDOWN_MS, type ArmoryLink } from '../contract';
+import type { ArmoryCharacter, ArmoryDeps } from '../store';
 import { command } from '../store';
 import { characterNotFound, editableCharacter, notLinked } from './shared';
 
@@ -57,59 +58,75 @@ export const armoryLink = command({
         retryable: false,
       });
     }
-    const { first, surname } = names;
-    const slug = characterSlug(first, surname);
-    const taken = await deps.armory.getLinkBySlug(guildId, slug);
-    if (taken && taken.characterId !== characterId) {
-      return error('ARMORY_ALREADY_LINKED', `${slug} is linked to another character`, {
-        suggestion:
-          'Check the surname. If that armory character is yours, ask an officer to unlink the other one',
-        retryable: false,
-      });
-    }
-    const existing = await deps.armory.getLinkByCharacter(guildId, characterId);
-    if (existing && existing.slug === slug) {
-      return success(existing, {
-        reasoning: `${character.name} is already linked as ${slug}; armory-refresh fetches again`,
-      });
-    }
-    const at = now();
-    // Switching surnames is not a way around the refresh cooldown: inside it, the new surname is
-    // saved and the sweep fetches it once the cooldown is over.
-    const wait = existing ? existing.requestedAt + ARMORY_REFRESH_COOLDOWN_MS - at : 0;
-    const fresh = {
-      name: first,
-      surname,
-      slug,
-      status: 'pending' as const,
-      profile: null,
-      equipment: [],
-      avatarUrl: null,
-      classMismatch: false,
-      error: null,
-      linkedBy: caller.memberId ?? caller.surface,
-      linkedAt: at,
-      requestedAt: wait > 0 ? existing!.requestedAt : at,
-      checkedAt: null,
-      fetchedAt: null,
-    };
-    const link = existing
-      ? await deps.armory.updateLink(guildId, existing.id, fresh)
-      : await deps.armory.insertLink({ guildId, characterId, ...fresh });
-    if (wait > 0) {
-      const minutes = Math.ceil(wait / 60_000);
-      return success(link, {
-        reasoning:
-          `${character.name} linked as ${slug}; the armory was asked moments ago, so it's ` +
-          `fetched within the hour (or armory-refresh in ${minutes} minute${minutes === 1 ? '' : 's'})`,
-      });
-    }
-    await deps.armoryEffects.fetch(guildId, [link.id]);
-    return success(link, {
-      reasoning: `${character.name} linked as ${slug}; fetching the armory now`,
-    });
+    return saveArmoryLink(deps, guildId, caller, character, names.first, names.surname, now);
   },
 });
+
+/**
+ * Save `character`'s link as `{first}-{surname}` and fetch it (or let the sweep, inside the
+ * refresh cooldown). Shared by `armory-link` and `armory-battlenet-add`; the caller has already
+ * checked the caller may edit the character.
+ */
+export async function saveArmoryLink(
+  deps: ArmoryDeps,
+  guildId: string,
+  caller: Caller,
+  character: ArmoryCharacter,
+  first: string,
+  surname: string,
+  now: () => number,
+): Promise<CommandResult<ArmoryLink>> {
+  const slug = characterSlug(first, surname);
+  const taken = await deps.armory.getLinkBySlug(guildId, slug);
+  if (taken && taken.characterId !== character.id) {
+    return error('ARMORY_ALREADY_LINKED', `${slug} is linked to another character`, {
+      suggestion:
+        'Check the surname. If that armory character is yours, ask an officer to unlink the other one',
+      retryable: false,
+    });
+  }
+  const existing = await deps.armory.getLinkByCharacter(guildId, character.id);
+  if (existing && existing.slug === slug) {
+    return success(existing, {
+      reasoning: `${character.name} is already linked as ${slug}; armory-refresh fetches again`,
+    });
+  }
+  const at = now();
+  // Switching surnames is not a way around the refresh cooldown: inside it, the new surname is
+  // saved and the sweep fetches it once the cooldown is over.
+  const wait = existing ? existing.requestedAt + ARMORY_REFRESH_COOLDOWN_MS - at : 0;
+  const fresh = {
+    name: first,
+    surname,
+    slug,
+    status: 'pending' as const,
+    profile: null,
+    equipment: [],
+    avatarUrl: null,
+    classMismatch: false,
+    error: null,
+    linkedBy: caller.memberId ?? caller.surface,
+    linkedAt: at,
+    requestedAt: wait > 0 ? existing!.requestedAt : at,
+    checkedAt: null,
+    fetchedAt: null,
+  };
+  const link = existing
+    ? await deps.armory.updateLink(guildId, existing.id, fresh)
+    : await deps.armory.insertLink({ guildId, characterId: character.id, ...fresh });
+  if (wait > 0) {
+    const minutes = Math.ceil(wait / 60_000);
+    return success(link, {
+      reasoning:
+        `${character.name} linked as ${slug}; the armory was asked moments ago, so it's ` +
+        `fetched within the hour (or armory-refresh in ${minutes} minute${minutes === 1 ? '' : 's'})`,
+    });
+  }
+  await deps.armoryEffects.fetch(guildId, [link.id]);
+  return success(link, {
+    reasoning: `${character.name} linked as ${slug}; fetching the armory now`,
+  });
+}
 
 export const armoryUnlink = command({
   name: 'armory-unlink',

@@ -81,7 +81,7 @@ export const deps = (ctx: Ctx, options: { agentDelivery?: AgentDelivery } = {}):
   ...applicationsDeps(ctx),
   ...insightsDeps(ctx),
   ...lootDeps(ctx),
-  ...armoryDeps(ctx),
+  ...armoryDeps(ctx, (caller, name, input) => runAs(ctx, caller, { name, input })),
   ...wishlistDeps(ctx),
 });
 

@@ -12,6 +12,7 @@ import { inFlight } from './armory';
 import { FIXTURE_NOW } from './fixtures/data';
 import { createFixtureHost, createHostClient } from './fixtures/host';
 import { seedFixtures } from './fixtures/seed';
+import { setSession } from './session';
 
 await import('./pages/characters');
 
@@ -26,7 +27,7 @@ type Page = HTMLElement & {
   battleNet: BattleNetConnectLink | null;
   battleNetBanner: string;
   battleNetBannerKind: 'ok' | 'error';
-  registeredSlugs: string[];
+  battleNetAdded(): Promise<void>;
   disconnectedCallback(): void;
 };
 
@@ -115,9 +116,30 @@ describe('the characters page’s armory', () => {
 });
 
 describe('the characters page’s Battle.net sign-in', () => {
-  it('slugs registered characters that have a surname', async () => {
-    const { page } = await pageAs('Bloodfen');
-    expect(page.registeredSlugs).toEqual(['bloodfen-il']);
+  it('adds an unregistered Battle.net character, and re-reads it as registered and linked', async () => {
+    sessionStorage.clear();
+    const { host, page, caller } = await pageAs('Bloodfen');
+    await host.execute(caller, 'armory-battlenet-connect-start', {});
+    await page.loadBattleNet();
+    const bySlug = () =>
+      Object.fromEntries((page.battleNet?.characters ?? []).map((c) => [c.slug, c]));
+    expect(bySlug()['bloodfen-il']?.characterId).toBeTruthy();
+    expect(bySlug()['ashfen-il']).toMatchObject({
+      characterId: null,
+      suggestedClass: 'warrior',
+      suggestedSpec: 'fury',
+    });
+
+    const added = await host.execute(caller, 'armory-battlenet-add', {
+      slug: 'ashfen-il',
+      spec: 'protection',
+    });
+    expect(added.success).toBe(true);
+    await page.battleNetAdded();
+    const ashfen = page.characters.find((c) => c.name === 'Ashfen Il');
+    expect(ashfen).toMatchObject({ class: 'warrior', spec: 'protection', role: 'tank' });
+    expect(bySlug()['ashfen-il']?.characterId).toBe(ashfen?.id);
+    expect(page.armory[ashfen!.id]).toMatchObject({ slug: 'ashfen-il' });
   });
 
   it('is null until the member connects, then shows what came back', async () => {
@@ -154,6 +176,102 @@ describe('the characters page’s Battle.net sign-in', () => {
     page.battleNetBanner = 'untouched';
     page.consumeBattleNetRedirect();
     expect(page.battleNetBanner).toBe('untouched');
+  });
+});
+
+describe('the characters page’s raid setup', () => {
+  it('puts a raid setup on each character’s card, and saves a raid spec change', async () => {
+    const { page } = await pageAs('Bloodfen');
+    setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+    document.body.append(page);
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      const setups = [
+        ...(page.shadowRoot?.querySelectorAll('vintage-raid-setup') ?? []),
+      ] as (HTMLElement & {
+        character: Character | null;
+        setSpec(spec: string): Promise<unknown>;
+      })[];
+      expect(setups).toHaveLength(page.characters.length);
+      const bloodfen = setups.find((s) => s.character?.name === 'Bloodfen Il');
+      expect(bloodfen?.character?.class).toBe('warrior');
+      const next = bloodfen!.character!.spec === 'fury' ? 'arms' : 'fury';
+      await bloodfen!.setSpec(next);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.characters.find((c) => c.name === 'Bloodfen Il')?.spec).toBe(next);
+    } finally {
+      page.remove();
+      setSession(null);
+    }
+  });
+});
+
+describe('the characters page, Battle.net first', () => {
+  it('puts Battle.net above the cards, has no separate list, and keeps the by-hand form folded', async () => {
+    const { page } = await pageAs('Bloodfen');
+    setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+    document.body.append(page);
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      const root = page.shadowRoot!;
+      const headings = [...root.querySelectorAll('h2')].map((h) => h.id);
+      expect(headings.indexOf('battlenet')).toBeLessThan(headings.indexOf('yours'));
+      expect(headings.indexOf('yours')).toBeLessThan(headings.indexOf('add'));
+      expect(root.querySelector('vintage-character-list')).toBeNull();
+      const byHand = root.querySelector('details.by-hand') as HTMLDetailsElement;
+      expect(byHand.open).toBe(false);
+
+      // Edit details on a card opens the folded form on that character.
+      const setup = root.querySelector('vintage-raid-setup') as HTMLElement & { edit(): void };
+      setup.edit();
+      await new Promise((r) => setTimeout(r, 20));
+      const form = root.querySelector('vintage-character-form') as HTMLElement & {
+        character: Character | null;
+      };
+      expect(byHand.open).toBe(true);
+      expect(form.character?.id).toBe((setup as unknown as { character: Character }).character.id);
+      expect(root.querySelector('#add')?.textContent).toContain('Edit ');
+
+      // Cancel folds it again, back to adding.
+      (page as unknown as { cancelEdit(): void }).cancelEdit();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(byHand.open).toBe(false);
+      expect(form.character).toBeNull();
+    } finally {
+      page.remove();
+      setSession(null);
+    }
+  });
+
+  it('announces a removed card, focuses Yours, and drops an edit of it', async () => {
+    const { host, page, caller } = await pageAs('Bloodfen');
+    setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+    document.body.append(page);
+    try {
+      await host.execute(caller, 'character-add', { name: 'Ashfen', class: 'mage', spec: 'fire' });
+      await page.load();
+      await new Promise((r) => setTimeout(r, 50));
+      const root = page.shadowRoot!;
+      const setups = [...root.querySelectorAll('vintage-raid-setup')] as (HTMLElement & {
+        character: Character;
+        edit(): void;
+        remove(): Promise<unknown>;
+        confirmRemove(): Promise<unknown>;
+      })[];
+      const ashfen = setups.find((s) => s.character.name === 'Ashfen')!;
+      ashfen.edit();
+      await ashfen.remove();
+      await ashfen.confirmRemove();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.characters.some((c) => c.name === 'Ashfen')).toBe(false);
+      expect(root.querySelector('[role="status"]')?.textContent).toContain('Removed Ashfen');
+      expect(root.activeElement?.id).toBe('yours');
+      expect((page as unknown as { editing: unknown }).editing).toBeNull();
+      expect((root.querySelector('details.by-hand') as HTMLDetailsElement).open).toBe(false);
+    } finally {
+      page.remove();
+      setSession(null);
+    }
   });
 });
 

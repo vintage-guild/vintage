@@ -540,7 +540,8 @@ const eventFromSchedule = (
 
 /**
  * Creates a schedule's raids for the next `SCHEDULE_AHEAD_DAYS`. A night that already has one of
- * its raids, even a cancelled or moved one, is skipped: one raid per schedule per local date.
+ * its raids, even a cancelled or rescheduled one, is passed over: one raid per schedule per
+ * local date.
  */
 async function materializeSchedule(
   deps: RaidsDeps,
@@ -551,7 +552,7 @@ async function materializeSchedule(
   const to = from + SCHEDULE_AHEAD_DAYS * DAY_MS;
   const zone = schedule.recurrence.timeZone;
   const taken = new Set<number | string>();
-  // A day early, so a raid moved earlier than the window still holds its night.
+  // A day early, so a raid rescheduled earlier than the window still holds its night.
   for (const e of await deps.raids.listEvents(guildId, {
     scheduleId: schedule.id,
     from: from - DAY_MS,
@@ -615,7 +616,7 @@ export const scheduleMaterialize = command({
     `Create the raid events each schedule needs over the next ${SCHEDULE_AHEAD_DAYS} days, ` +
     'so they show on the calendar; the coordinator posts each to Discord only leadDays before it ' +
     'starts. Safe to run repeatedly: a night that already has one of the schedule’s raids, even a ' +
-    'cancelled or moved one, is skipped.',
+    'cancelled or rescheduled one, is passed over.',
   tier: 'leader',
   mutation: true,
   input: z.object({ scheduleId: z.string().min(1).optional() }),

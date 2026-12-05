@@ -268,6 +268,7 @@ TJ decides how it behaves; Bloodfen makes the technical calls. Dated rows are de
 | 26 | A raid nobody has seen yet (not on Discord, no signups, not edited) is made again when its recurring event changes, removed when it's paused, and removed rather than cancelled when it's deleted; the rest keep their details, as before | 90 days of raids would otherwise keep an old time, and fill the calendar with cancelled nights | Claude, 2026-12-04 |
 | 27 | Each day in the Calendar tab's month view, from today on, has a + in its top right for leaders and officers; it opens the one-off event form with that date filled in (`vintage-raid-month` `add-from`, `day-add`) | Adding an event starts from the day it's on | TJ, 2026-12-04 |
 | 28 | A cancelled raid has a red trash button in the Calendar tab's month view (and Delete on its card) for leaders and officers. `raid-delete` removes it and its signups for good; a recurring night goes in its schedule's `skipDates` so it isn't made again. Not in the 10 minutes after the cancel (`RAID_JUST_CANCELLED`, from `cancelledAt`), while the coordinator redraws the Discord card | Officers clear cancelled nights off the calendar; the coordinator can't redraw a card for a raid that's gone | TJ, 2026-12-05 |
+| 29 | A raid's name can be changed from its edit form (`raid-update` `name`, 1 to 60 characters, trimmed). The signup card and server event pick it up on the next check, since they redraw when what they show changes | A name set at creation was otherwise fixed | TJ, 2026-12-05 |
 
 ## Open questions
 

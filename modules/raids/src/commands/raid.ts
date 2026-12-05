@@ -148,6 +148,7 @@ async function clearOutOfRangeGroups(
 function raidUpdateReasoning(
   updated: { name: string; kind: RaidEvent['kind']; size: number | null; instance: string },
   input: {
+    name?: string;
     startsAt?: number;
     notes?: string | null;
     instance?: string;
@@ -156,6 +157,7 @@ function raidUpdateReasoning(
   },
 ): string {
   const what = [
+    input.name === undefined ? null : 'renamed',
     input.startsAt === undefined ? null : 'moved',
     input.notes === undefined ? null : 'notes saved',
     input.instance === undefined ? null : `instance set (${updated.instance || 'none'})`,
@@ -167,6 +169,7 @@ function raidUpdateReasoning(
 
 /** Only the fields actually given, so an omitted one leaves the raid's own value alone. */
 function raidUpdatePatch(input: {
+  name?: string;
   startsAt?: number;
   notes?: string | null;
   instance?: string;
@@ -174,6 +177,7 @@ function raidUpdatePatch(input: {
   roleTargets?: RaidEvent['roleTargets'];
 }): Partial<RaidEvent> {
   return {
+    ...(input.name === undefined ? {} : { name: input.name }),
     ...(input.startsAt === undefined ? {} : { startsAt: input.startsAt }),
     ...(input.notes === undefined ? {} : { notes: input.notes }),
     ...(input.instance === undefined ? {} : { instance: input.instance }),
@@ -267,7 +271,7 @@ function raidUpdateReasoningWithType(
 export const raidUpdate = command({
   name: 'raid-update',
   description:
-    'Update a raid after it exists: move its start time, change its notes (what to bring, when to ' +
+    'Update a raid after it exists: rename it, move its start time, change its notes (what to bring, when to ' +
     'be on; empty or null clears them), change its instance (empty only for kind other), change its ' +
     'size (nullable for kind other), change its comp roleTargets (null resets to the kind ' +
     'default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance ' +
@@ -281,6 +285,7 @@ export const raidUpdate = command({
   input: z
     .object({
       eventId: z.string().min(1),
+      name: z.string().trim().min(1).max(60).optional(),
       startsAt: instantSchema.optional(),
       notes: notesSchema.optional(),
       instance: instanceUpdateSchema,
@@ -294,6 +299,7 @@ export const raidUpdate = command({
     })
     .refine(
       (i) =>
+        i.name !== undefined ||
         i.startsAt !== undefined ||
         i.notes !== undefined ||
         i.instance !== undefined ||
@@ -303,7 +309,8 @@ export const raidUpdate = command({
         i.roleTargets !== undefined,
       {
         message:
-          'Give at least one of startsAt, notes, instance, size, raidTypeId, parts, or roleTargets',
+          'Give at least one of name, startsAt, notes, instance, size, raidTypeId, parts, or ' +
+          'roleTargets',
       },
     ),
   handler: async ({ raidTypeId, parts: partsInput, ...input }, { caller, guildId, deps, now }) => {

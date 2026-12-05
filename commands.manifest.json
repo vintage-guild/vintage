@@ -4310,7 +4310,7 @@
     },
     {
       "name": "raid-update",
-      "description": "Update a raid after it exists: move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.",
+      "description": "Update a raid after it exists: rename it, move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4321,6 +4321,11 @@
           "eventId": {
             "type": "string",
             "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
           },
           "startsAt": {
             "anyOf": [

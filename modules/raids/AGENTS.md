@@ -135,7 +135,7 @@ directly. Maturity: **core**.
   case-insensitive `shortCode` and enforces the same `access` / `friend`-tier visibility check.
 - **Raid notes and post-creation edits** ("what to bring", J19, J78, J72, J83): `notes` on events
   and schedules, at most `RAID_NOTES_MAX` (500) characters, trimmed, blank or null for none
-  (`notesSchema`). Set by `raid-create`, changed by `raid-update` (`startsAt`, `notes`, `instance`,
+  (`notesSchema`). Set by `raid-create`, changed by `raid-update` (`name`, `startsAt`, `notes`, `instance`,
   `size`, `roleTargets`; at least one; allowed open or locked, including after start; only
   completed or cancelled raids refuse; records `updatedAt`/`updatedBy`, which also keeps the raid
   as it is when its schedule changes), and a schedule's `notes`

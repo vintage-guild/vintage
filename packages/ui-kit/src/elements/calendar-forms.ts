@@ -1011,6 +1011,12 @@ const raidTemplate = html<VintageRaidForm>`
       (x) => x.raid,
       html<VintageRaidForm>`
         <p class="note">Now ${(x) => (x.raid ? formatWhen(x.raid.startsAt, x.zone) : '')}. Signups and the roster come along.</p>
+        <div class="field">
+          <label for="name">Name</label>
+          <input id="name" maxlength="60" required
+            :value="${(x) => x.name}"
+            @input="${(x, c) => x.set('name', (c.event.target as HTMLInputElement).value)}" />
+        </div>
         ${when(
           (x) => x.kind !== 'raid',
           html<VintageRaidForm>`
@@ -1092,7 +1098,7 @@ const raidTemplate = html<VintageRaidForm>`
 `;
 
 /**
- * Adds a one-off raid (`raid-create`) or edits one (`raid-update` with its new time, notes,
+ * Adds a one-off raid (`raid-create`) or edits one (`raid-update` with its new name, time, notes,
  * instance, size, or comp targets: only what changed), reading the date and time in the chosen
  * zone. Raises `form-submit` / `form-cancel` like the schedule form.
  *
@@ -1134,6 +1140,7 @@ export class VintageRaidForm extends KindedForm {
       this.instance = '';
       this.durationMinutes = 180;
     } else {
+      this.name = r.name;
       this.instance = r.instance;
     }
     this.loadKind(r);
@@ -1162,8 +1169,9 @@ export class VintageRaidForm extends KindedForm {
     return '';
   }
 
-  /** What's wrong with an existing raid's fields (instance, size, counts), or empty. */
+  /** What's wrong with an existing raid's fields (name, instance, size, counts), or empty. */
   editProblem(): string {
+    if (!this.name.trim()) return `Give the ${kindNoun(this.kind)} a name.`;
     if (!this.instance.trim() && !instanceOptional(this.kind)) return 'Say which instance it runs.';
     return this.kindProblem();
   }
@@ -1176,11 +1184,13 @@ export class VintageRaidForm extends KindedForm {
   ) {
     const nextTargets = this.roleTargets();
     const prevTargets = raid.roleTargets ?? null;
+    const name = this.name.trim();
     const instance = this.instance.trim();
     const type = this.typeFields();
     const typeChanged =
       this.raidTypeId !== null && JSON.stringify(type) !== JSON.stringify(storedType(raid));
     const changed = {
+      ...(name === raid.name ? {} : { name }),
       ...(moved ? { startsAt } : {}),
       ...(notes === raid.notes ? {} : { notes }),
       ...(typeChanged ? type : instance === raid.instance ? {} : { instance }),

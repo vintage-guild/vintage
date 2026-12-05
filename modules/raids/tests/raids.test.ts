@@ -518,6 +518,27 @@ describe('raids commands', () => {
       });
     });
 
+    it('renames a raid, trimmed, and refuses a blank or too-long name', async () => {
+      const raid = await createRaid();
+      const renamed = await ok<RaidEvent>(
+        'raid-update',
+        { eventId: raid.id, name: '  Ony and pizza  ' },
+        leader,
+      );
+      expect(renamed).toMatchObject({
+        name: 'Ony and pizza',
+        startsAt: raid.startsAt,
+        instance: raid.instance,
+        updatedBy: 'leader-1',
+      });
+      expect(await run('raid-update', { eventId: raid.id, name: '  ' }, leader)).toMatchObject({
+        error: { code: 'VALIDATION_ERROR' },
+      });
+      expect(
+        await run('raid-update', { eventId: raid.id, name: 'x'.repeat(61) }, leader),
+      ).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+    });
+
     it('deletes only a cancelled raid, 10 minutes after the cancel, with its signups', async () => {
       const raid = await createRaid();
       await ok(

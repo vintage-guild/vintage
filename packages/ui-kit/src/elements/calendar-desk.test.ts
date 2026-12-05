@@ -633,6 +633,32 @@ describe('vintage-calendar-desk actions', () => {
     send();
     expect(form.problem).toBe('Say which instance it runs.');
   });
+
+  it('renames a raid through raid-update, and refuses a blank name', async () => {
+    const el = await desk();
+    button(el, 'Edit')?.click();
+    await settle();
+    const form = $<VintageRaidForm>(el, 'vintage-raid-form');
+    const submitted = vi.fn();
+    form.addEventListener('form-submit', (e) => submitted((e as CustomEvent).detail));
+    const box = form.shadowRoot?.querySelector<HTMLInputElement>('input#name');
+    expect(box?.value).toBe('Raid night');
+    const send = () => form.shadowRoot?.querySelector('form')?.requestSubmit();
+
+    box!.value = '  Ony and pizza  ';
+    box!.dispatchEvent(new Event('input'));
+    send();
+    expect(submitted).toHaveBeenLastCalledWith({
+      command: 'raid-update',
+      input: { eventId: 'r1', name: 'Ony and pizza' },
+    });
+
+    box!.value = ' ';
+    box!.dispatchEvent(new Event('input'));
+    send();
+    expect(form.problem).toBe('Give the raid a name.');
+    expect(submitted).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('vintage-schedule-form', () => {

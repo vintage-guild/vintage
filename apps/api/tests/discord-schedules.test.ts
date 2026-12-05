@@ -9,7 +9,7 @@ import {
 import type { Tier } from '@vintage/guild-kit';
 import type { Member } from '@vintage/identity/contract';
 import { raidsCommands } from '@vintage/raids/commands';
-import type { RaidEvent, Schedule } from '@vintage/raids/contract';
+import { onDiscord, type RaidEvent, type Schedule } from '@vintage/raids/contract';
 import { createMemoryRaidsDeps } from '@vintage/raids/testing';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -440,15 +440,16 @@ describe('discord schedules (/vintage schedule)', () => {
     const { created } = (
       await ports.run(makeCaller('leader'), 'schedule-materialize', { scheduleId: existing.id })
     ).data as { created: RaidEvent[] };
-    expect(created.length).toBeGreaterThanOrEqual(1);
+    // Raids are made 90 days out; Discord sees only the one inside its 7 days, as before.
+    const seen = created.filter((e) => onDiscord(e, existing.timings, NOW));
+    expect(seen).toHaveLength(1);
+    expect(created.length).toBeGreaterThan(seen.length);
 
     const asked = await handleScheduleInteraction(
       slash('rook', 'delete', { schedule: existing.id }),
       ports,
     );
-    expect(dataOf(asked).content).toContain(
-      `${created.length} upcoming raid${created.length === 1 ? '' : 's'} will be cancelled`,
-    );
+    expect(dataOf(asked).content).toContain('1 upcoming raid will be cancelled');
 
     const confirmed = await handleScheduleInteraction(
       click('rook', `${SCHED_FORM_IDS.deleteConfirm}:${existing.id}`, dataOf(asked)),
@@ -457,7 +458,9 @@ describe('discord schedules (/vintage schedule)', () => {
     expect(dataOf(confirmed).content).toBe('Deleted **MC Night**.');
     expect(deps.raids.schedules.has(existing.id)).toBe(false);
     for (const event of created) {
-      expect(deps.raids.events.get(event.id)?.status).toBe('cancelled');
+      expect(deps.raids.events.get(event.id)?.status).toBe(
+        seen.includes(event) ? 'cancelled' : undefined,
+      );
     }
     expect(ticks).toBe(1);
   });

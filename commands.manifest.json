@@ -5920,7 +5920,7 @@
     },
     {
       "name": "schedule-delete",
-      "description": "Delete a recurring schedule. Shows a preview first; confirm to delete. Cancels its upcoming open or locked raids (signups stay for history); past raids stay on the calendar, and schedule-materialize stops creating new ones. Set deletePastRaids to also delete the past raids themselves (and their signups) instead of keeping them for history. Use schedule-update with active: false or an endDate instead to stop it without losing the schedule.",
+      "description": "Delete a recurring schedule. Shows a preview first; confirm to delete. Cancels its upcoming open or locked raids (signups stay for history), and removes the ones not yet posted to Discord that have no signups and no edits; past raids stay on the calendar, and schedule-materialize stops creating new ones. Set deletePastRaids to also delete the past raids themselves (and their signups) instead of keeping them for history. Use schedule-update with active: false or an endDate instead to stop it without losing the schedule.",
       "tier": "leader",
       "mutation": true,
       "destructive": true,
@@ -5961,7 +5961,7 @@
     },
     {
       "name": "schedule-materialize",
-      "description": "Create the raid events each active schedule needs over its lead window (default 7 days). Safe to run repeatedly: an occurrence that already has an event, even a cancelled one, is skipped.",
+      "description": "Create the raid events each active schedule needs over the next 90 days, so they show on the calendar; the coordinator posts each to Discord only leadDays before it starts. Safe to run repeatedly: a night that already has one of the schedule’s raids, even a cancelled or moved one, is skipped.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5978,7 +5978,7 @@
     },
     {
       "name": "schedule-update",
-      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it with active: false. raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts sets several raids each night instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids already created keep their time, size, comp, and notes; use raid-update for those.",
+      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it with active: false. raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts sets several raids each night instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids not yet posted to Discord (more than the old leadDays ahead) are made again from the new schedule, unless they have signups or a leader edited them; raids already posted keep their time, size, comp, and notes; use raid-update for those.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,

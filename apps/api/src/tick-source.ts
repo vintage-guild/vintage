@@ -16,9 +16,11 @@ import {
   type Absence,
   accessOf,
   DEFAULT_TIMINGS,
+  onDiscord,
   type RaidAttendance,
   type RaidEvent,
   resolveAbsenceCoverage,
+  type Schedule,
   type Signup,
   type Weekday,
 } from '@vintage/raids/contract';
@@ -75,7 +77,7 @@ function eventAbsences(
   members: readonly TickMember[],
   absencesByMember: ReadonlyMap<string, Absence[]>,
 ): { away: TickAway[]; usuallyLate: TickUsuallyLate[] } {
-  // Absences apply to guild raids only (absences.plan.md §4).
+  // Absences apply to guild raids only (absences.plan.md Â§4).
   if (accessOf(event) !== 'guild') return { away: [], usuallyLate: [] };
   const answered = new Set(signups.map((s) => s.memberId));
   const away: TickAway[] = [];
@@ -148,10 +150,29 @@ export function createTickSource(stores: {
     load: async (guildId, now) => {
       const config = await coordinator.getConfig(guildId);
       const window = { from: now, to: now + LOOKAHEAD_MS };
-      const events = await raids.listEvents(guildId, { ...window, statuses: ['open', 'locked'] });
+      // Each schedule once, however many of its raids are in the window.
+      const schedules = new Map<string, Promise<Schedule | null>>();
+      const scheduleOf = (id: string | null) => {
+        if (!id) return Promise.resolve(null);
+        if (!schedules.has(id)) schedules.set(id, raids.getSchedule(guildId, id));
+        return schedules.get(id) ?? Promise.resolve(null);
+      };
+      // A recurring event's raids are created 90 days ahead for the calendar; Discord sees each
+      // only from its leadDays before, so nothing here changes from when they were created then.
+      const seen = async (list: RaidEvent[]) => {
+        const timings = await Promise.all(
+          list.map(async (e) => (await scheduleOf(e.scheduleId))?.timings ?? DEFAULT_TIMINGS),
+        );
+        return list.filter((e, i) => onDiscord(e, timings[i] ?? DEFAULT_TIMINGS, now));
+      };
+      const events = await seen(
+        await raids.listEvents(guildId, { ...window, statuses: ['open', 'locked'] }),
+      );
       // Cancelled raids: their signup posts are redrawn as cancelled, and their server events
       // (when on) are cancelled with them.
-      const cancelled = await raids.listEvents(guildId, { ...window, statuses: ['cancelled'] });
+      const cancelled = await seen(
+        await raids.listEvents(guildId, { ...window, statuses: ['cancelled'] }),
+      );
       const [membersRaw, activeAbsences] = await Promise.all([
         identity.listMembers(guildId),
         raids.listAbsences(guildId, { activeOnly: true }),
@@ -171,7 +192,7 @@ export function createTickSource(stores: {
       }
       const toTick = async (event: RaidEvent) => {
         const [schedule, signups] = await Promise.all([
-          event.scheduleId ? raids.getSchedule(guildId, event.scheduleId) : Promise.resolve(null),
+          scheduleOf(event.scheduleId),
           raids.listSignups(guildId, event.id),
         ]);
         return {

@@ -40,9 +40,18 @@ directly. Maturity: **core**.
   `schedule-update` checks the merged schedule (`SIZE_NOT_ALLOWED`, `INSTANCE_REQUIRED`).
 - **Times are UTC epoch ms**, computed from the schedule's local time and zone. Never store
   local times on events; Discord and the website render them per viewer.
-- **Materializing is idempotent.** `schedule-materialize` skips any occurrence that already has
-  an event, including a cancelled one, so cancelling a night sticks. Keep it that way: the
-  coordinator runs it on a cron.
+- **Materializing is idempotent.** `schedule-materialize` skips any night (the schedule's local
+  date) that already has one of its raids, including a cancelled or moved one, so cancelling or
+  moving a night sticks. Keep it that way: the coordinator runs it on a cron.
+- **Raids are made 90 days ahead; Discord sees them at `leadDays`** (TJ, 2026-12-04).
+  `schedule-materialize` creates each active schedule's raids `SCHEDULE_AHEAD_DAYS` (90,
+  comp-solver) ahead so the calendar shows them. Discord must not change: `onDiscord` (contract)
+  is true for a one-off, and for a recurring event's raid only from its `leadDays` before it
+  starts. apps/api's tick source (and the web fixture's) and Discord's **My signups** reply filter
+  by it, so the coordinator posts, reminds, and lists exactly what it did when raids were made
+  `leadDays` ahead. A raid nobody has seen yet (after `leadDays`, no signups, no `updatedAt`) is
+  made again from the schedule by `schedule-update` (removed when paused), and removed outright
+  by `schedule-delete`, which cancels only the rest.
 - **A recurrence can have a start and end date** (like a calendar event): `Recurrence.startDate`/
   `endDate` are guild-clock `YYYY-MM-DD`, inclusive; `occurrences()` skips any day outside them.
   Both are optional (absent or null reads as unbounded, for rows from before this existed).
@@ -119,14 +128,16 @@ directly. Maturity: **core**.
   and schedules, at most `RAID_NOTES_MAX` (500) characters, trimmed, blank or null for none
   (`notesSchema`). Set by `raid-create`, changed by `raid-update` (`startsAt`, `notes`, `instance`,
   `size`, `roleTargets`; at least one; allowed open or locked, including after start; only
-  completed or cancelled raids refuse; records `updatedAt`/`updatedBy`), and a schedule's `notes`
+  completed or cancelled raids refuse; records `updatedAt`/`updatedBy`, which also keeps the raid
+  as it is when its schedule changes), and a schedule's `notes`
   are the default `schedule-materialize` copies to each new raid. `instance` empty is refused
   unless the kind allows it (`instanceForKind`, same rule as create); omitting it leaves the raid's
   instance as is (`instanceUpdateSchema` carries no `.default()`, unlike create's
   `optionalInstanceSchema`, so "not given" and "given empty" stay distinct). Editing a raid's
   instance, size, or comp leaves its schedule untouched; before approval, shrinking clears manual
   `group > Math.ceil(size / 5)` to `null`; after approval, shrinking never unseats anyone. Editing
-  a schedule leaves raids already created alone. Rows from before notes read as null (the field is
+  a schedule leaves raids already on Discord alone, and makes the ones nobody has seen yet again
+  (see "Raids are made 90 days ahead"). Rows from before notes read as null (the field is
   optional in the schema; the mappers fill it). Surfaces split paragraphs on blank lines.
 - **Identity is read through `RaidsMembers`** (`getCharacter`, `listCharacters`, `getMember`),
   never its tables. Signups snapshot the character's name, class, spec, and role at signup time.

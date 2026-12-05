@@ -40,7 +40,7 @@ import { type ProgressDeps, progressCommands } from '@vintage/progress/commands'
 import type { KillRecorded } from '@vintage/progress/contract';
 import { createMemoryProgressStore } from '@vintage/progress/testing';
 import { type RaidsDeps, raidsCommands } from '@vintage/raids/commands';
-import { DEFAULT_TIMINGS, professionsByCharacterFrom } from '@vintage/raids/contract';
+import { DEFAULT_TIMINGS, onDiscord, professionsByCharacterFrom } from '@vintage/raids/contract';
 import { createMemoryRaidsStore, createRecordingEventSink } from '@vintage/raids/testing';
 import { type SiteDeps, siteCommands } from '@vintage/site/commands';
 import { createMemorySiteStore } from '@vintage/site/testing';
@@ -116,11 +116,21 @@ export function createFixtureHost(
   /** The coordinator's read path over the memory stores, as apps/api does over Convex. */
   const tickSource: TickSource = {
     async load(g, now) {
-      const events = await raids.listEvents(g, {
+      const listed = await raids.listEvents(g, {
         from: now,
         to: now + LOOKAHEAD_MS,
         statuses: ['open', 'locked'],
       });
+      // As apps/api's tick source: a recurring event's raid reaches Discord from its leadDays.
+      const timed = await Promise.all(
+        listed.map(async (event) => ({
+          event,
+          timings: event.scheduleId
+            ? ((await raids.getSchedule(g, event.scheduleId))?.timings ?? DEFAULT_TIMINGS)
+            : DEFAULT_TIMINGS,
+        })),
+      );
+      const events = timed.filter((t) => onDiscord(t.event, t.timings, now)).map((t) => t.event);
       const ticks = await Promise.all(
         events.map(async (event) => ({
           event,

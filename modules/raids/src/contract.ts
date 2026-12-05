@@ -31,6 +31,7 @@ export {
   type RaidPart,
   type RaidSize,
   type RoleTargets,
+  SCHEDULE_AHEAD_DAYS,
   type SignupStatus,
   type SplitRoleTargets,
   type TargetRole,
@@ -166,7 +167,10 @@ export const accessOf = (row: { access?: RaidAccess | null }): RaidAccess => row
 
 /** Coordinator timings (PLAN §6.2). Per schedule, so each raid night can differ. */
 export interface ScheduleTimings {
-  /** How many days ahead events are created and posted. */
+  /**
+   * How many days ahead a recurring event's raids are posted to Discord for signups. They're
+   * created earlier, `SCHEDULE_AHEAD_DAYS` ahead, so they show on the calendar.
+   */
   leadDays: number;
   /** Reminder offsets before start, in hours (e.g. 24). */
   reminderHours: number[];
@@ -364,6 +368,17 @@ export interface Signup {
    */
   rosterDrafted?: boolean;
 }
+
+/**
+ * Whether Discord sees a raid yet: a one-off always, a recurring event's raid only from its
+ * `leadDays` before it starts, as when raids were created that late. The coordinator's tick
+ * source and Discord's raid lists filter by this, so creating raids early changes nothing there.
+ */
+export const onDiscord = (
+  event: Pick<RaidEvent, 'scheduleId' | 'startsAt'>,
+  timings: Pick<ScheduleTimings, 'leadDays'>,
+  now: number,
+): boolean => !event.scheduleId || event.startsAt < now + timings.leadDays * 86_400_000;
 
 /** Coordinator timings for one-off raids that have no schedule. */
 export const DEFAULT_TIMINGS: ScheduleTimings = {

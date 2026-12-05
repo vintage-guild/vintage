@@ -16,6 +16,7 @@ import {
   BUFFS,
   eventTemplate,
   type RaidEvent,
+  SCHEDULE_AHEAD_DAYS,
   type Schedule,
   type Signup,
   targetsOf,
@@ -111,9 +112,9 @@ interface RaidRow {
   counts?: Record<'accepted' | 'late' | 'tentative' | 'bench' | 'declined', number>;
 }
 
-/** How far back and ahead the Calendar tab reads: last month, and the two months after. */
+/** How far back and ahead the Calendar tab reads: last month, and every raid recurring events make. */
 const CALENDAR_BEHIND_MS = 31 * 86_400_000;
-const CALENDAR_AHEAD_MS = 62 * 86_400_000;
+const CALENDAR_AHEAD_MS = (SCHEDULE_AHEAD_DAYS + 1) * 86_400_000;
 
 /** A `raid-list` row as the calendar desk reads it. */
 export function calendarRaid({ event, counts }: RaidRow): CalendarRaid {

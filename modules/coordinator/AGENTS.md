@@ -29,7 +29,7 @@ and posts the final roster and addon import string. Maturity: **core**.
 
 | Rule | When | Where |
 |---|---|---|
-| `post` | as soon as the raid exists | signup channel (or `openSignupChannelId` for open raids), with answer buttons |
+| `post` | as soon as the raid reaches the tick source: a one-off at once, a recurring event's raid `leadDays` before it starts (raids' `onDiscord`; they're created 90 days ahead for the calendar) | signup channel (or `openSignupChannelId` for open raids), with answer buttons |
 | refresh | whenever the post's content changed (not logged) | edits the post |
 | cancelled card | the raid was cancelled after its post went up (not logged; its hash keeps it to one edit) | edits the post to **Cancelled · …** with no buttons |
 | `remind-<h>h` | each reminder offset, before lock (guild raids only); only the latest due one is sent | signup channel, as a reply to the signup post; pings each non-responder by name. Logged with who and where |

@@ -11,7 +11,13 @@ import {
   when,
 } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
-import { EVENT_KINDS, type EventKind, KIND_LABELS, kindNoun } from '@vintage/comp-solver';
+import {
+  EVENT_KINDS,
+  type EventKind,
+  KIND_LABELS,
+  kindNoun,
+  SCHEDULE_AHEAD_DAYS,
+} from '@vintage/comp-solver';
 import { getCommandClient } from '../client';
 import { summarizeRules } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
@@ -224,7 +230,7 @@ const template = html<VintageCalendarDesk>`
       <div>
         <span class="eyebrow">Calendar</span>
         <h2 id="cal-title">${(x) => x.headline}</h2>
-        <p class="meta">Times in ${(x) => x.viewerZoneName}. Vintage creates each recurring event's raids as their signups come due${(x) => (x.canEdit ? '; Create raids now does it straight away' : '')}.</p>
+        <p class="meta">Times in ${(x) => x.viewerZoneName}.</p>
       </div>
       ${when(
         (x) => x.canEdit,
@@ -729,7 +735,7 @@ export class VintageCalendarDesk extends FASTElement {
     }
     if (!this.hasActiveSchedule)
       return 'Every recurring event is paused. Resume one, or add a one-off raid.';
-    return 'No raids coming up yet. Vintage creates them as their signups come due, or use Create raids now.';
+    return `No raids in the next ${SCHEDULE_AHEAD_DAYS} days.`;
   }
 
   private endOf(r: CalendarRaid): number {
@@ -861,9 +867,8 @@ export class VintageCalendarDesk extends FASTElement {
   async save(submit: CalendarFormSubmit): Promise<ElementResult<unknown>> {
     const kind = (submit.input.kind as EventKind | undefined) ?? 'raid';
     const done: Record<CalendarFormSubmit['command'], string> = {
-      'schedule-create':
-        'Recurring event added. Vintage creates its raids as their signups come due',
-      'schedule-update': 'Recurring event saved. Raids already created keep their time',
+      'schedule-create': `Recurring event added. Its raids show here ${SCHEDULE_AHEAD_DAYS} days ahead`,
+      'schedule-update': 'Recurring event saved. Raids already posted to Discord keep their time',
       'raid-create': `${KIND_LABELS[kind]} added and open for signups`,
       'raid-update': 'Raid saved. Signups and the roster came along',
     };
@@ -1112,8 +1117,7 @@ export class VintageCalendarDesk extends FASTElement {
 
   @command('vintage.schedule-materialize', {
     label: 'Create raids from recurring events',
-    description:
-      "Create the raids each active recurring event needs over its signup window now, instead of waiting for Vintage's next pass.",
+    description: `Create the raids each active recurring event needs over the next ${SCHEDULE_AHEAD_DAYS} days now, instead of waiting for Vintage's next pass.`,
     category: 'Officers',
   })
   async materialize(): Promise<ElementResult<unknown>> {
@@ -1132,7 +1136,7 @@ export class VintageCalendarDesk extends FASTElement {
         'success',
         created
           ? `Created ${created} raid${created === 1 ? '' : 's'}`
-          : 'Every raid inside the signup windows already exists',
+          : `Every raid in the next ${SCHEDULE_AHEAD_DAYS} days already exists`,
       );
       this.$emit('calendar-changed');
       return result;
@@ -1284,7 +1288,7 @@ export class VintageCalendarDesk extends FASTElement {
       scheduleId,
     });
     const n = raw.success ? (raw.data?.created?.length ?? 0) : 0;
-    return n ? `${lead}; ${n} raid${n === 1 ? ' is' : 's are'} open for signups` : undefined;
+    return n ? `${lead} with ${n} raid${n === 1 ? '' : 's'} on the calendar` : undefined;
   }
 
   private say(kind: 'idle' | 'error' | 'success', text: string): void {

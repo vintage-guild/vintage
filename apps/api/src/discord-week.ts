@@ -52,8 +52,14 @@ export async function handleWeekInteraction(
   const { from, to } = weekWindow(ports.now());
   const result = await ports.run(resolved.caller, 'raid-list', { from, to });
   if (!result.success) return ephemeral(failureText(result, NOT_FOUND));
-  const raids = result.data as ListedRaid[];
-  const actions = raids.length ? await ports.actions(raids.map((r) => r.event.id)) : [];
+  const listed = result.data as ListedRaid[];
+  const actions = listed.length ? await ports.actions(listed.map((r) => r.event.id)) : [];
+  // A recurring event's raid is created months ahead for the calendar; Discord lists it once
+  // its signup card is posted, as before.
+  const posted = new Set(
+    actions.filter((a) => a.rule === 'post' && a.status === 'sent').map((a) => a.eventId),
+  );
+  const raids = listed.filter((r) => !r.event.scheduleId || posted.has(r.event.id));
   const rows: MySignupRow[] = raids.map((r) => ({
     event: r.event,
     status: r.myStatus,

@@ -202,7 +202,7 @@ describe('vintage-calendar-desk agenda', () => {
   it('says what to do when nothing is coming up', async () => {
     const el = await desk({ raids: [] });
     expect($(el, 'h2').textContent).toBe('No raids coming up');
-    expect(text($(el, '.agenda'))).toContain('Create raids now');
+    expect(text($(el, '.agenda'))).toContain('No raids in the next 90 days.');
   });
 });
 
@@ -407,7 +407,7 @@ describe('vintage-calendar-desk actions', () => {
     await el.save({ command: 'schedule-create', input: { name: 'Wednesday Raid Night' } });
     expect(changed).toHaveBeenCalledTimes(1);
     await settle();
-    expect(text($(el, '.status'))).toBe('Recurring event added; 1 raid is open for signups');
+    expect(text($(el, '.status'))).toBe('Recurring event added with 1 raid on the calendar');
   });
 
   it('keeps the usual message when the signup window has no raids yet', async () => {
@@ -419,9 +419,7 @@ describe('vintage-calendar-desk actions', () => {
     const el = await desk();
     await el.save({ command: 'schedule-create', input: { name: 'Raid night' } });
     await settle();
-    expect(text($(el, '.status'))).toBe(
-      'Recurring event added. Vintage creates its raids as their signups come due',
-    );
+    expect(text($(el, '.status'))).toBe('Recurring event added. Its raids show here 90 days ahead');
   });
 
   it('opens raids on resume but not on pause', async () => {
@@ -436,7 +434,7 @@ describe('vintage-calendar-desk actions', () => {
     await el.setActive('s1', true);
     expect(client.run).toHaveBeenLastCalledWith('schedule-materialize', { scheduleId: 's1' });
     await settle();
-    expect(text($(el, '.status'))).toBe('Raid night resumed; 2 raids are open for signups');
+    expect(text($(el, '.status'))).toBe('Raid night resumed with 2 raids on the calendar');
   });
 
   it('shows the server’s refusal with what to do', async () => {

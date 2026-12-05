@@ -25,6 +25,7 @@ import {
   type RaidEvent,
   resolveAbsenceCoverage,
   rolesNeeded,
+  SCHEDULE_AHEAD_DAYS,
   type Schedule,
   type Signup,
   type SignupGuess,
@@ -71,8 +72,8 @@ import { canSignUp, currentView, type HomeSection, sectionsFor, type View } from
 import { buttonStyles } from './button-styles';
 import { pageStyles } from './page-styles';
 
-/** How far ahead the calendar looks. */
-const CALENDAR_DAYS = 60;
+/** How far ahead the calendar looks: every raid recurring events make. */
+const CALENDAR_DAYS = SCHEDULE_AHEAD_DAYS + 1;
 const DAY_MS = 86_400_000;
 
 /** One row of `raid-list`. */

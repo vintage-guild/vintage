@@ -135,6 +135,23 @@ describe('JTBD: raid night', () => {
     expect(g.host.sentTo(SIGNUP_CHANNEL)).toHaveLength(2);
   });
 
+  it('J01b · the calendar holds 90 days of raid nights; Discord still sees only the next 7 days', async () => {
+    await scheduleRaidNights(g);
+    const now = g.host.clock.now();
+    const calendar = await g.host.ok<{ event: RaidEvent }[]>(g.rook, 'raid-list', {
+      to: now + 90 * DAY,
+    });
+    expect(calendar.length).toBeGreaterThan(20);
+    expect(calendar.at(-1)!.event.startsAt).toBeGreaterThan(now + 80 * DAY);
+    // Only this week's two nights have signup cards, and no server events or week post run
+    // ahead of them.
+    expect(g.host.sentTo(SIGNUP_CHANNEL)).toHaveLength(2);
+    // A week on, the next two nights come inside the 7 days and get their cards, as before.
+    g.host.clock.advance(7 * DAY);
+    await g.host.tick();
+    expect(g.host.sentTo(SIGNUP_CHANNEL)).toHaveLength(4);
+  });
+
   it('J02 · a raider answers and the signup post updates to show them', async () => {
     const { wed } = await scheduleRaidNights(g);
     await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
@@ -1728,8 +1745,11 @@ describe('JTBD: raid night', () => {
     const paused = await g.host.ok<{ created: RaidEvent[] }>(g.rook, 'schedule-materialize', {});
     expect(paused.created).toHaveLength(0);
     await g.host.ok(g.rook, 'schedule-update', { scheduleId, active: true });
-    const resumed = await g.host.ok<{ created: RaidEvent[] }>(g.rook, 'schedule-materialize', {});
-    expect(resumed.created.map((e) => e.startsAt)).toEqual([
+    const resumed = await g.host.ok<{ event: RaidEvent }[]>(g.rook, 'raid-list', {
+      scheduleId,
+      to: g.host.clock.now() + 90 * DAY,
+    });
+    expect(resumed.slice(0, 2).map((r) => r.event.startsAt)).toEqual([
       WED + 7 * DAY + HOUR,
       WED + 8 * DAY + HOUR,
     ]);
@@ -1851,11 +1871,9 @@ describe('JTBD: raid night', () => {
 
     // Reopening it (clearing the end date) brings next week's raids back.
     await g.host.ok(g.rook, 'schedule-update', { scheduleId: schedule!.id, endDate: null });
-    const { created: resumed } = await g.host.ok<{ created: RaidEvent[] }>(
-      g.rook,
-      'schedule-materialize',
-      {},
-    );
+    const resumed = await g.host.ok<{ event: RaidEvent }[]>(g.rook, 'raid-list', {
+      scheduleId: schedule!.id,
+    });
     expect(resumed.length).toBeGreaterThan(0);
 
     // This week's raids, already made before the end date was ever set, are untouched throughout.

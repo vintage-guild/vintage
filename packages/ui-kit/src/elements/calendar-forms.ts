@@ -793,7 +793,7 @@ const scheduleTemplate = html<VintageScheduleForm>`
 
     ${when(
       (x) => x.schedule,
-      html`<p class="note">Raids already created keep their time and notes. Edit those one by one from the agenda.</p>`,
+      html`<p class="note">Raids already posted to Discord keep their time and notes. Edit those one by one from the agenda.</p>`,
     )}
     <p class="status error" role="alert">${(x) => x.problem}</p>
     <p class="actions">

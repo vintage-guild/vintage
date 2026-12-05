@@ -518,6 +518,103 @@ describe('raids commands', () => {
       });
     });
 
+    it('deletes only a cancelled raid, 10 minutes after the cancel, with its signups', async () => {
+      const raid = await createRaid();
+      await ok(
+        'signup-set',
+        { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
+        as('aeryn'),
+      );
+      const remove = { name: 'raid-delete', input: { eventId: raid.id }, caller: leader };
+      expect(await run('raid-delete', { eventId: raid.id }, leader)).toMatchObject({
+        error: { code: 'RAID_NOT_CANCELLED' },
+      });
+      await previewAndConfirm(
+        registry,
+        { name: 'raid-cancel', input: { eventId: raid.id }, caller: leader },
+        deps,
+      );
+      expect((await deps.raids.getEvent(G, raid.id))?.cancelledAt).toBe(clock.now());
+      // Discord's card is still being redrawn as cancelled.
+      clock.advance(9 * 60 * 1000);
+      expect(await run('raid-delete', { eventId: raid.id }, leader)).toMatchObject({
+        error: { code: 'RAID_JUST_CANCELLED', retryable: true },
+      });
+      expect(await run('raid-delete', { eventId: raid.id }, as('aeryn'))).toMatchObject({
+        error: { code: 'COMMAND_NOT_FOUND' },
+      });
+
+      clock.advance(60 * 1000);
+      const { preview, result } = await previewAndConfirm(registry, remove, deps);
+      expect(preview).toMatchObject({ success: true, data: { preview: { signups: 1 } } });
+      expect(result).toMatchObject({ success: true, data: { deleted: { id: raid.id } } });
+      expect(await deps.raids.getEvent(G, raid.id)).toBeNull();
+      expect(await deps.raids.listSignups(G, raid.id)).toEqual([]);
+      expect(await run('raid-delete', { eventId: raid.id }, leader)).toMatchObject({
+        error: { code: 'RAID_NOT_FOUND' },
+      });
+    });
+
+    it('deletes a cancelled raid from before cancelledAt existed right away', async () => {
+      const raid = await createRaid();
+      await deps.raids.updateEvent(G, raid.id, { status: 'cancelled' });
+      await previewAndConfirm(
+        registry,
+        { name: 'raid-delete', input: { eventId: raid.id }, caller: leader },
+        deps,
+      );
+      expect(await deps.raids.getEvent(G, raid.id)).toBeNull();
+    });
+
+    it('keeps a deleted recurring night from being made again, through schedule edits', async () => {
+      const schedule = await ok<Schedule>(
+        'schedule-create',
+        {
+          name: 'MC nights',
+          instance: 'Molten Core',
+          size: 40,
+          weekdays: ['tue', 'thu'],
+          time: '20:00',
+          timeZone: 'America/New_York',
+        },
+        leader,
+      );
+      await ok('schedule-materialize', {}, leader);
+      const nights = await deps.raids.listEvents(G, { scheduleId: schedule.id });
+      const thursday = nights[0]!; // Thu 5 Nov
+      await previewAndConfirm(
+        registry,
+        { name: 'raid-cancel', input: { eventId: thursday.id }, caller: leader },
+        deps,
+      );
+      clock.advance(10 * 60 * 1000);
+      await previewAndConfirm(
+        registry,
+        { name: 'raid-delete', input: { eventId: thursday.id }, caller: leader },
+        deps,
+      );
+      expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.skipDates).toEqual([
+        '2026-11-05',
+      ]);
+      const dates = async () =>
+        (await deps.raids.listEvents(G, { scheduleId: schedule.id })).map((e) =>
+          localDateOf(e.startsAt, 'America/New_York'),
+        );
+      expect(
+        (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
+      ).toEqual([]);
+      expect(await dates()).not.toContain('2026-11-05');
+      // An edit makes the unseen raids again from the schedule; the deleted night stays gone.
+      const edited = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, time: '19:30' },
+        leader,
+      );
+      expect(edited.recurrence.skipDates).toEqual(['2026-11-05']);
+      expect(await dates()).not.toContain('2026-11-05');
+      expect(await dates()).toContain('2026-11-10');
+    });
+
     it('keeps notes: set on create, changed or cleared on update, capped at 500', async () => {
       const raid = await createRaid({ notes: '  Fire resist and flasks.\n\nOn at 7:45.  ' });
       expect(raid.notes).toBe('Fire resist and flasks.\n\nOn at 7:45.');

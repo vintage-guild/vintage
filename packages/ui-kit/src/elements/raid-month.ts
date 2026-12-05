@@ -32,7 +32,13 @@ interface Chip {
   name: string;
   /** "Cancelled" or "Done" for raids that are history; empty while live. */
   state: string;
+  /** Shows the trash button that deletes this cancelled raid. */
+  remove: boolean;
+  /** "Delete Raid night on Thursday, November 5", the trash button's label. */
+  removeLabel: string;
 }
+
+const TRASH = html`<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4zM6 8h12l-1 13H7zm4 3v7h1.5v-7zm2.5 0v7H14v-7z" fill="currentColor"/></svg>`;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -55,7 +61,8 @@ export function shiftMonth(value: string, delta: number): string {
 /**
  * Weeks of a month, Sunday first, each raid on the day the viewer's zone puts it. Calendar math
  * is on UTC dates (a date has no zone); only the raids are placed by zone. Days on or after
- * `addFrom` (`YYYY-MM-DD`) get the + that adds an event; none when it's empty.
+ * `addFrom` (`YYYY-MM-DD`) get the + that adds an event; none when it's empty. With
+ * `canDelete`, cancelled raids get a trash button.
  */
 export function monthWeeks(
   value: string,
@@ -63,6 +70,7 @@ export function monthWeeks(
   timeZone: string,
   today: string,
   addFrom = '',
+  canDelete = false,
 ): Cell[][] {
   const p = parseMonth(value);
   if (!p) return [];
@@ -85,6 +93,12 @@ export function monthWeeks(
   const cells: Cell[] = Array.from({ length: first }, blank);
   for (let day = 1; day <= days; day++) {
     const key = `${p.year}-${pad(p.month + 1)}-${pad(day)}`;
+    const name = new Date(Date.UTC(p.year, p.month, day)).toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
     const dayRaids = (byDay.get(key) ?? []).map(
       (r): Chip => ({
         id: r.id,
@@ -92,14 +106,10 @@ export function monthWeeks(
         time: formatClock(r.startsAt, timeZone),
         name: r.name,
         state: isLive(r) ? '' : STATUS_LABEL[r.status],
+        remove: canDelete && r.status === 'cancelled',
+        removeLabel: `Delete ${r.name} on ${name}`,
       }),
     );
-    const name = new Date(Date.UTC(p.year, p.month, day)).toLocaleDateString(undefined, {
-      weekday: 'long',
-      month: 'long',
-      day: 'numeric',
-      timeZone: 'UTC',
-    });
     const count = dayRaids.length;
     cells.push({
       key,
@@ -170,11 +180,17 @@ const template = html<VintageRaidMonth>`
                         ${repeat(
                           (c) => c.raids,
                           html<Chip>`
-                            <button type="button" class="${(r) => `chip ${r.status}`}" data-raid="${(r) => r.id}">
-                              <span class="time">${(r) => r.time}</span>
-                              <span class="name">${(r) => r.name}</span>
-                              ${when((r) => r.state, html<Chip>`<span class="state">${(r) => r.state}</span>`)}
-                            </button>
+                            <div class="slot">
+                              <button type="button" class="${(r) => `chip ${r.status}`}" data-raid="${(r) => r.id}">
+                                <span class="time">${(r) => r.time}</span>
+                                <span class="name">${(r) => r.name}</span>
+                                ${when((r) => r.state, html<Chip>`<span class="state">${(r) => r.state}</span>`)}
+                              </button>
+                              ${when(
+                                (r) => r.remove,
+                                html<Chip>`<button type="button" class="delete" data-delete="${(r) => r.id}" aria-label="${(r) => r.removeLabel}" title="Delete">${TRASH}</button>`,
+                              )}
+                            </div>
                           `,
                         )}
                       `,
@@ -298,11 +314,40 @@ const styles = css`
     color: var(--color-accent-secondary);
   }
 
+  .slot {
+    display: flex;
+    align-items: stretch;
+    gap: 0.15rem;
+    margin-block-end: 0.2rem;
+  }
+
+  .delete {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 1.4rem;
+    padding: 0;
+    border: var(--border-width-thin) solid transparent;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: var(--color-feedback-danger);
+    cursor: pointer;
+  }
+
+  .delete:hover {
+    border-color: var(--color-feedback-danger);
+    background: var(--color-surface-raised);
+  }
+
+  .delete:focus-visible {
+    outline: var(--border-width-thin) solid var(--color-focus-ring);
+    outline-offset: var(--border-width-thin);
+  }
+
   .chip {
     display: grid;
     inline-size: 100%;
     gap: 0.05rem;
-    margin-block-end: 0.2rem;
     padding: 0.2rem 0.35rem;
     border: 0;
     border-inline-start: 3px solid var(--color-accent-secondary);
@@ -355,6 +400,15 @@ const styles = css`
     td {
       block-size: 3rem;
       padding: 0.2rem;
+    }
+
+    .slot {
+      display: inline;
+      margin: 0;
+    }
+
+    .delete {
+      display: none;
     }
 
     .chip {
@@ -415,6 +469,8 @@ export class VintageRaidMonth extends FASTElement {
   @attr max = '';
   /** Days from this date (`YYYY-MM-DD`) show a + that raises `day-add`; empty for none. */
   @attr({ attribute: 'add-from' }) addFrom = '';
+  /** Cancelled raids show a trash button that raises `raid-delete`. */
+  @attr({ attribute: 'can-delete', mode: 'boolean' }) canDelete = false;
   @observable raids: CalendarRaid[] = [];
   /** The clock, for "today" (tests pin it). */
   @observable now = Date.now();
@@ -445,18 +501,30 @@ export class VintageRaidMonth extends FASTElement {
 
   @volatile
   get weeks(): Cell[][] {
-    return monthWeeks(this.shown, this.raids, this.zone, dayKey(this.now, this.zone), this.addFrom);
+    return monthWeeks(
+      this.shown,
+      this.raids,
+      this.zone,
+      dayKey(this.now, this.zone),
+      this.addFrom,
+      this.canDelete,
+    );
   }
 
   /**
    * A click on a raid's chip raises `raid-selected` with its id; on a day's + it raises `day-add`
-   * with the date (`YYYY-MM-DD`).
+   * with the date (`YYYY-MM-DD`); on a cancelled raid's trash button, `raid-delete` with its id.
    */
   pick(event: Event): void {
     const target = event.target as Element | null;
     const add = target?.closest?.('[data-add]')?.getAttribute('data-add');
     if (add) {
       this.$emit('day-add', { date: add });
+      return;
+    }
+    const remove = target?.closest?.('[data-delete]')?.getAttribute('data-delete');
+    if (remove) {
+      this.$emit('raid-delete', { id: remove });
       return;
     }
     const chip = target?.closest?.('[data-raid]');

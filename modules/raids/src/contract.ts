@@ -156,6 +156,11 @@ export interface Recurrence {
    * raids. Null (the default) runs indefinitely; set it later with schedule-update.
    */
   endDate?: string | null;
+  /**
+   * Guild-clock calendar dates (`YYYY-MM-DD`) whose raid was deleted from the calendar
+   * (raid-delete), so materializing never makes that night again. Absent or null: none.
+   */
+  skipDates?: string[] | null;
 }
 
 export const RAID_ACCESS = ['guild', 'open'] as const;
@@ -270,6 +275,8 @@ export interface RaidEvent {
   updatedAt?: number | null;
   /** Member or discord id of the leader who last edited this raid; absent/null on older rows. */
   updatedBy?: string | null;
+  /** When the raid was cancelled (epoch ms); absent/null on older rows and live raids. */
+  cancelledAt?: number | null;
   /** Six-character lowercase short link code (e.g. `k3m9qz`), unique per guild; absent/null on unbackfilled rows. */
   shortCode?: string | null;
   configVersion: number;
@@ -639,6 +646,7 @@ export const RAIDS_COMMANDS = [
   'raid-split',
   'raid-subraid-leader',
   'raid-cancel',
+  'raid-delete',
   'raid-complete',
   'raid-get',
   'raid-list',

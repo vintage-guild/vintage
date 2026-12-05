@@ -3823,6 +3823,26 @@
       }
     },
     {
+      "name": "raid-delete",
+      "description": "Delete a cancelled raid for good, with its signups. Shows a preview first; confirm to delete. Only a cancelled raid can be deleted, and not in the 10 minutes after its cancel, while Discord updates its card. A recurring night stays deleted: schedule-materialize won't make it again. Records and attendance from an export stay.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "eventId"
+        ]
+      }
+    },
+    {
       "name": "raid-export-check",
       "description": "Read a raid export string from the Vintage addon and match it to the raid: who was seen in each snapshot, the loot, who was not signed up, and who signed up but was not seen. Records nothing. Pass eventId to check it against a raid the export does not name. Pass subRaid (#418) once the raid is split, to check it against that sub-raid’s own roster.",
       "tier": "leader",

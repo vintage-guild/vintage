@@ -70,6 +70,15 @@ directly. Maturity: **core**.
   trace left; it never touches `raidRecords`/attendance or anything in loot or progress, which
   stay keyed to the now-gone `eventId` (raids doesn't reach into another module's tables,
   invariant 3) — a known gap if full cleanup is ever needed.
+- **Deleting a cancelled raid** (`raid-delete`, leader, destructive; the calendar's trash
+  button): hard-deletes one raid and its signups. Only a cancelled raid (`RAID_NOT_CANCELLED`),
+  and not within `DELETE_AFTER_CANCEL_MS` (10 minutes) of its `cancelledAt`
+  (`RAID_JUST_CANCELLED`, retryable): the coordinator's next tick redraws the Discord card as
+  cancelled and cancels the server event, which it can't do once the raid is gone. `raid-cancel`
+  and `schedule-delete` set `cancelledAt`; rows cancelled before it existed have none and delete
+  at once. A recurring night's guild-clock date goes in its schedule's `Recurrence.skipDates`,
+  which `occurrences()` skips and `schedule-update` keeps, so materializing never makes it
+  again. Records and attendance stay, as with `deletePastRaids`.
 - **One signup per member per raid.** Changing your character, or switching between accepted
   and late, keeps `signedUpAt` as a tie-breaker record. Stepping down to tentative, bench, or
   declined resets it to now. Swapping characters or declining drops the roster spot.

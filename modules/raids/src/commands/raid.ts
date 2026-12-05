@@ -12,7 +12,7 @@ import {
   type Signup,
   sizeLabel,
 } from '../contract';
-import { resolveAbsenceCoverage } from '../domain/absence';
+import { localDateOf, resolveAbsenceCoverage } from '../domain/absence';
 import { locksAt, timingsFor } from '../domain/timings';
 import { command, type RaidsDeps } from '../store';
 import {
@@ -442,7 +442,7 @@ export const raidCancel = command({
   tier: 'leader',
   destructive: true,
   input: z.object({ eventId: z.string().min(1) }),
-  handler: async ({ eventId }, { guildId, deps, dryRun }) => {
+  handler: async ({ eventId }, { guildId, deps, dryRun, now }) => {
     const event = await deps.raids.getEvent(guildId, eventId);
     if (!event) return eventNotFound();
     if (!isLive(event)) return raidClosed(event);
@@ -454,8 +454,76 @@ export const raidCancel = command({
         { reasoning: `Cancels ${event.name}; ${affected} people signed up` },
       );
     }
-    const cancelled = await deps.raids.updateEvent(guildId, eventId, { status: 'cancelled' });
+    const cancelled = await deps.raids.updateEvent(guildId, eventId, {
+      status: 'cancelled',
+      cancelledAt: now(),
+    });
     return success({ cancelled, signups: affected });
+  },
+});
+
+/**
+ * How long after a cancel the raid can't be deleted: the coordinator's next tick (every 5
+ * minutes) redraws its Discord card as cancelled and cancels the server event, which it can't
+ * do once the raid is gone.
+ */
+export const DELETE_AFTER_CANCEL_MS = 10 * 60 * 1000;
+
+const notCancelled = (event: RaidEvent) =>
+  error('RAID_NOT_CANCELLED', `${event.name} isn't cancelled`, {
+    suggestion: 'Cancel it first with raid-cancel',
+    retryable: false,
+  });
+
+const justCancelled = () =>
+  error('RAID_JUST_CANCELLED', 'This raid was cancelled a moment ago', {
+    suggestion: 'Try again in 10 minutes, once Discord shows it as cancelled',
+    retryable: true,
+  });
+
+/** A recurring night's date, added to its schedule's skipDates so materializing skips it. */
+async function skipNight(deps: RaidsDeps, guildId: string, event: RaidEvent): Promise<void> {
+  if (!event.scheduleId) return;
+  const schedule = await deps.raids.getSchedule(guildId, event.scheduleId);
+  if (!schedule) return;
+  const date = localDateOf(event.startsAt, schedule.recurrence.timeZone);
+  const skipDates = [...new Set([...(schedule.recurrence.skipDates ?? []), date])].sort();
+  await deps.raids.updateSchedule(guildId, schedule.id, {
+    recurrence: { ...schedule.recurrence, skipDates },
+  });
+}
+
+export const raidDelete = command({
+  name: 'raid-delete',
+  description:
+    'Delete a cancelled raid for good, with its signups. Shows a preview first; confirm to ' +
+    'delete. Only a cancelled raid can be deleted, and not in the 10 minutes after its cancel, ' +
+    'while Discord updates its card. A recurring night stays deleted: schedule-materialize ' +
+    "won't make it again. Records and attendance from an export stay.",
+  tier: 'leader',
+  destructive: true,
+  input: z.object({ eventId: z.string().min(1) }),
+  handler: async ({ eventId }, { guildId, deps, dryRun, now }) => {
+    const event = await deps.raids.getEvent(guildId, eventId);
+    if (!event) return eventNotFound();
+    if (event.status !== 'cancelled') return notCancelled(event);
+    if (event.cancelledAt && now() - event.cancelledAt < DELETE_AFTER_CANCEL_MS) {
+      return justCancelled();
+    }
+    const signups = await deps.raids.listSignups(guildId, eventId);
+    if (dryRun) {
+      return success(
+        { willDelete: event, signups: signups.length },
+        { reasoning: `Deletes ${event.name} and its ${signups.length} signups` },
+      );
+    }
+    for (const signup of signups) await deps.raids.deleteSignup(guildId, signup.id);
+    await skipNight(deps, guildId, event);
+    await deps.raids.deleteEvent(guildId, eventId);
+    return success(
+      { deleted: event, signups: signups.length },
+      { reasoning: `${event.name} deleted` },
+    );
   },
 });
 

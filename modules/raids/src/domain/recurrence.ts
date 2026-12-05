@@ -90,6 +90,13 @@ const sameClock = (a: WallClock, b: WallClock) =>
   a.hour === b.hour &&
   a.minute === b.minute;
 
+/** A local date (`YYYY-MM-DD`) inside the start and end dates, and not deleted (`skipDates`). */
+function onDate(recurrence: Recurrence, date: string): boolean {
+  if (recurrence.startDate && date < recurrence.startDate) return false;
+  if (recurrence.endDate && date > recurrence.endDate) return false;
+  return !recurrence.skipDates?.includes(date);
+}
+
 /** Start times for a recurrence in [from, to), ascending. */
 export function occurrences(recurrence: Recurrence, from: number, to: number): number[] {
   const match = TIME.exec(recurrence.time);
@@ -105,8 +112,7 @@ export function occurrences(recurrence: Recurrence, from: number, to: number): n
     const weekday = WEEKDAYS[date.getUTCDay()];
     if (!weekday || !days.has(weekday)) continue;
     const dateStr = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
-    if (recurrence.startDate && dateStr < recurrence.startDate) continue;
-    if (recurrence.endDate && dateStr > recurrence.endDate) continue;
+    if (!onDate(recurrence, dateStr)) continue;
     const at = zonedTime(
       {
         year: date.getUTCFullYear(),

@@ -58,6 +58,8 @@ export interface AgendaRow {
   status: string;
   canChange: boolean;
   canCancel: boolean;
+  /** Cancelled, so it can be deleted for good. */
+  canDelete: boolean;
   canComplete: boolean;
   /** What Vintage did and has still to do for this raid, while it is coming up. */
   bot: BotLine | null;
@@ -86,9 +88,18 @@ type Editing =
   /** `day` (`YYYY-MM-DD`): a new one-off from a day's + starts on that date. */
   | { kind: 'raid'; raid: CalendarRaid | null; day?: string };
 
-/** A `raid-cancel` or `schedule-delete` preview, waiting for the officer to confirm or keep it. */
+/**
+ * A `raid-cancel`, `raid-delete`, or `schedule-delete` preview, waiting for the officer to confirm
+ * or keep it.
+ */
 type Pending =
-  | { kind: 'raid'; raid: CalendarRaid; token: string; summary: string }
+  | {
+      kind: 'raid';
+      action: 'cancel' | 'delete';
+      raid: CalendarRaid;
+      token: string;
+      summary: string;
+    }
   | {
       kind: 'schedule';
       schedule: CalendarSchedule;
@@ -109,6 +120,20 @@ function scheduleDeleteDetail(pending: Pending | null): string {
     ? `${pastRaids} past raid${pastRaids === 1 ? '' : 's'} will be deleted too, signups and all.`
     : `It has ${pastRaids} past raid${pastRaids === 1 ? '' : 's'}, kept for history.`;
   return `${cancel} ${past} A deleted recurring event can’t be reopened.`;
+}
+
+/** The confirm dialog's question: "Cancel Raid night?", "Delete Raid night?". */
+function confirmTitle(pending: Pending | null): string {
+  if (!pending) return '';
+  if (pending.kind === 'schedule') return `Delete ${pending.schedule.name}?`;
+  return `${pending.action === 'delete' ? 'Delete' : 'Cancel'} ${pending.raid.name}?`;
+}
+
+/** The confirm dialog's danger button: "Cancel the raid", "Delete the dungeon". */
+function confirmLabel(pending: Pending | null): string {
+  if (pending?.kind === 'schedule') return 'Delete the recurring event';
+  const noun = kindNoun(pending?.raid.kind ?? 'raid');
+  return `${pending?.action === 'delete' ? 'Delete' : 'Cancel'} the ${noun}`;
 }
 
 /** In an agenda row (a repeat inside a day's repeat), the desk itself. */
@@ -149,7 +174,8 @@ const agendaRow = html<AgendaRow, AgendaDay>`
       `,
     )}
     ${when(
-      (r, c) => host(c).canEdit && (r.canChange || r.canCancel || r.canComplete || !!r.bot),
+      (r, c) =>
+        host(c).canEdit && (r.canChange || r.canCancel || r.canDelete || r.canComplete || !!r.bot),
       html<AgendaRow, AgendaDay>`
         <p class="actions">
           ${when(
@@ -172,6 +198,13 @@ const agendaRow = html<AgendaRow, AgendaDay>`
               AgendaRow,
               AgendaDay
             >`<button type="button" class="danger-outline" ?disabled="${(_, c) => host(c).busy}" @click="${(r, c) => host(c).cancel(r.raid.id)}">Cancel</button>`,
+          )}
+          ${when(
+            (r) => r.canDelete,
+            html<
+              AgendaRow,
+              AgendaDay
+            >`<button type="button" class="danger-outline" ?disabled="${(_, c) => host(c).busy}" @click="${(r, c) => host(c).deleteRaid(r.raid.id)}">Delete</button>`,
           )}
           ${when(
             (r) => r.bot,
@@ -251,7 +284,7 @@ const template = html<VintageCalendarDesk>`
       (x) => x.pending,
       html<VintageCalendarDesk>`
         <div class="confirm" role="alertdialog" aria-labelledby="cal-confirm" aria-describedby="cal-confirm-detail">
-          <p id="cal-confirm"><strong>${(x) => (x.pending?.kind === 'schedule' ? 'Delete' : 'Cancel')} ${(x) => (x.pending?.kind === 'schedule' ? x.pending.schedule.name : x.pending?.raid.name)}?</strong></p>
+          <p id="cal-confirm"><strong>${(x) => confirmTitle(x.pending)}</strong></p>
           <p id="cal-confirm-detail">${(x) => (x.pending?.kind === 'schedule' ? scheduleDeleteDetail(x.pending) : x.pending?.summary)}</p>
           ${when(
             (x) => x.pending?.kind === 'schedule' && x.pending.pastRaids > 0,
@@ -267,7 +300,7 @@ const template = html<VintageCalendarDesk>`
             `,
           )}
           <p class="actions">
-            <button type="button" class="danger" ?disabled="${(x) => x.busy}" @click="${(x) => x.confirm()}">${(x) => (x.pending?.kind === 'schedule' ? 'Delete the recurring event' : `Cancel the ${kindNoun(x.pending?.kind === 'raid' ? x.pending.raid.kind : 'raid')}`)}</button>
+            <button type="button" class="danger" ?disabled="${(x) => x.busy}" @click="${(x) => x.confirm()}">${(x) => confirmLabel(x.pending)}</button>
             <button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.keep()}">Keep it</button>
           </p>
         </div>
@@ -325,8 +358,10 @@ const template = html<VintageCalendarDesk>`
           max="${(x) => x.maxMonth}"
           :now="${(x) => x.now}"
           add-from="${(x) => (x.canEdit ? dayKey(x.now, x.viewerZone) : '')}"
+          ?can-delete="${(x) => x.canEdit}"
           :raids="${(x) => x.raids}"
           @raid-selected="${(x, c) => x.pick((c.event as CustomEvent<{ id: string }>).detail.id)}"
+          @raid-delete="${(x, c) => x.deleteRaid((c.event as CustomEvent<{ id: string }>).detail.id)}"
           @day-add="${(x, c) => x.addOn((c.event as CustomEvent<{ date: string }>).detail.date)}"
         ></vintage-raid-month>
       `,
@@ -788,6 +823,7 @@ export class VintageCalendarDesk extends FASTElement {
       status: STATUS_LABEL[raid.status],
       canChange: live && !started,
       canCancel: live,
+      canDelete: raid.status === 'cancelled',
       canComplete: live && started,
       bot: this.botLine(raid.id),
     };
@@ -1005,6 +1041,44 @@ export class VintageCalendarDesk extends FASTElement {
     if (typeof eventId !== 'string') {
       return failure({ code: 'INVALID_PARAMETERS', message: 'Give a raid to cancel' });
     }
+    return this.preview('cancel', eventId);
+  }
+
+  @command('vintage.raid-delete', {
+    label: 'Delete a cancelled raid',
+    description: 'Preview deleting a cancelled raid and its signups; confirm to delete it.',
+    category: 'Officers',
+    parameters: {
+      type: 'object',
+      properties: { eventId: { type: 'string' } },
+      required: ['eventId'],
+    },
+  })
+  async deleteRaid(eventId: unknown): Promise<ElementResult<unknown>> {
+    if (typeof eventId !== 'string') {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a raid to delete' });
+    }
+    return this.preview('delete', eventId);
+  }
+
+  /** The dialog's detail line for a raid cancel or delete preview. */
+  private previewSummary(action: 'cancel' | 'delete', raid: CalendarRaid, signups: number): string {
+    const when = `${formatWhen(raid.startsAt, this.viewerZone)}.`;
+    if (action === 'delete') {
+      const gone = signups ? ` Its ${signups} signup${signups === 1 ? '' : 's'} go with it.` : '';
+      return `${when}${gone} This can’t be undone.`;
+    }
+    const answers = signups
+      ? `${signups} ${signups === 1 ? 'person has' : 'people have'} signed up; their answers stay for history.`
+      : 'Nobody has signed up yet.';
+    return `${when} ${answers} A cancelled ${kindNoun(raid.kind)} can’t be reopened.`;
+  }
+
+  /** Asks `raid-cancel` or `raid-delete` for a preview and opens the confirm dialog with it. */
+  private async preview(
+    action: 'cancel' | 'delete',
+    eventId: string,
+  ): Promise<ElementResult<unknown>> {
     if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     const raid = this.raids.find((r) => r.id === eventId);
     this.busy = true;
@@ -1012,7 +1086,7 @@ export class VintageCalendarDesk extends FASTElement {
       const raw = await getCommandClient().run<{
         preview?: { signups?: number };
         confirmToken?: string;
-      }>('raid-cancel', { eventId });
+      }>(action === 'delete' ? 'raid-delete' : 'raid-cancel', { eventId });
       const result = toElementResult(raw);
       if (!result.success) {
         this.say('error', describeError(result));
@@ -1020,7 +1094,8 @@ export class VintageCalendarDesk extends FASTElement {
       }
       const token = raw.success ? raw.data?.confirmToken : undefined;
       if (!token || !raid) {
-        this.say('success', `${KIND_LABELS[raid?.kind ?? 'raid']} cancelled`);
+        const label = KIND_LABELS[raid?.kind ?? 'raid'];
+        this.say('success', `${label} ${action === 'delete' ? 'deleted' : 'cancelled'}`);
         this.$emit('calendar-changed');
         return result;
       }
@@ -1028,14 +1103,10 @@ export class VintageCalendarDesk extends FASTElement {
       this.editing = null;
       this.pending = {
         kind: 'raid',
+        action,
         raid,
         token,
-        summary:
-          `${formatWhen(raid.startsAt, this.viewerZone)}. ` +
-          (signups
-            ? `${signups} ${signups === 1 ? 'person has' : 'people have'} signed up; their answers stay for history.`
-            : 'Nobody has signed up yet.') +
-          ` A cancelled ${kindNoun(raid.kind)} can’t be reopened.`,
+        summary: this.previewSummary(action, raid, signups),
       };
       this.say('idle', '');
       return result;
@@ -1057,47 +1128,11 @@ export class VintageCalendarDesk extends FASTElement {
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'Nothing waiting' });
     this.busy = true;
     try {
-      if (pending.kind === 'schedule') {
-        // The past-raids checkbox can change the input after the first preview, so get a fresh
-        // token bound to the final input instead of reusing an earlier one (it won't verify).
-        const input = {
-          scheduleId: pending.schedule.id,
-          deletePastRaids: pending.deletePastRaids,
-        };
-        const fresh = await getCommandClient().run<{ confirmToken?: string }>(
-          'schedule-delete',
-          input,
-        );
-        if (!fresh.success) {
-          this.pending = null;
-          const result = toElementResult(fresh);
-          this.say('error', describeError(result));
-          return result;
-        }
-        const result = toElementResult(
-          await getCommandClient().run('schedule-delete', input, {
-            confirmToken: fresh.data?.confirmToken,
-          }),
-        );
-        this.pending = null;
-        if (!result.success) {
-          this.say('error', describeError(result));
-          return result;
-        }
-        const deletedPast =
-          (result.data as { deletedPastRaids?: number } | undefined)?.deletedPastRaids ?? 0;
-        this.say(
-          'success',
-          deletedPast
-            ? `Deleted ${pending.schedule.name} and ${deletedPast} past raid${deletedPast === 1 ? '' : 's'}`
-            : `Deleted ${pending.schedule.name}`,
-        );
-        this.$emit('calendar-changed');
-        return result;
-      }
+      if (pending.kind === 'schedule') return await this.confirmScheduleDelete(pending);
+      const deleting = pending.action === 'delete';
       const result = toElementResult(
         await getCommandClient().run(
-          'raid-cancel',
+          deleting ? 'raid-delete' : 'raid-cancel',
           { eventId: pending.raid.id },
           { confirmToken: pending.token },
         ),
@@ -1107,12 +1142,52 @@ export class VintageCalendarDesk extends FASTElement {
         this.say('error', describeError(result));
         return result;
       }
-      this.say('success', `Cancelled ${pending.raid.name}`);
+      if (deleting && this.picked === pending.raid.id) this.closePicked();
+      this.say('success', `${deleting ? 'Deleted' : 'Cancelled'} ${pending.raid.name}`);
       this.$emit('calendar-changed');
       return result;
     } finally {
       this.busy = false;
     }
+  }
+
+  /** `confirm()` for a schedule-delete. */
+  private async confirmScheduleDelete(
+    pending: Extract<Pending, { kind: 'schedule' }>,
+  ): Promise<ElementResult<unknown>> {
+    // The past-raids checkbox can change the input after the first preview, so get a fresh
+    // token bound to the final input instead of reusing an earlier one (it won't verify).
+    const input = {
+      scheduleId: pending.schedule.id,
+      deletePastRaids: pending.deletePastRaids,
+    };
+    const fresh = await getCommandClient().run<{ confirmToken?: string }>('schedule-delete', input);
+    if (!fresh.success) {
+      this.pending = null;
+      const result = toElementResult(fresh);
+      this.say('error', describeError(result));
+      return result;
+    }
+    const result = toElementResult(
+      await getCommandClient().run('schedule-delete', input, {
+        confirmToken: fresh.data?.confirmToken,
+      }),
+    );
+    this.pending = null;
+    if (!result.success) {
+      this.say('error', describeError(result));
+      return result;
+    }
+    const deletedPast =
+      (result.data as { deletedPastRaids?: number } | undefined)?.deletedPastRaids ?? 0;
+    this.say(
+      'success',
+      deletedPast
+        ? `Deleted ${pending.schedule.name} and ${deletedPast} past raid${deletedPast === 1 ? '' : 's'}`
+        : `Deleted ${pending.schedule.name}`,
+    );
+    this.$emit('calendar-changed');
+    return result;
   }
 
   keep(): void {

@@ -86,6 +86,8 @@ export const scheduleFields = {
     // Optional so rows written before start/end dates existed stay valid; read as unbounded.
     startDate: v.optional(v.union(v.string(), v.null())),
     endDate: v.optional(v.union(v.string(), v.null())),
+    // Nights deleted from the calendar (raid-delete); optional, read as none.
+    skipDates: v.optional(v.union(v.array(v.string()), v.null())),
   }),
   durationMinutes: v.number(),
   timings: v.object({
@@ -140,6 +142,8 @@ export const eventFields = {
   // Optional so rows written before raid-update tracking existed stay valid; read as null.
   updatedAt: v.optional(v.union(v.number(), v.null())),
   updatedBy: v.optional(v.union(v.string(), v.null())),
+  // Optional so rows written before raid-delete existed stay valid; read as null.
+  cancelledAt: v.optional(v.union(v.number(), v.null())),
   // Optional so rows written before short site links existed stay valid until backfilled.
   shortCode: v.optional(v.union(v.string(), v.null())),
   configVersion: v.number(),

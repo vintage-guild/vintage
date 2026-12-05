@@ -96,6 +96,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "internal",
         {
           access?: "guild" | "open";
+          cancelledAt?: number | null;
           configVersion: number;
           durationMinutes: number;
           guildId: string;
@@ -166,6 +167,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           guildId: string;
           patch: {
             access?: "guild" | "open";
+            cancelledAt?: number | null;
             configVersion?: number;
             durationMinutes?: number;
             instance?: string;
@@ -337,6 +339,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           raidTypeId?: string | null;
           recurrence: {
             endDate?: string | null;
+            skipDates?: Array<string> | null;
             startDate?: string | null;
             time: string;
             timeZone: string;
@@ -397,6 +400,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             raidTypeId?: string | null;
             recurrence?: {
               endDate?: string | null;
+              skipDates?: Array<string> | null;
               startDate?: string | null;
               time: string;
               timeZone: string;

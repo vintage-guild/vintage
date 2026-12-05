@@ -231,6 +231,8 @@ function buildSchedulePatch(
       timeZone: timeZone ?? current.recurrence.timeZone,
       startDate: startDate ?? current.recurrence.startDate ?? null,
       endDate: endDate === undefined ? (current.recurrence.endDate ?? null) : endDate,
+      // Nights deleted from the calendar stay deleted.
+      ...(current.recurrence.skipDates ? { skipDates: current.recurrence.skipDates } : {}),
     },
     timings: {
       leadDays: leadDays ?? current.timings.leadDays,
@@ -413,7 +415,7 @@ export const scheduleDelete = command({
     }
     for (const event of unseen) await deps.raids.deleteEvent(guildId, event.id);
     for (const event of upcoming) {
-      await deps.raids.updateEvent(guildId, event.id, { status: 'cancelled' });
+      await deps.raids.updateEvent(guildId, event.id, { status: 'cancelled', cancelledAt: now() });
     }
     if (deletePastRaids) await deleteRaids(deps, guildId, past);
     await deps.raids.deleteSchedule(guildId, scheduleId);

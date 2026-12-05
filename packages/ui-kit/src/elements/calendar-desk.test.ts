@@ -343,6 +343,62 @@ describe('vintage-calendar-desk actions', () => {
     expect(client.run).toHaveBeenCalledTimes(1);
   });
 
+  it('deletes a cancelled raid from its trash button in the month, through the confirm', async () => {
+    const client = useClient((_name, _input, token) =>
+      token
+        ? { success: true, data: { deleted: {}, signups: 3 } }
+        : { success: true, data: { preview: { signups: 3 }, confirmToken: 't1' } },
+    );
+    const gone = raid({ id: 'r2', status: 'cancelled', startsAt: Date.UTC(2026, 10, 6, 1) });
+    const el = await desk({ view: 'month', raids: [raid(), gone] });
+    const month = $(el, 'vintage-raid-month') as HTMLElement;
+    month.shadowRoot?.querySelector<HTMLElement>('[aria-label="Next month"]')?.click();
+    await settle();
+    expect(month.shadowRoot?.querySelectorAll('.delete')).toHaveLength(1);
+    const changed = vi.fn();
+    el.addEventListener('calendar-changed', changed);
+    month.shadowRoot?.querySelector<HTMLButtonElement>('[data-delete="r2"]')?.click();
+    await vi.waitFor(() => expect($(el, '.confirm')).toBeTruthy());
+    expect(client.run).toHaveBeenCalledWith('raid-delete', { eventId: 'r2' });
+    expect(text($(el, '#cal-confirm'))).toBe('Delete Raid night?');
+    expect(text($(el, '.confirm'))).toContain('Its 3 signups go with it. This can’t be undone.');
+    await settle();
+    expect(el.shadowRoot?.activeElement?.textContent?.trim()).toBe('Delete the raid');
+    button(el, 'Delete the raid')?.click();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(client.run).toHaveBeenLastCalledWith(
+      'raid-delete',
+      { eventId: 'r2' },
+      { confirmToken: 't1' },
+    );
+    await settle();
+    expect(text($(el, '.status'))).toBe('Deleted Raid night');
+  });
+
+  it('shows no trash buttons without can-edit, and says why a fresh cancel waits', async () => {
+    const gone = raid({ id: 'r2', status: 'cancelled', startsAt: Date.UTC(2026, 10, 6, 1) });
+    const readOnly = await desk({ view: 'month', canEdit: false, raids: [gone] });
+    const month = $(readOnly, 'vintage-raid-month') as HTMLElement;
+    month.shadowRoot?.querySelector<HTMLElement>('[aria-label="Next month"]')?.click();
+    await settle();
+    expect(month.shadowRoot?.querySelector('[data-raid="r2"]')).toBeTruthy();
+    expect(month.shadowRoot?.querySelectorAll('.delete')).toHaveLength(0);
+
+    useClient(() => ({
+      success: false,
+      error: {
+        code: 'RAID_JUST_CANCELLED',
+        message: 'This raid was cancelled a moment ago',
+        suggestion: 'Try again in 10 minutes, once Discord shows it as cancelled',
+      },
+    }));
+    const el = await desk({ view: 'month', raids: [gone] });
+    await el.deleteRaid('r2');
+    await settle();
+    expect($(el, '.confirm')).toBeNull();
+    expect(text($(el, '.error'))).toContain('This raid was cancelled a moment ago');
+  });
+
   it('previews a schedule delete, then deletes with the token', async () => {
     const client = useClient((_name, _input, token) =>
       token

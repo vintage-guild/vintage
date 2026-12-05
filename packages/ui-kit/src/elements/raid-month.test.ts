@@ -110,6 +110,26 @@ describe('vintage-raid-month', () => {
     expect(picked).not.toHaveBeenCalled();
   });
 
+  it('raises raid-delete from a cancelled raid’s trash button, shown only with can-delete', async () => {
+    const el = await month();
+    expect(el.shadowRoot?.querySelectorAll('.delete')).toHaveLength(0);
+    el.canDelete = true;
+    await settle();
+    // Only r2 is cancelled.
+    expect(el.shadowRoot?.querySelectorAll('.delete')).toHaveLength(1);
+    const trash = $(el, '[data-delete="r2"]');
+    expect(trash.getAttribute('aria-label')).toBe('Delete Raid night on Thursday, November 5');
+    const removed = vi.fn();
+    const picked = vi.fn();
+    el.addEventListener('raid-delete', (e) => removed((e as CustomEvent).detail));
+    el.addEventListener('raid-selected', picked);
+    (trash.querySelector('svg') as unknown as HTMLElement).dispatchEvent(
+      new MouseEvent('click', { bubbles: true, composed: true }),
+    );
+    expect(removed).toHaveBeenCalledWith({ id: 'r2' });
+    expect(picked).not.toHaveBeenCalled();
+  });
+
   it('stops the arrows at the loaded months', async () => {
     const el = await month();
     $(el, '[aria-label="Next month"]').click();

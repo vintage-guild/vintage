@@ -22,7 +22,12 @@ import {
   type TickPorts,
   type TickSource,
 } from '@vintage/coordinator/commands';
-import { createFakeDiscord, createMemoryCoordinatorStore } from '@vintage/coordinator/testing';
+import { WEEK_POST_EVENT_ID } from '@vintage/coordinator/contract';
+import {
+  createFakeDiscord,
+  createMemoryCoordinatorStore,
+  tickStore,
+} from '@vintage/coordinator/testing';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import { createGuildRegistry, systemCaller } from '@vintage/guild-kit';
 import { type IdentityDeps, identityCommands } from '@vintage/identity/commands';
@@ -150,7 +155,9 @@ export function createFixtureHost(
         config: await coordinator.getConfig(g),
         events: ticks,
         members,
-        actions: await coordinator.listActions(g, { eventIds: events.map((e) => e.id) }),
+        actions: await coordinator.listActions(g, {
+          eventIds: [...events.map((e) => e.id), WEEK_POST_EVENT_ID],
+        }),
       };
     },
   };
@@ -184,7 +191,8 @@ export function createFixtureHost(
   });
   // What a tick and the test DMs act through; `run` is the registry below.
   const tickPorts: TickPorts = {
-    store: coordinator,
+    // As apps/api's tickPorts: a tick reads actions from its state, never lists them.
+    store: tickStore(coordinator),
     source: tickSource,
     discord,
     raids: {

@@ -55,6 +55,10 @@ and posts the final roster and addon import string. Maturity: **core**.
 - **Claim before send.** Every action is claimed in the component (one transaction) before it
   touches Discord, keyed by (guild, raid, rule, target). Re-running a tick, or two ticks at once,
   never sends anything twice. Keep new rules on this path.
+- **A tick reads the action log from its state, never `store.listActions`.** Production's
+  `tickPorts` refuses it. A rule whose rows aren't under a loaded raid (the week post's
+  `WEEK_POST_EVENT_ID`) gets them added by every tick source (apps/api's, `createStateSource`,
+  the web fixture's). Tests that run ticks pass `tickStore(store)`, which refuses it the same way.
 - **Deterministic triggers; AI only for wording** (PLAN §6.2). Timings come from the raids
   schedule (`leadDays`, `reminderHours`, `lockHours`); channels, expected ranks, and DMs from
   `coordinator-config-set`.

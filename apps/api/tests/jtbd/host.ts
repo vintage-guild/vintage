@@ -17,7 +17,11 @@ import {
 } from '@vintage/armory/testing';
 import { runTick } from '@vintage/coordinator/commands';
 import { TENTATIVE_ANSWER_RULE } from '@vintage/coordinator/contract';
-import { createFakeDiscord, createMemoryCoordinatorStore } from '@vintage/coordinator/testing';
+import {
+  createFakeDiscord,
+  createMemoryCoordinatorStore,
+  tickStore,
+} from '@vintage/coordinator/testing';
 import type { DecisionsPort } from '@vintage/decisions';
 import {
   type CommandInteractionOption,
@@ -368,7 +372,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
   function tick(options: { siteUrl?: string | null } = {}) {
     return runTick(
       {
-        store: coordinator,
+        store: tickStore(coordinator),
         source: tickSource,
         raids: {
           materialize: async () => {

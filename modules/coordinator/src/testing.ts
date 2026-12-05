@@ -14,6 +14,7 @@ import {
   type CoordinatorConfig,
   defaultConfig,
   type RaidNight,
+  WEEK_POST_EVENT_ID,
 } from './contract';
 import type {
   CoordinatorDeps,
@@ -284,6 +285,17 @@ export function createFakeRaids(
   };
 }
 
+/**
+ * The store as a tick sees it in production (apps/api's `tickPorts`): listing actions is refused,
+ * since a tick reads them from its state. Tests that run ticks use this, so a rule that lists
+ * actions itself fails here as it would in production.
+ */
+export function tickStore(store: CoordinatorStore): CoordinatorStore {
+  return Object.assign(Object.create(store) as CoordinatorStore, {
+    listActions: () => Promise.reject(new Error('a tick reads actions through state')),
+  });
+}
+
 /** A TickSource over a mutable state object, with the store's actions merged in on each load. */
 export function createStateSource(
   state: () => Omit<TickState, 'actions' | 'config'>,
@@ -301,7 +313,10 @@ export function createStateSource(
         ...base,
         guildId,
         config: await store.getConfig(guildId),
-        actions: await store.listActions(guildId, { eventIds }),
+        // The week post's rows too, as apps/api's tick source loads them.
+        actions: await store.listActions(guildId, {
+          eventIds: [...eventIds, WEEK_POST_EVENT_ID],
+        }),
         ...(store.listAnnouncedState
           ? { announced: await store.listAnnouncedState(guildId, eventIds) }
           : {}),

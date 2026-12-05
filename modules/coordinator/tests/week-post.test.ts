@@ -10,6 +10,7 @@ import {
   createFakeRaids,
   createMemoryCoordinatorStore,
   createStateSource,
+  tickStore,
 } from '../src/testing';
 import { runTick } from '../src/tick';
 
@@ -225,7 +226,8 @@ describe('runTick: the week post', () => {
     signups = [];
     later = [];
     ports = {
-      store,
+      // As production: a tick reads actions from its state, never lists them.
+      store: tickStore(store),
       raids: createFakeRaids(),
       discord,
       polls: createFakePolls(),

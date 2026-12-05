@@ -865,7 +865,8 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   for (const action of plan) {
     outcomes.push(await runPlannedAction(action, state, ports, now));
   }
-  outcomes.push(...(await runWeekPost(ports, state, config, now)));
+  const postedCard = outcomes.some((o) => o.rule === 'post' && o.status === 'sent');
+  outcomes.push(...(await runWeekPost(ports, state, config, now, postedCard)));
   outcomes.push(...(await runAssessment(ports, state, config, now)));
   outcomes.push(...(await runSurveys(ports, state, config, now)));
   return { outcomes };
@@ -926,19 +927,17 @@ function runPlannedAction(
 }
 
 /** The newest signup card the bot posted in the channel after the week post, which pushed it up. */
-async function cardAfter(
-  ports: TickPorts,
+function cardAfter(
   state: TickState,
   channel: string,
   weekPost: CoordinatorAction,
-): Promise<CoordinatorAction | undefined> {
-  const eventIds = state.events.map((t) => t.event.id);
-  if (!eventIds.length) return undefined;
-  const cards = await ports.store.listActions(state.guildId, { eventIds });
+): CoordinatorAction | undefined {
+  const eventIds = new Set(state.events.map((t) => t.event.id));
   const sentAt = (a: CoordinatorAction) => a.finishedAt ?? a.claimedAt;
-  return cards
+  return state.actions
     .filter(
       (a) =>
+        eventIds.has(a.eventId) &&
         a.rule === 'post' &&
         a.status === 'sent' &&
         a.target === channel &&
@@ -1019,7 +1018,7 @@ async function updateWeekPost(
     rule: WEEK_POST_RULE,
     target: current.target,
   };
-  const card = await cardAfter(ports, state, current.target, current);
+  const card = cardAfter(state, current.target, current);
   if (card) {
     const moved = await moveWeekPost(ports, state, current, card, message, renderHash, now);
     return moved ? [{ ...key, status: 'sent', detail: 'moved below the newest signup card' }] : [];
@@ -1034,28 +1033,39 @@ async function updateWeekPost(
  * The week post (`weekPost`): posted once in the signup channel, then edited whenever what it
  * shows changes. When the bot posts a new signup card below it, it moves back to the bottom. One
  * deleted in Discord is marked failed, so the next tick posts it again.
+ *
+ * Its own log rows come with the tick's state (every tick source loads `WEEK_POST_EVENT_ID`):
+ * in production a tick can't list actions itself. `postedCard` (this tick posted a signup card)
+ * loads the state again, so the post moves below that card in the same tick.
  */
 async function runWeekPost(
   ports: TickPorts,
-  state: TickState,
+  loaded: TickState,
   config: CoordinatorConfig,
   now: number,
+  postedCard: boolean,
 ): Promise<TickOutcome[]> {
   const channel = config.signupChannelId;
   if (!config.weekPost || !channel) return [];
-  const message = renderWeekPost(state, now, ports.links);
-  const renderHash = hashMessage(message);
   const key = {
-    guildId: state.guildId,
+    guildId: loaded.guildId,
     eventId: WEEK_POST_EVENT_ID,
     rule: WEEK_POST_RULE,
     target: channel,
   };
-  const logged = await ports.store.listActions(state.guildId, { eventIds: [WEEK_POST_EVENT_ID] });
-  const current = logged.find(
-    (a) => a.target === channel && a.status === 'sent' && a.discordMessageId,
-  );
+  let current: CoordinatorAction | undefined;
   try {
+    const state = postedCard ? await ports.source.load(loaded.guildId, now) : loaded;
+    const message = renderWeekPost(state, now, ports.links);
+    const renderHash = hashMessage(message);
+    current = state.actions.find(
+      (a) =>
+        a.eventId === WEEK_POST_EVENT_ID &&
+        a.rule === WEEK_POST_RULE &&
+        a.target === channel &&
+        a.status === 'sent' &&
+        a.discordMessageId,
+    );
     if (current?.discordMessageId) {
       const old = { ...current, discordMessageId: current.discordMessageId };
       return await updateWeekPost(ports, state, old, message, renderHash, now);
@@ -1083,7 +1093,7 @@ async function runWeekPost(
   } catch (err) {
     if (current && err instanceof DiscordRestError && err.code === 10008) {
       await ports.store.completeAction(
-        state.guildId,
+        loaded.guildId,
         current.id,
         { status: 'failed', detail: 'the post was deleted in Discord; reposting' },
         now,

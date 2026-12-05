@@ -53,7 +53,7 @@ not seen), what will be stored, whether it completes the raid, and the record it
   quarters (Tonight tab, officers only via `can-record`), showing the preview with warnings and
   ledger kills and confirming with `confirmToken`; recorded attendance, standby credit, bosses,
   and loot on `/raids/<id>` (`attendance-list`, `loot-list`).
-- [ ] **Discord:** `/random event record-export` for officers, mirroring `check-export`.
+- [ ] **Discord:** `/vintage event record-export` for officers, mirroring `check-export`.
 - [x] **Standby credit** (#222, #235): bench players confirmed by the leader are recorded as
   attended (`stoodBy: true`, full credit).
 - [ ] **Loot methods** (#26): awards with `methodId`, `methodVersion`, `configVersion` built on the

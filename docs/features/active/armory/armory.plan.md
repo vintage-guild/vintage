@@ -71,7 +71,7 @@ client's redirect URI; without it, connecting answers that sign-in isn't configu
   `BLIZZARD_CLIENT_SECRET` are set, and Battle.net sign-in's token exchange works with them;
   `BLIZZARD_REGION` defaults to `us`). Names with accents work: the lowercased slug, URL-encoded
   (checked live 2026-11-19).
-- **Website:** item level on rosters and the raid roster. Discord: an `/random character armory`
+- **Website:** item level on rosters and the raid roster. Discord: an `/vintage character armory`
   view.
 - **Surname in identity:** the reconcile branch's live check covers first/last names from the
   game client; once identity stores a surname, `armory-link` can default to it.

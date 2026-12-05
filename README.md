@@ -37,7 +37,7 @@
 Working today: the website at https://vintageguild.gg with Discord sign-in; a hosted Convex
 backend running the command layer (`guild-kit`) and nine modules (identity, raids, coordinator,
 polls, progress, site, agent, applications, insights) with role-sync, coordinator, and poll
-crons; the Discord bot (Random) live in the test server with signups, polls, and `/random ask`;
+crons; the Discord bot (Random) live in the test server with signups, polls, and `/vintage ask`;
 design tokens with dark and parchment themes; the repo gates, CI, and agent setup. Next: inviting
 Random to the Vintage server, `/mcp`, the addon, and loot. What's built, tested, and deployed per
 package is in [docs/architecture.md](docs/architecture.md).

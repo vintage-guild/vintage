@@ -5,7 +5,7 @@ description: Work on anything Discord in Vintage — libs/discord-kit (signature
 
 # Discord in Vintage
 
-Discord is identity (ranks come from roles) and a surface (signups, reminders, `/random`
+Discord is identity (ranks come from roles) and a surface (signups, reminders, `/vintage`
 commands). Everything runs serverless: no always-on gateway process.
 
 ## Where things are
@@ -15,7 +15,7 @@ commands). Everything runs serverless: no always-on gateway process.
 | Toolkit | `libs/discord-kit` | Pure lib: no `node:` imports, Web APIs only. Read its `src/index.ts` exports |
 | Interactions endpoint | `apps/gateway/src/interactions.ts`, `api/discord/interactions.ts` | Web-standard `Request → Response`, deployed as a Vercel function |
 | Slash commands | `apps/gateway/src/commands.ts`, `scripts/register-commands.ts` | `pnpm --filter @vintage/gateway register-commands` |
-| Bot name and avatar | `apps/gateway/scripts/set-bot-profile.ts`, `assets/brand/random-avatar.gif` | The app and bot are **Random** (animated raven avatar; app icon set in the Portal); the slash command is `/random` (it was `/vintage` until 2026-10-26). PNG/JPEG/GIF only, about 2 renames an hour. See the gateway README |
+| Bot name and avatar | `apps/gateway/scripts/set-bot-profile.ts`, `assets/brand/random-avatar.gif` | The app and bot are **Random** (animated raven avatar; app icon set in the Portal); the slash command is `/vintage` (it was `/random` from 2026-10-26 until #314 on 2026-11-21). PNG/JPEG/GIF only, about 2 renames an hour. See the gateway README |
 | Role sync | `modules/identity/src/domain/role-sync.ts` (planner), `apps/api/src/discord-directory.ts`, `apps/api/convex/roleSync.ts`, `crons.ts` | Every 15 minutes; no-op until the bot is configured |
 | Role → rank map | identity `roleRanks` table; commands `guild-roles-get` (leader) / `guild-roles-set` (officer, destructive) | Keyed by Discord role **id**, never name |
 
@@ -28,21 +28,21 @@ commands). Everything runs serverless: no always-on gateway process.
   `now` to `verifyInteraction` / `createInteractionHandler` and sign with that clock.
 - **Answer within 3 seconds.** Anything slower returns a deferred response (type 5, or 6 for
   component updates) and finishes through the interaction token (valid 15 minutes).
-- **Help follows the definitions.** `/random help` and `/random <group> help` render in Convex
+- **Help follows the definitions.** `/vintage help` and `/vintage <group> help` render in Convex
   (`src/help.ts`, `help-get`) from `RANDOM_COMMAND` plus `src/help-topics.ts`, fitted to the
   reader's tier. A new subcommand needs a topic entry and an example, a new group a `help`
   subcommand; `tests/help.test.ts` fails otherwise. Help runs before the group flows in
   `convex/discord.ts`.
 - **Commands, not logic, in the endpoint.** Interactions translate to guild-kit commands through
-  the registry; the endpoint never holds business rules. `/random ping` answers locally; buttons,
-  modals, and the subcommand groups in `FORWARDED_GROUPS` (`/random poll`, `/random event`,
-  `/random character`, `/random ask`, …) go to Convex, where `src/discord-signups.ts`,
+  the registry; the endpoint never holds business rules. `/vintage ping` answers locally; buttons,
+  modals, and the subcommand groups in `FORWARDED_GROUPS` (`/vintage poll`, `/vintage event`,
+  `/vintage character`, `/vintage ask`, …) go to Convex, where `src/discord-signups.ts`,
   `discord-polls.ts`, `discord-events.ts` (and `discord-event-form.ts`), `discord-characters.ts`, and `discord-agent.ts` run them
   (shared helpers in `discord-common.ts`). Re-register after changing commands.
-  A `/random` subcommand or click that the gateway or Convex doesn't know yet (registered before
+  A `/vintage` subcommand or click that the gateway or Convex doesn't know yet (registered before
   both deploys landed) gets a private "can't do that yet", never a timeout.
 - **Autocomplete answers in time or not at all.** For groups in `AUTOCOMPLETED_GROUPS` (only
-  `/random character`, #149) the gateway forwards type 4 to Convex, which runs it as a query
+  `/vintage character`, #149) the gateway forwards type 4 to Convex, which runs it as a query
   (`internal.discord.autocomplete`: the member and their characters, two indexed reads, no
   command). The gateway waits 2 seconds, then answers type 8 with no suggestions; any failure does
   the same. Suggestions are hints: the command still checks the typed value, and nothing is
@@ -86,7 +86,7 @@ commands). Everything runs serverless: no always-on gateway process.
   `signup-role:<event>` (Role; `guess` follows the spec), whose choice is the picked value. The
   picker and Switch character end with **New character…** (value `new`), which opens the
   `signup-new:<event>:<status>` form: `character-add`, then `signup-set` in the same step.
-  `/random character remove` confirms with `char-rm:<character>` (a fresh preview, confirmed at
+  `/vintage character remove` confirms with `char-rm:<character>` (a fresh preview, confirmed at
   once, like the poll close button). Parse by exact segment count and allow only `[A-Za-z0-9_-]` in ids and
   values. Keep every id within 100 characters with 32-character Convex ids. A click signs up
   with `signup-suggest`'s guess. Replies are ephemeral; never edit the
@@ -98,7 +98,7 @@ commands). Everything runs serverless: no always-on gateway process.
   `manage:confirm:<event>` (fresh preview, confirmed at once) and `manage:keep:<event>`. Each step
   re-checks the server, the member, and the tier. A cancelled raid's card is redrawn by the tick.
 - **New event form** (`src/discord-event-form.ts`, routed before `discord-events.ts`): a bare
-  `/random event create` opens modal `evform:new` (name, kind as a radio group, where, a date
+  `/vintage event create` opens modal `evform:new` (name, kind as a radio group, where, a date
   select of the next 25 days and a half-hour time select, both in the guild's clock; options
   typed so far prefill it, size, counts and length ride as `evform:new:<size>:<t>:<h>:<d>:<hours>`).
   Its private preview has `evform:next` (**Set up event**), `evform:edit`, `evform:cancel`;

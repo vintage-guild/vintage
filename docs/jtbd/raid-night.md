@@ -200,13 +200,13 @@ changing my saved characters.
 ### J40 · Manage my characters from Discord, and sign up with a new alt
 **When** I make an alt or change my main, **I (raider) want** to do it from Discord, **so I can**
 keep my characters right and sign up with a new one without going to the site.
-- [ ] `/random character add`: `class` is a list, and `spec` suggests the chosen class's specs
+- [ ] `/vintage character add`: `class` is a list, and `spec` suggests the chosen class's specs
   as I type (Hunter: Beast Mastery, Marksmanship, Survival). The private reply names the
   character, spec and role. A spec typed past the suggestions is still checked ("\"holy\" is not
   a hunter spec").
-- [ ] `/random character list` shows my characters privately, main marked. `main` and `remove`
+- [ ] `/vintage character list` shows my characters privately, main marked. `main` and `remove`
   suggest my own characters' names; `main` makes one my main.
-- [ ] `/random character remove` asks first, privately, with a **Remove** button; pressing it
+- [ ] `/vintage character remove` asks first, privately, with a **Remove** button; pressing it
   removes the character. Anyone else pressing the same button removes nothing.
 - [ ] On a raid's card, **Switch character → New character…** opens a form: name, then class,
   spec and role from lists. Sending it saves the character and signs me up with it in one step
@@ -234,14 +234,14 @@ as a tank, **so I can** fill the slot the group needs without pretending to be P
 - [ ] **Change spec** to Arms keeps Tank (it was picked); the saved Aerfury is still melee DPS.
   Picking "Guess from the spec" goes back to following the spec.
 - [ ] The card counts her as the tank (Tanks 1/1), and "tanks needed" no longer shows.
-- [ ] Thorg saves his Fury warrior as a tank once (`/random character add … role:tank`, or Role
+- [ ] Thorg saves his Fury warrior as a tank once (`/vintage character add … role:tank`, or Role
   on the Characters page); his signups start as a tank.
 - [ ] On the site, the signup card has the same Role control. (`signup-card.test.ts` covers it.)
 
 ### J28 · Make a raid from Discord
 **When** a run comes together in chat, **I (raid leader) want** to make the raid with a slash
 command, **so I can** open signups without going to the site.
-- [ ] Rook runs `/random event create` with a start like `2026-11-03 8pm`; the private reply shows
+- [ ] Rook runs `/vintage event create` with a start like `2026-11-03 8pm`; the private reply shows
   the time as a Discord timestamp, says what was made ("40-player raid", "looking for 4 tanks · 10
   healers · 26 DPS"), and the signup card goes up within seconds (no wait for the tick).
 - [ ] The time is read in the guild's clock (the zone the site's calendar uses: the first active
@@ -250,16 +250,16 @@ command, **so I can** open signups without going to the site.
 - [ ] `kind: battleground` with `healers: 3` makes a 10-player battleground looking for 0 tanks,
   3 healers and 7 DPS; its server event is named "Battleground · …". A 10-player dungeon is
   refused with the sizes a dungeon takes.
-- [ ] `/random event pick-night` with two times opens a raid-night vote in the signup channel (J18).
+- [ ] `/vintage event pick-night` with two times opens a raid-night vote in the signup channel (J18).
 - [ ] A raider gets a private "needs the Raid Leader rank"; an unreadable or impossible time says
   how to write one.
-- [ ] A stale `/random raid` (before the commands are re-registered) gets the private "can't do
+- [ ] A stale `/vintage raid` (before the commands are re-registered) gets the private "can't do
   that yet" reply, not a timeout.
 
 ### J45 · Make a dungeon from the Discord form, adjust the comp, and post it
 **When** a run comes together in chat, **I (raid leader) want** to fill in a form instead of
 remembering a slash command's options, **so I can** check the event before anyone sees it.
-- [ ] Rook runs `/random event create` with nothing typed. The **New event** form asks for Name
+- [ ] Rook runs `/vintage event create` with nothing typed. The **New event** form asks for Name
   (its note says "Submit to set up the event."), Kind (four radio buttons: Raid, Dungeon,
   Battleground, Event), Where, Date, and Time named for the guild's zone, like "Time (Chicago)".
 - [ ] Date lists the next 25 days in the guild's clock: "Today", "Tomorrow", then "Wed, Oct 28"
@@ -279,16 +279,16 @@ remembering a slash command's options, **so I can** check the event before anyon
   that add up to more than the size, or a past time, show under "Fix before posting", and **Post
   event** stays greyed out until they're fixed. **Edit details** reopens the form with Wed, Oct
   28 and 7:00 PM still picked.
-- [ ] `/random event create start:2026-12-24 8pm` (no name) opens the form with Thu, Dec 24 as
+- [ ] `/vintage event create start:2026-12-24 8pm` (no name) opens the form with Thu, Dec 24 as
   the first date, picked, and 8:00 PM. A preview from before this form changed answers **Set up
   event**, **Edit details**, **Edit size and comp**, or **Post event** with "That draft is from
-  an older version; run `/random event create` again." (**Cancel** still cancels.)
+  an older version; run `/vintage event create` again." (**Cancel** still cancels.)
 - [ ] **Post event** turns the preview into "Made **Cathedral run** (Scarlet Monastery, 5-player
   dungeon) …" with no buttons, and the card goes up with Healers 0/2. Pressing it again (or a
   second click) makes no second dungeon.
 - [ ] **Cancel** on another draft says "Cancelled, nothing was made." A raider who runs the bare
   command gets "needs the Raid Leader rank" and no form.
-- [ ] `/random event create` with a name and a start still makes the event at once (J28).
+- [ ] `/vintage event create` with a name and a start still makes the event at once (J28).
 
 ### J44 · Check the addon's export after the raid
 **When** a raid is over, **I (raid leader) want** to paste the Vintage addon's export string and
@@ -306,7 +306,7 @@ before attendance and loot are recorded. The check records nothing.
   warns how far apart they are, and checked against a raid other than the one the addon made it
   for, it says so. A `Name-Realm` is matched to a signup only when no one else could be meant,
   and is listed as **Matched by name only**.
-- [ ] `/random event check-export` with the same string gives the same lines privately, the
+- [ ] `/vintage event check-export` with the same string gives the same lines privately, the
   warnings and who to follow up with first. Typing in `event:` suggests the raids that started
   in the last week, the latest first, to raid leaders and officers only; a raider, a
   Discord-only friend, or a stranger gets no suggestions. A raid name typed instead of picked
@@ -362,7 +362,7 @@ can** see how the night went without anyone typing it up.
 ### J31 · Run a dungeon with the same signups
 **When** a few of us want a dungeon, **I (raid leader) want** the same signup card with a
 dungeon's comp, **so I can** fill five spots without a raid's rules getting in the way.
-- [ ] Rook runs `/random event create` with `kind: dungeon`, `size: 5`, `tanks: 1`, `healers: 1`,
+- [ ] Rook runs `/vintage event create` with `kind: dungeon`, `size: 5`, `tanks: 1`, `healers: 1`,
   `dps: 3`; the reply says "5-player dungeon" and "looking for 1 tank · 1 healer · 3 DPS".
 - [ ] The card is titled "Dungeon · … · Scarlet Monastery", says "5-person dungeon", and shows
   Tanks 1/1, Healers 0/1, DPS 0/3 once the tank answers.
@@ -375,7 +375,7 @@ dungeon's comp, **so I can** fill five spots without a raid's rules getting in t
 ### J32 · Open a levelling group anyone can join
 **When** people want to level together, **I (raid leader) want** a signup with no size and no
 instance, **so I can** take everyone who turns up without a cap or a queue.
-- [ ] Rook runs `/random event create` with just a name, a start, and `kind: other`; the reply
+- [ ] Rook runs `/vintage event create` with just a name, a start, and `kind: other`; the reply
   says "(open event)" and "looking for any roles".
 - [ ] The card is titled "Event · Westfall levelling" (no instance) and lists everyone in one
   "Going N" column with no "/size", no role columns, and **Comp** no gaps.
@@ -393,7 +393,7 @@ absence once, **so I can** show as Absent on those raids without getting pinged 
 ### J51 · A night I can never make
 **When** a weekly raid night doesn't fit my schedule, **I (raider) want** to set it once as a
 weekly absent night, **so I can** stop getting reminded for that weekday.
-- [x] Dara sets Wednesday as absent via `/random absence weekly` (or `absence-weekly-set`).
+- [x] Dara sets Wednesday as absent via `/vintage absence weekly` (or `absence-weekly-set`).
 - [x] Every Wednesday guild raid marks her absent and leaves her alone; Thursdays still remind her.
 - [x] Clearing her weekly rule restores Wednesday reminders.
 

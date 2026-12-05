@@ -130,7 +130,7 @@ Decided: melee and ranged get their own targets, and targets are suggestions a r
 (TJ, 2026-11-20).
 
 - **`roleTargets`** becomes `{ tank, healer, melee, ranged }` on raids and schedules, set in the
-  event form, `/random event create`, and the quarters, with `tank + healer + melee + ranged`
+  event form, `/vintage event create`, and the quarters, with `tank + healer + melee + ranged`
   at most the size. It lives in three Convex tables (`raids` schedules and raid events,
   `coordinator` raid nights); each accepts the old and new shapes while they migrate
   (Bloodfen).
@@ -281,7 +281,7 @@ Decided: a raid is either a **guild raid** (usually recurring, the guild's own n
 | Seating, Standby order, parties, leads alerts | Same rules for both: comp draft, Standby ordered Raiders, Recruits, Flex Raiders, Members, Friends, T-24h party draft for leads | Same |
 
 - **`access: 'guild' | 'open'`** on schedules, raids and raid-night polls (`RaidNight`),
-  `guild` by default. The New event form and `/random event create` get an **Open to pugs**
+  `guild` by default. The New event form and `/vintage event create` get an **Open to pugs**
   choice; the quarters' Calendar tab shows and edits it. A schedule's raids copy it, so a
   recurring open night is possible too.
 - **Routing by `access`:** the signup post, party post, final roster, seat mentions and the raid

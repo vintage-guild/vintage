@@ -62,7 +62,7 @@ I don't have to find a website or an officer first.
 
 Live checklist:
 
-- [ ] `/random apply character:… class:… spec:… role:raider` opens a form for the long answers;
+- [ ] `/vintage apply character:… class:… spec:… role:raider` opens a form for the long answers;
       submitting it says the officers have it.
 - [ ] The recruitment channel (`application-config-set channelId`, officers only) shows the
       application with its labels and Accept, Ask more, and Decline.
@@ -89,7 +89,7 @@ Live checklist:
       `application-check` again). Pressed before joining, it says Discord doesn't show you yet.
 - [ ] With `application-config-set limitCount:1 limitWindowMinutes:5`, a second applicant sees
       "The application limit has been reached. Try again in N minutes." on the site and from
-      `/random apply`, and the recruitment channel gets one "Applications are paused" note.
+      `/vintage apply`, and the recruitment channel gets one "Applications are paused" note.
       Set the limit back afterwards.
 
 ### J34 · Apply as a raider, get accepted, get onboarded
@@ -100,7 +100,7 @@ Automated in `recruiting.jtbd.test.ts` (J34).
 
 Live checklist:
 
-- [ ] `/random recruiting` by a raid leader posts the open needs (`recruiting-get`) with **Apply
+- [ ] `/vintage recruiting` by a raid leader posts the open needs (`recruiting-get`) with **Apply
       as a raider** and **Apply as a flex raider**. A button opens one form: character, spec and
       class ("Restoration Shaman"), about, experience, availability. A spec with no class asks
       again.

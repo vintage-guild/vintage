@@ -126,6 +126,8 @@ export const battleNetCharacter = v.object({
   surname: v.string(),
   slug: v.string(),
   level: nullableNumber,
+  className: v.optional(nullableString),
+  activeSpec: v.optional(nullableString),
 });
 
 export const battleNetLinkFields = {

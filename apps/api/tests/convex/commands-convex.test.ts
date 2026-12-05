@@ -56,7 +56,7 @@ describe('commands over convex-test adapters', () => {
           ...applicationsDeps(ctx),
           ...insightsDeps(ctx),
           ...lootDeps(ctx),
-          ...armoryDeps(ctx),
+          ...armoryDeps(ctx, runNested),
           ...wishlistDeps(ctx),
         };
         return (await registry.execute({ name, input, caller, confirmToken }, deps)) as {
@@ -164,5 +164,41 @@ describe('commands over convex-test adapters', () => {
       raidId: 'barrow-deeps',
     });
     expect(killsB).toMatchObject({ success: true, data: { kills: [] } });
+
+    // Battle.net add (armory) registers through identity's own character-add, as the member.
+    const recorded = await exec(sysA, 'armory-battlenet-record', {
+      memberId: officerA.memberId,
+      result: {
+        status: 'linked',
+        bnetAccountId: 1,
+        characters: [
+          {
+            name: 'Mendfen',
+            surname: 'Il',
+            slug: 'mendfen-il',
+            level: 40,
+            className: 'Priest',
+            activeSpec: 'Holy',
+          },
+        ],
+      },
+    });
+    expect(recorded.success).toBe(true);
+    const addedA = await exec<{ action: string; characterId: string }>(
+      officerA,
+      'armory-battlenet-add',
+      { slug: 'mendfen-il' },
+    );
+    expect(addedA).toMatchObject({ success: true, data: { action: 'added' } });
+    const mine = await exec<Character[]>(officerA, 'character-list', {});
+    expect(mine.data?.find((c) => c.id === addedA.data!.characterId)).toMatchObject({
+      name: 'Mendfen Il',
+      class: 'priest',
+      spec: 'holy',
+      role: 'healer',
+      isMain: false,
+    });
+    const addedB = await exec(officerB, 'armory-battlenet-add', { slug: 'mendfen-il' });
+    expect(addedB).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_NOT_CONFIRMED' } });
   });
 });

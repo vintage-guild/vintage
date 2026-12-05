@@ -1,7 +1,8 @@
 // JTBD: armory (docs/jtbd/armory.md). A member links a registered character to its WoW: Forever
 // armory entry and the guild sees its level, item level, and gear. Driven only through commands;
 // Blizzard is a fake fetch behind the real Forever API client, so its parsing runs too.
-import type { ArmoryEntry, ArmoryLink } from '@vintage/armory/contract';
+import { readBattleNetDetails } from '@vintage/armory/commands';
+import type { ArmoryEntry, ArmoryLink, BattleNetCharacterView } from '@vintage/armory/contract';
 import { createForeverApi, type FetchLike } from '@vintage/forever-api';
 import type { Caller } from '@vintage/guild-kit';
 import type { Character } from '@vintage/identity/contract';
@@ -49,6 +50,15 @@ const ARMORY: Record<string, unknown> = {
       },
     ],
   },
+};
+
+// A level 1 on the same account: a class, but no talents to say a spec.
+ARMORY['newpip-thornbury'] = {
+  id: 3889173,
+  name: 'Newpip',
+  surname: 'Thornbury',
+  level: 1,
+  character_class: { id: 4, name: 'Rogue' },
 };
 
 function fakeBlizzard() {
@@ -200,5 +210,109 @@ describe('JTBD: armory', () => {
     // Removing the character drops its link at the next sweep.
     await host.ok(pip, 'character-remove', { characterId: mage.id });
     expect(await host.ok(host.system, 'armory-sweep')).toMatchObject({ removed: 1 });
+  });
+
+  it('J86 · a member adds the characters Battle.net confirmed, with a click each', async () => {
+    const { host, pip, aeryn } = g;
+    const blizzard = fakeBlizzard();
+    // Pip registered a first-name-only alt from Discord before connecting.
+    const pipsy = await host.ok<Character>(pip, 'character-add', {
+      name: 'Pipsy',
+      class: 'priest',
+      spec: 'holy',
+    });
+
+    // The OAuth callback reads class and talents with the app's credentials, then records.
+    const characters = await readBattleNetDetails(blizzard.api, [
+      { name: 'Pipwick', surname: 'Thornbury', slug: 'pipwick-thornbury', level: 42 },
+      { name: 'Newpip', surname: 'Thornbury', slug: 'newpip-thornbury', level: 1 },
+      { name: 'Pipsy', surname: 'Thornbury', slug: 'pipsy-thornbury', level: 12 },
+    ]);
+    await host.ok(host.system, 'armory-battlenet-record', {
+      memberId: pip.memberId,
+      result: { status: 'linked', bnetAccountId: 77, characters },
+    });
+    const read = async () => {
+      const { link } = await host.ok<{ link: { characters: BattleNetCharacterView[] } }>(
+        pip,
+        'armory-battlenet-get',
+        {},
+      );
+      return Object.fromEntries(link.characters.map((c) => [c.slug, c]));
+    };
+    const before = await read();
+    expect(before['pipwick-thornbury']).toMatchObject({
+      characterId: null,
+      suggestedClass: 'mage',
+      suggestedSpec: 'frost',
+    });
+    expect(before['newpip-thornbury']).toMatchObject({
+      suggestedClass: 'rogue',
+      suggestedSpec: null,
+    });
+    expect(before['pipsy-thornbury']).toMatchObject({
+      linkTo: { characterId: pipsy.id, name: 'Pipsy' },
+    });
+
+    // Pipwick raids as Fire though the talents say Frost: the raid spec is what Pip picks.
+    const added = await host.ok<{ action: string; characterId: string }>(
+      pip,
+      'armory-battlenet-add',
+      { slug: 'pipwick-thornbury', spec: 'fire' },
+    );
+    expect(added.action).toBe('added');
+    expect(await host.armoryFetch(blizzard.api)).toBe(1);
+    const mine = await host.ok<Character[]>(pip, 'character-list', {});
+    expect(mine.find((c) => c.id === added.characterId)).toMatchObject({
+      name: 'Pipwick Thornbury',
+      class: 'mage',
+      spec: 'fire',
+      role: 'ranged',
+    });
+    const { link } = await host.ok<{ link: ArmoryEntry }>(pip, 'armory-get', {
+      characterId: added.characterId,
+    });
+    expect(link).toMatchObject({ status: 'found', verified: true });
+    expect(link.profile?.activeSpec).toBe('Frost');
+
+    // No talents yet: Pip has to say the spec.
+    expect(await host.run(pip, 'armory-battlenet-add', { slug: 'newpip-thornbury' })).toMatchObject(
+      {
+        success: false,
+        error: { code: 'ARMORY_BNET_DETAILS_NEEDED' },
+      },
+    );
+    expect(
+      await host.run(pip, 'armory-battlenet-add', {
+        slug: 'newpip-thornbury',
+        class: 'mage',
+        spec: 'frost',
+      }),
+    ).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_CLASS_MISMATCH' } });
+    await host.ok(pip, 'armory-battlenet-add', { slug: 'newpip-thornbury', spec: 'combat' });
+
+    // Pipsy is linked, not registered twice; adding again says so.
+    const linkedPipsy = await host.ok<{ action: string; characterId: string }>(
+      pip,
+      'armory-battlenet-add',
+      { slug: 'pipsy-thornbury' },
+    );
+    expect(linkedPipsy).toMatchObject({ action: 'linked', characterId: pipsy.id });
+    expect(await host.ok(pip, 'armory-battlenet-add', { slug: 'pipsy-thornbury' })).toMatchObject({
+      action: 'already',
+    });
+    expect(
+      (await host.ok<Character[]>(pip, 'character-list', {})).map((c) => c.name).sort(),
+    ).toEqual(['Newpip Thornbury', 'Pipsy', 'Pipwick Thornbury']);
+    const after = await read();
+    expect(Object.values(after).every((c) => c.characterId)).toBe(true);
+
+    // Battle.net confirmed them for Pip, not for Aeryn.
+    expect(
+      await host.run(aeryn, 'armory-battlenet-add', { slug: 'pipwick-thornbury' }),
+    ).toMatchObject({
+      success: false,
+      error: { code: 'ARMORY_BNET_NOT_CONFIRMED' },
+    });
   });
 });

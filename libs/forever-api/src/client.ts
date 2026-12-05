@@ -255,8 +255,18 @@ export function createForeverApi(options: ForeverApiOptions): ForeverApi {
     }
   }
 
+  /** One token request at a time: parallel reads on a fresh client share it. */
+  let pending: Promise<string> | null = null;
+
   async function accessToken(): Promise<string> {
     if (token && token.expiresAt > now()) return token.value;
+    pending ??= requestToken().finally(() => {
+      pending = null;
+    });
+    return pending;
+  }
+
+  async function requestToken(): Promise<string> {
     const path = '/token';
     const res = await send(
       OAUTH_TOKEN_URL,

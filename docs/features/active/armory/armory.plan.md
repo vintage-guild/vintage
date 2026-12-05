@@ -43,6 +43,13 @@ the guild sees its level, item level, and gear.
    reads `/profile/user/wow`, and records every Forever character on the account through the
    system-only `armory-battlenet-record`. One sign-in per member; a later one replaces it outright
    (Blizzard gives no refresh token, so a new alt only shows up once the member signs in again).
+   The callback also reads each character's class and talent spec (`readBattleNetDetails`).
+6. `armory-battlenet-get` answers each confirmed character matched server-side: registered
+   (`characterId`), a first-name-only character to link (`linkTo`), or neither, with the class
+   and spec to suggest. On the characters page, "Not registered yet" shows Link or Add per
+   character; `armory-battlenet-add` links, or registers through identity's `character-add` and
+   links, in one step ([J86](../../../jtbd/armory.md)). The talents' spec only seeds the raid
+   spec: Add shows it picked, with a hint to change it, and nothing updates it after.
 
 Config (Convex env): `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET`, `BLIZZARD_REGION` (default
 `us`). Without credentials, links save and each fetch records an error saying so. Battle.net
@@ -59,8 +66,9 @@ client's redirect URI; without it, connecting answers that sign-in isn't configu
   view.
 - **Surname in identity:** the reconcile branch's live check covers first/last names from the
   game client; once identity stores a surname, `armory-link` can default to it.
-- **One-click linking from Battle.net:** sign-in lists an alt not yet registered (the characters
-  page's "Not registered yet"), but the member still adds and links it by hand.
+- **Battle.net first (the epic's next phases):** "This is my main", raid spec, and role on each
+  character card; then "Add a character" becomes a small by-hand fallback, with hand-added
+  characters shown as unverified.
 - **Guild roster from the API** (`guildRoster`, already in the client): compare with the addon's
   export in reconciliation.
 - **Raid encounters** (`/encounters/raids`) to cross-check the progress ledger, and **item
@@ -77,4 +85,7 @@ client's redirect URI; without it, connecting answers that sign-in isn't configu
 | 2026-11-07 | The characters page polls `armory-list` every 3 s (10 times) after a change instead of a reactive read, since the fetch lands after the command; portraits load from `render.worldofwarcraft.com`, added to the site's CSP `img-src`. |
 | 2026-11-07 | The guild plays on US; the active spec comes from `/specializations` (the tree with the most points), since Forever's profile has none. |
 | 2026-11-30 | Battle.net sign-in's OAuth `state` is its own signed ticket (`VINTAGE_BNET_STATE_SECRET`), not guild-kit's confirm-token secret: different purpose (OAuth CSRF across a redirect to Blizzard, not confirming a destructive command), so a change to one never widens the other. |
+| 2026-12-05 | Adding from Battle.net registers through identity's own `character-add`, run as the member through a port apps/api wires to the registry (like raids → `kill-record`), so identity keeps its checks and armory never writes its tables. |
+| 2026-12-05 | Class and talent spec are read in the OAuth callback and stored on the sign-in, not at add time, so `armory-battlenet-add` stays a mutation with no Blizzard call. |
+| 2026-12-05 | The talents' spec only seeds the registered (raid) spec; members often play an off-spec outside raids, so armory fetches never change it. |
 | 2026-11-30 | `verified` is computed at read time against `BattleNetLink`, not stored on `ArmoryLink`, matching "owners come from identity at read time": connecting or disconnecting Battle.net needs no backfill. |

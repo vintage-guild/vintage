@@ -51,8 +51,8 @@ const template = html<Page>`
               <h2 id="battlenet">Battle.net sign-in</h2>
               <vintage-battlenet-connect
                 :link="${(x) => x.battleNet}"
-                :registeredSlugs="${(x) => x.registeredSlugs}"
                 @battlenet-changed="${(x) => x.loadBattleNet()}"
+                @characters-changed="${(x) => x.battleNetAdded()}"
               ></vintage-battlenet-connect>
             </section>
           `,
@@ -180,20 +180,9 @@ export class Page extends FASTElement {
     );
   }
 
-  /**
-   * Your registered characters' slugs, for the connect card to find Battle.net alts you haven't
-   * added. A character's armory link carries its surname even when the registered name is just
-   * the first name ("Bladefen", linked as `bladefen-il`), so the link's slug counts too.
-   */
-  get registeredSlugs(): string[] {
-    const slugs = new Set<string>();
-    for (const c of this.characters) {
-      const [first, last] = c.name.trim().split(/\s+/);
-      if (first && last) slugs.add(`${first}-${last}`.toLocaleLowerCase('en-US'));
-      const linked = this.armory[c.id]?.slug;
-      if (linked) slugs.add(linked);
-    }
-    return [...slugs];
+  /** A character added or linked from Battle.net: re-read characters, armory, and the sign-in. */
+  async battleNetAdded(): Promise<void> {
+    await Promise.all([this.load(), this.loadBattleNet()]);
   }
 
   /**

@@ -743,6 +743,59 @@
       }
     },
     {
+      "name": "armory-battlenet-add",
+      "description": "Add one of the Forever characters your Battle.net sign-in confirmed (by its slug from armory-battlenet-get): registers it under its full name and links its armory in one step. If you already have it under its first name only, with no armory link, that character is linked instead of adding another. class and spec default to what Blizzard said at sign-in (the spec from your talents); give spec when you raid as another one, and role for a role other than the spec’s. Blizzard’s class can’t be overridden.",
+      "tier": "member",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "warrior",
+              "paladin",
+              "hunter",
+              "rogue",
+              "priest",
+              "shaman",
+              "mage",
+              "warlock",
+              "druid"
+            ]
+          },
+          "spec": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "tank",
+              "healer",
+              "melee",
+              "ranged"
+            ]
+          },
+          "isMain": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slug"
+        ]
+      }
+    },
+    {
       "name": "armory-battlenet-connect-start",
       "description": "Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, and approve access. Vintage then marks any of your linked characters that match as verified, and lists any of your Forever characters you haven’t registered yet.",
       "tier": "member",
@@ -768,7 +821,7 @@
     },
     {
       "name": "armory-battlenet-get",
-      "description": "Your Battle.net sign-in, if you’ve connected one: the Forever characters it confirmed as of your last sign-in. Null if you’ve never connected one.",
+      "description": "Your Battle.net sign-in, if you’ve connected one: the Forever characters it confirmed as of your last sign-in, each with its class and talent spec when Blizzard gave them, the registered character it is (characterId, or null), and for one that isn’t registered, a first-name-only character of yours it would link to (linkTo). Null if you’ve never connected one.",
       "tier": "member",
       "mutation": false,
       "destructive": false,
@@ -831,6 +884,28 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 200
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "className": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 48
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "activeSpec": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 48
                             },
                             {
                               "type": "null"

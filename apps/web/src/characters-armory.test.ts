@@ -26,7 +26,7 @@ type Page = HTMLElement & {
   battleNet: BattleNetConnectLink | null;
   battleNetBanner: string;
   battleNetBannerKind: 'ok' | 'error';
-  registeredSlugs: string[];
+  battleNetAdded(): Promise<void>;
   disconnectedCallback(): void;
 };
 
@@ -115,21 +115,30 @@ describe('the characters page’s armory', () => {
 });
 
 describe('the characters page’s Battle.net sign-in', () => {
-  it('slugs registered characters that have a surname', async () => {
-    const { page } = await pageAs('Bloodfen');
-    expect(page.registeredSlugs).toEqual(['bloodfen-il']);
-  });
+  it('adds an unregistered Battle.net character, and re-reads it as registered and linked', async () => {
+    sessionStorage.clear();
+    const { host, page, caller } = await pageAs('Bloodfen');
+    await host.execute(caller, 'armory-battlenet-connect-start', {});
+    await page.loadBattleNet();
+    const bySlug = () =>
+      Object.fromEntries((page.battleNet?.characters ?? []).map((c) => [c.slug, c]));
+    expect(bySlug()['bloodfen-il']?.characterId).toBeTruthy();
+    expect(bySlug()['ashfen-il']).toMatchObject({
+      characterId: null,
+      suggestedClass: 'warrior',
+      suggestedSpec: 'fury',
+    });
 
-  it('counts an armory link’s slug when the registered name has no surname', async () => {
-    const { host, page, caller } = await pageAs('Gwendolyn');
-    const [character] = page.characters;
-    const first = character!.name.trim().split(/\s+/)[0]!.toLocaleLowerCase('en-US');
-    expect(character!.name.trim()).not.toContain(' ');
-    expect(page.registeredSlugs).not.toContain(`${first}-ashgrove`);
-
-    await host.execute(caller, 'armory-link', { characterId: character!.id, surname: 'Ashgrove' });
-    await page.loadArmory();
-    expect(page.registeredSlugs).toContain(`${first}-ashgrove`);
+    const added = await host.execute(caller, 'armory-battlenet-add', {
+      slug: 'ashfen-il',
+      spec: 'protection',
+    });
+    expect(added.success).toBe(true);
+    await page.battleNetAdded();
+    const ashfen = page.characters.find((c) => c.name === 'Ashfen Il');
+    expect(ashfen).toMatchObject({ class: 'warrior', spec: 'protection', role: 'tank' });
+    expect(bySlug()['ashfen-il']?.characterId).toBe(ashfen?.id);
+    expect(page.armory[ashfen!.id]).toMatchObject({ slug: 'ashfen-il' });
   });
 
   it('is null until the member connects, then shows what came back', async () => {

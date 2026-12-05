@@ -141,6 +141,25 @@ describe('createForeverApi', () => {
     ]);
   });
 
+  it('shares one token request between parallel reads on a fresh client', async () => {
+    let tokens = 0;
+    const fetch: FetchLike = async (url) => {
+      if (url.startsWith('https://oauth.battle.net/')) {
+        tokens++;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return tokenOk();
+      }
+      return json(200, PROFILE)();
+    };
+    const client = api(fetch);
+    await Promise.all([
+      client.characterProfile('Judgement', 'Judy'),
+      client.characterProfile('Judgement', 'Judy'),
+      client.characterProfile('Judgement', 'Judy'),
+    ]);
+    expect(tokens).toBe(1);
+  });
+
   it('takes a new token once when Blizzard answers 401', async () => {
     const { fetch, calls } = fakeFetch(
       tokenOk,

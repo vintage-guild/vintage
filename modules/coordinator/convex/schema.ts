@@ -21,13 +21,27 @@ export const actionStatus = v.union(
 export const configFields = {
   guildId: v.string(),
   signupChannelId: v.union(v.string(), v.null()),
+  /** Optional: rows saved before open raids existed read as null. */
+  openSignupChannelId: v.optional(v.union(v.string(), v.null())),
+  /** Optional: rows saved before leads channel existed read as null. */
+  leadsChannelId: v.optional(v.union(v.string(), v.null())),
   opsChannelId: v.union(v.string(), v.null()),
   expectedRanks: v.array(guildRank),
   dmReminders: v.boolean(),
+  /** Retired 2026-11-28: reminders ping each person. Kept so rows that set it still load. */
+  reminderRoleIds: v.optional(v.array(v.string())),
+  /** Optional: rows saved before the DM rank filter existed read as null (DM everyone). */
+  dmRanks: v.optional(v.union(v.array(guildRank), v.null())),
   /** Optional: rows saved before server events existed read as off. */
   serverEvents: v.optional(v.boolean()),
   /** Optional so rows saved before #130 still load; read as false (officers turn it on). */
   weeklyAssessment: v.optional(v.boolean()),
+  /** Optional so rows saved before #65 still load; read as false (officers turn it on). */
+  postRaidFeedbackSurvey: v.optional(v.boolean()),
+  /** Optional so rows saved before the tentative check still load; read as false. */
+  tentativeCheck: v.optional(v.boolean()),
+  /** Optional so rows saved before the week post still load; read as false. */
+  weekPost: v.optional(v.boolean()),
   paused: v.boolean(),
   updatedAt: v.number(),
 };
@@ -48,10 +62,16 @@ export const raidNightFields = {
   kind: v.optional(
     v.union(v.literal('raid'), v.literal('dungeon'), v.literal('battleground'), v.literal('other')),
   ),
+  // Optional so nights from before access existed stay valid; read as 'guild'.
+  access: v.optional(v.union(v.literal('guild'), v.literal('open'))),
   // Any size from 1 to 40, checked per kind by raid-night-poll. Widened from 10/20/40.
   size: v.union(v.number(), v.null()),
   roleTargets: v.optional(
-    v.union(v.object({ tank: v.number(), healer: v.number(), dps: v.number() }), v.null()),
+    v.union(
+      v.object({ tank: v.number(), healer: v.number(), melee: v.number(), ranged: v.number() }),
+      v.object({ tank: v.number(), healer: v.number(), dps: v.number() }),
+      v.null(),
+    ),
   ),
   durationMinutes: v.number(),
   createdBy: v.string(),
@@ -82,4 +102,52 @@ export default defineSchema({
     .index('by_guild_claimed', ['guildId', 'claimedAt']),
   /** Raid-night polls (#64): the raid to create when its poll picks a time. */
   raidNights: defineTable(raidNightFields).index('by_guild_outcome', ['guildId', 'outcome']),
+  /**
+   * Last announced signup/absence state per member per raid, seeded at T-24h digest and updated
+   * after each `#leads` change post (signup-improvements §4, row 9).
+   */
+  announcedState: defineTable({
+    guildId: v.string(),
+    eventId: v.string(),
+    memberId: v.string(),
+    signupId: v.union(v.string(), v.null()),
+    characterName: v.union(v.string(), v.null()),
+    class: v.union(v.string(), v.null()),
+    spec: v.union(v.string(), v.null()),
+    role: v.union(
+      v.literal('tank'),
+      v.literal('healer'),
+      v.literal('melee'),
+      v.literal('ranged'),
+      v.null(),
+    ),
+    status: v.union(
+      v.literal('accepted'),
+      v.literal('late'),
+      v.literal('tentative'),
+      v.literal('bench'),
+      v.literal('declined'),
+      v.null(),
+    ),
+    lateMinutes: v.union(v.literal(5), v.literal(15), v.literal(30), v.null()),
+    note: v.union(v.string(), v.null()),
+    seated: v.boolean(),
+    group: v.union(v.number(), v.null()),
+    roster: v.union(v.literal('pending'), v.literal('rostered'), v.literal('benched'), v.null()),
+    updatedAt: v.number(),
+    updatedBy: v.union(v.string(), v.null()),
+    absenceSummary: v.union(v.string(), v.null()),
+    // Optional: set on the sentinel `__raid__` row to diff raid size/comp edits in `#leads`.
+    eventSize: v.optional(v.union(v.number(), v.null())),
+    eventRoleTargets: v.optional(
+      v.union(
+        v.object({ tank: v.number(), healer: v.number(), melee: v.number(), ranged: v.number() }),
+        v.object({ tank: v.number(), healer: v.number(), dps: v.number() }),
+        v.null(),
+      ),
+    ),
+    announcedAt: v.number(),
+  })
+    .index('by_guild_event', ['guildId', 'eventId'])
+    .index('by_key', ['guildId', 'eventId', 'memberId']),
 });

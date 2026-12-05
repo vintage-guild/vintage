@@ -3,11 +3,15 @@
 // apps/api imports this file too (`@vintage/gateway/commands`) to build Random's help pages in
 // Convex, so it stays pure data: discord-kit only, no Node or Vercel imports.
 import { type ApplicationCommand, ApplicationCommandOptionType } from '@vintage/discord-kit';
+import { featureOn } from '@vintage/features';
 
 const T = ApplicationCommandOptionType;
 
+/** Whether Polls are on (`@vintage/features`). */
+const POLLS_ON = featureOn('polls');
+
 /**
- * `/random <group> help`: that group's help page. Convex renders it for the reader's rank from
+ * `/vintage <group> help`: that group's help page. Convex renders it for the reader's rank from
  * these same definitions (apps/api/src/help.ts).
  */
 const GROUP_HELP = {
@@ -16,7 +20,7 @@ const GROUP_HELP = {
   description: 'How these commands work, for your rank',
 } as const;
 
-/** `/random poll create`: Discord checks the option types and ranges; poll-create checks the rest. */
+/** `/vintage poll create`: Discord checks the option types and ranges; poll-create checks the rest. */
 const POLL_GROUP = {
   type: T.SUB_COMMAND_GROUP,
   name: 'poll',
@@ -140,13 +144,18 @@ const EVENT_EXTRAS = [
       { name: 'Other', value: 'other' },
     ],
   },
-  ...(['tanks', 'healers', 'dps'] as const).map((name) => ({
+  ...(['tanks', 'healers', 'melee', 'ranged'] as const).map((name) => ({
     type: T.INTEGER,
     name,
-    description: `How many ${name === 'dps' ? 'DPS' : name} (default: the kind’s usual comp)`,
+    description: `How many ${name} (default: the kind’s usual comp)`,
     min_value: 0,
     max_value: 40,
   })),
+  {
+    type: T.BOOLEAN,
+    name: 'open',
+    description: 'Open to pugs (Friends and Members can sign up)',
+  },
   {
     type: T.NUMBER,
     name: 'hours',
@@ -157,8 +166,8 @@ const EVENT_EXTRAS = [
 ];
 
 /**
- * `/random event create`, `/random event pick-night` (#151; `/random raid` until then), and
- * `/random event check-export`: raid-create, raid-night-poll, and raid-export-check, run as the raid
+ * `/vintage event create`, `/vintage event pick-night` (#151; `/vintage raid` until then), and
+ * `/vintage event check-export`: raid-create, raid-night-poll, and raid-export-check, run as the raid
  * leader who asked, for a raid, dungeon,
  * battleground, or other event. Times are typed in the guild's clock (`2026-11-10 20:00`, or
  * `2026-11-10 8pm`) and echoed back as Discord timestamps, so mistakes show at once.
@@ -242,6 +251,72 @@ const EVENT_GROUP = {
   ],
 };
 
+/** One of the guild's schedules, suggested as the leader types (autocomplete). */
+const SCHEDULE_PICK = {
+  type: T.STRING,
+  name: 'schedule',
+  description: 'Pick a schedule from the suggestions',
+  required: true,
+  max_length: 100,
+  autocomplete: true,
+};
+
+/**
+ * `/vintage schedule …` (raid-scheduling.plan.md §2): create, list, edit, pause, resume, and
+ * delete recurring raid schedules from Discord. Create and edit use a 2-stage modal + preview
+ * form; delete previews (what it would cancel) with a Yes/No confirm, like the Manage button's
+ * Cancel event.
+ */
+const SCHEDULE_GROUP = {
+  type: T.SUB_COMMAND_GROUP,
+  name: 'schedule',
+  description: 'Recurring raid schedules (raid leaders and officers)',
+  options: [
+    GROUP_HELP,
+    {
+      type: T.SUB_COMMAND,
+      name: 'create',
+      description: 'Set up a recurring raid schedule (opens a form)',
+    },
+    {
+      type: T.SUB_COMMAND,
+      name: 'list',
+      description: 'Show every schedule, its nights, time, and next raid',
+    },
+    {
+      type: T.SUB_COMMAND,
+      name: 'edit',
+      description: 'Edit a schedule’s nights, time, size, or comp (opens a form)',
+      options: [SCHEDULE_PICK],
+    },
+    {
+      type: T.SUB_COMMAND,
+      name: 'pause',
+      description: 'Pause a schedule so it stops making new raids',
+      options: [SCHEDULE_PICK],
+    },
+    {
+      type: T.SUB_COMMAND,
+      name: 'resume',
+      description: 'Resume a paused schedule and post its upcoming raids',
+      options: [SCHEDULE_PICK],
+    },
+    {
+      type: T.SUB_COMMAND,
+      name: 'delete',
+      description: 'Delete a schedule for good; cancels its upcoming raids',
+      options: [
+        SCHEDULE_PICK,
+        {
+          type: T.BOOLEAN,
+          name: 'delete_past_raids',
+          description: 'Also delete its past raids, instead of keeping them for history',
+        },
+      ],
+    },
+  ],
+};
+
 const CLASS_CHOICES = [
   'warrior',
   'paladin',
@@ -265,7 +340,7 @@ const OWN_CHARACTER = {
 };
 
 /**
- * `/random character …` (#149): character-add, character-list, character-update and
+ * `/vintage character …` (#149): character-add, character-list, character-update and
  * character-remove, run as the member. `spec` and `name` are autocompleted in Convex (spec by
  * the chosen class, names from the member's own characters); the commands still check what's
  * typed, since a member can ignore the suggestions.
@@ -306,13 +381,20 @@ const CHARACTER_GROUP = {
         {
           type: T.STRING,
           name: 'role',
-          description: 'The role it plays (default: guessed from the spec)',
+          description: 'Main raid role (default: guessed from the spec)',
           choices: [
             { name: 'Tank', value: 'tank' },
             { name: 'Healer', value: 'healer' },
             { name: 'Melee DPS', value: 'melee' },
             { name: 'Ranged DPS', value: 'ranged' },
           ],
+        },
+        {
+          type: T.STRING,
+          name: 'also',
+          description:
+            'Other roles it can play, e.g. "tank, melee" (only roles its class can play)',
+          max_length: 40,
         },
         {
           type: T.BOOLEAN,
@@ -341,7 +423,74 @@ const CHARACTER_GROUP = {
   ],
 };
 
-/** `/random ask`: a question for the guild agent (#18); the answer arrives privately. */
+/**
+ * `/vintage absence …` (absences.plan.md §5): date-range absences and weekly absent/late nights.
+ */
+const ABSENCE_GROUP = {
+  type: T.SUB_COMMAND_GROUP,
+  name: 'absence',
+  description: 'Mark yourself absent for a stretch of days or set weekly nights',
+  options: [
+    GROUP_HELP,
+    {
+      type: T.SUB_COMMAND,
+      name: 'add',
+      description: 'Mark yourself absent for one or more days (leave out from for a form)',
+      options: [
+        {
+          type: T.STRING,
+          name: 'from',
+          description: 'First day out, YYYY-MM-DD (in the guild’s clock)',
+          max_length: 10,
+        },
+        {
+          type: T.STRING,
+          name: 'to',
+          description: 'Last day out, YYYY-MM-DD (default: same as from)',
+          max_length: 10,
+        },
+        {
+          type: T.STRING,
+          name: 'reason',
+          description: 'Optional reason (officers and raid leaders only)',
+          max_length: 200,
+        },
+        {
+          type: T.USER,
+          name: 'member',
+          description: 'Mark another guild member absent (raid leaders and officers)',
+        },
+      ],
+    },
+    {
+      type: T.SUB_COMMAND,
+      name: 'weekly',
+      description: 'Set weekly absent or late raid nights (opens a form)',
+    },
+    {
+      type: T.SUB_COMMAND,
+      name: 'list',
+      description: 'Show your active absences and weekly nights',
+    },
+    {
+      type: T.SUB_COMMAND,
+      name: 'remove',
+      description: 'Remove one of your active absences',
+      options: [
+        {
+          type: T.STRING,
+          name: 'absence',
+          description: 'The absence to remove',
+          required: true,
+          max_length: 100,
+          autocomplete: true,
+        },
+      ],
+    },
+  ],
+};
+
+/** `/vintage ask`: a question for the guild agent (#18); the answer arrives privately. */
 const ASK = {
   type: T.SUB_COMMAND,
   name: 'ask',
@@ -357,7 +506,7 @@ const ASK = {
   ],
 };
 
-/** `/random apply`: the short answers here, the long ones in a modal (#135). */
+/** `/vintage apply`: the short answers here, the long ones in a modal (#135). */
 const APPLY = {
   type: T.SUB_COMMAND,
   name: 'apply',
@@ -396,15 +545,43 @@ const APPLY = {
   ],
 };
 
-/** `/random recruiting`: the open needs; leaders and officers post it to the channel. */
+/** `/vintage recruiting`: the open needs; leaders and officers post it to the channel. */
 const RECRUITING = {
   type: T.SUB_COMMAND,
   name: 'recruiting',
   description: 'Show who Vintage is recruiting',
 };
 
+/** `/vintage roster audit`: compare Discord roles against the synced in-game guild roster (#353). */
+const ROSTER_GROUP = {
+  type: T.SUB_COMMAND_GROUP,
+  name: 'roster',
+  description: 'Guild roster audits',
+  options: [
+    GROUP_HELP,
+    {
+      type: T.SUB_COMMAND,
+      name: 'audit',
+      description: 'Compare Discord roles against the in-game guild roster (officers)',
+      options: [
+        {
+          type: T.STRING,
+          name: 'section',
+          description: 'What to show (default: mismatches and summary counts)',
+          choices: [
+            { name: 'Summary & mismatches', value: 'mismatches' },
+            { name: 'Unlinked / missing', value: 'unlinked' },
+            { name: 'Left Discord, still in-game', value: 'departed' },
+            { name: 'Everything', value: 'all' },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
 /**
- * `/random help`: what Random does, for the reader's rank, or one topic's page. The topic values
+ * `/vintage help`: what Random does, for the reader's rank, or one topic's page. The topic values
  * match HELP_TOPICS in apps/api/src/help-topics.ts; a test there checks they stay the same.
  */
 const HELP = {
@@ -418,19 +595,30 @@ const HELP = {
       description: 'One topic in detail',
       choices: [
         { name: 'Events', value: 'events' },
+        { name: 'Schedules', value: 'schedules' },
         { name: 'Raid exports', value: 'exports' },
         { name: 'Signups', value: 'signups' },
+        { name: 'Absences', value: 'absences' },
         { name: 'Characters', value: 'characters' },
-        { name: 'Polls', value: 'polls' },
+        ...(POLLS_ON ? [{ name: 'Polls', value: 'polls' }] : []),
         { name: 'Ask Random', value: 'ask' },
         { name: 'Recruiting', value: 'recruiting' },
+        { name: 'Roster', value: 'roster' },
       ],
     },
   ],
 };
 
+/**
+ * With Polls off (`@vintage/features`), `/vintage poll` and `/vintage event pick-night` aren't
+ * registered, so Discord doesn't offer them.
+ */
+const REGISTERED_EVENT_GROUP = POLLS_ON
+  ? EVENT_GROUP
+  : { ...EVENT_GROUP, options: EVENT_GROUP.options.filter((o) => o.name !== 'pick-night') };
+
 export const RANDOM_COMMAND = {
-  name: 'random',
+  name: 'vintage',
   description: 'Vintage guild tools',
   contexts: [0],
   options: [
@@ -440,9 +628,12 @@ export const RANDOM_COMMAND = {
       description: 'Check that Random is answering',
     },
     HELP,
-    POLL_GROUP,
-    EVENT_GROUP,
+    ...(POLLS_ON ? [POLL_GROUP] : []),
+    REGISTERED_EVENT_GROUP,
+    SCHEDULE_GROUP,
     CHARACTER_GROUP,
+    ABSENCE_GROUP,
+    ROSTER_GROUP,
     ASK,
     APPLY,
     RECRUITING,
@@ -454,19 +645,25 @@ export const FORWARDED_GROUPS: ReadonlySet<string> = new Set([
   HELP.name,
   POLL_GROUP.name,
   EVENT_GROUP.name,
+  SCHEDULE_GROUP.name,
   CHARACTER_GROUP.name,
+  ABSENCE_GROUP.name,
+  ROSTER_GROUP.name,
   ASK.name,
   APPLY.name,
   RECRUITING.name,
 ]);
 
 /**
- * Groups whose autocomplete interactions the gateway forwards to Convex: `/random character`
- * (spec and name, #149) and `/random event check-export` (the raid).
+ * Groups whose autocomplete interactions the gateway forwards to Convex: `/vintage character`
+ * (spec and name, #149), `/vintage event check-export` (the raid), `/vintage schedule` (schedules),
+ * and `/vintage absence remove`.
  */
 export const AUTOCOMPLETED_GROUPS: ReadonlySet<string> = new Set([
   CHARACTER_GROUP.name,
   EVENT_GROUP.name,
+  SCHEDULE_GROUP.name,
+  ABSENCE_GROUP.name,
 ]);
 
 export const COMMANDS: readonly ApplicationCommand[] = [RANDOM_COMMAND];

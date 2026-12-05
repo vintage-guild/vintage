@@ -2,9 +2,11 @@ import type { DecisionsPort } from '@vintage/decisions';
 import type { MessageData, ScheduledEventData } from '@vintage/discord-kit';
 import { type Caller, type CommandResult, commandsFor } from '@vintage/guild-kit';
 import type { GuildRank } from '@vintage/identity/contract';
-import type { Poll } from '@vintage/polls/contract';
+import type { Poll, Survey } from '@vintage/polls/contract';
 import type {
   EventKind,
+  LateMinutes,
+  RaidAccess,
   RaidEvent,
   RaidRecord,
   RoleTargets,
@@ -14,6 +16,7 @@ import type {
 import type { ClassNeed } from '@vintage/site/contract';
 import type {
   ActionStatus,
+  AnnouncedMemberState,
   CoordinatorAction,
   CoordinatorConfig,
   RaidNight,
@@ -72,6 +75,10 @@ export interface CoordinatorStore {
     raidNightId: string,
     patch: Partial<Pick<RaidNight, 'outcome' | 'raidEventId' | 'detail'>>,
   ): Promise<RaidNight>;
+
+  /** Last announced member state for `#leads` change-feed diffing (optional on legacy stores). */
+  listAnnouncedState?(guildId: string, eventIds: string[]): Promise<AnnouncedMemberState[]>;
+  upsertAnnouncedState?(rows: AnnouncedMemberState[]): Promise<void>;
 }
 
 /** A guild member as the coordinator sees them. */
@@ -83,11 +90,31 @@ export interface TickMember {
   dmOptOut: boolean;
 }
 
+/** A member covered as away by an active absence for a guild raid (no signup on that raid). */
+export interface TickAway {
+  memberId: string;
+  displayName: string;
+  reason: string | null;
+  /** Human-readable dates/weekly summary, e.g. "Dec 3 to Dec 7" or "Wednesdays". */
+  summary: string;
+}
+
+/** A member whose weekly rule makes a guild raid a late night (no signup on that raid). */
+export interface TickUsuallyLate {
+  memberId: string;
+  displayName: string;
+  lateMinutes: LateMinutes;
+}
+
 export interface TickEvent {
   event: RaidEvent;
   /** The schedule's timings, or the raids defaults for one-off raids. */
   timings: ScheduleTimings;
   signups: Signup[];
+  /** Guild-raid members covered as away by an active absence (no signup yet). */
+  away?: TickAway[];
+  /** Guild-raid members whose weekly rule marks this night as late (no signup yet). */
+  usuallyLate?: TickUsuallyLate[];
 }
 
 /** A drop as the raid summary shows it; apps/api reads it from the loot module. */
@@ -130,6 +157,16 @@ export interface TickState {
    * summary posts. Absent means none (sources that predate the summary).
    */
   recorded?: TickRecorded[];
+  /**
+   * Recently completed raids within `SUMMARY_WINDOW_MS`, for optional post-raid feedback surveys
+   * (`config.postRaidFeedbackSurvey`, #65). Absent means none.
+   */
+  completed?: RaidEvent[];
+  /**
+   * Last announced per-member state for upcoming raids, for `#leads` post-digest change alerts.
+   * Absent on legacy sources; empty array means no rows seeded yet.
+   */
+  announced?: AnnouncedMemberState[];
 }
 
 /** Reads raids, identity, and the coordinator's log. apps/api adapts this over the stores. */
@@ -137,9 +174,13 @@ export interface TickSource {
   load(guildId: string, now: number): Promise<TickState>;
 }
 
-/** Starts a tick outside the current transaction (it calls Discord). */
+/** Starts work that calls Discord outside the current transaction. */
 export interface TickScheduler {
   runTickNow(guildId: string): Promise<void>;
+  /** Send a member the Bot tab's test DMs (`sendTestDms`). */
+  sendTestDms(guildId: string, memberId: string): Promise<void>;
+  /** A leader's manual, one-off reminder DM for one raid and member (`sendReminderNow`). */
+  sendReminderNow(guildId: string, eventId: string, memberId: string): Promise<void>;
 }
 
 /**
@@ -173,12 +214,23 @@ export interface CoordinatorDiscord {
   createEvent(event: ScheduledEventData): Promise<{ id: string }>;
   /** Change a server event: new details, or `status` to cancel it. */
   editEvent(discordEventId: string, patch: Partial<ScheduledEventData>): Promise<void>;
+  /**
+   * A channel's name, for the log, and its server, for links to a message in it. Without it the
+   * log names no channel and links need `links.discordGuildId`.
+   */
+  channel?(channelId: string): Promise<{ name: string | null; guildId: string | null }>;
 }
 
 /** What a tick asks raids to do; apps/api runs these as raids commands with the system caller. */
 export interface CoordinatorRaids {
   materialize(guildId: string): Promise<void>;
   lock(guildId: string, eventId: string): Promise<void>;
+  /**
+   * roster-draft as the system caller (#416): save the party draft's comp and groups as the
+   * Tonight board's starting point. Seats it places are a suggestion (`rosterDrafted`), and
+   * anyone a leader placed stays.
+   */
+  draft(guildId: string, eventId: string): Promise<void>;
   /**
    * raid-create as the system caller, and mark the raid night `created` with the new raid, in one
    * transaction: a retry after a failure can never create the raid twice.
@@ -190,6 +242,7 @@ export interface CoordinatorRaids {
       name: string;
       instance: string;
       kind: EventKind;
+      access?: RaidAccess;
       size: number | null;
       roleTargets: RoleTargets | null;
       startsAt: number;
@@ -197,6 +250,25 @@ export interface CoordinatorRaids {
     },
     detail: string,
   ): Promise<{ id: string }>;
+}
+
+/** One coordinator failure to notify officers about in the ops channel (#262). */
+export interface TickFailure {
+  /** Deduplication key for this failure kind (e.g. `coordinator:schedule-materialize`). */
+  key: string;
+  /** The step or rule that failed (e.g. `schedule-materialize`, `raid-night`, `lock`). */
+  step: string;
+  /** Human-readable raid or poll label when one applies. */
+  subject?: string;
+  /** Short error description. */
+  error: string;
+  /** Pre-rendered Discord message when already formatted (e.g. renderFailure). */
+  message?: MessageData;
+}
+
+/** Routes coordinator failures to the ops channel with deduplication (#262). */
+export interface OpsAlertPort {
+  report(failure: TickFailure, now: number): Promise<void>;
 }
 
 /** Everything the tick executor needs (PLAN §6.1). */
@@ -214,6 +286,30 @@ export interface TickPorts {
   recruiting?: { needs(guildId: string): Promise<ClassNeed[]> };
   /** Rewords the assessment's facts (AI); null or a throw keeps the facts as written. */
   wording?: { write(instructions: string, facts: string): Promise<string | null> };
+  /** Deduplicated ops-channel error reporting (#262). Absent: falls back to posting once per action. */
+  opsAlert?: OpsAlertPort;
+  /** Optional survey port for post-raid feedback surveys and non-responder nudges (#65). */
+  surveys?: {
+    createFeedback(
+      guildId: string,
+      input: {
+        title: string;
+        description: string;
+        questions: {
+          prompt: string;
+          kind: 'single' | 'multi' | 'ranked' | 'text';
+          required: boolean;
+          options?: string[];
+        }[];
+        eligibleTier: 'raider';
+        anonymous: boolean;
+        closesAt: number;
+        tags: string[];
+      },
+      channelId: string | null,
+    ): Promise<{ id: string }>;
+    listOpen(guildId: string): Promise<{ survey: Survey; respondedMemberIds: string[] }[]>;
+  };
 }
 
 export const command = commandsFor<CoordinatorDeps>();

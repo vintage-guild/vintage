@@ -12,4 +12,29 @@ export default defineSchema({
     emittedAt: v.number(),
     processedAt: v.optional(v.number()),
   }).index('by_unprocessed', ['processedAt', 'emittedAt']),
+  /** Coalesced immediate coordinator tick window per guild (signup-improvements row 9). */
+  tickSchedules: defineTable({
+    guildId: v.string(),
+    scheduledFor: v.number(),
+  }).index('by_guild', ['guildId']),
+  /** Last ops-channel alert sent per failure kind, for hourly deduplication (#262). */
+  opsAlerts: defineTable({
+    guildId: v.string(),
+    key: v.string(),
+    lastSentAt: v.number(),
+    lastError: v.string(),
+  }).index('by_guild_key', ['guildId', 'key']),
+  /** Fixed-window per-member call buckets for /mcp (#175, #9). */
+  mcpRateLimits: defineTable({
+    guildId: v.string(),
+    subject: v.string(),
+    windowStart: v.number(),
+    count: v.number(),
+  }).index('by_guild_subject', ['guildId', 'subject']),
+  /** In-flight manual Discord role sync lock per guild (#243). */
+  roleSyncRequests: defineTable({
+    guildId: v.string(),
+    requestedAt: v.number(),
+    expiresAt: v.number(),
+  }).index('by_guild', ['guildId']),
 });

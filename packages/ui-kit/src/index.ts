@@ -4,8 +4,17 @@ export {
   createStubClient,
   getCommandClient,
   NOT_CONNECTED,
+  type RunOptions,
   setCommandClient,
+  type Unsubscribe,
+  watchCommand,
 } from './client';
+export {
+  type AbsenceRow,
+  type AbsenceWeekday,
+  type AbsenceWeeklyNight,
+  VintageAbsencesPanel,
+} from './elements/absences-panel';
 export { POLL_MS as AGENT_POLL_MS, VintageAgentPanel } from './elements/agent-panel';
 export {
   type AgentPanelConfirmation,
@@ -36,6 +45,11 @@ export {
   VintageArmoryCard,
 } from './elements/armory-card';
 export {
+  type BattleNetConnectCharacter,
+  type BattleNetConnectLink,
+  VintageBattlenetConnect,
+} from './elements/battlenet-connect';
+export {
   type LedgerArt,
   type LedgerBoss,
   type LedgerKill,
@@ -56,6 +70,7 @@ export {
 export {
   CALENDAR_SIZES,
   type CalendarRaid,
+  type CalendarRaidAccess,
   type CalendarRaidSize,
   type CalendarRaidStatus,
   type CalendarSchedule,
@@ -96,9 +111,11 @@ export {
   LOOT_QUALITIES,
   type LootQuality,
   MAX_DROPS,
+  type ProgressKillEntry,
   VintageProgressDesk,
 } from './elements/progress-desk';
 export { VintageRaidMonth } from './elements/raid-month';
+export { type RaidPostSignup, VintageRaidPost } from './elements/raid-post';
 export {
   type RaidRosterComp,
   type RaidRosterCounts,
@@ -107,6 +124,11 @@ export {
   VintageRaidRoster,
 } from './elements/raid-roster';
 export {
+  type RaidTypeOption,
+  type RaidTypePicked,
+  VintageRaidTypeSelect,
+} from './elements/raid-type-select';
+export {
   type RecruitingDeskBand,
   type RecruitingNeed,
   VintageRecruitingDesk,
@@ -114,10 +136,13 @@ export {
 export { VintageRoleBadge } from './elements/role-badge';
 export {
   describeRoleDiff,
+  isTrialDue,
   ROLE_SYNC_MINUTES,
   ROSTER_RANKS,
   type RosterDeskMember,
   type RosterDeskRoles,
+  SYNC_REREAD_MS,
+  TRIAL_LENGTH_DAYS,
   VintageRosterDesk,
 } from './elements/roster-desk';
 export { RANK_GROUPS, type RosterMember, VintageRosterWall } from './elements/roster-wall';
@@ -126,7 +151,10 @@ export {
   ANSWER_LABELS,
   ANSWERS,
   type Answer,
+  type AnswerOptions,
   EMPTY_COUNTS,
+  LATE_MINUTES,
+  type LateMinutes,
   type NeededRole,
   SIGNUP_STATUSES,
   type SignupCharacter,
@@ -136,13 +164,27 @@ export {
 } from './elements/signup-card';
 export { VintageThemeSwitch } from './elements/theme-switch';
 export {
+  type TonightBuff,
   type TonightExportCheck,
+  type TonightExportKill,
+  type TonightExportRecorded,
+  type TonightExportRecordPreview,
+  type TonightLedgerKill,
   type TonightRaid,
   type TonightRecentRaid,
   type TonightSignup,
+  type TonightTargets,
+  type TonightWaiting,
   VintageTonight,
 } from './elements/tonight';
-export { roleLabel, ruleHours, ruleLead, ruleWords, titleCase } from './labels';
+export {
+  roleLabel,
+  ruleHours,
+  ruleLead,
+  ruleWords,
+  summarizeRules,
+  titleCase,
+} from './labels';
 export { type Block, type Inline, parseInline, parseMarkdown, renderMarkdown } from './markdown';
 export { describeError, type ElementResult, toElementResult } from './result';
 export {

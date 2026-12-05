@@ -11,8 +11,15 @@ import {
   when,
 } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
-import { EVENT_KINDS, type EventKind, KIND_LABELS, kindNoun } from '@vintage/comp-solver';
+import {
+  EVENT_KINDS,
+  type EventKind,
+  KIND_LABELS,
+  kindNoun,
+  SCHEDULE_AHEAD_DAYS,
+} from '@vintage/comp-solver';
 import { getCommandClient } from '../client';
+import { summarizeRules } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
 import { browserTimeZone, dayKey } from '../zoned';
 import './calendar-forms';
@@ -29,10 +36,12 @@ import {
   formatDay,
   formatDuration,
   formatWhen,
+  GUILD_ZONE,
   isLive,
   overlapping,
   STATUS_LABEL,
 } from './calendar-shared';
+import type { CoordinatorDeskRaid } from './coordinator-desk';
 import { deskStyles } from './desk-styles';
 import './raid-month';
 
@@ -49,7 +58,21 @@ export interface AgendaRow {
   status: string;
   canChange: boolean;
   canCancel: boolean;
+  /** Cancelled, so it can be deleted for good. */
+  canDelete: boolean;
   canComplete: boolean;
+  /** What Vintage did and has still to do for this raid, while it is coming up. */
+  bot: BotLine | null;
+}
+
+/** Vintage's progress on one raid, worded. */
+export interface BotLine {
+  done: string;
+  due: string;
+  /** "3: Elowen, Fenwick, Thistle", or empty once everyone it chases has answered. */
+  waiting: string;
+  /** Vintage has posted the signups, so there is a post to replace. */
+  canRepost: boolean;
 }
 
 /** A day heading in the agenda with its raids. */
@@ -62,13 +85,55 @@ export interface AgendaDay {
 /** The open form, if any. */
 type Editing =
   | { kind: 'schedule'; schedule: CalendarSchedule | null }
-  | { kind: 'raid'; raid: CalendarRaid | null };
+  /** `day` (`YYYY-MM-DD`): a new one-off from a day's + starts on that date. */
+  | { kind: 'raid'; raid: CalendarRaid | null; day?: string };
 
-/** `raid-cancel`'s preview, waiting for the officer to confirm or keep the raid. */
-interface Pending {
-  raid: CalendarRaid;
-  token: string;
-  summary: string;
+/**
+ * A `raid-cancel`, `raid-delete`, or `schedule-delete` preview, waiting for the officer to confirm
+ * or keep it.
+ */
+type Pending =
+  | {
+      kind: 'raid';
+      action: 'cancel' | 'delete';
+      raid: CalendarRaid;
+      token: string;
+      summary: string;
+    }
+  | {
+      kind: 'schedule';
+      schedule: CalendarSchedule;
+      raids: number;
+      pastRaids: number;
+      deletePastRaids: boolean;
+    };
+
+/** The schedule-delete confirm dialog's detail text; reacts to the past-raids checkbox. */
+function scheduleDeleteDetail(pending: Pending | null): string {
+  if (pending?.kind !== 'schedule') return '';
+  const { raids, pastRaids, deletePastRaids } = pending;
+  const cancel = raids
+    ? `${raids} upcoming raid${raids === 1 ? '' : 's'} will be cancelled; their signups stay for history.`
+    : 'It has no upcoming raids.';
+  if (!pastRaids) return `${cancel} A deleted recurring event can’t be reopened.`;
+  const past = deletePastRaids
+    ? `${pastRaids} past raid${pastRaids === 1 ? '' : 's'} will be deleted too, signups and all.`
+    : `It has ${pastRaids} past raid${pastRaids === 1 ? '' : 's'}, kept for history.`;
+  return `${cancel} ${past} A deleted recurring event can’t be reopened.`;
+}
+
+/** The confirm dialog's question: "Cancel Raid night?", "Delete Raid night?". */
+function confirmTitle(pending: Pending | null): string {
+  if (!pending) return '';
+  if (pending.kind === 'schedule') return `Delete ${pending.schedule.name}?`;
+  return `${pending.action === 'delete' ? 'Delete' : 'Cancel'} ${pending.raid.name}?`;
+}
+
+/** The confirm dialog's danger button: "Cancel the raid", "Delete the dungeon". */
+function confirmLabel(pending: Pending | null): string {
+  if (pending?.kind === 'schedule') return 'Delete the recurring event';
+  const noun = kindNoun(pending?.raid.kind ?? 'raid');
+  return `${pending?.action === 'delete' ? 'Delete' : 'Cancel'} the ${noun}`;
 }
 
 /** In an agenda row (a repeat inside a day's repeat), the desk itself. */
@@ -91,7 +156,26 @@ const agendaRow = html<AgendaRow, AgendaDay>`
       )}
     </div>
     ${when(
-      (r, c) => host(c).canEdit && (r.canChange || r.canCancel || r.canComplete),
+      (r) => r.bot,
+      html<AgendaRow>`
+        <dl class="bot">
+          <dt>Vintage did</dt>
+          <dd>${(r) => r.bot?.done || 'Nothing yet'}</dd>
+          ${when(
+            (r) => r.bot?.due,
+            html<AgendaRow>`
+              <dt>Due now</dt>
+              <dd>${(r) => r.bot?.due}</dd>
+            `,
+          )}
+          <dt>Hasn’t answered</dt>
+          <dd>${(r) => r.bot?.waiting || 'Nobody'}</dd>
+        </dl>
+      `,
+    )}
+    ${when(
+      (r, c) =>
+        host(c).canEdit && (r.canChange || r.canCancel || r.canDelete || r.canComplete || !!r.bot),
       html<AgendaRow, AgendaDay>`
         <p class="actions">
           ${when(
@@ -114,6 +198,24 @@ const agendaRow = html<AgendaRow, AgendaDay>`
               AgendaRow,
               AgendaDay
             >`<button type="button" class="danger-outline" ?disabled="${(_, c) => host(c).busy}" @click="${(r, c) => host(c).cancel(r.raid.id)}">Cancel</button>`,
+          )}
+          ${when(
+            (r) => r.canDelete,
+            html<
+              AgendaRow,
+              AgendaDay
+            >`<button type="button" class="danger-outline" ?disabled="${(_, c) => host(c).busy}" @click="${(r, c) => host(c).deleteRaid(r.raid.id)}">Delete</button>`,
+          )}
+          ${when(
+            (r) => r.bot,
+            html<AgendaRow, AgendaDay>`
+              <button
+                type="button"
+                ?disabled="${(r, c) => host(c).busy || !r.bot?.canRepost}"
+                title="${(r) => (r.bot?.canRepost ? '' : 'Vintage hasn’t posted this raid yet')}"
+                @click="${(r, c) => host(c).repost(r.raid.id)}"
+              >Replace the signup post</button>
+            `,
           )}
         </p>
       `,
@@ -149,6 +251,7 @@ const scheduleCard = html<CalendarSchedule, VintageCalendarDesk>`
         <p class="actions">
           <button type="button" ?disabled="${(_, c) => c.parent.busy}" @click="${(s, c) => c.parent.openSchedule(s)}">Edit</button>
           <button type="button" ?disabled="${(_, c) => c.parent.busy}" @click="${(s, c) => c.parent.setActive(s.id, !s.active)}">${(s) => (s.active ? 'Pause' : 'Resume')}</button>
+          <button type="button" class="danger-outline" ?disabled="${(_, c) => c.parent.busy}" @click="${(s, c) => c.parent.deleteSchedule(s.id)}">Delete</button>
         </p>
       `,
     )}
@@ -161,7 +264,7 @@ const template = html<VintageCalendarDesk>`
       <div>
         <span class="eyebrow">Calendar</span>
         <h2 id="cal-title">${(x) => x.headline}</h2>
-        <p class="meta">Times in ${(x) => x.viewerZoneName}. Random creates each schedule's raids as their signups come due${(x) => (x.canEdit ? '; Create raids now does it straight away' : '')}.</p>
+        <p class="meta">Times in ${(x) => x.viewerZoneName}.</p>
       </div>
       ${when(
         (x) => x.canEdit,
@@ -181,10 +284,23 @@ const template = html<VintageCalendarDesk>`
       (x) => x.pending,
       html<VintageCalendarDesk>`
         <div class="confirm" role="alertdialog" aria-labelledby="cal-confirm" aria-describedby="cal-confirm-detail">
-          <p id="cal-confirm"><strong>Cancel ${(x) => x.pending?.raid.name}?</strong></p>
-          <p id="cal-confirm-detail">${(x) => x.pending?.summary}</p>
+          <p id="cal-confirm"><strong>${(x) => confirmTitle(x.pending)}</strong></p>
+          <p id="cal-confirm-detail">${(x) => (x.pending?.kind === 'schedule' ? scheduleDeleteDetail(x.pending) : x.pending?.summary)}</p>
+          ${when(
+            (x) => x.pending?.kind === 'schedule' && x.pending.pastRaids > 0,
+            html<VintageCalendarDesk>`
+              <label class="past-raids-toggle">
+                <input
+                  type="checkbox"
+                  ?checked="${(x) => x.pending?.kind === 'schedule' && x.pending.deletePastRaids}"
+                  @change="${(x, c) => x.toggleDeletePastRaids((c.event.target as HTMLInputElement).checked)}"
+                />
+                Also delete its past raids
+              </label>
+            `,
+          )}
           <p class="actions">
-            <button type="button" class="danger" ?disabled="${(x) => x.busy}" @click="${(x) => x.confirm()}">Cancel the ${(x) => kindNoun(x.pending?.raid.kind ?? 'raid')}</button>
+            <button type="button" class="danger" ?disabled="${(x) => x.busy}" @click="${(x) => x.confirm()}">${(x) => confirmLabel(x.pending)}</button>
             <button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.keep()}">Keep it</button>
           </p>
         </div>
@@ -197,6 +313,7 @@ const template = html<VintageCalendarDesk>`
         <vintage-raid-form
           default-zone="${(x) => x.guildZone}"
           :now="${(x) => x.now}"
+          :day="${(x) => (x.editing?.kind === 'raid' ? (x.editing.day ?? '') : '')}"
           :raid="${(x) => (x.editing?.kind === 'raid' ? x.editing.raid : null)}"
           @form-submit="${(x, c) => x.save((c.event as CustomEvent<CalendarFormSubmit>).detail)}"
           @form-cancel="${(x) => x.closeForm()}"
@@ -208,6 +325,7 @@ const template = html<VintageCalendarDesk>`
       html<VintageCalendarDesk>`
         <vintage-schedule-form
           default-zone="${(x) => x.guildZone}"
+          :now="${(x) => x.now}"
           :schedule="${(x) => (x.editing?.kind === 'schedule' ? x.editing.schedule : null)}"
           @form-submit="${(x, c) => x.save((c.event as CustomEvent<CalendarFormSubmit>).detail)}"
           @form-cancel="${(x) => x.closeForm()}"
@@ -216,20 +334,35 @@ const template = html<VintageCalendarDesk>`
     )}
 
     <div class="views" role="group" aria-label="Show raids as">
-      <button type="button" aria-pressed="${(x) => String(x.view === 'agenda')}" @click="${(x) => x.show('agenda')}">Agenda</button>
       <button type="button" aria-pressed="${(x) => String(x.view === 'month')}" @click="${(x) => x.show('month')}">Month</button>
+      <button type="button" aria-pressed="${(x) => String(x.view === 'agenda')}" @click="${(x) => x.show('agenda')}">Agenda</button>
     </div>
 
     ${when(
       (x) => x.view === 'month',
       html<VintageCalendarDesk>`
+        ${when(
+          (x) => x.pickedDay.length > 0,
+          html<VintageCalendarDesk>`
+            <div class="picked" id="picked" tabindex="-1">
+              ${agendaDays((x) => x.pickedDay)}
+              <p class="actions">
+                <button type="button" @click="${(x) => x.closePicked()}">Close</button>
+              </p>
+            </div>
+          `,
+        )}
         <vintage-raid-month
           time-zone="${(x) => x.viewerZone}"
           min="${(x) => x.minMonth}"
           max="${(x) => x.maxMonth}"
           :now="${(x) => x.now}"
+          add-from="${(x) => (x.canEdit ? dayKey(x.now, x.viewerZone) : '')}"
+          ?can-delete="${(x) => x.canEdit}"
           :raids="${(x) => x.raids}"
-          @raid-selected="${(x, c) => x.reveal((c.event as CustomEvent<{ id: string }>).detail.id)}"
+          @raid-selected="${(x, c) => x.pick((c.event as CustomEvent<{ id: string }>).detail.id)}"
+          @raid-delete="${(x, c) => x.deleteRaid((c.event as CustomEvent<{ id: string }>).detail.id)}"
+          @day-add="${(x, c) => x.addOn((c.event as CustomEvent<{ date: string }>).detail.date)}"
         ></vintage-raid-month>
       `,
     )}
@@ -256,15 +389,15 @@ const template = html<VintageCalendarDesk>`
 
     <section class="schedules" aria-labelledby="sched-title">
       <header class="top">
-        <h3 id="sched-title">Schedules</h3>
+        <h3 id="sched-title">Recurring Events</h3>
         ${when(
           (x) => x.canEdit,
-          html<VintageCalendarDesk>`<button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.openSchedule(null)}">New schedule</button>`,
+          html<VintageCalendarDesk>`<button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.openSchedule(null)}">New</button>`,
         )}
       </header>
       ${when(
         (x) => x.schedules.length === 0 && !x.loading,
-        html`<p class="empty">No raid schedules yet. Add one and Random posts signups for each raid night.</p>`,
+        html`<p class="empty">No recurring events yet. Add one and Vintage posts signups for each raid night.</p>`,
       )}
       <ul class="list">
         ${repeat((x) => x.schedules, scheduleCard)}
@@ -315,6 +448,19 @@ const styles = css`
     color: var(--color-text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.06em;
+  }
+
+  .picked {
+    display: grid;
+    gap: var(--space-xs);
+  }
+
+  .picked:focus {
+    outline: none;
+  }
+
+  .picked > .actions {
+    justify-content: flex-end;
   }
 
   .views {
@@ -423,6 +569,40 @@ const styles = css`
     font-size: var(--font-size-sm);
   }
 
+  /* The bot lines run under the details and the buttons, so a long list of names stays short. */
+  .raid > .actions {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  dl.bot {
+    grid-column: 2 / -1;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.1rem var(--space-sm);
+    margin: var(--space-xs) 0 0;
+    font-size: var(--font-size-sm);
+  }
+
+  dl.bot dt {
+    color: var(--color-text-secondary);
+  }
+
+  dl.bot dd {
+    margin: 0;
+    text-wrap: pretty;
+  }
+
+  @media (max-width: 30rem) {
+    dl.bot {
+      grid-template-columns: 1fr;
+    }
+
+    dl.bot dd {
+      margin-block-end: var(--space-xs);
+    }
+  }
+
   .empty {
     margin: 0;
     color: var(--color-text-secondary);
@@ -453,6 +633,13 @@ const styles = css`
     margin: 0;
   }
 
+  .past-raids-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    font-size: var(--font-size-sm);
+  }
+
   button.danger {
     background: var(--color-feedback-danger);
     border-color: transparent;
@@ -467,17 +654,28 @@ const styles = css`
     .raid {
       grid-template-columns: 1fr;
     }
+
+    .raid > .actions,
+    dl.bot {
+      grid-column: auto;
+      grid-row: auto;
+    }
   }
 `;
 
 const DAY_MS = 86_400_000;
 
 /**
- * The officers' Calendar tab: the raids coming up as an agenda by day (or a month table), the
- * last two weeks folded away, and the schedules that create them. Leaders and officers add a
+ * The officers' Calendar tab: the raids as a month table (or an agenda by day, the last two
+ * weeks folded away), and the schedules that create them. Choosing a raid in the month opens its
+ * own card above the table, with the same details and buttons as its agenda row. Leaders and officers add a
  * one-off raid, move or cancel one (cancel previews first, then confirms), mark one done once it
  * has started, add or edit a schedule, pause or resume one, and create its raids now. Each change
  * raises `calendar-changed` so the page reads the calendar again.
+ *
+ * Feed it `coordinator-status` → `upcoming` as `bot` and each of those raids shows what Vintage,
+ * the coordinator bot, did, what is due, and who hasn't answered, with Replace the signup post
+ * for leaders.
  *
  * Times show in the viewer's zone, with the guild's clock alongside when they differ, and a note
  * when a raid lands an hour off from usual because the two zones change clocks on different
@@ -495,10 +693,15 @@ export class VintageCalendarDesk extends FASTElement {
   @attr error = '';
   @observable raids: CalendarRaid[] = [];
   @observable schedules: CalendarSchedule[] = [];
+  /** `coordinator-status` → `upcoming`: Vintage's progress on the raids coming up. */
+  @observable bot: CoordinatorDeskRaid[] = [];
   /** The clock (tests pin it). */
   @observable now = Date.now();
-  /** `agenda` (the default) or `month`. */
-  @attr view: 'agenda' | 'month' = 'agenda';
+  /** `month` (the default) or `agenda`. */
+  @attr view: 'agenda' | 'month' = 'month';
+
+  /** The raid chosen in the month, shown as its own card above the table; null for none. */
+  @observable picked: string | null = null;
   @observable editing: Editing | null = null;
   @observable pending: Pending | null = null;
   @observable busy = false;
@@ -513,11 +716,11 @@ export class VintageCalendarDesk extends FASTElement {
     return this.viewerZone.replaceAll('_', ' ');
   }
 
-  /** The guild's clock: the first active schedule's zone, else the viewer's. */
+  /** The guild's clock: the first active schedule's zone, else the first one's, else Chicago. */
   @volatile
   get guildZone(): string {
     const s = this.schedules.find((x) => x.active) ?? this.schedules[0];
-    return s?.recurrence.timeZone ?? this.viewerZone;
+    return s?.recurrence.timeZone ?? GUILD_ZONE;
   }
 
   @volatile
@@ -567,11 +770,11 @@ export class VintageCalendarDesk extends FASTElement {
   @volatile
   get emptyLine(): string {
     if (this.schedules.length === 0) {
-      return 'Nothing on the calendar. Add a schedule below, or a one-off raid.';
+      return 'Nothing on the calendar. Add a recurring event below, or a one-off raid.';
     }
     if (!this.hasActiveSchedule)
-      return 'Every schedule is paused. Resume one, or add a one-off raid.';
-    return 'No raids coming up yet. Random creates them as their signups come due, or use Create raids now.';
+      return 'Every recurring event is paused. Resume one, or add a one-off raid.';
+    return `No raids in the next ${SCHEDULE_AHEAD_DAYS} days.`;
   }
 
   private endOf(r: CalendarRaid): number {
@@ -614,24 +817,65 @@ export class VintageCalendarDesk extends FASTElement {
           ? ''
           : `${guildDay ? formatWhen(raid.startsAt, guild) : guildClock} for the guild`,
       what: `${describeWhat(raid)} · ${formatDuration(raid.durationMinutes)}`,
-      source: raid.scheduleId ? (schedule?.name ?? 'Scheduled') : 'One-off',
+      source: raid.scheduleId ? (schedule?.name ?? 'Recurring') : 'One-off',
       counts: describeCounts(raid),
       warnings,
       status: STATUS_LABEL[raid.status],
       canChange: live && !started,
       canCancel: live,
+      canDelete: raid.status === 'cancelled',
       canComplete: live && started,
+      bot: this.botLine(raid.id),
     };
+  }
+
+  private botLine(eventId: string): BotLine | null {
+    const raid = this.bot.find((b) => b.eventId === eventId);
+    if (!raid) return null;
+    return {
+      done: summarizeRules(raid.done.filter((d) => d.status === 'sent').map((d) => d.rule)),
+      due: summarizeRules(raid.dueNow, 'todo'),
+      waiting: raid.waiting.length
+        ? `${raid.waiting.length}: ${raid.waiting.map((w) => w.displayName).join(', ')}`
+        : '',
+      canRepost: raid.done.some((d) => d.rule === 'post' && d.status === 'sent'),
+    };
+  }
+
+  /** The picked raid as a one-day agenda, so its card reads and acts like its agenda row. */
+  @volatile
+  get pickedDay(): AgendaDay[] {
+    const raid = this.picked ? this.raids.find((r) => r.id === this.picked) : undefined;
+    return raid ? this.days([raid]) : [];
   }
 
   show(view: 'agenda' | 'month'): void {
     this.view = view;
   }
 
-  /** From the month: switch to the agenda and put the raid in view with focus on it. */
+  /** From the month: open the raid's own card above the table, with focus on it. */
+  pick(id: string): void {
+    this.picked = id;
+    queueMicrotask(() => {
+      requestAnimationFrame(() => {
+        const card = this.shadowRoot?.getElementById('picked');
+        card?.scrollIntoView({ block: 'nearest' });
+        card?.focus();
+      });
+    });
+  }
+
+  closePicked(): void {
+    this.picked = null;
+  }
+
+  /** Put the raid back in view: its card in the month, its row (focused) in the agenda. */
   reveal(id: string): void {
+    if (this.view === 'month') {
+      this.pick(id);
+      return;
+    }
     const ended = this.raids.find((r) => r.id === id);
-    this.view = 'agenda';
     queueMicrotask(() => {
       requestAnimationFrame(() => {
         if (ended && this.endOf(ended) <= this.now) {
@@ -650,6 +894,20 @@ export class VintageCalendarDesk extends FASTElement {
     this.editing = { kind: 'raid', raid };
   }
 
+  /** From a day's + in the month: a new one-off on that date, its form brought into view. */
+  addOn(date: string): void {
+    if (!this.canEdit) return;
+    this.pending = null;
+    this.editing = { kind: 'raid', raid: null, day: date };
+    queueMicrotask(() => {
+      requestAnimationFrame(() => {
+        const form = this.shadowRoot?.querySelector('vintage-raid-form');
+        form?.scrollIntoView({ block: 'nearest' });
+        (form?.shadowRoot?.querySelector('input, select') as HTMLElement | null)?.focus();
+      });
+    });
+  }
+
   openSchedule(schedule: CalendarSchedule | null): void {
     this.pending = null;
     this.editing = { kind: 'schedule', schedule };
@@ -663,12 +921,20 @@ export class VintageCalendarDesk extends FASTElement {
   async save(submit: CalendarFormSubmit): Promise<ElementResult<unknown>> {
     const kind = (submit.input.kind as EventKind | undefined) ?? 'raid';
     const done: Record<CalendarFormSubmit['command'], string> = {
-      'schedule-create': 'Schedule added. Random creates its raids as their signups come due',
-      'schedule-update': 'Schedule saved. Raids already created keep their time',
+      'schedule-create': `Recurring event added. Its raids show here ${SCHEDULE_AHEAD_DAYS} days ahead`,
+      'schedule-update': 'Recurring event saved. Raids already posted to Discord keep their time',
       'raid-create': `${KIND_LABELS[kind]} added and open for signups`,
-      'raid-reschedule': 'Raid saved. Signups and the roster came along',
+      'raid-update': 'Raid saved. Signups and the roster came along',
     };
-    const result = await this.change(submit.command, submit.input, done[submit.command]);
+    const result = await this.change(
+      submit.command,
+      submit.input,
+      done[submit.command],
+      submit.command === 'schedule-create'
+        ? (data) =>
+            this.openRaids((data as { id?: string } | undefined)?.id, 'Recurring event added')
+        : undefined,
+    );
     if (result.success) this.editing = null;
     return result;
   }
@@ -717,21 +983,31 @@ export class VintageCalendarDesk extends FASTElement {
     );
   }
 
-  @command('vintage.raid-reschedule', {
-    label: 'Move a raid',
-    description: 'Move a raid to a new start time; signups and the roster are kept.',
+  @command('vintage.raid-update', {
+    label: 'Update a raid',
+    description:
+      'Update a raid after it exists: rename it, move its start time, edit notes, change its instance, resize, or change comp targets; signups and approved seats are kept.',
     category: 'Officers',
     parameters: {
       type: 'object',
-      properties: { eventId: { type: 'string' }, startsAt: { type: 'number' } },
-      required: ['eventId', 'startsAt'],
+      properties: {
+        eventId: { type: 'string' },
+        name: { type: 'string', minLength: 1, maxLength: 60 },
+        startsAt: { type: 'number', description: 'Epoch ms' },
+        notes: { type: ['string', 'null'] },
+        instance: { type: 'string' },
+        size: { type: ['integer', 'null'], minimum: 1, maximum: 40 },
+        roleTargets: { type: ['object', 'null'] },
+      },
+      required: ['eventId'],
     },
   })
-  async reschedule(eventId: unknown, startsAt: unknown): Promise<ElementResult<unknown>> {
-    if (typeof eventId !== 'string' || typeof startsAt !== 'number') {
-      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a raid and a start time' });
+  async updateRaid(input: unknown): Promise<ElementResult<unknown>> {
+    const data = input as Record<string, unknown> | null;
+    if (!data || typeof data.eventId !== 'string') {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a raid to update' });
     }
-    return this.change('raid-reschedule', { eventId, startsAt }, 'Raid moved');
+    return this.change('raid-update', data, 'Raid saved');
   }
 
   @command('vintage.raid-complete', {
@@ -766,6 +1042,44 @@ export class VintageCalendarDesk extends FASTElement {
     if (typeof eventId !== 'string') {
       return failure({ code: 'INVALID_PARAMETERS', message: 'Give a raid to cancel' });
     }
+    return this.preview('cancel', eventId);
+  }
+
+  @command('vintage.raid-delete', {
+    label: 'Delete a cancelled raid',
+    description: 'Preview deleting a cancelled raid and its signups; confirm to delete it.',
+    category: 'Officers',
+    parameters: {
+      type: 'object',
+      properties: { eventId: { type: 'string' } },
+      required: ['eventId'],
+    },
+  })
+  async deleteRaid(eventId: unknown): Promise<ElementResult<unknown>> {
+    if (typeof eventId !== 'string') {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a raid to delete' });
+    }
+    return this.preview('delete', eventId);
+  }
+
+  /** The dialog's detail line for a raid cancel or delete preview. */
+  private previewSummary(action: 'cancel' | 'delete', raid: CalendarRaid, signups: number): string {
+    const when = `${formatWhen(raid.startsAt, this.viewerZone)}.`;
+    if (action === 'delete') {
+      const gone = signups ? ` Its ${signups} signup${signups === 1 ? '' : 's'} go with it.` : '';
+      return `${when}${gone} This can’t be undone.`;
+    }
+    const answers = signups
+      ? `${signups} ${signups === 1 ? 'person has' : 'people have'} signed up; their answers stay for history.`
+      : 'Nobody has signed up yet.';
+    return `${when} ${answers} A cancelled ${kindNoun(raid.kind)} can’t be reopened.`;
+  }
+
+  /** Asks `raid-cancel` or `raid-delete` for a preview and opens the confirm dialog with it. */
+  private async preview(
+    action: 'cancel' | 'delete',
+    eventId: string,
+  ): Promise<ElementResult<unknown>> {
     if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     const raid = this.raids.find((r) => r.id === eventId);
     this.busy = true;
@@ -773,7 +1087,7 @@ export class VintageCalendarDesk extends FASTElement {
       const raw = await getCommandClient().run<{
         preview?: { signups?: number };
         confirmToken?: string;
-      }>('raid-cancel', { eventId });
+      }>(action === 'delete' ? 'raid-delete' : 'raid-cancel', { eventId });
       const result = toElementResult(raw);
       if (!result.success) {
         this.say('error', describeError(result));
@@ -781,21 +1095,19 @@ export class VintageCalendarDesk extends FASTElement {
       }
       const token = raw.success ? raw.data?.confirmToken : undefined;
       if (!token || !raid) {
-        this.say('success', `${KIND_LABELS[raid?.kind ?? 'raid']} cancelled`);
+        const label = KIND_LABELS[raid?.kind ?? 'raid'];
+        this.say('success', `${label} ${action === 'delete' ? 'deleted' : 'cancelled'}`);
         this.$emit('calendar-changed');
         return result;
       }
       const signups = (raw.success ? raw.data?.preview?.signups : undefined) ?? 0;
       this.editing = null;
       this.pending = {
+        kind: 'raid',
+        action,
         raid,
         token,
-        summary:
-          `${formatWhen(raid.startsAt, this.viewerZone)}. ` +
-          (signups
-            ? `${signups} ${signups === 1 ? 'person has' : 'people have'} signed up; their answers stay for history.`
-            : 'Nobody has signed up yet.') +
-          ` A cancelled ${kindNoun(raid.kind)} can’t be reopened.`,
+        summary: this.previewSummary(action, raid, signups),
       };
       this.say('idle', '');
       return result;
@@ -811,15 +1123,17 @@ export class VintageCalendarDesk extends FASTElement {
     }
   }
 
-  /** Run the confirmed cancel with the preview's token. */
+  /** Run the confirmed cancel or delete with the preview's token. */
   async confirm(): Promise<ElementResult<unknown>> {
     const pending = this.pending;
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'Nothing waiting' });
     this.busy = true;
     try {
+      if (pending.kind === 'schedule') return await this.confirmScheduleDelete(pending);
+      const deleting = pending.action === 'delete';
       const result = toElementResult(
         await getCommandClient().run(
-          'raid-cancel',
+          deleting ? 'raid-delete' : 'raid-cancel',
           { eventId: pending.raid.id },
           { confirmToken: pending.token },
         ),
@@ -829,7 +1143,8 @@ export class VintageCalendarDesk extends FASTElement {
         this.say('error', describeError(result));
         return result;
       }
-      this.say('success', `Cancelled ${pending.raid.name}`);
+      if (deleting && this.picked === pending.raid.id) this.closePicked();
+      this.say('success', `${deleting ? 'Deleted' : 'Cancelled'} ${pending.raid.name}`);
       this.$emit('calendar-changed');
       return result;
     } finally {
@@ -837,19 +1152,66 @@ export class VintageCalendarDesk extends FASTElement {
     }
   }
 
+  /** `confirm()` for a schedule-delete. */
+  private async confirmScheduleDelete(
+    pending: Extract<Pending, { kind: 'schedule' }>,
+  ): Promise<ElementResult<unknown>> {
+    // The past-raids checkbox can change the input after the first preview, so get a fresh
+    // token bound to the final input instead of reusing an earlier one (it won't verify).
+    const input = {
+      scheduleId: pending.schedule.id,
+      deletePastRaids: pending.deletePastRaids,
+    };
+    const fresh = await getCommandClient().run<{ confirmToken?: string }>('schedule-delete', input);
+    if (!fresh.success) {
+      this.pending = null;
+      const result = toElementResult(fresh);
+      this.say('error', describeError(result));
+      return result;
+    }
+    const result = toElementResult(
+      await getCommandClient().run('schedule-delete', input, {
+        confirmToken: fresh.data?.confirmToken,
+      }),
+    );
+    this.pending = null;
+    if (!result.success) {
+      this.say('error', describeError(result));
+      return result;
+    }
+    const deletedPast =
+      (result.data as { deletedPastRaids?: number } | undefined)?.deletedPastRaids ?? 0;
+    this.say(
+      'success',
+      deletedPast
+        ? `Deleted ${pending.schedule.name} and ${deletedPast} past raid${deletedPast === 1 ? '' : 's'}`
+        : `Deleted ${pending.schedule.name}`,
+    );
+    this.$emit('calendar-changed');
+    return result;
+  }
+
   keep(): void {
     const pending = this.pending;
     this.pending = null;
-    if (pending) {
-      this.say('idle', `Kept ${pending.raid.name}`);
-      this.reveal(pending.raid.id);
+    if (!pending) return;
+    if (pending.kind === 'schedule') {
+      this.say('idle', `Kept ${pending.schedule.name}`);
+      return;
     }
+    this.say('idle', `Kept ${pending.raid.name}`);
+    this.reveal(pending.raid.id);
+  }
+
+  /** The pending schedule-delete dialog's "also delete its past raids" checkbox. */
+  toggleDeletePastRaids(checked: boolean): void {
+    if (this.pending?.kind !== 'schedule') return;
+    this.pending = { ...this.pending, deletePastRaids: checked };
   }
 
   @command('vintage.schedule-materialize', {
-    label: 'Create raids from schedules',
-    description:
-      "Create the raids each active schedule needs over its signup window now, instead of waiting for Random's next pass.",
+    label: 'Create raids from recurring events',
+    description: `Create the raids each active recurring event needs over the next ${SCHEDULE_AHEAD_DAYS} days now, instead of waiting for Vintage's next pass.`,
     category: 'Officers',
   })
   async materialize(): Promise<ElementResult<unknown>> {
@@ -868,7 +1230,7 @@ export class VintageCalendarDesk extends FASTElement {
         'success',
         created
           ? `Created ${created} raid${created === 1 ? '' : 's'}`
-          : 'Every raid inside the signup windows already exists',
+          : `Every raid in the next ${SCHEDULE_AHEAD_DAYS} days already exists`,
       );
       this.$emit('calendar-changed');
       return result;
@@ -878,8 +1240,8 @@ export class VintageCalendarDesk extends FASTElement {
   }
 
   @command('vintage.schedule-active', {
-    label: 'Pause or resume a schedule',
-    description: 'Pause a schedule (it creates no new raids) or resume it.',
+    label: 'Pause or resume a recurring event',
+    description: 'Pause a recurring event (it creates no new raids) or resume it.',
     category: 'Officers',
     parameters: {
       type: 'object',
@@ -889,17 +1251,110 @@ export class VintageCalendarDesk extends FASTElement {
   })
   async setActive(scheduleId: unknown, active: unknown): Promise<ElementResult<unknown>> {
     if (typeof scheduleId !== 'string' || typeof active !== 'boolean') {
-      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a schedule and on or off' });
+      return failure({
+        code: 'INVALID_PARAMETERS',
+        message: 'Give a recurring event and on or off',
+      });
     }
-    const name = this.schedules.find((s) => s.id === scheduleId)?.name ?? 'The schedule';
+    const name = this.schedules.find((s) => s.id === scheduleId)?.name ?? 'The recurring event';
     return this.change(
       'schedule-update',
       { scheduleId, active },
       active ? `${name} resumed` : `${name} paused; raids already created stay`,
+      active ? () => this.openRaids(scheduleId, `${name} resumed`) : undefined,
     );
   }
 
-  private async change(name: string, input: unknown, done: string) {
+  @command('vintage.schedule-delete', {
+    label: 'Delete a recurring event',
+    description:
+      'Preview deleting a recurring event; confirm to delete it. Cancels its upcoming raids; ' +
+      'past raids stay for history unless deletePastRaids is set.',
+    category: 'Officers',
+    parameters: {
+      type: 'object',
+      properties: {
+        scheduleId: { type: 'string' },
+        deletePastRaids: { type: 'boolean' },
+      },
+      required: ['scheduleId'],
+    },
+  })
+  async deleteSchedule(
+    scheduleId: unknown,
+    deletePastRaids?: unknown,
+  ): Promise<ElementResult<unknown>> {
+    if (typeof scheduleId !== 'string') {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a recurring event to delete' });
+    }
+    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
+    const schedule = this.schedules.find((s) => s.id === scheduleId);
+    this.busy = true;
+    try {
+      const raw = await getCommandClient().run<{
+        preview?: { raids?: number; pastRaids?: number };
+        confirmToken?: string;
+      }>('schedule-delete', { scheduleId });
+      const result = toElementResult(raw);
+      if (!result.success) {
+        this.say('error', describeError(result));
+        return result;
+      }
+      const token = raw.success ? raw.data?.confirmToken : undefined;
+      if (!token || !schedule) {
+        this.say('success', `${schedule?.name ?? 'Recurring event'} deleted`);
+        this.$emit('calendar-changed');
+        return result;
+      }
+      const raids = (raw.success ? raw.data?.preview?.raids : undefined) ?? 0;
+      const pastRaids = (raw.success ? raw.data?.preview?.pastRaids : undefined) ?? 0;
+      this.editing = null;
+      this.pending = {
+        kind: 'schedule',
+        schedule,
+        raids,
+        pastRaids,
+        deletePastRaids: deletePastRaids === true,
+      };
+      this.say('idle', '');
+      return result;
+    } finally {
+      this.busy = false;
+      if (this.pending) {
+        Updates.enqueue(() =>
+          this.shadowRoot?.querySelector<HTMLButtonElement>('.confirm button.danger')?.focus(),
+        );
+      }
+    }
+  }
+
+  @command('vintage.coordinator-repost', {
+    label: 'Replace a signup post',
+    description: 'Delete a raid’s signup post and have Vintage post a fresh one. Signups are kept.',
+    category: 'Officers',
+    parameters: {
+      type: 'object',
+      properties: { eventId: { type: 'string' } },
+      required: ['eventId'],
+    },
+  })
+  async repost(eventId: unknown): Promise<ElementResult<unknown>> {
+    const raid = this.bot.find((r) => r.eventId === eventId);
+    if (!raid) return failure({ code: 'COMMAND_DISABLED', message: 'That raid isn’t coming up' });
+    return this.change(
+      'coordinator-repost',
+      { eventId: raid.eventId },
+      `A fresh signup post for ${raid.name} goes out on the next check. Signups are kept`,
+    );
+  }
+
+  /** Runs a command; `then` can do a follow-up step and say something else on success. */
+  private async change(
+    name: string,
+    input: unknown,
+    done: string,
+    then?: (data: unknown) => Promise<string | undefined>,
+  ) {
     if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     this.busy = true;
     try {
@@ -908,12 +1363,26 @@ export class VintageCalendarDesk extends FASTElement {
         this.say('error', describeError(result));
         return result;
       }
-      this.say('success', done);
+      this.say('success', (await then?.(result.data)) ?? done);
       this.$emit('calendar-changed');
       return result;
     } finally {
       this.busy = false;
     }
+  }
+
+  /**
+   * Creates the raids a schedule's signup window already covers, as Discord's create and resume
+   * do, so they show without waiting for the coordinator. Undefined (keep the usual message) when
+   * there were none to create.
+   */
+  private async openRaids(scheduleId: string | undefined, lead: string) {
+    if (!scheduleId) return undefined;
+    const raw = await getCommandClient().run<{ created?: unknown[] }>('schedule-materialize', {
+      scheduleId,
+    });
+    const n = raw.success ? (raw.data?.created?.length ?? 0) : 0;
+    return n ? `${lead} with ${n} raid${n === 1 ? '' : 's'} on the calendar` : undefined;
   }
 
   private say(kind: 'idle' | 'error' | 'success', text: string): void {

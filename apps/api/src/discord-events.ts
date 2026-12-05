@@ -1,8 +1,8 @@
-// Events from Discord (#151; `/random raid` until then). Pure over ports, so Convex
+// Events from Discord (#151; `/vintage raid` until then). Pure over ports, so Convex
 // (convex/discord.ts) and the JTBD host run the same flow:
-//   /random event create …      → raid-create as the member; the coordinator then posts its card
-//   /random event pick-night …  → raid-night-poll as the member; the poll goes up in the signup channel
-//   /random event check-export … → raid-export-check as the member; a private summary, nothing recorded
+//   /vintage event create …      → raid-create as the member; the coordinator then posts its card
+//   /vintage event pick-night …  → raid-night-poll as the member; the poll goes up in the signup channel
+//   /vintage event check-export … → raid-export-check as the member; a private summary, nothing recorded
 // `kind` (default raid) and the optional tanks/healers/dps counts pass through. Times are typed in
 // the guild's clock and echoed back as Discord timestamps. Commands decide everything else (raid
 // leader tier, sizes per kind, time rules); this file only translates.
@@ -17,19 +17,27 @@ import {
   subcommandPath,
   TimestampStyle,
 } from '@vintage/discord-kit';
+import { featureOn } from '@vintage/features';
 import { type Caller, type CommandResult, tierAllows } from '@vintage/guild-kit';
 import { type WallClock, wallClock, zonedTime } from '@vintage/raids/commands';
 import {
   defaultRoleTargets,
+  dpsTargetOf,
   EVENT_KINDS,
   type EventKind,
   type ExportCheck,
+  FALLBACK_RAID_TIME,
+  FALLBACK_TIME_ZONE,
+  type GuildClock,
+  hasSplitDpsTargets,
   kindNoun,
   type RaidEvent,
   type RoleTargets,
+  resolveGuildClock,
   type Schedule,
   sizeLabel,
   targetsOf,
+  totalRoleTargets,
 } from '@vintage/raids/contract';
 import {
   commandOptions,
@@ -42,16 +50,20 @@ import {
 } from './discord-common';
 
 export const EVENT_GROUP = 'event';
-/** The guild's clock when no schedule names one; raid-night-poll uses the same default. */
-export const FALLBACK_TIME_ZONE = 'America/New_York';
+export { FALLBACK_RAID_TIME, FALLBACK_TIME_ZONE, type GuildClock };
 export const DEFAULT_RAID_HOURS = 3;
 export const DEFAULT_VOTE_HOURS = 24;
 
 const HOUR = 60 * 60 * 1000;
 
 export interface EventPorts extends MemberPorts {
-  /** Runs a command through the registry as this caller. */
-  run(caller: Caller, name: string, input: unknown): Promise<CommandResult<unknown>>;
+  /** Runs a command through the registry as this caller (with a confirm token for schedule-delete). */
+  run(
+    caller: Caller,
+    name: string,
+    input: unknown,
+    confirmToken?: string,
+  ): Promise<CommandResult<unknown>>;
   /** A raid was made: start a coordinator tick so its signup card goes up now. */
   afterChange(): Promise<void>;
   now(): number;
@@ -114,30 +126,15 @@ export async function guildTimeZone(ports: EventPorts, caller: Caller): Promise<
   return (await guildClock(ports, caller)).zone;
 }
 
-export interface GuildClock {
-  /** IANA zone, e.g. `America/New_York`. */
-  zone: string;
-  /** The guild's usual start time, `HH:MM` (24h). */
-  time: string;
-}
-
 /**
- * The guild's clock and usual raid time, from the same schedule `guildTimeZone` reads: the first
- * active schedule, else the first one, else the fallbacks (New York, 20:00).
+ * The guild's clock and usual raid time, resolved by raids' `resolveGuildClock`: the first
+ * active schedule, else the first one, else the fallbacks (Chicago, 20:00).
  */
 export async function guildClock(ports: EventPorts, caller: Caller): Promise<GuildClock> {
   const result = await ports.run(caller, 'schedule-list', { includeInactive: true });
   const schedules = result.success ? ((result.data as Schedule[] | undefined) ?? []) : [];
-  const schedule = schedules.find((s) => s.active) ?? schedules[0];
-  const time = schedule?.recurrence.time ?? '';
-  return {
-    zone: schedule?.recurrence.timeZone ?? FALLBACK_TIME_ZONE,
-    time: /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : FALLBACK_RAID_TIME,
-  };
+  return resolveGuildClock(schedules);
 }
-
-/** The start time the New event form picks when no schedule has one. */
-export const FALLBACK_RAID_TIME = '20:00';
 
 const durationMinutes = (values: OptionValues) =>
   Math.round((typeof values.hours === 'number' ? values.hours : DEFAULT_RAID_HOURS) * 60);
@@ -147,28 +144,46 @@ const kindFrom = (values: OptionValues): EventKind =>
   (EVENT_KINDS as readonly unknown[]).includes(values.kind) ? (values.kind as EventKind) : 'raid';
 
 /**
- * roleTargets when any of tanks, healers or dps was given. Tanks and healers left out come from
- * the kind's default; dps left out fills the rest, so `healers: 3` on a 10-player battleground
- * means 0/3/7. Undefined when none was given, so the command keeps the kind's default.
+ * roleTargets when any of tanks, healers, melee, ranged, or dps was given. Tanks and healers left
+ * out come from the kind's default; dps left out fills the rest, so `healers: 3` on a 10-player
+ * battleground means 0/3/7. Undefined when none was given, so the command keeps the kind's default.
  */
 export function roleTargetsFrom(values: OptionValues, kind: EventKind): RoleTargets | undefined {
   const given = (name: string) => (typeof values[name] === 'number' ? Number(values[name]) : null);
-  const [tanks, healers, dps] = [given('tanks'), given('healers'), given('dps')];
-  if (tanks === null && healers === null && dps === null) return undefined;
+  const [tanks, healers, melee, ranged, dps] = [
+    given('tanks'),
+    given('healers'),
+    given('melee'),
+    given('ranged'),
+    given('dps'),
+  ];
+  if (tanks === null && healers === null && melee === null && ranged === null && dps === null) {
+    return undefined;
+  }
   const size = typeof values.size === 'number' ? values.size : null;
   const base = defaultRoleTargets(kind, size);
   const tank = tanks ?? base.tank;
   const healer = healers ?? base.healer;
+  if (melee !== null || ranged !== null) {
+    const rest = size === null ? 0 : Math.max(0, size - tank - healer);
+    const m = melee ?? Math.max(0, rest - (ranged ?? 0));
+    const r = ranged ?? Math.max(0, rest - m);
+    return { tank, healer, melee: m, ranged: r };
+  }
   // An open event has no size to fill, so dps left out is just the default (0 for other).
-  const rest = size === null ? base.dps : Math.max(0, size - tank - healer);
+  const rest = size === null ? dpsTargetOf(base) : Math.max(0, size - tank - healer);
   return { tank, healer, dps: dps ?? rest };
 }
 
-/** The kind, and roleTargets only when the member set some. */
+/** The kind, access (`open` when requested), and roleTargets only when the member set some. */
 function kindInput(values: OptionValues) {
   const kind = kindFrom(values);
   const roleTargets = roleTargetsFrom(values, kind);
-  return { kind, ...(roleTargets ? { roleTargets } : {}) };
+  return {
+    kind,
+    ...(values.open === true ? { access: 'open' as const } : {}),
+    ...(roleTargets ? { roleTargets } : {}),
+  };
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -177,9 +192,17 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export const whatText = (e: Pick<RaidEvent, 'instance' | 'kind' | 'size'>) =>
   [e.instance, sizeLabel(e.kind, e.size)].filter(Boolean).join(', ');
 
-/** "1 tank · 1 healer · 3 DPS", or a note that anyone fills any slot. */
+/** "1 tank · 1 healer · 3 DPS" (or split melee/ranged), or a note that anyone fills any slot. */
 export function rolesText(targets: RoleTargets): string {
-  if (targets.tank + targets.healer + targets.dps === 0) return 'any roles';
+  if (totalRoleTargets(targets) === 0) return 'any roles';
+  if (hasSplitDpsTargets(targets)) {
+    return [
+      plural(targets.tank, 'tank', 'tanks'),
+      plural(targets.healer, 'healer', 'healers'),
+      `${targets.melee} melee`,
+      `${targets.ranged} ranged`,
+    ].join(' · ');
+  }
   return [
     plural(targets.tank, 'tank', 'tanks'),
     plural(targets.healer, 'healer', 'healers'),
@@ -261,7 +284,7 @@ async function pickNight(ports: EventPorts, caller: Caller, values: OptionValues
   );
 }
 
-// ── /random event check-export ────────────────────────────────────────────────────────────────
+// ── /vintage event check-export ────────────────────────────────────────────────────────────────
 
 const NEEDS_LEADER_CHECK =
   'Checking a raid export needs the Raid Leader rank or higher. Ask a raid leader or officer.';
@@ -385,7 +408,7 @@ const suggestionName = (event: RaidEvent, zone: string) =>
     minute: '2-digit',
   }).format(event.startsAt)}`;
 
-/** Suggestions for `event:` in `/random event check-export`: last week's raids, latest first, then tomorrow's. */
+/** Suggestions for `event:` in `/vintage event check-export`: last week's raids, latest first, then tomorrow's. */
 export async function handleEventAutocomplete(
   interaction: Interaction,
   ports: EventAutocompletePorts,
@@ -428,20 +451,25 @@ export async function handleEventAutocomplete(
 const isEventGroup = (interaction: Interaction) =>
   interaction.data?.name === SLASH_COMMAND && subcommandPath(interaction)[0] === EVENT_GROUP;
 
-/** Is this `/random event …`? */
+/** Is this `/vintage event …`? */
 export function isEventInteraction(interaction: Interaction): boolean {
   return interaction.type === InteractionType.APPLICATION_COMMAND && isEventGroup(interaction);
 }
+
+/** What pick-night answers while Polls are off. */
+export const PICK_NIGHT_OFF = 'Polls are turned off for now, so pick-night is too.';
 
 export async function handleEventInteraction(
   interaction: Interaction,
   ports: EventPorts,
 ): Promise<InteractionResponse | null> {
   if (!isEventInteraction(interaction)) return null;
+  const [, sub] = subcommandPath(interaction);
+  // Polls are off (`@vintage/features`), and pick-night is a poll.
+  if (sub === 'pick-night' && !featureOn('polls')) return ephemeral(PICK_NIGHT_OFF);
   const who = await discordCaller(interaction, ports, 'raids');
   if ('refusal' in who) return who.refusal;
   const values = commandOptions(interaction);
-  const [, sub] = subcommandPath(interaction);
   if (sub === 'create') return create(ports, who.caller, values);
   if (sub === 'pick-night') return pickNight(ports, who.caller, values);
   if (sub === 'check-export') return checkExport(ports, who.caller, values);

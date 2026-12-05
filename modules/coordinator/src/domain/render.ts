@@ -1,11 +1,34 @@
 // Discord messages the coordinator sends. Pure: data in, discord-kit MessageData out. Times use
 // Discord timestamp markup so everyone sees their own local time (PLAN §6.2).
 import { BENCH_MAX, type BenchReason, encodeBridge } from '@vintage/bridge-format';
-import { type CompResult, compRoleOf, solveComp } from '@vintage/comp-solver';
-import { discordTimestamp, type MessageData, TimestampStyle } from '@vintage/discord-kit';
-import { compSize, eventTemplate, RANK_PRIORITY, type Signup } from '@vintage/raids/contract';
+import { type CompResult, compRoleOf } from '@vintage/comp-solver';
+import {
+  actionRow,
+  ButtonStyle,
+  button,
+  ComponentType,
+  discordTimestamp,
+  type MessageData,
+  TimestampStyle,
+} from '@vintage/discord-kit';
+import {
+  competingGoingSignups,
+  describeOverSizeGroups,
+  hasRosterDecision,
+  localGroupOf,
+  overSizeGroups,
+  PARTY_SIZE,
+  type RaidEvent,
+  rosteredSignups,
+  rosterRoleOf,
+  rosterSpecOf,
+  type Signup,
+  signupsInSubRaid,
+  solveEventComp,
+} from '@vintage/raids/contract';
+import { TENTATIVE_CHECK_PREFIX } from '../contract';
 import type { TickEvent, TickMember } from '../store';
-import { countOf, eventTitle, noun } from './kind-words';
+import { countOf, eventTitle, noun, subRaidTitle } from './kind-words';
 import type { NoteInput, NoteLabel } from './notes';
 
 /** Discord's message content limit. */
@@ -18,8 +41,8 @@ const mention = (m: TickMember) => `<@${m.discordId}>`;
 
 const GOING = new Set(['accepted', 'late']);
 
-/** Going and inside the raid size (not waiting in the queue). */
-const inRaid = (s: Signup) => GOING.has(s.status) && !s.queued;
+/** Going and not explicitly placed on Standby by a leader. */
+const inRaid = (s: Signup) => GOING.has(s.status) && s.roster !== 'benched';
 
 type CompRoleName = 'tank' | 'healer' | 'dps';
 
@@ -30,29 +53,14 @@ export function roleCounters(signups: Signup[]): string {
   return `Tanks ${n('tank')} · Healers ${n('healer')} · DPS ${n('dps')}`;
 }
 
-/** The comp for a raid's signups, ranked like comp-suggest. */
-export function compFor(tick: TickEvent, members: TickMember[]): CompResult {
-  const rank = new Map(members.map((m) => [m.memberId, m.rank]));
-  return solveComp({
-    // An open event (no size) plays everyone going; nobody sits for size.
-    raidSize: compSize(tick.event, tick.signups.filter((s) => s.status !== 'declined').length),
-    // The kind's targets, and raid buffs only for raids.
-    template: eventTemplate(tick.event),
-    signups: tick.signups.map((s) => {
-      const r = rank.get(s.memberId);
-      return {
-        id: s.id,
-        name: s.characterName,
-        class: s.class,
-        spec: s.spec,
-        role: s.role,
-        // Queued people only play if nobody ahead of them fits.
-        status: s.queued ? 'bench' : s.status,
-        priority: r ? RANK_PRIORITY[r] : 0,
-        signedUpAt: s.signedUpAt,
-      };
-    }),
-  });
+/** The comp for a raid's signups, ranked like comp-suggest (going-only by default). */
+export function compFor(
+  tick: TickEvent,
+  members: TickMember[],
+  { goingOnly = true }: { goingOnly?: boolean } = {},
+): CompResult {
+  const ranks = new Map(members.map((m) => [m.memberId, m.rank]));
+  return solveEventComp(tick.event, tick.signups, ranks, { goingOnly });
 }
 
 const gapLine = (comp: CompResult) =>
@@ -71,14 +79,81 @@ export function hashJson(value: unknown): string {
   return (h >>> 0).toString(36);
 }
 
-/** Channel reminder that pings only the people who haven't answered. */
-export function renderReminder(tick: TickEvent, waiting: TickMember[]): MessageData {
+/**
+ * Channel reminder: pings only the people who haven't answered, as a reply to the signup post so
+ * Discord shows the post above it and one click jumps there.
+ */
+export function renderReminder(
+  tick: TickEvent,
+  waiting: TickMember[],
+  post: { channelId: string; messageId: string | null },
+): MessageData {
+  const head = `**${eventTitle(tick.event)}** starts ${when(tick.event.startsAt)}.`;
+  const foot = 'Answer on the signup post.';
   const names = waiting.map(mention).join(' ');
-  const content = `**${eventTitle(tick.event)}** starts ${when(tick.event.startsAt)}. Still waiting on: ${names}\nAnswer on the signup post above.`;
   return {
-    content: content.slice(0, MAX_CONTENT),
-    allowed_mentions: { users: waiting.map((m) => m.discordId) },
+    content: fit(`${head} Still waiting on: ${names}\n${foot}`, foot),
+    allowed_mentions: { users: waiting.map((m) => m.discordId), replied_user: false },
+    ...(post.messageId
+      ? {
+          message_reference: {
+            message_id: post.messageId,
+            channel_id: post.channelId,
+            fail_if_not_exists: false,
+          },
+        }
+      : {}),
   };
+}
+
+/** How many names a log line lists before "and N more". */
+const LOG_NAMES = 30;
+
+/** "Bram, Cade and Pip", or "… and 12 more" past `LOG_NAMES`. */
+function nameList(names: string[]): string {
+  if (names.length <= 1) return names.join('');
+  if (names.length > LOG_NAMES) {
+    return `${names.slice(0, LOG_NAMES).join(', ')} and ${names.length - LOG_NAMES} more`;
+  }
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/**
+ * The log's note for a sent reminder: who it pinged and where. "Pinged Bram and Cade in
+ * #raid-signups, as a reply to the signup post." A channel Discord wouldn't name reads as "the
+ * signup channel".
+ */
+export function reminderDetail(
+  waiting: TickMember[],
+  channelName: string | null,
+  replied: boolean,
+): string {
+  const where = channelName ? `#${channelName}` : 'the signup channel';
+  const names = nameList(waiting.map((m) => m.displayName));
+  return `Pinged ${names} in ${where}${replied ? ', as a reply to the signup post' : ''}.`;
+}
+
+/** The log's note for a reminder DM: who got it, and whether it links to the signup post. */
+export function dmDetail(member: TickMember, linked: boolean): string {
+  return `Sent to ${member.displayName} ${linked ? 'with' : 'without'} a link to the signup post.`;
+}
+
+/** The log's note for a reminder taken down: which one, and why. */
+export function tidyDetail(
+  reminder: { rule: string },
+  replacedBy: { rule: string } | null,
+): string {
+  const hours = (rule: string) => /^remind-(\d+)h$/.exec(rule)?.[1] ?? '?';
+  const which = `the ${hours(reminder.rule)}h reminder`;
+  return replacedBy
+    ? `Deleted ${which} because the ${hours(replacedBy.rule)}h one went out.`
+    : `Deleted ${which} because signups closed.`;
+}
+
+/** Trim to Discord's limit, keeping the closing line. */
+function fit(content: string, foot: string): string {
+  if (content.length <= MAX_CONTENT) return content;
+  return `${content.slice(0, MAX_CONTENT - foot.length - 2)}…\n${foot}`;
 }
 
 /** Tells someone from the queue that a spot opened and they're in. */
@@ -117,6 +192,53 @@ export function renderDm(
   };
 }
 
+/**
+ * The tentative-check DM (`tentativeCheck`): sent once the leads have the party draft, with three
+ * buttons that answer for the member (apps/api/src/discord-tentative.ts).
+ */
+export function renderTentativeCheck(
+  tick: TickEvent,
+  member: TickMember,
+  signup: Pick<Signup, 'characterName'>,
+): MessageData {
+  const id = (answer: string) => `${TENTATIVE_CHECK_PREFIX}:${tick.event.id}:${answer}`;
+  return {
+    content:
+      `Hi ${member.displayName}, you're Tentative on ${signup.characterName} for ` +
+      `**${eventTitle(tick.event)}** ${when(tick.event.startsAt)}. The raid leaders are setting ` +
+      'the groups now. Can you make it?\n' +
+      '-# You can turn these DMs off in your profile on the guild site.',
+    allowed_mentions: { parse: [] },
+    components: [
+      actionRow(
+        button(id('yes'), 'I can make it', ButtonStyle.SUCCESS),
+        button(id('no'), "I can't make it", ButtonStyle.DANGER),
+        button(id('unsure'), "Still don't know", ButtonStyle.SECONDARY),
+      ),
+    ],
+  };
+}
+
+/**
+ * A DM marked as a test from the Bot tab (`coordinator-test-dm`), with its buttons turned off so
+ * clicking one can't answer for the member.
+ */
+export function asTestDm(message: MessageData): MessageData {
+  return {
+    ...message,
+    content: `-# Test from the Bot tab\n${message.content ?? ''}`,
+    ...(message.components
+      ? {
+          components: message.components.map((row) =>
+            row.type === ComponentType.ACTION_ROW
+              ? { ...row, components: row.components.map((c) => ({ ...c, disabled: true })) }
+              : row,
+          ),
+        }
+      : {}),
+  };
+}
+
 /** Officer digest: confirmed count, comp gaps, and who hasn't answered. */
 /** The signups' notes as note-triage input, keyed by signup id. */
 export function digestNotes(tick: TickEvent): NoteInput[] {
@@ -130,6 +252,54 @@ export function digestNotes(tick: TickEvent): NoteInput[] {
  * offers to swap characters or roles get their own line; every other note reads as before. Without
  * labels (no key, paused, failed, unsure) the digest is exactly the old one.
  */
+const FLEX_VERB: Record<string, string> = {
+  tank: 'tank',
+  healer: 'heal',
+  melee: 'melee',
+  ranged: 'ranged',
+};
+
+function flexGapHints(comp: CompResult, signups: readonly Signup[]): string[] {
+  const hints: string[] = [];
+  const gapRoles = new Set<Signup['role']>();
+  for (const g of comp.gaps) {
+    if (g.kind !== 'role' || g.role === 'dps') continue;
+    gapRoles.add(g.role);
+  }
+  for (const role of gapRoles) {
+    const names = signups
+      .filter((s) => s.status !== 'declined' && s.role !== role && s.alsoRoles.includes(role))
+      .map((s) => s.characterName)
+      .sort((a, b) => a.localeCompare(b));
+    if (names.length) hints.push(`Can also ${FLEX_VERB[role] ?? role}: ${names.join(', ')}.`);
+  }
+  return hints;
+}
+
+function digestGapLine(comp: CompResult, signups: readonly Signup[]): string {
+  const base = gapLine(comp);
+  if (!comp.gaps.length) return base;
+  const hints = flexGapHints(comp, signups);
+  return hints.length ? `${base}. ${hints.join(' ')}` : base;
+}
+
+function formatWaitingLine(tick: TickEvent, waiting: TickMember[]): string {
+  if (!waiting.length) return 'Everyone expected has answered.';
+  const lateByMember = new Map((tick.usuallyLate ?? []).map((u) => [u.memberId, u.lateMinutes]));
+  const names = waiting.map((m) => {
+    const mins = lateByMember.get(m.memberId);
+    return mins ? `${m.displayName} (usually ${mins}m late)` : m.displayName;
+  });
+  return `Not answered (${waiting.length}): ${names.join(', ')}`;
+}
+
+function formatAbsentLine(tick: TickEvent): string | null {
+  const away = tick.away ?? [];
+  if (!away.length) return null;
+  const names = away.map((a) => (a.reason ? `${a.displayName} (${a.reason})` : a.displayName));
+  return `Absent (${away.length}): ${names.join(', ')}`;
+}
+
 export function renderDigest(
   tick: TickEvent,
   members: TickMember[],
@@ -137,9 +307,8 @@ export function renderDigest(
   labels: Map<string, NoteLabel> | null = null,
 ): MessageData {
   const comp = compFor(tick, members);
-  const waitingLine = waiting.length
-    ? `Not answered (${waiting.length}): ${waiting.map((m) => m.displayName).join(', ')}`
-    : 'Everyone expected has answered.';
+  const waitingLine = formatWaitingLine(tick, waiting);
+  const absentLine = formatAbsentLine(tick);
   const label = (s: Signup) => labels?.get(s.id);
   const flagged = tick.signups.filter((s) => s.note && label(s)?.needsOfficer);
   const swaps = tick.signups.filter(
@@ -153,9 +322,11 @@ export function renderDigest(
   const withReasons = (status: Signup['status'], title: string) => {
     const people = tick.signups.filter((s) => s.status === status);
     if (!people.length) return null;
-    const names = people.map((s) =>
-      s.note && !lifted.has(s.id) ? `${s.characterName} (${s.note})` : s.characterName,
-    );
+    const names = people.map((s) => {
+      const mins = status === 'late' && s.lateMinutes ? ` ${s.lateMinutes}m` : '';
+      const note = s.note && !lifted.has(s.id) ? ` (${s.note})` : '';
+      return `${s.characterName}${mins}${note}`;
+    });
     return `${title} (${people.length}): ${names.join(', ')}`;
   };
   const queued = tick.signups.filter((s) => s.queued).length;
@@ -164,13 +335,14 @@ export function renderDigest(
       `**${eventTitle(tick.event)}** ${when(tick.event.startsAt)}`,
       `${countOf(comp.counts.confirmed, tick.event)} confirmed · ${roleCounters(tick.signups)}` +
         `${queued ? ` · ${queued} queued` : ''}`,
-      gapLine(comp),
+      digestGapLine(comp, tick.signups),
       listed('**Needs an officer**', flagged),
       listed('Offers to swap', swaps),
       withReasons('late', 'Late'),
       withReasons('tentative', 'Tentative'),
       withReasons('bench', 'Bench'),
       waitingLine,
+      absentLine,
     ]
       .filter((line): line is string => line !== null)
       .join('\n')
@@ -180,16 +352,30 @@ export function renderDigest(
 }
 
 /**
- * Who's in: the leader's roster when they set one (rostered signups), otherwise the comp
- * solver's pick from the signups.
+ * Who's in and who's on Standby, using `compFor` (`goingOnly: true`): leader-rostered players get
+ * top priority (100), leader-benched and Standby players stay on Standby, and `pending` going
+ * signups fill remaining seats by comp and rank.
  */
 export function finalRoster(
   tick: TickEvent,
   members: TickMember[],
 ): { going: Signup[]; bench: Signup[] } {
-  const rostered = tick.signups.filter((s) => s.roster === 'rostered');
-  if (rostered.length) {
-    return { going: rostered, bench: tick.signups.filter((s) => s.roster === 'benched') };
+  const rostered = tick.signups.filter((s) => s.roster === 'rostered' && s.status !== 'declined');
+  const approved = tick.event.rosterApprovedAt !== null;
+  const fullByRoster = tick.event.size !== null && rostered.length >= tick.event.size;
+  // Once leaders approved the roster (with materialized rostered seats), explicitly filled or
+  // exceeded the cap, or rostered everyone going, keep every non-declined rostered seat even if it
+  // exceeds event.size so shrinking a raid never silently unseats anyone.
+  if (hasRosterDecision(tick.event, tick.signups)) {
+    return {
+      going: rostered,
+      bench: tick.signups.filter(
+        (s) =>
+          s.roster === 'benched' ||
+          (s.roster === 'pending' && s.status === 'bench') ||
+          ((approved || fullByRoster) && s.roster === 'pending' && GOING.has(s.status)),
+      ),
+    };
   }
   const comp = compFor(tick, members);
   const byId = new Map(tick.signups.map((s) => [s.id, s]));
@@ -201,32 +387,206 @@ export function finalRoster(
 }
 
 /**
- * Why a bench signup sits out: they answered Standby, they wait in the queue, or the leader (or
- * the comp, for size) benched them.
+ * Going and Standby for the public signup card and private replies: a sign-up has no cap until an
+ * officer reviews and approves the roster. Before `finalRoster`'s real decision applies (an
+ * officer has rostered, approved, or filled the raid), nobody sits out for capacity alone here —
+ * only a self-selected Standby (`status: 'bench'`) or an explicit leader bench
+ * (`roster: 'benched'`) does. Once a real decision applies, this matches `finalRoster` exactly
+ * (2026-11-27, reversing signup-improvements row 23's capacity-based card Standby).
  */
-export function benchReason(s: Signup): BenchReason {
-  if (s.status === 'bench') return 'standby';
-  return s.queued && s.roster !== 'benched' ? 'queued' : 'benched';
+export function visibleRoster(
+  tick: TickEvent,
+  members: TickMember[],
+): { going: Signup[]; bench: Signup[] } {
+  if (hasRosterDecision(tick.event, tick.signups)) return finalRoster(tick, members);
+  const bench = tick.signups.filter(
+    (s) => s.roster === 'benched' || (s.roster === 'pending' && s.status === 'bench'),
+  );
+  const benchIds = new Set(bench.map((s) => s.id));
+  const going = tick.signups.filter((s) => GOING.has(s.status) && !benchIds.has(s.id));
+  return { going, bench };
 }
 
 /**
- * The addon import string (libs/bridge-format) for a raid: who goes by the comp, with their
- * groups, and the bench the leader can fill in from. Shared by the officer-channel post and
- * `addon-import-get`, so both give the same string. `withBench: false` leaves the bench out, for a
- * post that would otherwise be too long.
+ * Going signups (`accepted` / `late`) that `finalRoster` placed on Standby before officer
+ * approval. Excludes voluntary Standby (`status: 'bench'`) and leader-benched (`roster: 'benched'`).
+ */
+export function recommendedSitsFromBench(
+  event: Pick<RaidEvent, 'rosterApprovedAt'>,
+  bench: readonly Signup[],
+): Signup[] {
+  if (event.rosterApprovedAt !== null) return [];
+  return bench.filter((s) => s.roster === 'pending' && GOING.has(s.status));
+}
+
+/**
+ * Leads-channel notice at lock when an unapproved event has more Going signups than seats:
+ * the public final roster is held until an officer reviews and approves the recommendation.
+ */
+export function renderOvercapApprovalNotice(tick: TickEvent, members: TickMember[]): MessageData {
+  const { bench } = finalRoster(tick, members);
+  const recSit = recommendedSitsFromBench(tick.event, bench);
+  const goingTotal = competingGoingSignups(tick.signups).length;
+  const sitNames = recSit.map((s) => `**${s.characterName}**`).join(', ');
+  const sitLine = sitNames ? ` Recommended to sit: ${sitNames}.` : '';
+  return {
+    content: (
+      `**${eventTitle(tick.event)}** locked with **${goingTotal} going** for **${tick.event.size} seats**. ` +
+      `The public final roster is held so no one is sat without officer approval.${sitLine} ` +
+      'Review the party draft and click **Approve and post**, or adjust in the quarters.'
+    ).slice(0, MAX_CONTENT),
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/**
+ * Leads-channel notice when a raid reaches its lock time with no approved roster. The bot leaves
+ * signups open and posts nothing final until a raid leader or officer approves the party draft.
+ */
+export function renderApprovalHoldNotice(tick: TickEvent, members: TickMember[]): MessageData {
+  const { event } = tick;
+  const { going, bench } = finalRoster(tick, members);
+  const seated = Math.max(rosteredSignups(tick.signups).length, going.length);
+  let next = '';
+  if (event.size !== null && seated > event.size) {
+    const over = seated - event.size;
+    next = ` ${seated} are seated for ${event.size} seats, so move ${over} to Standby first.`;
+  } else {
+    const sits = recommendedSitsFromBench(event, bench).map((s) => `**${s.characterName}**`);
+    if (sits.length) next = ` Recommended to sit: ${sits.join(', ')}.`;
+  }
+  return {
+    content: (
+      `**${eventTitle(event)}** is at its lock time without an approved roster. Signups stay open ` +
+      'and nothing goes out to the raid until a raid leader or officer clicks **Approve and post** ' +
+      `on the party draft.${next}`
+    ).slice(0, MAX_CONTENT),
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/** "restoration" → "Restoration", "feral-tank" → "Feral (tank)". */
+function specWords(spec: string): string {
+  const name = spec
+    .replace(/-tank$/, '')
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+  return spec.endsWith('-tank') ? `${name} (tank)` : name;
+}
+
+/**
+ * Ops-channel notice when a seated player's own spec change took them off the roster (#412):
+ * who, from and to which spec, the group they left, and that they're back in Unassigned.
+ */
+export function renderSpecUnseatNotice(tick: TickEvent, signup: Signup): MessageData {
+  const change = signup.specUnseat;
+  const from = change ? specWords(change.from) : 'their spec';
+  const to = specWords(change?.to ?? signup.spec);
+  const left = change?.group ? ` (was in Group ${change.group})` : '';
+  return {
+    content: (
+      `**${signup.characterName}** changed their spec from ${from} to ${to} for ` +
+      `**${eventTitle(tick.event)}**, ${when(tick.event.startsAt)}, and is off the roster${left}. ` +
+      "They're back in Unassigned until a raid leader places them again."
+    ).slice(0, MAX_CONTENT),
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/**
+ * Signup-channel notice when a raid's type changed, converted, or split (#418): what it is now,
+ * for everyone in the channel, with no pings.
+ */
+export function renderRaidTypeChangeNotice(tick: TickEvent): MessageData {
+  const change = tick.event.raidTypeChange ?? {
+    name: tick.event.instance,
+    size: tick.event.size ?? 0,
+    raidsCount: 1,
+  };
+  const what =
+    change.raidsCount > 1
+      ? `split into ${change.raidsCount} × ${change.name}, ${change.size}-player`
+      : `now ${change.name}, ${change.size}-player`;
+  return {
+    content: `**${eventTitle(tick.event)}** is ${what}.`.slice(0, MAX_CONTENT),
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/**
+ * Leads-channel notice at lock when explicitly seated players exceed `event.size`:
+ * the public final roster is held until seated count fits the cap.
+ */
+export function renderOvercommittedNotice(tick: TickEvent, members: TickMember[]): MessageData {
+  const explicitSeated = rosteredSignups(tick.signups).length;
+  const seated = Math.max(explicitSeated, finalRoster(tick, members).going.length);
+  const overGroups = overSizeGroups(tick.signups);
+  const reasons: string[] = [];
+  if (tick.event.size !== null && seated > tick.event.size) {
+    const over = seated - tick.event.size;
+    const word = over === 1 ? 'player' : 'players';
+    reasons.push(
+      `${over} seated ${word} ${over === 1 ? 'is' : 'are'} moved to Standby (or the event size is increased)`,
+    );
+  }
+  if (overGroups.length > 0) {
+    reasons.push(
+      `every party group has ${PARTY_SIZE} or fewer (${describeOverSizeGroups(overGroups)})`,
+    );
+  }
+  const size = tick.event.size ?? seated;
+  return {
+    content: (
+      `**${eventTitle(tick.event)}** locked with **${seated} seated** for **${size} seats**. ` +
+      `The public final roster is held until ${reasons.join(', and ') || 'the roster fits'}.`
+    ).slice(0, MAX_CONTENT),
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/**
+ * Why a bench signup sits out: they answered Standby (or were put on Standby by rank), or the
+ * leader / comp benched them. Keeps v1 bridge-format names (`standby` | `benched`).
+ */
+export function benchReason(s: Signup): BenchReason {
+  if (s.status === 'bench') return 'standby';
+  return 'benched';
+}
+
+/**
+ * The addon import string (libs/bridge-format) for a raid, or for one sub-raid (#418): who goes
+ * by the comp, with their groups renumbered from 1 within that sub-raid, and the bench the leader
+ * can fill in from (shared across sub-raids: Standby isn't assigned to one yet). Shared by the
+ * officer-channel post and `addon-import-get`, so both give the same string. `withBench: false`
+ * leaves the bench out, for a post that would otherwise be too long.
  */
 export function buildImportString(
   tick: TickEvent,
   members: TickMember[],
   guildId: string,
   now: number,
-  { withBench = true }: { withBench?: boolean } = {},
+  { withBench = true, subRaid = null }: { withBench?: boolean; subRaid?: number | null } = {},
 ): { characters: number; encoded: ReturnType<typeof encodeBridge> } {
-  const { going, bench } = finalRoster(tick, members);
+  const { going: allGoing, bench } = finalRoster(tick, members);
+  const { subRaidCount } = tick.event;
+  const going =
+    subRaid !== null && subRaidCount
+      ? signupsInSubRaid(allGoing, tick.event.size ?? 0, subRaidCount, subRaid)
+      : allGoing;
   const groups = new Map<number, string[]>();
   for (const s of going) {
-    if (s.group !== null) groups.set(s.group, [...(groups.get(s.group) ?? []), s.characterId]);
+    if (s.group === null) continue;
+    const g =
+      subRaid !== null && subRaidCount
+        ? localGroupOf(s.group, tick.event.size ?? 0, subRaidCount)
+        : s.group;
+    groups.set(g, [...(groups.get(g) ?? []), s.characterId]);
   }
+  const title =
+    subRaid !== null && subRaidCount
+      ? `${tick.event.name} (${subRaidTitle(tick.event, subRaid)})`
+      : tick.event.name;
   const encoded = encodeBridge({
     v: 1,
     kind: 'raid-import',
@@ -234,15 +594,16 @@ export function buildImportString(
     generatedAt: Math.floor(now / 1000),
     raid: {
       eventId: tick.event.id,
-      title: tick.event.name,
+      title,
       startsAt: Math.floor(tick.event.startsAt / 1000),
     },
+    // The roster plays a leader's roster spec and role when set (#411).
     roster: going.map((s) => ({
       characterId: s.characterId,
       name: s.characterName,
       class: s.class,
-      spec: s.spec,
-      role: s.role,
+      spec: rosterSpecOf(s),
+      role: rosterRoleOf(s),
     })),
     // In pick order; past the cap, the last ones are left out rather than failing the import.
     bench: (withBench ? bench.slice(0, BENCH_MAX) : []).map((s) => ({
@@ -266,15 +627,20 @@ export function buildImportString(
   return { characters: going.length, encoded };
 }
 
-/** The addon import string as the officer-channel message. */
+/** The addon import string as the officer-channel message, or for one sub-raid of a split raid (#418). */
 export function renderImportString(
   tick: TickEvent,
   members: TickMember[],
   guildId: string,
   now: number,
+  subRaid: number | null = null,
 ): MessageData {
-  const { characters, encoded } = buildImportString(tick, members, guildId, now);
-  const header = `Addon import for **${tick.event.name}** (${characters} characters). Paste it into the Vintage addon:`;
+  const { characters, encoded } = buildImportString(tick, members, guildId, now, { subRaid });
+  const label =
+    subRaid !== null && tick.event.subRaidCount
+      ? `**${tick.event.name}**, ${subRaidTitle(tick.event, subRaid)}`
+      : `**${tick.event.name}**`;
+  const header = `Addon import for ${label} (${characters} characters). Paste it into the Vintage addon:`;
   if (!encoded.ok) {
     return {
       content: `${header}\nCould not build it: ${encoded.error.message}`,
@@ -285,7 +651,10 @@ export function renderImportString(
   const content = header + block(encoded.value);
   if (content.length <= MAX_CONTENT) return { content, allowed_mentions: { parse: [] } };
   // The bench goes first: a string without it still forms the raid.
-  const lean = buildImportString(tick, members, guildId, now, { withBench: false }).encoded;
+  const lean = buildImportString(tick, members, guildId, now, {
+    withBench: false,
+    subRaid,
+  }).encoded;
   const leanContent = lean.ok
     ? `${header}${block(lean.value)}\nThe bench is left out to fit; the website's import string has it.`
     : '';
@@ -305,6 +674,15 @@ export function renderFailure(tick: TickEvent, rule: string, error: string): Mes
         0,
         MAX_CONTENT,
       ),
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/** Ops-channel alert for a coordinator step that isn't tied to a TickEvent (e.g. materialize, raid-night). */
+export function renderStepFailure(step: string, error: string, subject?: string): MessageData {
+  const target = subject ? ` for ${subject}` : '';
+  return {
+    content: `Coordinator could not do \`${step}\`${target}: ${error}`.slice(0, MAX_CONTENT),
     allowed_mentions: { parse: [] },
   };
 }

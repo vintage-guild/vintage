@@ -3,9 +3,11 @@ import { DEFAULT_TIMINGS, type RaidEvent, type Signup } from '@vintage/raids/con
 import type { WowClass } from '@vintage/wow-data';
 import { describe, expect, it } from 'vitest';
 import {
-  COLUMN_CAP,
   emoji,
+  fitLines,
   renderFinalRoster,
+  renderPartyDraft,
+  renderPartyPost,
   renderRosterReply,
   renderSignupPost,
 } from '../src/domain/card';
@@ -19,6 +21,7 @@ const event: RaidEvent = {
   name: 'Raid night',
   instance: 'Molten Core',
   kind: 'raid',
+  access: 'guild',
   size: 40,
   startsAt: Date.UTC(2026, 9, 29, 0),
   durationMinutes: 180,
@@ -26,6 +29,8 @@ const event: RaidEvent = {
   roleTargets: null,
   lootMethodId: null,
   notes: null,
+  rosterApprovedAt: null,
+  rosterApprovedBy: null,
   configVersion: 1,
 };
 
@@ -55,10 +60,13 @@ function fullRaid(): TickEvent {
       class: cls,
       spec,
       role,
+      alsoRoles: [],
       status,
+      lateMinutes: null,
       note: status === 'tentative' ? 'might have to work late tonight' : null,
       signedUpAt: i,
       updatedAt: i,
+      updatedBy: null,
       roster: 'pending',
       group: null,
       queued: i >= 40 && i < 45,
@@ -68,12 +76,17 @@ function fullRaid(): TickEvent {
   return { event, timings: DEFAULT_TIMINGS, signups };
 }
 
-/** Discord's embed limits: 25 fields, 1024 per field value, 256 per title, 6000 in total. */
+/** Discord's embed limits: 25 fields, 1024 per field value, 256 per title, 6000 in total, no split emoji. */
 function expectWithinLimits(message: MessageData) {
   for (const e of message.embeds ?? []) {
     const fields = e.fields ?? [];
     expect(fields.length).toBeLessThanOrEqual(EMBED_LIMITS.fields);
-    for (const f of fields) expect(f.value.length).toBeLessThanOrEqual(EMBED_LIMITS.fieldValue);
+    for (const f of fields) {
+      expect(f.value.trim().length).toBeGreaterThan(0);
+      expect(f.value.length).toBeLessThanOrEqual(EMBED_LIMITS.fieldValue);
+      // Never slice mid-emoji token like "<:spec_warrior_prot"
+      expect(f.value).not.toMatch(/<:[^>]*$/);
+    }
     expect((e.title ?? '').length).toBeLessThanOrEqual(EMBED_LIMITS.title);
     const total =
       (e.title ?? '').length +
@@ -85,60 +98,365 @@ function expectWithinLimits(message: MessageData) {
 }
 
 describe('raid cards', () => {
-  it('a full 40-person card stays inside Discord limits and keeps its height', () => {
-    const message = renderSignupPost(fullRaid(), []);
+  it('a 40-person card with long names, late/recruit marks, and absent players stays within Discord limits without leaking tentative reasons', () => {
+    const base = fullRaid();
+    // Worst-case long first+last names, late minutes, tentative reasons, and absent players.
+    const statusFor = (i: number): Signup['status'] => {
+      if (i >= 46) return 'tentative';
+      if (i >= 40) return 'bench';
+      return i % 5 === 0 ? 'late' : 'accepted';
+    };
+    const signups = [
+      ...base.signups.map((s, i) => {
+        const status = statusFor(i);
+        return {
+          ...s,
+          characterName: `Thalassian Longsurname${String(i).padStart(2, '0')}`,
+          status,
+          lateMinutes: status === 'late' ? (15 as const) : null,
+          note: status === 'tentative' ? 'might be stuck in traffic after work' : null,
+        };
+      }),
+      ...Array.from({ length: 10 }, (_, i) => ({
+        ...base.signups[0]!,
+        id: `abs${i}`,
+        memberId: `am${i}`,
+        characterId: `ac${i}`,
+        characterName: `Absent Raider${String(i).padStart(2, '0')}`,
+        status: 'declined' as const,
+        note: 'private reason',
+      })),
+    ];
+    const members = signups.map((s, i) => ({
+      memberId: s.memberId,
+      discordId: `200000000000000${String(i).padStart(3, '0')}`,
+      displayName: s.characterName,
+      rank: (i % 4 === 0 ? 'recruit' : 'raider') as 'recruit' | 'raider',
+      dmOptOut: false,
+    }));
+    const message = renderSignupPost({ ...base, signups }, members, {
+      siteUrl: 'https://vintage.guild',
+    });
     expectWithinLimits(message);
-    const [tanks, healers, dps] = (message.embeds![0] as Embed).fields!;
-    // Three columns, each capped, so the card height doesn't grow with the raid.
-    for (const column of [tanks, healers, dps]) {
-      expect(column!.inline).toBe(true);
-      expect(column!.value.split('\n').length).toBeLessThanOrEqual(COLUMN_CAP + 1);
-    }
-    expect(dps!.value).toMatch(/\+\d+ more…$/);
-    expect(buttonLabels(message)).toEqual([
-      'Accept',
-      'Late',
-      'Tentative',
-      'Standby',
-      'Decline',
-      'Roster',
-    ]);
+    const fields = (message.embeds![0] as Embed).fields!;
+    // 2x2 role columns + 2 inline spacers = 6 inline fields.
+    expect(fields.slice(0, 6).every((f) => f.inline === true)).toBe(true);
+    expect(fields[0]!.name).toContain('Tanks');
+    expect(fields[1]!.name).toContain('Healers');
+    expect(fields[3]!.name).toContain('Melee');
+    expect(fields[4]!.name).toContain('Ranged');
+    // No footer, and tentative/absent reasons never show publicly on the card.
+    expect((message.embeds![0] as Embed).footer).toBeUndefined();
+    const text = messageText(message);
+    expect(text).not.toContain('might be stuck in traffic after work');
+    expect(text).not.toContain('private reason');
+    // Absent row sits below Missing.
+    const missingPos = Math.max(text.indexOf('**Missing**'), text.indexOf('**Comp**'));
+    const absentPos = text.indexOf('**Absent**');
+    expect(missingPos).toBeGreaterThan(-1);
+    expect(absentPos).toBeGreaterThan(missingPos);
+    expect(buttonLabels(message)).toContain('Absent');
+    expect(buttonLabels(message)).toContain('Raid page');
   });
 
-  it('offers Roster only when the card leaves someone out', () => {
+  it('packs Tentative, Missing, and Absent into one compact field below the columns without blank gaps or reasons', () => {
+    const raid = fullRaid();
+    const going = raid.signups[0]!;
+    const declined: Signup = {
+      ...raid.signups[1]!,
+      characterName: 'Gore Khan',
+      status: 'declined',
+      note: 'family dinner',
+    };
+    const tentative: Signup = {
+      ...raid.signups[2]!,
+      characterName: 'Plate Licker',
+      status: 'tentative',
+      note: 'might have plans with my wife',
+    };
+    const message = renderSignupPost(
+      {
+        ...raid,
+        signups: [going, declined, tentative],
+        away: [
+          { memberId: 'm-away', displayName: 'Cade', reason: 'work trip', summary: 'Oct 28–30' },
+        ],
+      },
+      [],
+    );
+    const fields = (message.embeds![0] as Embed).fields!;
+    // 6 inline role/spacer fields + 1 compact footer field (no blank gaps between lines).
+    expect(fields).toHaveLength(7);
+    const footerLines = fields[6]!.value.split('\n');
+    expect(footerLines.every((l) => l.trim().length > 0)).toBe(true);
+    expect(footerLines[0]).toContain('**Tentative**');
+    expect(footerLines[0]).toContain('Plate Licker');
+    expect(footerLines[1]).toContain('**Missing**');
+    expect(footerLines.at(-1)).toContain('**Absent** Cade · Gore Khan');
+    const text = messageText(message);
+    expect(text).not.toContain('might have plans with my wife');
+    expect(text).not.toContain('family dinner');
+    expect(text).not.toContain('work trip');
+  });
+
+  it('fitLines packs whole lines within the budget and never splits tokens', () => {
+    const lines = Array.from(
+      { length: 30 },
+      (_, i) => `<:spec_mage_frost:1564133153134739537> LongName${i}`,
+    );
+    const fitted = fitLines(lines, 200);
+    expect(fitted.text.length).toBeLessThanOrEqual(200);
+    expect(fitted.hidden).toBeGreaterThan(0);
+    expect(fitted.text).toMatch(/\+\d+ more…$/);
+    expect(fitted.text).not.toMatch(/<:[^>]*$/);
+  });
+
+  it('offers Roster only when the card overflows and leaves someone out', () => {
     const raid = fullRaid();
     const hasRoster = (signups: typeof raid.signups) =>
       buttonLabels(renderSignupPost({ ...raid, signups }, [])).includes('Roster');
-    // The full raid's DPS column runs past the cap.
-    expect(hasRoster(raid.signups)).toBe(true);
     // A handful going, all shown: no Roster.
     const few = raid.signups
       .slice(0, 3)
       .map((s) => ({ ...s, status: 'accepted' as const, queued: false }));
     expect(hasRoster(few)).toBe(false);
-    // One declined: the card counts them but doesn't name them.
-    expect(hasRoster([...few, { ...few[0]!, id: 'd1', status: 'declined' as const }])).toBe(true);
-    // More tentative than the card lists; exactly the cap still fits.
-    const maybes = Array.from({ length: 11 }, (_, i) => ({
+    // One absent fits on the Absent line below Missing, so Roster isn't needed.
+    expect(hasRoster([...few, { ...few[0]!, id: 'd1', status: 'declined' as const }])).toBe(false);
+    // Overflowing tentative list triggers Roster.
+    const manyTentative = Array.from({ length: 30 }, (_, i) => ({
       ...few[0]!,
       id: `t${i}`,
+      characterName: `VeryLongTentativeName${i}`,
       status: 'tentative' as const,
+      note: 'might have to work late tonight',
     }));
-    expect(hasRoster([...few, ...maybes])).toBe(true);
-    expect(hasRoster([...few, ...maybes.slice(0, 10)])).toBe(false);
+    expect(hasRoster([...few, ...manyTentative])).toBe(true);
+    // Overflowing absent list triggers Roster.
+    const manyAbsent = Array.from({ length: 60 }, (_, i) => ({
+      ...few[0]!,
+      id: `a${i}`,
+      characterName: `VeryLongAbsentName${String(i).padStart(2, '0')}`,
+      status: 'declined' as const,
+    }));
+    expect(hasRoster([...few, ...manyAbsent])).toBe(true);
   });
 
-  it('the Roster reply lists everyone and stays inside the limits', () => {
+  it('the Roster reply lists everyone without leaking tentative reasons and stays inside the limits', () => {
     const raid = fullRaid();
     const message = renderRosterReply(raid.event, raid.signups);
     expectWithinLimits(message);
+    const text = messageText(message);
     for (let i = 0; i < 52; i++) {
-      expect(messageText(message)).toContain(`Longnamechar${String(i).padStart(2, '0')}`);
+      expect(text).toContain(`Longnamechar${String(i).padStart(2, '0')}`);
     }
+    expect(text).not.toContain('might have to work late tonight');
   });
 
-  it('the final roster stays inside the limits too', () => {
-    expectWithinLimits(renderFinalRoster(fullRaid(), []));
+  it('the final roster stays inside the limits and sends no empty Standby field', () => {
+    const raid = fullRaid();
+    expectWithinLimits(renderFinalRoster(raid, []));
+    const few = raid.signups
+      .slice(0, 3)
+      .map((s) => ({ ...s, status: 'accepted' as const, queued: false }));
+    const message = renderFinalRoster({ ...raid, signups: few }, []);
+    expectWithinLimits(message);
+    const standby = (message.embeds![0] as Embed).fields!.find((f) => f.name === 'Standby');
+    expect(standby?.value).toBe('—');
+  });
+
+  it('renders party draft and approved party post within Discord limits', () => {
+    const raid = fullRaid();
+    const draft = renderPartyDraft(raid, [], { siteUrl: 'https://vintage.guild' });
+    expectWithinLimits(draft);
+    expect(buttonLabels(draft)).toEqual(['Approve and post', 'Edit on the website']);
+    expect(messageText(draft)).toContain('Recommended to sit (5)');
+    expect(messageText(draft)).toContain('Standby (4)');
+    const partyPost = renderPartyPost(raid, [], { locked: true });
+    expectWithinLimits(partyPost);
+    expect((partyPost.embeds![0] as Embed).title).toContain('Final roster');
+  });
+
+  it('splits the party draft and post into sub-raid sections with leader headers and renumbered groups (#418)', () => {
+    const split: RaidEvent = {
+      ...event,
+      size: 40,
+      subRaidCount: 4,
+      subRaidLeaders: [
+        { subRaid: 1, memberId: 'm0' },
+        { subRaid: 3, memberId: 'm2' },
+      ],
+      rosterApprovedAt: 1,
+      rosterApprovedBy: 'rook',
+    };
+    const base = fullRaid();
+    const signups: Signup[] = base.signups.slice(0, 40).map((s, i) => ({
+      ...s,
+      status: 'accepted',
+      roster: 'rostered',
+      group: Math.floor(i / 5) + 1,
+    }));
+    const members = [
+      {
+        memberId: 'm0',
+        discordId: 'd0',
+        displayName: 'Rook',
+        rank: 'raid-leader' as const,
+        dmOptOut: false,
+      },
+      {
+        memberId: 'm2',
+        discordId: 'd2',
+        displayName: 'Vex',
+        rank: 'raid-leader' as const,
+        dmOptOut: false,
+      },
+    ];
+    const tick = { event: split, timings: DEFAULT_TIMINGS, signups };
+
+    const draft = renderPartyDraft(tick, members);
+    expectWithinLimits(draft);
+    const names = (draft.embeds![0] as Embed).fields!.map((f) => f.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'Raid 1 of 4 · Leader: Rook',
+        'Raid 2 of 4',
+        'Raid 3 of 4 · Leader: Vex',
+        'Raid 4 of 4',
+      ]),
+    );
+    // Each sub-raid's groups are renumbered from 1 (two groups of 5 per 10-player sub-raid).
+    expect(names.filter((n) => n === 'Group 1')).toHaveLength(4);
+    expect(names.filter((n) => n === 'Group 2')).toHaveLength(4);
+    expect(names).not.toContain('Group 3');
+
+    const partyPost = renderPartyPost(tick, members, { locked: true });
+    expectWithinLimits(partyPost);
+    expect(messageText(partyPost)).toContain('Raid 1 of 4 · Leader: Rook');
+  });
+
+  it('includes the masked short site link on signup, party, and final roster posts when siteUrl is set', () => {
+    const coded: TickEvent = {
+      event: { ...event, shortCode: 'k3m9qz' },
+      timings: DEFAULT_TIMINGS,
+      signups: [],
+    };
+    const siteUrl = 'https://vintageguild.gg/';
+    const expectedMd = '[vintageguild.gg/r/k3m9qz](https://vintageguild.gg/r/k3m9qz)';
+
+    const signup = renderSignupPost(coded, [], { siteUrl });
+    const subtext = (signup.embeds![0] as Embed)
+      .description!.split('\n')
+      .find((l) => l.startsWith('-# '));
+    expect(subtext).toContain(`· ${expectedMd}`);
+    const row2 = signup.components?.[1] as { components?: { url?: string; label?: string }[] };
+    expect(row2?.components).toContainEqual(
+      expect.objectContaining({ label: 'Raid page', url: 'https://vintageguild.gg/r/k3m9qz' }),
+    );
+
+    // Without siteUrl: no short link and no Raid page button.
+    const noSite = renderSignupPost(coded, []);
+    expect((noSite.embeds![0] as Embed).description).not.toContain('vintageguild.gg');
+    expect(buttonLabels(noSite)).not.toContain('Raid page');
+
+    // Legacy raid without shortCode falls back to /raids/<id>.
+    const legacy = renderSignupPost({ ...coded, event: { ...event, shortCode: null } }, [], {
+      siteUrl,
+    });
+    expect((legacy.embeds![0] as Embed).description).toContain(
+      '[vintageguild.gg/raids/raid-1](https://vintageguild.gg/raids/raid-1)',
+    );
+
+    // Party post (open & locked) and Final Roster carry the same masked short link.
+    const partyOpen = renderPartyPost(coded, [], { locked: false, siteUrl });
+    expect((partyOpen.embeds![0] as Embed).description).toContain(`· ${expectedMd}`);
+    const partyLocked = renderPartyPost(coded, [], { locked: true, siteUrl });
+    expect((partyLocked.embeds![0] as Embed).description).toContain(`· ${expectedMd}`);
+    const final = renderFinalRoster(coded, [], { siteUrl });
+    expect((final.embeds![0] as Embed).description).toContain(`· ${expectedMd}`);
+  });
+
+  it("plays a leader's roster spec on the party post and final roster, not the signup card (#411)", () => {
+    const isk: Signup = {
+      ...fullRaid().signups[0]!,
+      id: 'isk',
+      characterName: 'Isk',
+      class: 'shaman',
+      spec: 'enhancement',
+      role: 'melee',
+      alsoRoles: ['healer'],
+      status: 'accepted',
+      roster: 'rostered',
+      group: 1,
+      rosterSpec: 'restoration',
+      rosterRole: 'healer',
+    };
+    const tick = {
+      event: { ...event, size: 10, rosterApprovedAt: 1, rosterApprovedBy: 'rook' },
+      timings: DEFAULT_TIMINGS,
+      signups: [isk],
+    };
+    const marker = '🔄 Restoration healer (signed up Enhancement)';
+    const post = messageText(renderPartyPost(tick, []));
+    expect(post).toContain(`Isk · ${marker}`);
+    expect(post).toContain(emoji('spec_shaman_restoration') || emoji('square_shaman'));
+    expect(messageText(renderFinalRoster(tick, []))).toContain(marker);
+    // The signup card keeps what Isk chose: no marker, and Isk stays with the melee.
+    const card = renderSignupPost(tick, []);
+    expect(messageText(card)).not.toContain('🔄');
+    const melee = (card.embeds![0] as Embed).fields!.find((f) => f.name.includes('Melee'));
+    expect(melee?.value).toContain('Isk');
+  });
+
+  it('shows a group past five as over and disables Approve and post (#410)', () => {
+    const base = fullRaid();
+    const signups: Signup[] = base.signups.slice(0, 7).map((s, i) => ({
+      ...s,
+      status: 'accepted',
+      roster: 'rostered',
+      group: i < 6 ? 1 : 2,
+    }));
+    const draft = renderPartyDraft(
+      { event: { ...event, size: 10 }, timings: DEFAULT_TIMINGS, signups },
+      [],
+    );
+    expectWithinLimits(draft);
+    const groups = (draft.embeds![0] as Embed).fields!.map((f) => f.name);
+    expect(groups).toContain('Group 1 (6/5, over)');
+    expect(groups).toContain('Group 2');
+    expect(messageText(draft)).toContain('Group 1 has 6 of 5 — move someone out before approving');
+    const row = draft.components?.[0] as {
+      components: { custom_id?: string; disabled?: boolean }[];
+    };
+    const approveBtn = row.components.find((c) => c.custom_id?.startsWith('party-approve:'));
+    expect(approveBtn?.disabled).toBe(true);
+  });
+
+  it('disables Approve and post on party draft when overcommitted (seated > size) (#345)', () => {
+    const smallEvent: RaidEvent = {
+      ...event,
+      size: 2,
+      roleTargets: { tank: 1, healer: 1, melee: 0, ranged: 0 },
+    };
+    const base = fullRaid();
+    const signups: Signup[] = base.signups.slice(0, 3).map((s, i) => ({
+      ...s,
+      status: 'accepted',
+      roster: 'rostered',
+      group: i < 2 ? 1 : 2,
+    }));
+    const draft = renderPartyDraft({ event: smallEvent, timings: DEFAULT_TIMINGS, signups }, [], {
+      locked: true,
+    });
+    expectWithinLimits(draft);
+    expect(messageText(draft)).toContain(
+      'Over size: 3/2 seated — move 1 to Standby before approving',
+    );
+    expect(messageText(draft)).toContain('Group 2 (over size)');
+    const row = draft.components?.[0] as {
+      components: { custom_id?: string; disabled?: boolean }[];
+    };
+    const approveBtn = row.components.find((c) => c.custom_id?.startsWith('party-approve:'));
+    expect(approveBtn?.disabled).toBe(true);
   });
 
   it("quotes the raid's notes under the lock line, a block per paragraph, within the limits", () => {
@@ -170,6 +488,69 @@ describe('raid cards', () => {
     expect(emoji('status_going')).toMatch(/^<:status_going:\d+>$/);
     expect(emoji('not_an_emoji')).toBe('');
   });
+
+  it('shows every going signup, never Standby for capacity alone, before an officer decides (#324, row 48)', () => {
+    const base = fullRaid();
+    // 10-person raid with 12 accepted raiders (all pending): a sign-up has no cap before a leader
+    // or officer acts, so all 12 show as going, overflowing role targets instead of sitting out.
+    const smallEvent: RaidEvent = {
+      ...event,
+      size: 10,
+      roleTargets: { tank: 2, healer: 2, melee: 3, ranged: 3 },
+    };
+    const signups: Signup[] = Array.from({ length: 12 }, (_, i) => {
+      const [cls, spec, role] = ROTATION[i % ROTATION.length]!;
+      return {
+        ...base.signups[0]!,
+        id: `ov-${i}`,
+        memberId: `ovm-${i}`,
+        characterId: `ovc-${i}`,
+        characterName: `Player${String(i).padStart(2, '0')}`,
+        class: cls,
+        spec,
+        role,
+        status: 'accepted',
+        roster: 'pending',
+        signedUpAt: i,
+        updatedAt: i,
+        queued: false,
+      };
+    });
+    const members = signups.map((s, i) => ({
+      memberId: s.memberId,
+      discordId: `200000000000009${String(i).padStart(3, '0')}`,
+      displayName: s.characterName,
+      rank: (i < 10 ? 'raider' : 'recruit') as 'raider' | 'recruit',
+      dmOptOut: false,
+    }));
+
+    const post = renderSignupPost(
+      { event: smallEvent, timings: DEFAULT_TIMINGS, signups },
+      members,
+    );
+    const card = post.embeds![0] as Embed;
+    expect(card.description).toContain('**12** going');
+    expect(card.description).toContain('**0** standby');
+    // Nobody on Standby: no leader has rostered, approved, or benched anyone yet.
+    expect(card.fields!.find((f) => f.value.includes('**Standby**'))).toBeUndefined();
+    // Every signup shows in a role column, reading past its target instead of being sat out.
+    const roleFields = card.fields!.slice(0, 6);
+    const roleFieldsText = roleFields.map((f) => f.value).join('\n');
+    for (let i = 0; i < 12; i++) {
+      expect(roleFieldsText).toContain(`Player${String(i).padStart(2, '0')}`);
+    }
+    const nameOf = (role: string) => roleFields.find((f) => f.name.includes(role))!.name;
+    expect(nameOf('Tanks')).toContain('3/2');
+    expect(nameOf('Healers')).toContain('3/2');
+    expect(nameOf('Melee')).toContain('2/3');
+    expect(nameOf('Ranged')).toContain('4/3');
+
+    const rosterReply = renderRosterReply(smallEvent, signups, members);
+    const rosterEmbed = rosterReply.embeds![0] as Embed;
+    expect(rosterEmbed.description).toContain('**12** going');
+    expect(rosterEmbed.description).toContain('**0** standby');
+    expect(rosterEmbed.fields!.find((f) => f.name.startsWith('Standby'))).toBeUndefined();
+  });
 });
 
 describe('event kinds on the card', () => {
@@ -183,10 +564,13 @@ describe('event kinds on the card', () => {
     class: cls,
     spec,
     role,
+    alsoRoles: [],
     status: 'accepted',
+    lateMinutes: null,
     note: null,
     signedUpAt: i,
     updatedAt: i,
+    updatedBy: null,
     roster: 'pending',
     group: null,
     queued: false,
@@ -208,11 +592,11 @@ describe('event kinds on the card', () => {
     const card = message.embeds![0] as Embed;
     expect(card.title).toBe('Dungeon · Cathedral run · Scarlet Monastery');
     expect(card.description).toContain('5-person dungeon');
-    expect(card.fields!.slice(0, 3).map((f) => plain(f.name))).toEqual([
-      'Tanks 1/1',
-      'Healers 0/1',
-      'DPS 0/3',
-    ]);
+    expect(
+      [card.fields![0]!, card.fields![1]!, card.fields![3]!, card.fields![4]!].map((f) =>
+        plain(f.name),
+      ),
+    ).toEqual(['Tanks 1/1', 'Healers 0/1', 'Melee 0', 'Ranged 0']);
     const text = messageText(message);
     expect(text).toContain('**Missing** 1 healer · 3 dps');
     expect(text).not.toMatch(/MotW|Fort\b/);

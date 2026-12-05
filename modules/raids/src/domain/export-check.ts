@@ -27,7 +27,7 @@ export function expectedSignups(signups: Signup[]): Signup[] {
   const rostered = signups.filter((s) => s.roster === 'rostered');
   if (rostered.length) return rostered;
   return signups.filter(
-    (s) => (s.status === 'accepted' || s.status === 'late') && !s.queued && s.roster !== 'benched',
+    (s) => (s.status === 'accepted' || s.status === 'late') && s.roster !== 'benched',
   );
 }
 
@@ -126,7 +126,17 @@ export function checkExport(
   exported: RaidExport,
   event: RaidEvent | null,
   signups: Signup[],
-  options: { guildId: string; eventSource: ExportCheck['eventSource'] },
+  options: {
+    guildId: string;
+    eventSource: ExportCheck['eventSource'];
+    /**
+     * Who's expected for a split raid's one sub-raid (#418): `expectedSignups(signups)` already
+     * narrowed to that sub-raid's groups. Defaults to the whole event's `expectedSignups`.
+     * Matching names to characters still searches every signup, so anyone seen is still credited
+     * whichever sub-raid they turn up in.
+     */
+    expected?: Signup[];
+  },
 ): ExportCheck {
   const names = [
     ...exported.attendance.flatMap((s) => s.members.map((m) => m.name)),
@@ -177,7 +187,7 @@ export function checkExport(
     seen.map((a) => a.characterId).filter((id): id is string => id !== null),
   );
   const absent = event
-    ? expectedSignups(signups)
+    ? (options.expected ?? expectedSignups(signups))
         .filter((s) => !seenCharacters.has(s.characterId))
         .map((s) => ({
           characterId: s.characterId,

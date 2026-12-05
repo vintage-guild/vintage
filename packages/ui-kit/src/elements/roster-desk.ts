@@ -44,10 +44,22 @@ export const ROSTER_RANKS: readonly { rank: string; label: string }[] = [
 /** How often apps/api's role sync runs (`crons.ts`). */
 export const ROLE_SYNC_MINUTES = 15;
 
+/** How long after "Sync now" the desk re-reads the roster: the sync runs off the command (#243). */
+export const SYNC_REREAD_MS = 4000;
+
+/** Recruit trial length in days, settled by the GM (#30, #244). */
+export const TRIAL_LENGTH_DAYS = 14;
+
 /** A last sync older than this means the role sync has stopped. */
 const STALE_SYNC_MS = 60 * 60_000;
 
 const DAY_MS = 86_400_000;
+const TRIAL_LENGTH_MS = TRIAL_LENGTH_DAYS * DAY_MS;
+
+/** True when a recruit's recorded trial start is at or past the two-week review mark (#244). */
+export function isTrialDue(rankSince: number | null, now: number): boolean {
+  return rankSince !== null && now - rankSince >= TRIAL_LENGTH_MS;
+}
 
 /** A Discord role id, as `guild-roles-set` checks it. */
 const SNOWFLAKE = /^\d{17,20}$/;
@@ -93,6 +105,7 @@ interface MemberLine {
 interface TrialLine {
   member: RosterDeskMember;
   trial: string;
+  due: boolean;
 }
 
 /** "today", "1 day", "12 days". */
@@ -155,10 +168,31 @@ const template = html<VintageRosterDesk>`
       (x) => !x.loading || x.members.length,
       html<VintageRosterDesk>`
         <header class="head" part="head">
-          <h2 id="h-roster">${(x) => x.headline}</h2>
-          <p class="${(x) => (x.syncStale ? 'meta stale' : 'meta')}">${(x) => x.syncLine}</p>
+          ${when((x) => !x.rolesOnly, html<VintageRosterDesk>`<h2 id="h-roster">${(x) => x.headline}</h2>`)}
+          <div class="sync-row">
+            <p class="${(x) => (x.syncStale ? 'meta stale' : 'meta')}">${(x) => x.syncLine}</p>
+            ${when(
+              (x) => x.canConfigure,
+              html<VintageRosterDesk>`
+                <button
+                  type="button"
+                  ?disabled="${(x) => x.syncing || x.busy}"
+                  @click="${(x) => x.syncNow()}"
+                >
+                  ${(x) => (x.syncing ? 'Syncing…' : 'Sync now')}
+                </button>
+              `,
+            )}
+          </div>
+          ${when(
+            (x) => x.syncStatusText,
+            html<VintageRosterDesk>`<p class="status ${(x) => x.syncStatusKind}" role="status" aria-live="polite">${(x) => x.syncStatusText}</p>`,
+          )}
         </header>
 
+        ${when(
+          (x) => !x.rolesOnly,
+          html<VintageRosterDesk>`
         <section aria-labelledby="h-trial" part="trial">
           <h3 id="h-trial">Recruits on trial</h3>
           ${when((x) => !x.trials.length, html`<p class="note">No recruits right now.</p>`)}
@@ -169,12 +203,13 @@ const template = html<VintageRosterDesk>`
                 <li>
                   <strong>${(t) => t.member.displayName}</strong>
                   <span>${(t) => t.trial}</span>
+                  ${when((t) => t.due, html`<small class="flag due">due for review</small>`)}
                   ${when((t) => !t.member.main, html`<small class="flag">no character yet</small>`)}
                 </li>
               `,
             )}
           </ul>
-          <p class="note">How long a trial lasts isn’t settled yet, so nobody is flagged as due for review.</p>
+          <p class="note">Trials run ${TRIAL_LENGTH_DAYS} days; recruits at or past two weeks are flagged as due for review.</p>
         </section>
 
         ${when(
@@ -183,7 +218,7 @@ const template = html<VintageRosterDesk>`
             <section aria-labelledby="h-nochar" part="no-character">
               <h3 id="h-nochar">No character yet</h3>
               <p>${(x) => x.noCharacter.map((m) => m.displayName).join(', ')}</p>
-              <p class="note">They add one on their Characters page; the signup card and Random use it.</p>
+              <p class="note">They add one on their Characters page; the signup card and Vintage use it.</p>
             </section>
           `,
         )}
@@ -211,6 +246,8 @@ const template = html<VintageRosterDesk>`
             </table>
           </div>
         </section>
+          `,
+        )}
 
         <form class="roles" part="roles" aria-labelledby="h-roles" @submit="${(x, c) => x.submit(c.event)}">
           <h3 id="h-roles">Discord roles → guild rank</h3>
@@ -291,6 +328,13 @@ const styles = css`
     margin: 0;
   }
 
+  .sync-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space-sm);
+  }
+
   .stale {
     color: var(--color-feedback-danger);
   }
@@ -316,6 +360,12 @@ const styles = css`
     letter-spacing: var(--font-tracking-wide);
     text-transform: uppercase;
     color: var(--color-text-accent);
+  }
+
+  .flag.due {
+    padding: 0.05rem 0.35rem;
+    border: var(--border-width-thin) solid currentColor;
+    border-radius: 0.2rem;
   }
 
   .scroll {
@@ -397,6 +447,7 @@ const styles = css`
 /**
  * The officers' Roster tab: who is in the guild by rank, recruits with how long they have been
  * on trial, who has no character yet, when Discord last synced, and the Discord role → rank map.
+ * With `roles-only` (the quarters' Discord roles tab) it shows just the last sync and the map.
  * Feed it `member-list` (`members`) and `guild-roles-get` (`roles`). Saving the map needs
  * `can-configure` (officer tier, as `guild-roles-set` is) and goes through the server's preview
  * and confirm token. After it saves it emits `roster-changed` so the page reads again.
@@ -426,12 +477,24 @@ export class VintageRosterDesk extends FASTElement {
   @attr({ mode: 'boolean' }) loading = false;
   /** Why the roster could not be read. */
   @attr error = '';
+  /** Only the last sync and the role map: the quarters' Discord roles tab. */
+  @attr({ attribute: 'roles-only', mode: 'boolean' }) rolesOnly = false;
   @observable rows: RoleRow[] = [];
   @observable dirty = false;
   @observable busy = false;
+  @observable syncing = false;
   @observable pending: Pending | null = null;
   @observable statusText = '';
   @observable statusKind: 'idle' | 'error' | 'success' = 'idle';
+  @observable syncStatusText = '';
+  @observable syncStatusKind: 'idle' | 'error' | 'success' = 'idle';
+  private syncReread: ReturnType<typeof setTimeout> | undefined;
+
+  disconnectedCallback(): void {
+    clearTimeout(this.syncReread);
+    this.syncReread = undefined;
+    super.disconnectedCallback();
+  }
 
   rolesChanged(): void {
     if (!this.dirty) this.reset();
@@ -497,6 +560,7 @@ export class VintageRosterDesk extends FASTElement {
           member.rankSince === null
             ? 'on trial since before tracking began'
             : `on trial ${days(this.now - member.rankSince)} (since ${this.day(member.rankSince)})`,
+        due: isTrialDue(member.rankSince, this.now),
       }));
   }
 
@@ -667,6 +731,45 @@ export class VintageRosterDesk extends FASTElement {
   private say(kind: 'idle' | 'error' | 'success', text: string): void {
     this.statusKind = kind;
     this.statusText = text;
+  }
+
+  private saySync(kind: 'idle' | 'error' | 'success', text: string): void {
+    this.syncStatusKind = kind;
+    this.syncStatusText = text;
+  }
+
+  @command('vintage.member-sync-request', {
+    label: 'Sync ranks from Discord now',
+    description:
+      'Schedule a full Discord role sync now instead of waiting for the 15-minute schedule, then re-read the roster.',
+    category: 'Officers',
+  })
+  async syncNow(): Promise<ElementResult<unknown>> {
+    if (!this.canConfigure) {
+      return failure({ code: 'COMMAND_DISABLED', message: 'Officers start a Discord role sync' });
+    }
+    if (this.syncing || this.busy) {
+      return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
+    }
+    this.syncing = true;
+    try {
+      const result = toElementResult(await getCommandClient().run('member-sync-request', {}));
+      if (!result.success) {
+        this.syncing = false;
+        this.saySync('error', describeError(result));
+        return result;
+      }
+      this.saySync('success', 'Syncing from Discord. The roster catches up in a few seconds.');
+      clearTimeout(this.syncReread);
+      this.syncReread = setTimeout(() => {
+        this.syncing = false;
+        this.$emit('roster-changed');
+      }, SYNC_REREAD_MS);
+      return result;
+    } catch (err) {
+      this.syncing = false;
+      throw err;
+    }
   }
 }
 

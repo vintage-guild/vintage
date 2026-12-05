@@ -8,10 +8,12 @@ import {
   systemCaller,
 } from '@vintage/guild-kit';
 import { type Infer, v } from 'convex/values';
+import { hasAdminAccess } from '../src/admin-access';
 import { onboardAfterSync } from '../src/onboarding';
 import { refuseMutationInRead } from '../src/read-only';
 import { commands, type VintageDeps } from '../src/registry';
 import { discordIdOf, webCaller } from '../src/web-caller';
+import { internal } from './_generated/api';
 import { internalMutation, mutation, query } from './_generated/server';
 import {
   agentDeps,
@@ -25,8 +27,31 @@ import {
   pollsDeps,
   progressDeps,
   raidsDeps,
+  scheduleCoalescedTick,
   siteDeps,
+  wishlistDeps,
 } from './stores';
+
+/** Mutations that affect raid cards, party drafts, summaries, or `#leads` change alerts (coalesced ~12s). */
+const TICK_TRIGGERS = new Set([
+  'signup-set',
+  'roster-move',
+  'roster-spec',
+  'roster-bench',
+  'roster-remove',
+  'roster-approve',
+  'roster-draft',
+  'roster-lock',
+  'roster-unlock',
+  'raid-create',
+  'raid-update',
+  'raid-cancel',
+  'raid-export-record',
+  'schedule-materialize',
+  'absence-add',
+  'absence-weekly-set',
+  'absence-remove',
+]);
 
 /** Single-guild deployment for now; every record still carries guildId (PLAN §3.11). */
 export const GUILD_ID = process.env.VINTAGE_GUILD_ID ?? 'vintage';
@@ -57,6 +82,7 @@ export const deps = (ctx: Ctx, options: { agentDelivery?: AgentDelivery } = {}):
   ...insightsDeps(ctx),
   ...lootDeps(ctx),
   ...armoryDeps(ctx),
+  ...wishlistDeps(ctx),
 });
 
 /** The website caller: the signed-in member from the token's Discord id (convex/auth.ts), else public. */
@@ -94,7 +120,30 @@ const requestArgsValidator = v.object(requestArgs);
 
 async function runAs(ctx: Ctx, caller: Caller, { name, input, confirmToken }: RunArgs) {
   const request = confirmToken ? { name, input, caller, confirmToken } : { name, input, caller };
-  return toConvex(await registry().execute(request, deps(ctx)));
+  const result = await registry().execute(request, deps(ctx));
+  const isPreview =
+    result.success &&
+    typeof result.data === 'object' &&
+    result.data !== null &&
+    'confirmToken' in result.data;
+  if (result.success && !isPreview && TICK_TRIGGERS.has(name) && 'runMutation' in ctx) {
+    await scheduleCoalescedTick(ctx, caller.guildId);
+  }
+  if (
+    result.success &&
+    !isPreview &&
+    (name === 'response-set' || name === 'survey-close') &&
+    'runMutation' in ctx
+  ) {
+    const surveyId =
+      typeof input === 'object' && input !== null && 'surveyId' in input
+        ? String((input as { surveyId: unknown }).surveyId)
+        : null;
+    if (surveyId) {
+      await ctx.scheduler.runAfter(3000, internal.pollPosts.refreshSurvey, { surveyId });
+    }
+  }
+  return toConvex(result);
 }
 
 /** Any command, including mutations and the dryRun → confirm flow. */
@@ -151,8 +200,13 @@ const memberSyncInput = v.object({
 
 /** member-sync, then onboarding if it promoted an accepted applicant (src/onboarding.ts). */
 async function runMemberSync(ctx: Ctx, input: Infer<typeof memberSyncInput>) {
+  const adminAccess = hasAdminAccess(input, process.env);
   const result = await registry().execute(
-    { name: 'member-sync', input, caller: systemCaller(GUILD_ID) },
+    {
+      name: 'member-sync',
+      input: adminAccess ? { ...input, adminAccess: true } : input,
+      caller: systemCaller(GUILD_ID),
+    },
     deps(ctx),
   );
   // Onboarding must never stop rank sync: a throw here would roll back the whole batch.

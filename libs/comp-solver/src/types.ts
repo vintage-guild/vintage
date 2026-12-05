@@ -22,9 +22,13 @@ export const SIGNUP_STATUSES = ['accepted', 'late', 'tentative', 'bench', 'decli
 export type SignupStatus = (typeof SIGNUP_STATUSES)[number];
 export const signupStatusSchema = z.enum(SIGNUP_STATUSES);
 
-/** The template buckets: melee and ranged both count as dps. */
+/** The legacy template buckets: melee and ranged both count as dps. */
 export const COMP_ROLES = ['tank', 'healer', 'dps'] as const;
 export type CompRole = (typeof COMP_ROLES)[number];
+
+/** Any role a template target or gap can name: tank, healer, combined dps, or split melee/ranged. */
+export const TARGET_ROLES = ['tank', 'healer', 'dps', 'melee', 'ranged'] as const;
+export type TargetRole = (typeof TARGET_ROLES)[number];
 
 export function compRoleOf(role: Role): CompRole {
   return role === 'melee' || role === 'ranged' ? 'dps' : role;
@@ -47,6 +51,12 @@ export const compSignupSchema = z.object({
   priority: z.number().finite().optional(),
   /** When they signed up, epoch ms. Earlier goes first. */
   signedUpAt: z.number().finite(),
+  /** Professions they have, for needs a profession covers (an Engineer). Unknown when omitted. */
+  professions: z.array(z.string().min(1)).optional(),
+  /** Items they carry, for needs an item covers (fire resistance gear). Unknown when omitted. */
+  items: z.array(z.string().min(1)).optional(),
+  /** A leader put them on Standby: never pulled back in to cover a need (`pullStandby`). */
+  benchedByLeader: z.boolean().optional(),
 });
 export type CompSignup = z.infer<typeof compSignupSchema>;
 
@@ -57,23 +67,87 @@ export const providerSchema = z.object({
 });
 export type Provider = z.infer<typeof providerSchema>;
 
-/** Something the raid needs from specific classes or specs, e.g. Mark of the Wild ⇒ a druid. */
+/** What kind of ask an entry is: a standing buff, a debuff on the enemy, or situational utility
+ * (e.g. Tremor Totem, resistance auras) a raid wants a provider for without needing it running
+ * all the time. Defaults to `'buff'`. */
+export const REQUIREMENT_CATEGORIES = ['buff', 'debuff', 'utility'] as const;
+export type RequirementCategory = (typeof REQUIREMENT_CATEGORIES)[number];
+
+/** Who it reaches: everyone in the raid, or only the provider's party of five. Defaults to
+ * `'raid'`. Party entries matter for group placement; `solveComp` still counts them raid-wide. */
+export const REQUIREMENT_SCOPES = ['raid', 'party'] as const;
+export type RequirementScope = (typeof REQUIREMENT_SCOPES)[number];
+
+/** Matches a signup by something they have rather than their class: a profession or an item. */
+export const holderSchema = z
+  .object({ profession: z.string().min(1).optional(), item: z.string().min(1).optional() })
+  .refine((h) => Boolean(h.profession || h.item), 'Give a profession or an item');
+export type Holder = z.infer<typeof holderSchema>;
+
+/**
+ * Something the raid needs from specific classes or specs (Mark of the Wild ⇒ a druid), or from
+ * whoever has a profession or item (an Engineer, fire resistance gear). Any match counts.
+ */
 export const requirementSchema = z.object({
   id: z.string().min(1),
   /** Shown in gaps: "no Mark of the Wild". */
   label: z.string().min(1),
-  providers: z.array(providerSchema).min(1),
+  providers: z.array(providerSchema),
+  /** Professions or items that also cover it; at least one provider or holder overall. */
+  holders: z.array(holderSchema).optional(),
   /** How many providers the raid needs. Defaults to 1. */
   count: z.number().int().min(1).optional(),
+  /**
+   * A boss need (#421): with the input's `pullStandby`, someone who picked Standby can be seated
+   * for it when nobody going covers it. Standing raid buffs leave it off.
+   */
+  fromStandby: z.boolean().optional(),
+  /** `'buff'` (defaults), `'debuff'`, or `'utility'`; read by surfaces that group them. */
+  category: z.enum(REQUIREMENT_CATEGORIES).optional(),
+  /** `'raid'` (defaults) or `'party'`; read by surfaces, not by `solveComp`. */
+  scope: z.enum(REQUIREMENT_SCOPES).optional(),
+  /**
+   * What the provider gives up to supply it: entries sharing a slot compete for the same
+   * provider, who runs one at a time (`'aura'`: a Paladin runs one aura). Read by surfaces.
+   */
+  slot: z.string().min(1).optional(),
+  /** The max-rank spell in wow-data's `SPELLS` (Wowhead's Forever id), for its icon and tooltip. */
+  spellId: z.number().int().positive().optional(),
 });
 export type Requirement = z.infer<typeof requirementSchema>;
 
-export const roleTargetsSchema = z.object({
+export const legacyRoleTargetsSchema = z.object({
   tank: z.number().int().min(0),
   healer: z.number().int().min(0),
   dps: z.number().int().min(0),
 });
+export type LegacyRoleTargets = z.infer<typeof legacyRoleTargetsSchema>;
+
+export const splitRoleTargetsSchema = z.object({
+  tank: z.number().int().min(0),
+  healer: z.number().int().min(0),
+  melee: z.number().int().min(0),
+  ranged: z.number().int().min(0),
+});
+export type SplitRoleTargets = z.infer<typeof splitRoleTargetsSchema>;
+
+export const roleTargetsSchema = z.union([splitRoleTargetsSchema, legacyRoleTargetsSchema]);
 export type RoleTargets = z.infer<typeof roleTargetsSchema>;
+
+/** True when the targets split DPS into separate melee and ranged counts. */
+export function hasSplitDpsTargets(targets: RoleTargets): targets is SplitRoleTargets {
+  return 'melee' in targets && 'ranged' in targets;
+}
+
+/** Total DPS target, whether stored as split melee + ranged or legacy combined dps. */
+export function dpsTargetOf(targets: RoleTargets): number {
+  return hasSplitDpsTargets(targets) ? targets.melee + targets.ranged : targets.dps;
+}
+
+/** Sum of all role targets. */
+export function totalRoleTargets(targets: RoleTargets): number {
+  return targets.tank + targets.healer + dpsTargetOf(targets);
+}
 
 export const compTemplateSchema = z.object({
   targets: roleTargetsSchema,
@@ -87,6 +161,13 @@ export const compInputSchema = z
     raidSize: groupSizeSchema,
     template: compTemplateSchema,
     signups: z.array(compSignupSchema),
+    /** When true, only accepted/late signups can be seated; bench stays benched, tentative is excluded. */
+    goingOnly: z.boolean().optional(),
+    /**
+     * With `goingOnly`: when no going signup can cover a `fromStandby` requirement, seat someone
+     * who picked Standby who can (#421). Never one a leader benched (`benchedByLeader`).
+     */
+    pullStandby: z.boolean().optional(),
   })
   .superRefine((input, ctx) => {
     for (const issue of inputIssues(input)) ctx.addIssue({ code: 'custom', message: issue });
@@ -96,14 +177,19 @@ export type CompInput = z.input<typeof compInputSchema>;
 /** Problems that make an input unsolvable. Empty when the input is fine. */
 export function inputIssues(input: CompInput): string[] {
   const issues: string[] = [];
-  const { tank, healer, dps } = input.template.targets;
-  if (tank + healer + dps > input.raidSize) {
-    issues.push(`role targets (${tank + healer + dps}) exceed the raid size (${input.raidSize})`);
+  const total = totalRoleTargets(input.template.targets);
+  if (total > input.raidSize) {
+    issues.push(`role targets (${total}) exceed the raid size (${input.raidSize})`);
   }
   const seen = new Set<string>();
   for (const s of input.signups) {
     if (seen.has(s.id)) issues.push(`duplicate signup id: ${s.id}`);
     seen.add(s.id);
+  }
+  for (const req of input.template.requirements ?? []) {
+    if (req.providers.length === 0 && !req.holders?.length) {
+      issues.push(`requirement ${req.id} has no provider or holder`);
+    }
   }
   return issues;
 }
@@ -111,9 +197,9 @@ export function inputIssues(input: CompInput): string[] {
 /** Why a signup was selected. */
 export type SelectionCode = 'requirement' | 'role' | 'fill';
 /** Why an eligible signup sits on the bench. */
-export type BenchCode = 'role-full' | 'raid-full';
+export type BenchCode = 'role-full' | 'raid-full' | 'standby';
 /** Why a signup was not considered at all. */
-export type ExcludedCode = 'declined' | 'unknown-role';
+export type ExcludedCode = 'declined' | 'unknown-role' | 'tentative';
 
 export interface Decision<Code extends string> {
   signup: CompSignup;
@@ -131,7 +217,14 @@ export interface Exclusion {
 }
 
 export type CompGap =
-  | { kind: 'role'; role: CompRole; target: number; have: number; missing: number; reason: string }
+  | {
+      kind: 'role';
+      role: TargetRole;
+      target: number;
+      have: number;
+      missing: number;
+      reason: string;
+    }
   | {
       kind: 'requirement';
       id: string;

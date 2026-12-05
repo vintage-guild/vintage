@@ -1,4 +1,4 @@
-import { error, success } from '@vintage/guild-kit';
+import { error, success, tierAllows } from '@vintage/guild-kit';
 import { z } from 'zod';
 import { GUILD_RANKS } from '../contract';
 import { resolveRank, tierForRank } from '../domain/rank';
@@ -39,7 +39,7 @@ export const memberList = command({
     ]);
     const mains = new Map(characters.filter((c) => c.isMain).map((c) => [c.memberId, c]));
     const rows = members
-      .filter((m) => m.tier !== 'public' && (!rank || m.rank === rank))
+      .filter((m) => tierAllows(m.tier, 'member') && (!rank || m.rank === rank))
       .sort((a, b) => a.displayName.localeCompare(b.displayName))
       .map((m) => ({
         id: m.id,
@@ -96,11 +96,41 @@ export const memberRefresh = command({
   },
 });
 
+export const memberSyncRequest = command({
+  name: 'member-sync-request',
+  description:
+    'Ask for a full Discord role sync now instead of waiting for the 15-minute schedule. ' +
+    'Officer-only; refuses a second request while a sync is already in flight.',
+  tier: 'officer',
+  mutation: true,
+  input: z.object({}),
+  handler: async (_input, { guildId, deps, now }) => {
+    if (!deps.roleSync) {
+      return error('NOT_AVAILABLE', 'Role sync can’t be started here', {
+        suggestion: 'Ranks sync on their own every 15 minutes',
+        retryable: false,
+      });
+    }
+    const result = await deps.roleSync.request(guildId, now());
+    if (result === 'pending') {
+      return error('SYNC_ALREADY_PENDING', 'A Discord role sync is already running', {
+        suggestion: 'Wait a few seconds for it to finish, then read member-list again',
+        retryable: true,
+      });
+    }
+    return success(
+      { status: 'scheduled' as const },
+      { reasoning: 'Scheduled a Discord role sync; ranks catch up in a few seconds' },
+    );
+  },
+});
+
 export const memberSync = command({
   name: 'member-sync',
   description:
     "Sync one member's guild rank and tier from their Discord server membership and roles. " +
-    'System only: runs at sign-in and from the role-sync cron.',
+    'System only: runs at sign-in and from the role-sync cron. adminAccess grants officer tier ' +
+    'while keeping the member’s real Discord guild rank (from deployment config, never a user).',
   tier: 'officer',
   mutation: true,
   systemOnly: true,
@@ -110,11 +140,13 @@ export const memberSync = command({
     /** Whether they're in the guild's Discord server at all. */
     inServer: z.boolean(),
     roleIds: z.array(z.string()),
+    /** Deployment-configured admin/developer access: officer tier without changing guild rank. */
+    adminAccess: z.boolean().optional(),
   }),
   handler: async (input, { guildId, deps, now }) => {
     const map = await deps.identity.getRoleRankMap(guildId);
     const rank = resolveRank(input.inServer, input.roleIds, map);
-    const tier = tierForRank(rank);
+    const tier = input.inServer && input.adminAccess ? 'officer' : tierForRank(rank);
     const before = await deps.identity.getMemberByDiscordId(guildId, input.discordId);
     const at = now();
     const previousRank = before ? before.rank : null;

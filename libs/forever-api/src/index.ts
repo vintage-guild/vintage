@@ -1,7 +1,10 @@
 export {
   apiBase,
+  armoryProfileUrl,
+  type BattleNetCharacterRef,
   characterSlug,
   createForeverApi,
+  exchangeUserCode,
   type FetchLike,
   FOREVER_REGIONS,
   type ForeverApi,
@@ -13,11 +16,22 @@ export {
   OAUTH_TOKEN_URL,
   parseRegion,
   profileNamespace,
+  staticNamespace,
+  type UserCharactersResult,
+  userAuthorizeUrl,
+  userCharacters,
 } from './client';
 export type {
   CharacterEquipment,
   CharacterMedia,
+  CharacterProfessions,
   CharacterProfile,
   CharacterSpecializations,
   GuildRoster,
+  Item,
+  Profession,
+  ProfessionIndex,
+  ProfessionSkillTier,
+  Recipe,
+  UserWowProfile,
 } from './schemas';

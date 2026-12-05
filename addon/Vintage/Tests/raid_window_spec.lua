@@ -142,7 +142,7 @@ describe("The raid actions through the executor", function()
 		local decoded = ns.BridgeCodec:DecodeKind(exported.data.exportString, "raid-export")
 		assert.are.equal("evt_mc_0001", decoded.data.eventId)
 		assert.are.equal("Aeryn", decoded.data.exporter)
-		assert.are.equal("0.1.0", decoded.data.addonVersion)
+		assert.are.equal(C_AddOns.GetAddOnMetadata("Vintage", "Version"), decoded.data.addonVersion)
 	end)
 
 	it("says how many the game hid when it takes a snapshot", function()
@@ -166,6 +166,24 @@ describe("The Roster tab", function()
 		inParty({ { name = "Doran", realm = "Stonemaul", class = "ROGUE", online = true } })
 		window = ns.RaidWindow
 		window:Show()
+	end)
+
+	it("points to the About tab until there is a raid", function()
+		local empty = window.pages.roster.empty
+		assert.is_true(empty:IsShown())
+		assert.are.equal("What Vintage does", empty.aboutButton:GetText())
+		empty.aboutButton.hooks.onClick()
+		assert.are.same({ ns.Options.categoryId }, host.openedCategories)
+		assert.are.equal("about", LibStub("AceConfigDialog-3.0"):GetStatusTable("Vintage").groups.selected)
+	end)
+
+	it("has room for the whole About label", function()
+		-- The fake client measures 6px a character; the game's font runs wider, and at 136px
+		-- the label was cut to "What Vintage do...". Budget 7px a character inside the padding.
+		local button = window.pages.roster.empty.aboutButton
+		local pad = button:GetPadding()
+		local room = button:GetWidth() - pad.left - pad.right
+		assert.is_true(#button:GetText() * 7 <= room, "label needs " .. #button:GetText() * 7 .. "px, has " .. room)
 	end)
 
 	it("imports a pasted string and lists who is in the group", function()

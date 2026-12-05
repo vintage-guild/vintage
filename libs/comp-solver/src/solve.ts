@@ -5,23 +5,41 @@ import {
   type CompGap,
   type CompInput,
   type CompResult,
-  type CompRole,
   type CompSignup,
   compRoleOf,
   type Decision,
   type Exclusion,
+  hasSplitDpsTargets,
   inputIssues,
   type Provider,
   type Requirement,
   type RoleTargets,
   type SelectionCode,
   type SignupStatus,
+  type TargetRole,
 } from './types';
 
 interface Candidate {
   signup: CompSignup;
   role: Role;
-  bucket: CompRole;
+  bucket: TargetRole;
+}
+
+const SPLIT_ROLES: readonly TargetRole[] = ['tank', 'healer', 'melee', 'ranged'];
+
+function targetBuckets(targets: RoleTargets): readonly TargetRole[] {
+  return hasSplitDpsTargets(targets) ? SPLIT_ROLES : COMP_ROLES;
+}
+
+function targetFor(targets: RoleTargets, bucket: TargetRole): number {
+  if (hasSplitDpsTargets(targets)) {
+    return bucket === 'dps' ? targets.melee + targets.ranged : targets[bucket];
+  }
+  return bucket === 'melee' || bucket === 'ranged' ? targets.dps : targets[bucket];
+}
+
+function bucketOf(role: Role, split: boolean): TargetRole {
+  return split ? role : compRoleOf(role);
 }
 
 const STATUS_ORDER: Record<SignupStatus, number> = {
@@ -61,30 +79,52 @@ function provides(signup: CompSignup, providers: readonly Provider[]): boolean {
   );
 }
 
+/** True when the signup covers the requirement by class/spec or by a profession or item. */
+function covers(signup: CompSignup, req: Requirement): boolean {
+  if (provides(signup, req.providers)) return true;
+  return (req.holders ?? []).some(
+    (h) =>
+      (h.profession !== undefined && (signup.professions?.includes(h.profession) ?? false)) ||
+      (h.item !== undefined && (signup.items?.includes(h.item) ?? false)),
+  );
+}
+
 function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
 
-const ROLE_NOUN: Record<CompRole, [string, string]> = {
+const ROLE_NOUN: Record<TargetRole, [string, string]> = {
   tank: ['tank', 'tanks'],
   healer: ['healer', 'healers'],
   dps: ['dps', 'dps'],
+  melee: ['melee', 'melee'],
+  ranged: ['ranged', 'ranged'],
 };
 
-function roleNoun(role: CompRole, n: number): string {
+function roleNoun(role: TargetRole, n: number): string {
   const [one, many] = ROLE_NOUN[role];
   return plural(n, one, many);
 }
 
-function partition(signups: readonly CompSignup[]): {
+function partition(
+  signups: readonly CompSignup[],
+  split: boolean,
+  goingOnly: boolean,
+): {
   candidates: Candidate[];
+  standby: Candidate[];
   excluded: Exclusion[];
 } {
   const candidates: Candidate[] = [];
+  const standby: Candidate[] = [];
   const excluded: Exclusion[] = [];
   for (const signup of [...signups].sort(compareSignups)) {
     if (signup.status === 'declined') {
       excluded.push({ signup, code: 'declined', reason: 'declined' });
+      continue;
+    }
+    if (goingOnly && signup.status === 'tentative') {
+      excluded.push({ signup, code: 'tentative', reason: 'tentative' });
       continue;
     }
     const role = signup.role ?? roleFor(signup.class, signup.spec);
@@ -96,35 +136,53 @@ function partition(signups: readonly CompSignup[]): {
       });
       continue;
     }
-    candidates.push({ signup, role, bucket: compRoleOf(role) });
+    const candidate = { signup, role, bucket: bucketOf(role, split) };
+    if (goingOnly && signup.status === 'bench') {
+      standby.push(candidate);
+    } else {
+      candidates.push(candidate);
+    }
   }
-  return { candidates, excluded };
+  return { candidates, standby, excluded };
 }
 
 /** The roster as it's built: who's in, and how full each role is. */
 class Roster {
   readonly picked = new Map<string, Decision<SelectionCode>>();
-  readonly counts: Record<CompRole, number> = { tank: 0, healer: 0, dps: 0 };
+  readonly buckets: readonly TargetRole[];
+  readonly counts: Record<TargetRole, number> = {
+    tank: 0,
+    healer: 0,
+    dps: 0,
+    melee: 0,
+    ranged: 0,
+  };
 
   constructor(
     readonly raidSize: number,
     readonly targets: RoleTargets,
-  ) {}
+  ) {
+    this.buckets = targetBuckets(targets);
+  }
 
   has(c: Candidate): boolean {
     return this.picked.has(c.signup.id);
   }
 
-  hasRoom(bucket: CompRole): boolean {
-    return this.counts[bucket] < this.targets[bucket];
+  target(bucket: TargetRole): number {
+    return targetFor(this.targets, bucket);
+  }
+
+  hasRoom(bucket: TargetRole): boolean {
+    return this.counts[bucket] < this.target(bucket);
   }
 
   isFull(): boolean {
     return this.picked.size >= this.raidSize;
   }
 
-  shortRoles(): CompRole[] {
-    return COMP_ROLES.filter((r) => this.hasRoom(r));
+  shortRoles(): TargetRole[] {
+    return this.buckets.filter((r) => this.hasRoom(r));
   }
 
   pick(c: Candidate, code: SelectionCode, reason: string): void {
@@ -132,27 +190,30 @@ class Roster {
     this.counts[c.bucket] += 1;
   }
 
-  providerCount(providers: readonly Provider[]): number {
+  providerCount(req: Requirement): number {
     let n = 0;
-    for (const d of this.picked.values()) if (provides(d.signup, providers)) n += 1;
+    for (const d of this.picked.values()) if (covers(d.signup, req)) n += 1;
     return n;
   }
 }
 
-/** Phase 1: cover each requirement with the best-ranked provider whose role still has room. */
+/**
+ * Phase 1: cover each requirement with the best-ranked provider whose role still has room.
+ * `from` says where they came from in the reason (Standby, for the pull).
+ */
 function pickRequirements(
   roster: Roster,
   candidates: readonly Candidate[],
   requirements: readonly Requirement[],
+  from = '',
 ) {
   for (const req of requirements) {
-    let have = roster.providerCount(req.providers);
+    let have = roster.providerCount(req);
     const need = req.count ?? 1;
     for (const c of candidates) {
-      if (have >= need) break;
-      if (roster.has(c) || !roster.hasRoom(c.bucket) || !provides(c.signup, req.providers))
-        continue;
-      roster.pick(c, 'requirement', `provides ${req.label}`);
+      if (have >= need || roster.isFull()) break;
+      if (roster.has(c) || !roster.hasRoom(c.bucket) || !covers(c.signup, req)) continue;
+      roster.pick(c, 'requirement', `provides ${req.label}${from}`);
       have += 1;
     }
   }
@@ -160,11 +221,11 @@ function pickRequirements(
 
 /** Phase 2: fill each role up to its target, best-ranked first. */
 function pickRoles(roster: Roster, candidates: readonly Candidate[]) {
-  for (const bucket of COMP_ROLES) {
+  for (const bucket of roster.buckets) {
     for (const c of candidates) {
       if (!roster.hasRoom(bucket)) break;
       if (c.bucket !== bucket || roster.has(c)) continue;
-      roster.pick(c, 'role', `${bucket} ${roster.counts[bucket] + 1} of ${roster.targets[bucket]}`);
+      roster.pick(c, 'role', `${bucket} ${roster.counts[bucket] + 1} of ${roster.target(bucket)}`);
     }
   }
 }
@@ -188,10 +249,11 @@ function pickFill(roster: Roster, candidates: readonly Candidate[]) {
  * of their role, the raid size is.
  */
 function benchDecision(roster: Roster, c: Candidate): Decision<BenchCode> {
-  const roleFull = roster.counts[c.bucket] <= roster.targets[c.bucket];
+  const target = roster.target(c.bucket);
+  const roleFull = roster.counts[c.bucket] <= target;
   const code: BenchCode = roleFull ? 'role-full' : 'raid-full';
   const why = roleFull
-    ? `${c.bucket} slots full (${roster.counts[c.bucket]}/${roster.targets[c.bucket]})`
+    ? `${c.bucket} slots full (${roster.counts[c.bucket]}/${target})`
     : `raid full (${roster.picked.size}/${roster.raidSize})`;
   const reason = c.signup.status === 'bench' ? `signed up as bench; ${why}` : why;
   return { signup: c.signup, role: c.role, code, reason };
@@ -199,7 +261,7 @@ function benchDecision(roster: Roster, c: Candidate): Decision<BenchCode> {
 
 function roleGaps(roster: Roster): CompGap[] {
   return roster.shortRoles().map((role) => {
-    const target = roster.targets[role];
+    const target = roster.target(role);
     const have = roster.counts[role];
     const missing = target - have;
     return {
@@ -217,7 +279,7 @@ function requirementGaps(roster: Roster, requirements: readonly Requirement[]): 
   const gaps: CompGap[] = [];
   for (const req of requirements) {
     const need = req.count ?? 1;
-    const have = roster.providerCount(req.providers);
+    const have = roster.providerCount(req);
     if (have >= need) continue;
     const missing = need - have;
     const reason = have === 0 ? `no ${req.label}` : `need ${missing} more ${req.label}`;
@@ -250,14 +312,37 @@ export function solveComp(input: CompInput): CompResult {
   if (issues.length > 0) throw new RangeError(issues.join('; '));
 
   const requirements = input.template.requirements ?? [];
+  const split = hasSplitDpsTargets(input.template.targets);
   const roster = new Roster(input.raidSize, input.template.targets);
-  const { candidates, excluded } = partition(input.signups);
+  const { candidates, standby, excluded } = partition(
+    input.signups,
+    split,
+    input.goingOnly ?? false,
+  );
 
   pickRequirements(roster, candidates, requirements);
+  if (input.goingOnly && input.pullStandby) {
+    // #421: a need nobody going covers pulls someone who picked Standby, never a leader's bench.
+    const pullable = standby.filter((c) => !c.signup.benchedByLeader);
+    const pulling = requirements.filter((r) => r.fromStandby);
+    pickRequirements(roster, pullable, pulling, ' (pulled from Standby)');
+  }
   pickRoles(roster, candidates);
   pickFill(roster, candidates);
 
-  const bench = candidates.filter((c) => !roster.has(c)).map((c) => benchDecision(roster, c));
+  const bench: Decision<BenchCode>[] = [
+    ...candidates.filter((c) => !roster.has(c)).map((c) => benchDecision(roster, c)),
+    ...standby
+      .filter((c) => !roster.has(c))
+      .map(
+        (c): Decision<BenchCode> => ({
+          signup: c.signup,
+          role: c.role,
+          code: 'standby',
+          reason: 'signed up as standby',
+        }),
+      ),
+  ];
   const selected = [...roster.picked.values()].sort(bySlot);
   const rGaps = roleGaps(roster);
   const roleMissing = rGaps.reduce((n, g) => n + g.missing, 0);
@@ -266,6 +351,8 @@ export function solveComp(input: CompInput): CompResult {
     ...requirementGaps(roster, requirements),
     ...sizeGap(roster, roleMissing),
   ];
+  const melee = selected.filter((d) => d.role === 'melee').length;
+  const ranged = selected.filter((d) => d.role === 'ranged').length;
 
   return {
     selected,
@@ -275,9 +362,11 @@ export function solveComp(input: CompInput): CompResult {
     counts: {
       selected: selected.length,
       raidSize: input.raidSize,
-      ...roster.counts,
-      melee: selected.filter((d) => d.role === 'melee').length,
-      ranged: selected.filter((d) => d.role === 'ranged').length,
+      tank: roster.counts.tank,
+      healer: roster.counts.healer,
+      dps: melee + ranged,
+      melee,
+      ranged,
       confirmed: selected.filter((d) => d.signup.status === 'accepted').length,
     },
   };

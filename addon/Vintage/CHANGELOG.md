@@ -1,9 +1,30 @@
 # Changelog
 
 All notable changes to the Vintage addon. The version is the `## Version` line in
-`Vintage.toc`; releases are tagged `addon-vX.Y.Z`.
+`Vintage.toc`; releases are tagged `addon-vX.Y.Z` (a beta `addon-vX.Y.Z-beta.N`).
 
-## [0.1.0] - Unreleased
+## [Unreleased]
+
+### Added
+
+- `/vintage names` (not in `/vintage help`): prints which form of your name each game API
+  returns, and sends one test message to the guild to show the name it arrives from. It answers
+  a question the coming raid sync depends on; paste its output to the officers.
+
+- An **About** tab in the settings: what Vintage does before, during, and after a raid, which
+  tab or button does each thing, and whether you need to be raid leader, assistant, or master
+  looter. Open it with `/vintage about` or **What Vintage does** on the Roster tab before a
+  raid is imported.
+
+### Changed
+
+- The guild's emblem, the gold V on its chained tag, is the addon's icon: on the minimap
+  button, in the addon compartment, and in the addon list.
+
+## [0.1.0-beta.1] - 2026-11-08
+
+The first build on CurseForge, as a beta: it has not yet been run in a raid on the Forever
+client. Please report problems in the guild Discord.
 
 ### Added
 

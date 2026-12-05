@@ -74,7 +74,7 @@ const slash = (userId: string, sub: string, options: Record<string, string> = {}
     ...base(userId),
     type: InteractionType.APPLICATION_COMMAND,
     data: {
-      name: 'random',
+      name: 'vintage',
       options: [
         {
           name: sub,
@@ -131,7 +131,7 @@ async function apply(userId = 'd-guest') {
 
 const only = () => [...deps.applications.rows.values()][0] as Application;
 
-describe('/random apply', () => {
+describe('/vintage apply', () => {
   it('opens the modal, then submits as the Discord user, even before they are a member', async () => {
     const response = await apply();
     expect(content(response)).toMatch(/Thanks! Your application is with the officers/);
@@ -294,7 +294,7 @@ describe('officer buttons', () => {
 });
 
 describe('recruiting', () => {
-  it('/random recruiting: leaders post it for the channel, others see it privately', async () => {
+  it('/vintage recruiting: leaders post it for the channel, others see it privately', async () => {
     const byLeader = await handleApplicationInteraction(slash('d-rook', 'recruiting'), ports);
     expect(content(byLeader)).toMatch(/Vintage is recruiting/);
     expect(content(byLeader)).not.toMatch(/"flags":64/);
@@ -304,18 +304,27 @@ describe('recruiting', () => {
     expect(content(byLeader)).toMatch(/app:start:0/);
   });
 
-  it('the assessment button raises one class to high, officers only', async () => {
+  it('the assessment button raises one class and role to high, officers only', async () => {
     const byLeader = await handleApplicationInteraction(
-      component('d-rook', raiseNeedCustomId('priest')),
+      component('d-rook', raiseNeedCustomId('priest', 'healer')),
       ports,
     );
     expect(content(byLeader)).toMatch(/Only officers change recruiting needs/);
     const done = await handleApplicationInteraction(
-      component('d-vex', raiseNeedCustomId('priest')),
+      component('d-vex', raiseNeedCustomId('priest', 'healer')),
       ports,
     );
-    expect(content(done)).toMatch(/Priest is now a high need on the site/);
+    expect(content(done)).toMatch(/Priest healer is now a high need on the site/);
     const band = await deps.site.getRecruiting(GUILD);
-    expect(band?.needs.find((n) => n.wowClass === 'priest')?.need).toBe('high');
+    expect(band?.needs.find((n) => n.wowClass === 'priest' && n.role === 'healer')?.need).toBe(
+      'high',
+    );
+  });
+
+  it('an assessment button posted before roles existed raises the class’s any-role line', async () => {
+    const done = await handleApplicationInteraction(component('d-vex', 'recruit:hi:mage'), ports);
+    expect(content(done)).toMatch(/Mage is now a high need on the site/);
+    const band = await deps.site.getRecruiting(GUILD);
+    expect(band?.needs.find((n) => n.wowClass === 'mage' && n.role === 'any')?.need).toBe('high');
   });
 });

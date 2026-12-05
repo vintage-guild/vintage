@@ -8,7 +8,9 @@ const api = createForeverApi({ region: 'us', clientId, clientSecret });
 await api.characterProfile('Judgement', 'Judy'); // null when the armory has no such character
 await api.characterEquipment('Judgement', 'Judy');
 await api.characterMedia('Judgement', 'Judy');
+await api.characterProfessions('Judgement', 'Judy');
 await api.guildRoster('vintage');
+armoryProfileUrl('us', 'Judgement', 'Judy'); // the public armory page, not an API call
 ```
 
 ## What it does
@@ -50,10 +52,22 @@ Guild client's credentials:
 | `…/equipment` | ✅ 200; `equipped_items[]` with `slot.type`, `quality.type`, `name`, `level.value` |
 | `…/character-media` | ✅ 200; assets `main-raw`, `main-sd-raw`, `avatar`, `avatar-sd` on `render.worldofwarcraft.com/forever-us/…` |
 | `…/specializations` | ✅ 200; talent trees: the active group lists trees with `specialization.name` and `spent_points` |
-| `…/statistics`, `…/professions`, `…/status` | ✅ 200 |
+| `…/professions` | ✅ 200 (body checked 2026-11-19, 6 characters): `primaries[]`/`secondaries[]` with `profession` and one `tiers[]` entry holding `skill_points`, `max_skill_points` (the current cap: 75, 150, 225, 300), and `known_recipes`; no top-level skill points |
+| `…/statistics`, `…/status` | ✅ 200 |
 | `…/encounters/raids` | ✅ 200, empty before the raids open (Dec 9) |
 | `/data/wow/guild/{slug}/roster` | ✅ 200; members with `name`, `surname`, `slug`, `level`, `playable_class.id`, `rank` |
-| An unknown `{name}-{surname}` | 404 on every endpoint |
+| An unknown `{name}-{surname}` | 404 on every endpoint (so is a level 2 guild member: Blizzard hides low-level characters) |
+| A name with a non-ASCII letter | ✅ the lowercased slug, URL-encoded: `Krøhns Disease` → `kr%C3%B8hns-disease` (2026-11-19) |
+| Public armory page | `https://worldofwarcraft.blizzard.com/en-us/forever/{region}/armory/character/{slug}` (confirmed live, 2026-11-19) |
+
+`characterProfessionsSchema` defaults missing lists to `[]` and every skill field is optional,
+so a shape change would parse as "no professions" or level 0 rather than failing. The probe's
+**professions shape** check reads the raw keys and **profession levels** checks the mapped
+result, so run the probe after Blizzard changes anything.
 
 Run it again with `BLIZZARD_CLIENT_ID=… BLIZZARD_CLIENT_SECRET=… pnpm --filter @vintage/api exec
-tsx scripts/armory-probe.ts <Name> <Surname> [region] [--raw]`.
+tsx scripts/armory-probe.ts <Name> <Surname> [region] [--raw]`. Any develop.battle.net client
+works (client credentials: no sign-in, no redirect URL). It ends with a PASS/FAIL line per
+check (profile, professions shape and schema, profession levels, the roster entry from `fetchRosterEntry`, and the
+guild roster through `toRosterMembers`; the guild is `BLIZZARD_GUILD_SLUG`, else the
+character's) and exits 1 if any fails.

@@ -10,8 +10,8 @@ Load the `vintage-addon` skill before changing anything here.
 
 | Folder | Holds | Rule |
 |---|---|---|
-| `Core/` | Session reducer, migrations, actions returning ActionResult; `BridgeFormat/`: the `!VIN:1!` codec and payload schemas, the Lua twin of `libs/bridge-format` | Pure Lua 5.1. No WoW API, no `LibStub`; runs in busted and Mechanic's sandbox |
-| `Bridge/` | `Secrets`, `BridgeStrings` (`ns.BridgeCodec` over the embedded LibSerialize and LibDeflate), `Context` (every game read), `Events`, `Executor` (the action registry), `Game` (every call that changes the group or the loot), `Forming` (the invite and arrange queue), `Recorder` (events into actions), `Items` (item data), `LootWindow` (whether a loot window is open) | The only layer that calls WoW APIs. Every returned field passes `Secrets.Public` |
+| `Core/` | Session reducer, migrations, actions returning ActionResult; `BridgeFormat/`: the `!VIN:1!` codec and payload schemas, the Lua twin of `libs/bridge-format`; `Hash` (SHA-256, the raid sync's fingerprint); `Share` (an import's `raid-share`, the members' view, as `libs/bridge-format`'s `raidShareFromImport` makes it); `Sync` (the raid sync's wire format and decisions: whom to ask, what to keep, what to answer; the Bridge supplies the clock, the sends, and who counts as an officer) | Pure Lua 5.1. No WoW API, no `LibStub`; runs in busted and Mechanic's sandbox |
+| `Bridge/` | `Secrets`, `BridgeStrings` (`ns.BridgeCodec` over the embedded LibSerialize and LibDeflate), `Context` (every game read), `Events`, `Executor` (the action registry), `Game` (every call that changes the group or the loot), `Forming` (the invite and arrange queue), `Recorder` (events into actions), `Items` (item data), `LootWindow` (whether a loot window is open), `Diagnostics` (`/vintage names`: which name form each API returns on Forever, for [addon-for-members](../../docs/features/active/addon-for-members/addon-for-members.plan.md) Q6) | The only layer that calls WoW APIs. Every returned field passes `Secrets.Public` |
 | `View/` | FenUI raid window, loot popup, theme registration, minimap button | Calls `ns.Executor:Execute(name, params)`; never Core or WoW game state directly |
 | `Theme/VintageTokens.lua` | FenUI theme generated from `libs/design-tokens` | Never edit; `pnpm tokens:build` writes it |
 | `Vintage.lua`, `Config.lua`, `Settings.lua` | AceAddon lifecycle and slash commands, AceDB (`VintageDB`), AceConfig | Slash commands are Executor actions plus a printed result |
@@ -39,7 +39,8 @@ defaults, and add a step instead of changing an old one.
 | In game | Mechanic's protocol: `diagnostic.targets`, ask for `/reload`, wait for confirmation, then `addon.output` with the same target. Never straight after an edit |
 
 Specs are `Tests/**/_spec.lua` (busted). `Tests/support/wow.lua` is a fake Forever client
-(frames, events, timers, slash commands, secret values); `Tests/support/load.lua` loads Core,
+(frames, events, timers, slash commands, secret values, addon messages through `host:ReceiveAddon`
+and `host:TakeSentAddon`, and a guild roster with ranks from `options.guild`); `Tests/support/load.lua` loads Core,
 Bridge, or the whole TOC with its real libraries. Every UI string is a literal `L["..."]` key
 defined in `Locales/enUS.lua`; Core's ActionResult messages stay English.
 
@@ -60,8 +61,9 @@ version, the TOC has `X-Curse-Project-ID`), the static checks, `release.py stage
 files as a one-commit repository, since the packager needs a `.git` folder at its `-t`), then
 `BigWigsMods/packager@v2`, which uploads with the `curseforge` environment's `CF_API_TOKEN`. A
 manual run of the workflow packages without uploading and keeps the zip. `python
-Tools/release.py files` lists what ships. **Human steps** (#25, not done yet): the CurseForge
-project, its id in the TOC, the environment and secret, and one manual run before the first tag
+Tools/release.py files` lists what ships. The CurseForge project is 1790620 (`## X-Curse-Project-ID`); the environment, secret, and
+dry run are set up, and the first tag (`addon-v0.1.0-beta.1`: a version with `beta` or `alpha`
+in it uploads as that CurseForge file type) is the maintainer's
 ([production.md](../../docs/operations/production.md#addon-releases)).
 
 ## Local development
@@ -136,6 +138,16 @@ Group reads
 (`Context:BuildGroupSnapshot`) go through `Secrets.Public`; a member the game hides is counted,
 not exported. The window's methods (`SubmitImport`, `TakeSnapshot`, `MakeExport`) are what the
 specs drive, since the fake client can't click.
+
+## The About tab
+
+The settings panel's **About** tab (`Settings.lua`, `ABOUT`) tells an officer what the addon
+does through a raid night (before, during, after), which tab or button does each thing, and
+what role each needs (raid leader, assistant, master looter). It opens from `/vintage about`
+and from **What Vintage does** in the Roster tab's empty state (`Options:Open("about")`).
+**Keep it true:** a PR that adds, moves, renames, or changes the role needed for a button
+updates its About line in the same PR. `lifecycle_spec.lua` checks the sections and that the
+main buttons are named.
 
 ## Don'ts
 

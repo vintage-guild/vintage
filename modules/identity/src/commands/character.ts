@@ -1,7 +1,9 @@
 import { type Caller, error, success, tierAllows } from '@vintage/guild-kit';
 import {
   characterNameSchema,
+  classRoles,
   classSchema,
+  cleanAlsoRoles,
   normalizeCharacterName,
   type Role,
   roleFor,
@@ -24,6 +26,15 @@ const badSpec = (wowClass: string, spec: string) =>
     suggestion: 'Pick one of the specs for that class',
     retryable: false,
   });
+
+const cantPlay = (wowClass: WowClass, rejected: Role[]) =>
+  error('INVALID_ROLE', `A ${wowClass} can't play ${rejected.join(' or ')}`, {
+    suggestion: `alsoRoles takes the roles a ${wowClass} can play: ${classRoles(wowClass).join(', ')}`,
+    retryable: false,
+  });
+
+/** Other roles a character also plays: at most every role, cleaned by `cleanAlsoRoles`. */
+const alsoRolesSchema = z.array(roleSchema).max(8);
 
 const nameTaken = (name: string) =>
   error('CHARACTER_EXISTS', `${name} is already registered`, {
@@ -68,6 +79,30 @@ function playPatch(character: Character, input: PlayEdit): Partial<Character> | 
   return role ? { class: wowClass, spec, ...role } : null;
 }
 
+/**
+ * `alsoRoles` after an edit: the given list cleaned for the final class and role; otherwise
+ * cleared by a class change, or without the new main role. Roles the class can't play are
+ * answered in `rejected`.
+ */
+function alsoRolesPatch(
+  character: Character,
+  play: Partial<Character>,
+  alsoRoles: Role[] | undefined,
+): { patch: Partial<Character> } | { rejected: Role[]; wowClass: WowClass } {
+  const wowClass = play.class ?? character.class;
+  const role = play.role ?? character.role;
+  if (alsoRoles !== undefined) {
+    const cleaned = cleanAlsoRoles(wowClass, role, alsoRoles);
+    if (cleaned.rejected.length > 0) return { rejected: cleaned.rejected, wowClass };
+    return { patch: { alsoRoles: cleaned.alsoRoles } };
+  }
+  if (wowClass !== character.class) return { patch: { alsoRoles: [] } };
+  if (character.alsoRoles.includes(role)) {
+    return { patch: { alsoRoles: character.alsoRoles.filter((r) => r !== role) } };
+  }
+  return { patch: {} };
+}
+
 /** Make `character` the member's only main. */
 async function makeOnlyMain(deps: IdentityDeps, guildId: string, character: Character) {
   const siblings = await deps.identity.listCharacters(guildId, { memberId: character.memberId });
@@ -85,20 +120,24 @@ export const characterAdd = command({
   name: 'character-add',
   description:
     'Register one of your characters (main or alt). role is optional: leave it out to guess ' +
-    'it from the spec, or pick one (a Fury warrior who tanks).',
-  tier: 'member',
+    'it from the spec, or pick one (a Fury warrior who tanks). alsoRoles lists other roles it can ' +
+    'play (only roles its class can play; the main role is left out).',
+  tier: 'friend',
   mutation: true,
   input: z.object({
     name: characterNameSchema,
     class: classSchema,
     spec: z.string().min(1),
     role: roleSchema.optional(),
+    alsoRoles: alsoRolesSchema.default([]),
     isMain: z.boolean().default(false),
   }),
   handler: async (input, { caller, guildId, deps }) => {
     if (!caller.memberId) return notSignedIn();
     const role = roleOf(input.class, input.spec, input.role);
     if (!role) return badSpec(input.class, input.spec);
+    const also = cleanAlsoRoles(input.class, role.role, input.alsoRoles);
+    if (also.rejected.length > 0) return cantPlay(input.class, also.rejected);
 
     const name = normalizeCharacterName(input.name);
     const all = await deps.identity.listCharacters(guildId);
@@ -117,6 +156,7 @@ export const characterAdd = command({
       class: input.class,
       spec: input.spec,
       ...role,
+      alsoRoles: also.alsoRoles,
       isMain,
     });
     return success(character, {
@@ -128,10 +168,11 @@ export const characterAdd = command({
 export const characterUpdate = command({
   name: 'character-update',
   description:
-    'Edit a character: name, class, spec, role, or make it your main. role null goes back to ' +
-    'guessing it from the spec; a guessed role follows a spec change, a picked one stays. A new ' +
-    'class needs a spec of that class.',
-  tier: 'member',
+    'Edit a character: name, class, spec, role, alsoRoles, or make it your main. role null ' +
+    'goes back to guessing it from the spec; a guessed role follows a spec change, a picked one ' +
+    'stays. alsoRoles replaces the other roles it plays ([] clears them); a class change clears ' +
+    'them and a new main role leaves them. A new class needs a spec of that class.',
+  tier: 'friend',
   mutation: true,
   input: z.object({
     characterId: z.string().min(1),
@@ -139,6 +180,7 @@ export const characterUpdate = command({
     class: classSchema.optional(),
     spec: z.string().min(1).optional(),
     role: roleSchema.nullable().optional(),
+    alsoRoles: alsoRolesSchema.optional(),
     isMain: z.literal(true).optional(),
   }),
   handler: async (input, { caller, guildId, deps }) => {
@@ -148,7 +190,9 @@ export const characterUpdate = command({
 
     const play = playPatch(character, input);
     if (!play) return badSpec(input.class ?? character.class, input.spec ?? character.spec);
-    const patch: Partial<Character> = { ...play };
+    const also = alsoRolesPatch(character, play, input.alsoRoles);
+    if ('rejected' in also) return cantPlay(also.wowClass, also.rejected);
+    const patch: Partial<Character> = { ...play, ...also.patch };
     const name = input.name === undefined ? character.name : normalizeCharacterName(input.name);
     if (name !== character.name) {
       const all = await deps.identity.listCharacters(guildId);
@@ -166,7 +210,7 @@ export const characterUpdate = command({
 export const characterRemove = command({
   name: 'character-remove',
   description: 'Remove a character. Shows a preview first; confirm to delete.',
-  tier: 'member',
+  tier: 'friend',
   destructive: true,
   input: z.object({ characterId: z.string().min(1) }),
   handler: async ({ characterId }, { caller, guildId, deps, dryRun }) => {
@@ -184,7 +228,7 @@ export const characterList = command({
   name: 'character-list',
   description:
     'Characters for a member (yours by default), or the whole guild for recruits and up.',
-  tier: 'member',
+  tier: 'friend',
   input: z.object({
     memberId: z.string().optional(),
     allGuild: z.boolean().default(false),

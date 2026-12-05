@@ -80,6 +80,11 @@ export interface ArmoryLink {
 /** A link with the owner it has now (identity's character, read when asked). */
 export interface ArmoryEntry extends ArmoryLink {
   memberId: string;
+  /**
+   * This link's slug is one of the member's Forever characters, Battle.net sign-in confirmed
+   * (read-time, against `BattleNetLink`): a link is a claim, this says it's also proof.
+   */
+  verified: boolean;
 }
 
 /** What one fetch found, as `armory-record` takes it. */
@@ -90,7 +95,378 @@ export type ArmoryFetchResult =
 
 /** A link is refreshed by the sweep once its last check is this old. */
 export const ARMORY_STALE_MS = 12 * 60 * 60 * 1000;
+
+// Battle.net sign-in (#353 follow-up, armory.plan.md): a member proves which Forever characters
+// are theirs by signing in to Battle.net once (`wow.profile` scope) instead of just claiming a
+// surname. apps/api's OAuth callback is the only caller of `armory-battlenet-record`; the actual
+// Blizzard calls never happen in a command, same as the rest of the armory.
+
+/** One Forever character Battle.net confirmed belongs to the signed-in account. */
+export interface BattleNetCharacter {
+  name: string;
+  surname: string;
+  /** `{name}-{surname}`, lowercased: matches `ArmoryLink.slug` and `RosterEntry.slug`. */
+  slug: string;
+  level: number | null;
+}
+
+/**
+ * A member's Battle.net sign-in: the account and the Forever characters it had at the time.
+ * One per member; signing in again replaces it outright (Blizzard gives no refresh token, so a
+ * new alt only shows up once the member signs in again).
+ */
+export interface BattleNetLink {
+  id: string;
+  guildId: string;
+  memberId: string;
+  bnetAccountId: number;
+  characters: BattleNetCharacter[];
+  linkedAt: number;
+}
+
+/** What the OAuth callback found, as `armory-battlenet-record` takes it. */
+export type BattleNetFetchResult =
+  | { status: 'linked'; bnetAccountId: number; characters: BattleNetCharacter[] }
+  | { status: 'error'; error: string };
+
+/** The signed OAuth `state` a connect link carries is good for this long. */
+export const BNET_STATE_TTL_MS = 10 * 60 * 1000;
 /** A member may ask for a refresh this often per character. */
 export const ARMORY_REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
 /** Links one sweep asks to refresh, so a run stays well inside Blizzard's rate limit. */
 export const ARMORY_SWEEP_BATCH = 25;
+
+// Guild roster: every character currently in the Forever guild's in-game roster (Blizzard's own
+// membership, from `guildRoster()`), independent of any member's link. Replaces the officers'
+// Google Sheet (docs/features/active/guild-roster).
+
+export const ROSTER_STATUSES = ['pending', 'found', 'error'] as const;
+export type RosterStatus = (typeof ROSTER_STATUSES)[number];
+
+/** Raid roles matching `@vintage/wow-data`'s `ROLES` union. */
+export const ROSTER_ROLES = ['tank', 'healer', 'melee', 'ranged'] as const;
+export type RosterRole = (typeof ROSTER_ROLES)[number];
+
+/** One profession on a roster character, with its spent and max skill points. */
+export interface RosterProfession {
+  name: string;
+  level: number;
+  maxLevel: number | null;
+}
+
+/** A recipe a roster character knows, from its profession's `known_recipes`. */
+export interface RosterRecipe {
+  /** Blizzard's recipe id. */
+  id: number;
+  name: string;
+  profession: string;
+}
+
+/** A character in the guild's in-game roster, enriched from the armory in the background. */
+export interface RosterEntry {
+  id: string;
+  guildId: string;
+  /** Blizzard's character id; stays the same through a rename. */
+  blizzardId: number;
+  name: string;
+  surname: string;
+  /** `{name}-{surname}`, lowercased: unique per guild. */
+  slug: string;
+  level: number;
+  /** Blizzard's native in-game guild rank, 0 = Guild Master. Undocumented: no rank name yet. */
+  guildRank: number;
+  status: RosterStatus;
+  className: string | null;
+  raceName: string | null;
+  activeSpec: string | null;
+  professions: RosterProfession[];
+  avatarUrl: string | null;
+  /** The character's public armory page. */
+  profileUrl: string | null;
+  /** Why the last enrichment failed, when it did. */
+  error: string | null;
+  /** Epoch ms; null until the first enrichment pass. */
+  checkedAt: number | null;
+  /** Officer-assigned main raid role for unlinked roster entries (preserved across syncs). */
+  preferredRole?: RosterRole | null;
+  /**
+   * Officer-assigned other roles an unlinked roster entry also plays: roles its class can play,
+   * never `preferredRole`. Absent or [] when none.
+   */
+  alsoRoles?: RosterRole[];
+}
+
+/**
+ * A roster character as `armory-guild-roster` answers it, with the guild member and registered
+ * character it belongs to (for recruits and up; null below recruit), plus its declared main role
+ * and the other roles it plays (from the matched registered character, else officer-assigned on
+ * the entry).
+ */
+export interface RosterListing extends RosterEntry {
+  memberId: string | null;
+  characterId: string | null;
+  preferredRole: RosterRole | null;
+  alsoRoles: RosterRole[];
+}
+
+/** A roster character who can craft a recipe, with its skill in that profession. */
+export interface RecipeCrafter {
+  name: string;
+  surname: string;
+  slug: string;
+  level: number;
+  className: string | null;
+  profileUrl: string | null;
+  skill: number;
+  maxSkill: number | null;
+}
+
+/**
+ * The item a recipe makes, for a Wowhead link, and its quality (`uncommon`, `rare`, …), for the
+ * name's color. Both null until the recipe's details sync.
+ */
+export interface RecipeItem {
+  itemId: number | null;
+  quality: string | null;
+}
+
+/** One recipe `armory-recipe-search` found, with everyone on the roster who knows it. */
+export interface RecipeMatch extends RecipeItem {
+  id: number;
+  name: string;
+  profession: string;
+  crafters: RecipeCrafter[];
+}
+
+/** Recipes one search answers at most; a longer list means the query is too broad. */
+export const RECIPE_SEARCH_LIMIT = 50;
+
+/**
+ * Every recipe one roster character knows, kept apart from its `RosterEntry` (hundreds per
+ * character) and read only by `armory-recipe-search`.
+ */
+export interface RosterRecipes {
+  /** The `RosterEntry` it belongs to. */
+  entryId: string;
+  recipes: RosterRecipe[];
+}
+
+/**
+ * What one roster character's enrichment found, as `armory-guild-roster-record` takes it. A
+ * field left out means its request failed (a 429 or a 5xx, say): the record keeps what it had
+ * instead of blanking it until the next pass. `null` and `[]` mean Blizzard answered with none.
+ */
+export type RosterFetchResult =
+  | {
+      status: 'found';
+      className: string | null;
+      raceName: string | null;
+      activeSpec?: string | null;
+      professions?: RosterProfession[];
+      recipes?: RosterRecipe[];
+      avatarUrl?: string | null;
+      profileUrl: string | null;
+    }
+  | { status: 'error'; error: string };
+
+/** A roster character one sync asks Blizzard's guild roster endpoint about. */
+export interface RosterMember {
+  blizzardId: number;
+  name: string;
+  surname: string;
+  slug: string;
+  level: number;
+  guildRank: number;
+}
+
+/** An entry is re-enriched by the sync once its last check is this old. */
+export const ROSTER_STALE_MS = 24 * 60 * 60 * 1000;
+/**
+ * Serialized bytes one `armory-guild-roster-record` call stays under, well inside Convex's
+ * argument limit: 60 characters with hundreds of recipes each can outgrow a single call.
+ */
+export const ROSTER_RECORD_BYTES = 4_000_000;
+/** Roster entries one sync enriches, so a run stays well inside Blizzard's rate limit. */
+export const ROSTER_SYNC_BATCH = 60;
+
+// The recipe catalog: every recipe each profession has, from Blizzard's game data (not any
+// character), so the website can show recipes nobody in the guild knows yet.
+
+/** One of a profession's recipe categories, as Blizzard groups them ("Weapon Stones"). */
+export interface CatalogCategory {
+  name: string;
+  recipes: { id: number; name: string }[];
+}
+
+/** One profession's whole recipe catalog. */
+export interface ProfessionCatalog {
+  id: string;
+  guildId: string;
+  /** Blizzard's profession name: `Blacksmithing`, `First Aid`. */
+  profession: string;
+  professionId: number;
+  categories: CatalogCategory[];
+  /** Epoch ms of the sync that wrote it. */
+  syncedAt: number;
+}
+
+/** A profession on the overview: its size, the guild's coverage, and its best crafters. */
+export interface ProfessionSummary {
+  profession: string;
+  /** Recipes in Blizzard's catalog; null until the catalog has synced. */
+  recipeCount: number | null;
+  /** Catalog recipes someone on the roster knows. */
+  knownCount: number;
+  /** Roster characters (level 10 and up) with the profession, at any skill. */
+  crafterCount: number;
+  /** The best three by skill. */
+  top: RecipeCrafter[];
+}
+
+/** A recipe in a profession's catalog, with everyone on the roster who knows it. */
+export interface CatalogRecipe extends RecipeItem {
+  id: number;
+  name: string;
+  /** Best skill first; empty when nobody knows it. */
+  crafters: RecipeCrafter[];
+}
+
+/** One profession's whole catalog with the guild's knowledge, for its page. */
+export interface ProfessionDetail {
+  profession: string;
+  recipeCount: number;
+  knownCount: number;
+  categories: { name: string; recipes: CatalogRecipe[] }[];
+}
+
+/**
+ * Blizzard lists a profession's skill itself among a character's known recipes, once per rank
+ * ("Fishing", "Mining"). Not something to craft, so every list leaves it out. What Forever's
+ * gathering skills do make (Fish Bowl, Camp Chair, Incense Candle) stays.
+ */
+export const isSkillRank = (recipe: { name: string }, profession: string) =>
+  recipe.name.trim().toLowerCase() === profession.trim().toLowerCase();
+
+/**
+ * What a recipe makes and takes, from Blizzard's `/recipe/{id}` and the crafted item's
+ * `/item/{id}`, for the website's tooltip. Blizzard doesn't say where a recipe is learned; the
+ * website links the item on Wowhead for that.
+ */
+export interface RecipeDetail {
+  id: string;
+  guildId: string;
+  recipeId: number;
+  itemId: number | null;
+  itemName: string | null;
+  /** Blizzard's quality type, lowercased: `epic`, `rare`, … */
+  quality: string | null;
+  /** How many one craft makes. */
+  quantity: number;
+  /** Tooltip lines in Blizzard's own words: binding, slot, armor, stats, use effects, level. */
+  lines: string[];
+  reagents: { name: string; quantity: number }[];
+  syncedAt: number;
+}
+
+/** A recipe on a character's list. */
+export interface RecipeRef extends RecipeItem {
+  id: number;
+  name: string;
+}
+
+/** One roster character's crafting: each profession's known and missing catalog recipes. */
+export interface CharacterRecipes {
+  name: string;
+  surname: string;
+  slug: string;
+  level: number;
+  className: string | null;
+  profileUrl: string | null;
+  professions: {
+    profession: string;
+    skill: number;
+    maxSkill: number | null;
+    /** By name; includes recipes it knows that the catalog lacks. */
+    known: RecipeRef[];
+    /** Catalog recipes it doesn't know, by name. */
+    missing: RecipeRef[];
+  }[];
+}
+
+/** Recipe details one daily sync fetches at most (two Blizzard calls each), so a run stays short. */
+export const RECIPE_DETAIL_SYNC_LIMIT = 2500;
+/** Recipe details one record call carries. */
+export const RECIPE_DETAIL_BATCH = 50;
+
+/** Blizzard's in-game guild rank indices as Vintage names them (0 = GM). */
+export const IN_GAME_RANK_NAMES: Readonly<Record<number, string>> = {
+  0: 'Guild Master',
+  1: 'Officer',
+  2: 'Officer Alt',
+  3: 'Raider',
+  4: 'Flex Raider',
+  5: 'Recruit',
+  6: 'Members & Alts',
+};
+
+export const ROSTER_AUDIT_SECTIONS = ['mismatches', 'unlinked', 'departed', 'all'] as const;
+export type RosterAuditSection = (typeof ROSTER_AUDIT_SECTIONS)[number];
+
+/** One Discord member whose Discord rank differs from their highest in-game character's rank. */
+export interface RosterAuditMismatch {
+  memberId: string;
+  discordId: string;
+  displayName: string;
+  discordRank: string | null;
+  expectedRank: string;
+  characterName: string;
+  inGameRank: number;
+  inGameRankName: string;
+}
+
+/** One active Discord member with a guild role who has no matched character on the in-game roster. */
+export interface RosterAuditMissingInGame {
+  memberId: string;
+  discordId: string;
+  displayName: string;
+  discordRank: string;
+  registeredCharacters: string[];
+}
+
+/** One in-game roster character not matched to any Discord member. */
+export interface RosterAuditUnlinkedCharacter {
+  name: string;
+  surname: string;
+  slug: string;
+  level: number;
+  inGameRank: number;
+  inGameRankName: string;
+}
+
+/** One member who left Discord (`inServer: false`) but still has character(s) in-game. */
+export interface RosterAuditLeftDiscord {
+  memberId: string;
+  discordId: string;
+  displayName: string;
+  characters: string[];
+}
+
+export interface RosterAuditSummary {
+  discordMembersChecked: number;
+  inGameCharacters: number;
+  matchedMembers: number;
+  mismatches: number;
+  discordWithoutInGame: number;
+  inGameWithoutDiscord: number;
+  leftDiscordStillInGame: number;
+}
+
+/** What `roster-rank-audit` answers (#353). */
+export interface RosterRankAudit {
+  section: RosterAuditSection;
+  summary: RosterAuditSummary;
+  mismatches: RosterAuditMismatch[];
+  discordWithoutInGame: RosterAuditMissingInGame[];
+  inGameWithoutDiscord: RosterAuditUnlinkedCharacter[];
+  leftDiscordStillInGame: RosterAuditLeftDiscord[];
+}

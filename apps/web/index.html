@@ -3,9 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Vintage, a guild on WoW: Forever: recruitment, raids, and the member area." />
+    <meta name="description" content="A WoW: Forever raiding guild. We go back to Vanilla, raid Monday and Wednesday nights, and clear everything without making the game another job." />
     <meta name="color-scheme" content="dark light" />
     <title>Vintage</title>
+    <!-- Link previews (Discord, social): public/og-image.jpg is the home hero art with the color
+         logo, 1200×630. Crawlers don't run the SPA, so every page shares this card. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Vintage" />
+    <meta property="og:title" content="Vintage" />
+    <meta property="og:description" content="A WoW: Forever raiding guild. We go back to Vanilla, raid Monday and Wednesday nights, and clear everything without making the game another job." />
+    <meta property="og:url" content="https://vintageguild.gg/" />
+    <meta property="og:image" content="https://vintageguild.gg/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Vintage logo beside an orc warrior facing a dragon" />
+    <meta name="twitter:card" content="summary_large_image" />
     <!-- The square emblem (assets/brand/vintage-emblem.png): its double outline reads on light and dark tab bars. -->
     <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />
     <link rel="icon" type="image/png" sizes="64x64" href="/icon-64.png" />
@@ -42,12 +54,10 @@
     <vintage-logo-header heading="">
       <a slot="logo" href="/"><span class="visually-hidden">Vintage home</span><!-- brand:logo --></a>
       <a href="/" data-section-link="top">Home</a>
-      <a href="/#about" data-section-link="about">About</a>
-      <a href="/#raids" data-section-link="raids">Raids</a>
-      <a href="/#progress" data-section-link="progress">Progress</a>
-      <a href="/#recruiting" data-section-link="recruiting">Recruiting</a>
-      <a href="/#roster" data-section-link="roster">Roster</a>
-      <a href="/#news" data-section-link="news">News</a>
+      <a href="/roster">Roster</a>
+      <a href="/professions">Professions</a>
+      <a href="/recruitment">Recruitment</a>
+      <a href="/about">About</a>
       <button slot="member" id="sign-in" class="sign-in" type="button" hidden>Sign in</button>
       <vintage-member-menu slot="member" id="member-menu" hidden></vintage-member-menu>
     </vintage-logo-header>

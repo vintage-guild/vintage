@@ -175,6 +175,20 @@ describe('createDiscordRest', () => {
     expect(JSON.parse(String(calls[2]!.init.body))).toEqual({ status: 4 });
   });
 
+  it('reads a channel and the server roles', async () => {
+    const { fetch, calls } = fakeFetch(
+      json(200, { id: 'c1', name: 'raid-signups', type: 0 }),
+      json(200, [{ id: 'r1', name: 'Raider' }]),
+    );
+    const rest = createDiscordRest({ token: 't', fetch });
+    expect((await rest.getChannel('c1')).name).toBe('raid-signups');
+    expect(await rest.getGuildRoles('g1')).toEqual([{ id: 'r1', name: 'Raider' }]);
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'GET https://discord.com/api/v10/channels/c1',
+      'GET https://discord.com/api/v10/guilds/g1/roles',
+    ]);
+  });
+
   it('requires a token for bot-auth routes and handles 204', async () => {
     const { fetch } = fakeFetch(() => new Response(null, { status: 204 }));
     await expect(createDiscordRest({ fetch }).request('GET', '/x')).rejects.toThrow(/token/);

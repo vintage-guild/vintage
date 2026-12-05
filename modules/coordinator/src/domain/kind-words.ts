@@ -15,6 +15,20 @@ export function eventTitle(event: Kinded): string {
 export const cardTitle = (event: Kinded & Pick<RaidEvent, 'instance'>): string =>
   event.instance ? `${eventTitle(event)} · ${event.instance}` : eventTitle(event);
 
+/**
+ * "Raid 2 of 2" for a split raid, or the split raid's own name on a night of several raids
+ * ("Barrow Deeps 2 of 2" for "Onyxia's Lair, then Barrow Deeps ×2").
+ */
+export const subRaidTitle = (
+  event: Pick<RaidEvent, 'subRaidCount' | 'parts'>,
+  subRaid: number,
+): string =>
+  `${event.parts?.find((p) => p.groups > 1)?.name ?? 'Raid'} ${subRaid} of ${event.subRaidCount}`;
+
+/** A night of several raids that also runs one with everyone together (Onyxia before the split). */
+export const runsWhole = (event: Pick<RaidEvent, 'parts'>): boolean =>
+  Boolean(event.parts?.some((p) => p.groups === 1));
+
 /** "40-person raid", "5-person dungeon", "12-person event", or "open event" with no size. */
 export const sizeWords = (event: Kinded): string =>
   event.size === null

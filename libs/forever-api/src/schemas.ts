@@ -73,6 +73,30 @@ export const characterSpecializationsSchema = z.object({
 });
 export type CharacterSpecializations = z.infer<typeof characterSpecializationsSchema>;
 
+/**
+ * `/profile/wow/character/{name}-{surname}/professions`. Forever answers Retail's shape
+ * (confirmed live 2026-11-19): each profession's skill points sit in `tiers[]`, one tier per
+ * profession, whose `max_skill_points` is the current cap (75, 150, 225, 300), and whose
+ * `known_recipes` lists every recipe the character knows (id and name). The top-level skill points
+ * are kept in case Blizzard flattens it.
+ */
+const professionTier = z.object({
+  skill_points: z.number().optional(),
+  max_skill_points: z.number().optional(),
+  known_recipes: z.array(named).default([]),
+});
+const professionEntry = z.object({
+  profession: named.optional(),
+  skill_points: z.number().optional(),
+  max_skill_points: z.number().optional(),
+  tiers: z.array(professionTier).default([]),
+});
+export const characterProfessionsSchema = z.object({
+  primaries: z.array(professionEntry).default([]),
+  secondaries: z.array(professionEntry).default([]),
+});
+export type CharacterProfessions = z.infer<typeof characterProfessionsSchema>;
+
 /** `/data/wow/guild/{slug}/roster` (profile namespace; Forever guilds have no realm). */
 export const guildRosterSchema = z.object({
   guild: z.object({ name: z.string(), slug: z.string().optional() }).optional(),
@@ -94,8 +118,114 @@ export const guildRosterSchema = z.object({
 });
 export type GuildRoster = z.infer<typeof guildRosterSchema>;
 
-/** `https://oauth.battle.net/token` with `grant_type=client_credentials`. */
+/**
+ * Game data, `static-forever-{region}` namespace (checked live 2026-11-20). `/data/wow/profession/
+ * index` lists every profession (a "Test Profession" among them); `/profession/{id}` names its
+ * `skill_tiers` (one per profession in Forever); `/profession/{id}/skill-tier/{tierId}` holds the
+ * whole recipe catalog in categories (Blacksmithing: 33 categories, 507 recipes). Recipe ids match
+ * a character's `known_recipes`.
+ */
+export const professionIndexSchema = z.object({
+  professions: z.array(named).default([]),
+});
+export type ProfessionIndex = z.infer<typeof professionIndexSchema>;
+
+export const professionSchema = z.object({
+  id: z.number().int(),
+  name: z.string().optional(),
+  type: z.object({ type: z.string() }).optional(),
+  skill_tiers: z.array(named).default([]),
+});
+export type Profession = z.infer<typeof professionSchema>;
+
+export const professionSkillTierSchema = z.object({
+  id: z.number().int(),
+  name: z.string().optional(),
+  categories: z
+    .array(z.object({ name: z.string().optional(), recipes: z.array(named).default([]) }))
+    .default([]),
+});
+export type ProfessionSkillTier = z.infer<typeof professionSkillTierSchema>;
+
+/** `/data/wow/recipe/{id}` (static): the item it makes and its reagents. No source (trainer, drop). */
+export const recipeSchema = z.object({
+  id: z.number().int(),
+  name: z.string().optional(),
+  crafted_item: named.optional(),
+  crafted_quantity: z.object({ value: z.number().optional() }).optional(),
+  reagents: z
+    .array(z.object({ reagent: named, quantity: z.number().int().default(1) }))
+    .default([]),
+});
+export type Recipe = z.infer<typeof recipeSchema>;
+
+const display = z.object({ display_string: z.string().optional() }).optional();
+
+/**
+ * `/data/wow/item/{id}` (static), trimmed to what a tooltip shows: `preview_item` carries
+ * Blizzard's own display strings ("565 Armor", "+18 Strength", "Use: Restores 1,350 mana").
+ */
+export const itemSchema = z.object({
+  id: z.number().int(),
+  name: z.string().optional(),
+  quality: z.object({ type: z.string(), name: z.string().optional() }).optional(),
+  preview_item: z
+    .object({
+      binding: z.object({ name: z.string() }).optional(),
+      item_subclass: z.object({ name: z.string() }).optional(),
+      inventory_type: z.object({ type: z.string(), name: z.string() }).optional(),
+      is_subclass_hidden: z.boolean().optional(),
+      armor: z.object({ display }).optional(),
+      weapon: z
+        .object({
+          damage: z.object({ display_string: z.string().optional() }).optional(),
+          attack_speed: z.object({ display_string: z.string().optional() }).optional(),
+          dps: z.object({ display_string: z.string().optional() }).optional(),
+        })
+        .optional(),
+      stats: z.array(z.object({ is_equip_bonus: z.boolean().optional(), display })).default([]),
+      spells: z.array(z.object({ description: z.string().optional() })).default([]),
+      requirements: z
+        .object({
+          level: z.object({ display_string: z.string().optional() }).optional(),
+          skill: z.object({ display_string: z.string().optional() }).optional(),
+        })
+        .optional(),
+      description: z.string().optional(),
+    })
+    .optional(),
+});
+export type Item = z.infer<typeof itemSchema>;
+
+/** `https://oauth.battle.net/token` with `grant_type=client_credentials` or `authorization_code`. */
 export const tokenSchema = z.object({
   access_token: z.string().min(1),
   expires_in: z.number().positive(),
 });
+
+/**
+ * `/profile/user/wow` with a user access token (`wow.profile` scope): every WoW account on the
+ * signed-in Battle.net account and the Forever characters on each (checked live 2026-11-30,
+ * forum post 60334). `id` is the Battle.net account id; each account's own id is unused here
+ * (Vintage only cares which characters are the member's, not which account owns which).
+ */
+export const userWowProfileSchema = z.object({
+  id: z.number().int(),
+  wow_accounts: z
+    .array(
+      z.object({
+        characters: z
+          .array(
+            z.object({
+              id: z.number().int(),
+              name: z.string(),
+              surname: z.string().optional(),
+              level: z.number().int().optional(),
+            }),
+          )
+          .default([]),
+      }),
+    )
+    .default([]),
+});
+export type UserWowProfile = z.infer<typeof userWowProfileSchema>;

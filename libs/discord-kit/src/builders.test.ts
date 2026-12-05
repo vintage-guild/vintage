@@ -206,7 +206,7 @@ describe('interaction responses', () => {
       token: 't',
       type: InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE,
       data: {
-        name: 'random',
+        name: 'vintage',
         options: [
           {
             type: 2 as const,
@@ -226,7 +226,7 @@ describe('interaction responses', () => {
       },
     };
     expect(focusedOption(typing)).toEqual({ name: 'spec', value: 'fer' });
-    expect(focusedOption({ ...typing, data: { name: 'random' } })).toBeUndefined();
+    expect(focusedOption({ ...typing, data: { name: 'vintage' } })).toBeUndefined();
   });
 
   it('builds deferred and update responses', () => {
@@ -261,6 +261,17 @@ describe('embeds', () => {
     expect(e.title?.endsWith('…')).toBe(true);
     expect(e.fields).toHaveLength(EMBED_LIMITS.fields);
     expect('description' in e).toBe(false);
+  });
+
+  it('replaces empty or blank field values with an em dash', () => {
+    const e = embed({
+      fields: [
+        { name: 'Empty', value: '' },
+        { name: 'Blank', value: '   ' },
+        { name: 'Filled', value: 'Aeryn' },
+      ],
+    });
+    expect(e.fields?.map((f) => f.value)).toEqual(['—', '—', 'Aeryn']);
   });
 });
 

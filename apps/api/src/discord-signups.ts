@@ -25,6 +25,8 @@
 import { renderRosterReply } from '@vintage/coordinator/commands';
 import {
   actionRow,
+  ButtonStyle,
+  button,
   type Interaction,
   type InteractionResponse,
   InteractionType,
@@ -40,17 +42,24 @@ import {
   updateMessage,
 } from '@vintage/discord-kit';
 import { type Caller, type CommandResult, tierAllows } from '@vintage/guild-kit';
-import type { Character, Member } from '@vintage/identity/contract';
+import type { Character, GuildRank, Member } from '@vintage/identity/contract';
 import {
+  type Absence,
+  accessOf,
   type CompRole,
   compRole,
+  hasRosterDecision,
+  LATE_MINUTES,
+  type LateMinutes,
   type RaidEvent,
+  resolveAbsenceCoverage,
   rolesNeeded,
   type Signup,
   type SignupGuess,
   type SignupStatus,
+  solveEventComp,
 } from '@vintage/raids/contract';
-import { CLASSES, ROLES, type Role, roleFor } from '@vintage/wow-data';
+import { CLASSES, classRoles, ROLES, type Role, roleFor } from '@vintage/wow-data';
 import {
   GUESS_ROLE,
   NEW_CHARACTER,
@@ -61,17 +70,19 @@ import {
 import { failureText, playing, ROLE_WORDS, specName, titleCase } from './discord-common';
 
 const STATUSES: readonly SignupStatus[] = ['accepted', 'late', 'tentative', 'bench', 'declined'];
-/** Answers that open the reason form. */
-const ASKS_REASON: ReadonlySet<SignupStatus> = new Set(['late', 'tentative']);
+/** Answers that open the reason form (Late asks 5/15/30 min buttons instead). */
+const ASKS_REASON: ReadonlySet<SignupStatus> = new Set(['tentative']);
 
 export interface SignupInput {
   eventId: string;
   characterId: string;
   status: SignupStatus;
+  lateMinutes?: LateMinutes | null;
   note?: string | null;
   spec?: string;
   /** A role for this raid; null follows the spec again. */
   role?: Role | null;
+  alsoRoles?: Role[];
 }
 
 /** What character-add takes, from the New character form. */
@@ -80,6 +91,7 @@ export interface NewCharacterInput {
   class: string;
   spec: string;
   role?: Role;
+  alsoRoles?: Role[];
 }
 
 export interface SignupPorts {
@@ -102,6 +114,17 @@ export interface SignupPorts {
   signupSet(caller: Caller, input: SignupInput): Promise<CommandResult<Signup>>;
   /** Runs `character-add` through the registry as this caller (the New character form). */
   characterAdd(caller: Caller, input: NewCharacterInput): Promise<CommandResult<Character>>;
+  /** Active absences for one member (for weekly late nights on Accept/Late). */
+  absences?(memberId: string): Promise<Absence[]>;
+  /** All guild members + active absences (for Roster reply rank marks & Absent section). */
+  rosterContext?(): Promise<{ members: Member[]; absences: Absence[] }>;
+  /** On-the-spot member sync when a new Friend clicks a signup button (J70). */
+  syncMember?(input: {
+    discordId: string;
+    displayName: string;
+    inServer: boolean;
+    roleIds: string[];
+  }): Promise<Member | null>;
   /** A signup changed: refresh the post soon (starts a coordinator tick). */
   afterChange(): Promise<void>;
 }
@@ -109,6 +132,7 @@ export interface SignupPorts {
 type Parsed =
   | { kind: 'button'; eventId: string; status: SignupStatus }
   | { kind: 'pick'; eventId: string; status: SignupStatus; characterId: string }
+  | { kind: 'late'; eventId: string; characterId: string; lateMinutes: LateMinutes }
   | {
       kind: 'note';
       eventId: string;
@@ -119,9 +143,11 @@ type Parsed =
   | { kind: 'switch'; eventId: string; characterId: string }
   | { kind: 'spec'; eventId: string; spec: string }
   | { kind: 'role'; eventId: string; role: Role | null }
+  | { kind: 'also'; eventId: string; alsoRoles: Role[] }
+  | { kind: 'ontime'; eventId: string }
   | { kind: 'new'; eventId: string; status: SignupStatus };
 
-const MENUS = new Set(['signup-char', 'signup-spec', 'signup-role']);
+const MENUS = new Set(['signup-char', 'signup-spec', 'signup-role', 'signup-also']);
 
 const isStatus = (s: string | undefined): s is SignupStatus =>
   !!s && (STATUSES as readonly string[]).includes(s);
@@ -142,9 +168,14 @@ export function parseRosterInteraction(interaction: Interaction): string | null 
  */
 function parseMenu(interaction: Interaction, parts: string[]): Parsed | null {
   const [prefix, eventId] = parts;
-  const picked = interaction.data?.values?.[0];
-  if (parts.length !== 2 || !isToken(eventId) || !isToken(picked)) return null;
+  if (parts.length !== 2 || !isToken(eventId)) return null;
   if (interaction.type !== InteractionType.MESSAGE_COMPONENT) return null;
+  if (prefix === 'signup-also') {
+    const values = (interaction.data?.values ?? []).filter(isRole);
+    return { kind: 'also', eventId, alsoRoles: values };
+  }
+  const picked = interaction.data?.values?.[0];
+  if (!isToken(picked)) return null;
   if (prefix === 'signup-char') return { kind: 'switch', eventId, characterId: picked };
   if (prefix === 'signup-spec') return { kind: 'spec', eventId, spec: picked };
   if (prefix === 'signup-role') {
@@ -156,42 +187,66 @@ function parseMenu(interaction: Interaction, parts: string[]): Parsed | null {
 
 const isRole = (s: string): s is Role => (ROLES as readonly string[]).includes(s);
 
-/** The signup interaction this is, or null when it isn't one of ours. */
-export function parseSignupInteraction(interaction: Interaction): Parsed | null {
-  const parts = (interaction.data?.custom_id ?? '').split(':');
-  const [prefix, eventId, status, characterId] = parts;
-  if (prefix && MENUS.has(prefix)) return parseMenu(interaction, parts);
-  const component = interaction.type === InteractionType.MESSAGE_COMPONENT;
-  const picked = interaction.data?.values?.[0];
-  if (!isToken(eventId) || !isStatus(status)) return null;
-  if (
-    prefix === 'signup-new' &&
-    parts.length === 3 &&
-    interaction.type === InteractionType.MODAL_SUBMIT
-  ) {
-    return { kind: 'new', eventId, status };
-  }
-  if (prefix === 'signup' && parts.length === 3 && component)
-    return { kind: 'button', eventId, status };
-  if (prefix === 'signup-pick' && parts.length === 3 && component && isToken(picked)) {
-    return { kind: 'pick', eventId, status, characterId: picked };
-  }
-  if (
-    prefix === 'signup-note' &&
-    interaction.type === InteractionType.MODAL_SUBMIT &&
-    isToken(characterId) &&
-    parts.length === 4
-  ) {
+const isLateMinutes = (n: number): n is LateMinutes =>
+  (LATE_MINUTES as readonly number[]).includes(n);
+
+function parseLateButton(interaction: Interaction, parts: string[]): Parsed | null {
+  if (interaction.type !== InteractionType.MESSAGE_COMPONENT || parts.length !== 4) return null;
+  const [, eventId, characterId, rawMinutes] = parts;
+  const minutes = Number(rawMinutes);
+  if (!isToken(eventId) || !isToken(characterId) || !isLateMinutes(minutes)) return null;
+  return { kind: 'late', eventId, characterId, lateMinutes: minutes };
+}
+
+function parseModalSubmit(
+  interaction: Interaction,
+  parts: string[],
+  eventId: string,
+  status: SignupStatus,
+): Parsed | null {
+  if (interaction.type !== InteractionType.MODAL_SUBMIT) return null;
+  const [prefix, , , characterId] = parts;
+  if (prefix === 'signup-new' && parts.length === 3) return { kind: 'new', eventId, status };
+  if (prefix === 'signup-note' && parts.length === 4 && isToken(characterId)) {
     const note = modalValues(interaction).note?.trim();
     return { kind: 'note', eventId, status, characterId, note: note ? note : null };
   }
   return null;
 }
 
+function parseOnTimeButton(interaction: Interaction, parts: string[]): Parsed | null {
+  const [, eventId] = parts;
+  return interaction.type === InteractionType.MESSAGE_COMPONENT &&
+    parts.length === 2 &&
+    isToken(eventId)
+    ? { kind: 'ontime', eventId }
+    : null;
+}
+
+/** The signup interaction this is, or null when it isn't one of ours. */
+export function parseSignupInteraction(interaction: Interaction): Parsed | null {
+  const parts = (interaction.data?.custom_id ?? '').split(':');
+  const [prefix, eventId, status] = parts;
+  if (prefix && MENUS.has(prefix)) return parseMenu(interaction, parts);
+  if (prefix === 'signup-ontime') return parseOnTimeButton(interaction, parts);
+  if (prefix === 'signup-late') return parseLateButton(interaction, parts);
+  if (!isToken(eventId) || !isStatus(status)) return null;
+  if (interaction.type === InteractionType.MODAL_SUBMIT) {
+    return parseModalSubmit(interaction, parts, eventId, status);
+  }
+  if (interaction.type !== InteractionType.MESSAGE_COMPONENT || parts.length !== 3) return null;
+  if (prefix === 'signup') return { kind: 'button', eventId, status };
+  const picked = interaction.data?.values?.[0];
+  if (prefix === 'signup-pick' && isToken(picked)) {
+    return { kind: 'pick', eventId, status, characterId: picked };
+  }
+  return null;
+}
+
 const ephemeral = (content: string) => reply(content, { ephemeral: true });
 
-const NEEDS_MEMBER_FOR_CHARACTERS =
-  'Adding a character needs the Member rank or higher in this server. Ask an officer if that seems wrong.';
+const NEEDS_FRIEND_FOR_CHARACTERS =
+  'Adding a character needs the Friend rank or higher in this server. Ask an officer if that seems wrong.';
 
 const NEEDS_RECRUIT =
   'Signing up needs the Recruit rank or higher in this server. Ask an officer if that seems wrong.';
@@ -200,8 +255,8 @@ const LABEL: Record<SignupStatus, string> = {
   accepted: 'Accepted',
   late: 'Late',
   tentative: 'Tentative',
-  bench: 'Bench',
-  declined: 'Declined',
+  bench: 'Standby',
+  declined: 'Absent',
 };
 
 const NEEDED_WORDS: Record<CompRole, string> = {
@@ -276,27 +331,30 @@ function roleOptions(signup: Signup, character: Character | undefined, needed: C
     },
   ];
   for (const role of ROLES) {
+    const hints = [
+      character?.alsoRoles.includes(role) ? 'also plays' : '',
+      neededHint(role, needed).slice(3),
+    ].filter(Boolean);
     options.push({
       label: titleCase(ROLE_WORDS[role]),
       value: role,
-      ...(neededHint(role, needed) ? { description: neededHint(role, needed).slice(3) } : {}),
+      ...(hints.length > 0 ? { description: hints.join(' · ') } : {}),
       ...(signup.rolePicked && signup.role === role ? { default: true } : {}),
     });
   }
   return options;
 }
 
-const noteField = (status: SignupStatus): NoteField =>
-  status === 'late'
-    ? { label: 'How late, and why? (optional)', placeholder: 'About 20 min, after work' }
-    : { label: 'What might stop you? (optional)', placeholder: 'Might have to work' };
+const noteField = (_status: SignupStatus): NoteField => ({
+  label: 'What might stop you? (optional, leaders only)',
+  placeholder: 'Might have to work',
+});
 
 function reasonForm(eventId: string, status: SignupStatus, characterId: string, raid: string) {
-  const late = status === 'late';
   const field = noteField(status);
   return modal(
     `signup-note:${eventId}:${status}:${characterId}`,
-    (late ? `Late for ${raid}` : `Tentative for ${raid}`).slice(0, 45),
+    `Tentative for ${raid}`.slice(0, 45),
     textInput('note', field.label, {
       style: TextInputStyle.SHORT,
       required: false,
@@ -304,6 +362,38 @@ function reasonForm(eventId: string, status: SignupStatus, characterId: string, 
       placeholder: field.placeholder,
     }),
   );
+}
+
+/** Private 5 / 15 / 30 min buttons for Late (more than 30 min is absent). */
+function latePickerMessage(
+  eventId: string,
+  characterId: string,
+  raid: string,
+  usualMinutes: LateMinutes | null = null,
+): MessageData {
+  return {
+    content: `How late will you be for ${raid}?\nLater than 30 minutes? Press Absent instead.`,
+    components: [
+      actionRow(
+        ...LATE_MINUTES.map((m) =>
+          button(
+            `signup-late:${eventId}:${characterId}:${m}`,
+            m === usualMinutes ? `${m} min (usual)` : `${m} min`,
+            m === usualMinutes ? ButtonStyle.PRIMARY : ButtonStyle.SECONDARY,
+          ),
+        ),
+      ),
+    ],
+  };
+}
+
+function latePicker(
+  eventId: string,
+  characterId: string,
+  raid: string,
+  usualMinutes: LateMinutes | null = null,
+): InteractionResponse {
+  return reply(latePickerMessage(eventId, characterId, raid, usualMinutes), { ephemeral: true });
 }
 
 /**
@@ -346,8 +436,79 @@ function characterPicker(
 }
 
 /**
+ * Once an officer's seating decision applies (`hasRosterDecision`), a going signup that the comp
+ * solver would bench returns its reason (e.g. "melee slots full (10/10)" or "raid full
+ * (20/20)"); otherwise null. A sign-up has no cap before that decision: nothing tells a member
+ * they're on Standby for capacity alone until an officer reviews and approves the roster
+ * (2026-11-27, row 48).
+ */
+function compBenchReason(
+  event: RaidEvent,
+  signup: Signup,
+  signups: readonly Signup[],
+  members: readonly Member[],
+): string | null {
+  if (
+    (signup.status !== 'accepted' && signup.status !== 'late') ||
+    signup.roster === 'benched' ||
+    event.size === null ||
+    !signup.id ||
+    !signup.class ||
+    !signup.spec ||
+    !hasRosterDecision(event, signups)
+  ) {
+    return null;
+  }
+  const combined = signups.some((r) => r.id === signup.id) ? signups : [...signups, signup];
+  const valid = combined
+    .filter((r) => Boolean(r.id && r.class && r.spec))
+    .map((r) => ({ ...r, signedUpAt: r.signedUpAt ?? 0 }));
+  const ranks = new Map<string, GuildRank | null>(members.map((m) => [m.id, m.rank]));
+  const comp = solveEventComp(event, valid, ranks, { goingOnly: true });
+  const decision = comp.bench.find((d) => d.signup.id === signup.id);
+  return decision && decision.code !== 'standby' ? decision.reason : null;
+}
+
+/** Standby explanation for the private reply (signup-improvements row 38). */
+function standbyTail(s: Signup, benchReason: string | null = null): string | null {
+  if (s.status !== 'bench' && s.roster !== 'benched' && !benchReason) return null;
+  if (benchReason) {
+    return `You're on Standby (${benchReason}); leaders will seat you if a spot opens.`;
+  }
+  return "You're on Standby; leaders will seat you if a spot opens.";
+}
+
+function alsoRoleOptions(signup: Signup): SelectOption[] {
+  const otherRoles = classRoles(signup.class).filter((r) => r !== signup.role);
+  const current = signup.alsoRoles ?? [];
+  return otherRoles.map((role) => ({
+    label: titleCase(ROLE_WORDS[role]),
+    value: role,
+    ...(current.includes(role) ? { default: true } : {}),
+  }));
+}
+
+function outcomeHead(
+  event: RaidEvent,
+  s: Signup,
+  reason: string | null,
+  fromWeeklyLate?: boolean,
+): string {
+  if (fromWeeklyLate) {
+    return `**Late** for ${event.name} as **${s.characterName}**, ${s.lateMinutes} minutes, like most weeks.`;
+  }
+  const why = reason ? `: ${reason}` : '';
+  const statusLabel =
+    s.status === 'late' && s.lateMinutes
+      ? `${LABEL[s.status]} (${s.lateMinutes}m)`
+      : LABEL[s.status];
+  return `**${statusLabel}** for ${event.name} as **${s.characterName}** (${playing(s)})${why}.`;
+}
+
+/**
  * The private reply after signup-set: what was used and why, with Switch character (which also
- * offers New character…), Change spec and Role menus. A decline gets none.
+ * offers New character…), Change spec, Role, and Can also play menus (<= 5 rows). An Absent
+ * reply gets an "Absent more days" button instead.
  */
 async function outcome(
   ports: SignupPorts,
@@ -355,6 +516,7 @@ async function outcome(
   event: RaidEvent,
   result: CommandResult<Signup>,
   reason: string | null,
+  options: { fromWeeklyLate?: boolean } = {},
 ): Promise<MessageData> {
   if (!result.success) {
     const error = result.error!;
@@ -365,18 +527,25 @@ async function outcome(
     return { content, components: [] };
   }
   const s = result.data!;
-  const why = reason ? `: ${reason}` : '';
-  const head = `**${LABEL[s.status]}** for ${event.name} as **${s.characterName}** (${playing(s)})${why}.`;
-  const tail = s.queued
-    ? "The raid is full, so you're in the queue; you'll be told if a spot opens."
-    : 'The signup post updates in a few seconds.';
-  const content = `${head}\n${tail}`;
-  if (s.status === 'declined') return { content, components: [] };
+  const head = outcomeHead(event, s, reason, options.fromWeeklyLate);
+  if (s.status === 'declined') {
+    return {
+      content: `${head}\nThe signup post updates in a few seconds.`,
+      components: [
+        actionRow(button('absence-more-days', 'Absent more days', ButtonStyle.SECONDARY)),
+      ],
+    };
+  }
 
-  const [characters, signups] = await Promise.all([
+  const [characters, signups, rosterCtx] = await Promise.all([
     ports.characters(member.id),
     ports.signups(event.id),
+    ports.rosterContext?.() ?? Promise.resolve(null),
   ]);
+  const membersForComp = rosterCtx?.members ?? [member];
+  const benchReason = compBenchReason(event, s, signups, membersForComp);
+  const tail = standbyTail(s, benchReason) ?? 'The signup post updates in a few seconds.';
+  const content = `${head}\n${tail}`;
   const needed = rolesShort(event, signups, member);
   const components = [];
   // Switch character always shows now: with one character it still offers New character….
@@ -411,6 +580,23 @@ async function outcome(
       ),
     ),
   );
+  const alsoOpts = alsoRoleOptions(s);
+  if (alsoOpts.length > 0 && components.length < 4) {
+    components.push(
+      actionRow(
+        stringSelect(`signup-also:${event.id}`, alsoOpts, {
+          placeholder: 'Can also play',
+          min_values: 0,
+          max_values: alsoOpts.length,
+        }),
+      ),
+    );
+  }
+  if (options.fromWeeklyLate && components.length < 5) {
+    components.push(
+      actionRow(button(`signup-ontime:${event.id}`, 'On time this week', ButtonStyle.SUCCESS)),
+    );
+  }
   return { content, components };
 }
 
@@ -422,10 +608,11 @@ async function answer(
   input: Omit<SignupInput, 'eventId'>,
   reason: string | null,
   respond: (message: MessageData) => InteractionResponse,
+  options: { fromWeeklyLate?: boolean } = {},
 ) {
   const result = await ports.signupSet(caller, { eventId: event.id, ...input });
   if (result.success) await ports.afterChange();
-  return respond(await outcome(ports, member, event, result, reason));
+  return respond(await outcome(ports, member, event, result, reason, options));
 }
 
 const replyPrivately = (message: MessageData) => reply(message, { ephemeral: true });
@@ -442,12 +629,22 @@ async function guess(ports: SignupPorts, caller: Caller, eventId: string) {
 async function whoIsClicking(
   interaction: Interaction,
   ports: SignupPorts,
+  event: RaidEvent,
 ): Promise<{ member: Member } | { refusal: InteractionResponse }> {
   if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
     return { refusal: ephemeral('Random only takes signups in the Vintage guild server.') };
   }
   const user = interactionUser(interaction);
-  const member = user ? await ports.memberByDiscordId(user.id) : null;
+  let member = user ? await ports.memberByDiscordId(user.id) : null;
+  // On-the-spot sync when a newly granted Friend/member clicks a signup button (J70).
+  if (!member && user && ports.syncMember && interaction.member) {
+    member = await ports.syncMember({
+      discordId: user.id,
+      displayName: interaction.member.nick ?? user.global_name ?? user.username,
+      inServer: true,
+      roleIds: interaction.member.roles ?? [],
+    });
+  }
   if (!member) {
     return {
       refusal: ephemeral(
@@ -455,8 +652,21 @@ async function whoIsClicking(
       ),
     };
   }
-  if (!tierAllows(member.tier, 'recruit')) return { refusal: ephemeral(NEEDS_RECRUIT) };
+  const required = accessOf(event) === 'open' ? 'friend' : 'recruit';
+  if (!tierAllows(member.tier, required)) return { refusal: ephemeral(NEEDS_RECRUIT) };
   return { member };
+}
+
+/** Weekly late minutes covering this guild raid for this member, or null. */
+async function weeklyLateFor(
+  ports: SignupPorts,
+  member: Member,
+  event: RaidEvent,
+): Promise<LateMinutes | null> {
+  if (accessOf(event) !== 'guild' || !ports.absences) return null;
+  const list = await ports.absences(member.id);
+  const { coverage } = resolveAbsenceCoverage(list, event.startsAt);
+  return coverage && coverage !== 'away' ? coverage.lateMinutes : null;
 }
 
 /** One click's context: who, which raid, and how to answer through signup-set. */
@@ -469,6 +679,7 @@ interface Flow {
     input: Omit<SignupInput, 'eventId'>,
     reason: string | null,
     respond?: (message: MessageData) => InteractionResponse,
+    options?: { fromWeeklyLate?: boolean },
   ): Promise<InteractionResponse>;
 }
 
@@ -485,19 +696,39 @@ async function onButton(flow: Flow, status: SignupStatus): Promise<InteractionRe
     const needed = rolesShort(event, await ports.signups(event.id), member);
     return characterPicker(event.id, status, characters, needed);
   }
+  if (status === 'late') {
+    const usual = await weeklyLateFor(ports, member, event);
+    return latePicker(event.id, guessed.characterId, event.name, usual);
+  }
   if (ASKS_REASON.has(status)) {
     return reasonForm(event.id, status, guessed.characterId, event.name);
+  }
+  if (status === 'accepted') {
+    const usual = await weeklyLateFor(ports, member, event);
+    if (usual !== null) {
+      return flow.run(
+        {
+          status: 'late',
+          lateMinutes: usual,
+          characterId: guessed.characterId,
+          spec: guessed.spec,
+        },
+        guessed.reason,
+        replyPrivately,
+        { fromWeeklyLate: true },
+      );
+    }
   }
   return flow.run({ status, characterId: guessed.characterId, spec: guessed.spec }, guessed.reason);
 }
 
 /**
- * Switch character, Change spec or Role on the reply: the same answer, changed for this raid.
- * New character… in Switch character opens the form, keeping the answer (and the note) as is.
+ * Switch character, Change spec, Role, or Can also play on the reply: the same answer, changed
+ * for this raid. New character… in Switch character opens the form, keeping the answer as is.
  */
 async function onMenu(
   flow: Flow,
-  parsed: Extract<Parsed, { kind: 'switch' | 'spec' | 'role' }>,
+  parsed: Extract<Parsed, { kind: 'switch' | 'spec' | 'role' | 'also' }>,
 ): Promise<InteractionResponse> {
   const existing = await flow.ports.signup(flow.event.id, flow.member.id);
   if (!existing) {
@@ -512,8 +743,22 @@ async function onMenu(
       ? { status: existing.status, characterId: parsed.characterId }
       : parsed.kind === 'spec'
         ? { ...same, spec: parsed.spec }
-        : { ...same, role: parsed.role };
+        : parsed.kind === 'also'
+          ? { ...same, alsoRoles: parsed.alsoRoles }
+          : { ...same, role: parsed.role };
   return flow.run(input, null, replaceReply);
+}
+
+async function onTimeThisWeek(flow: Flow): Promise<InteractionResponse> {
+  const existing = await flow.ports.signup(flow.event.id, flow.member.id);
+  if (!existing) {
+    return replaceReply({ content: 'Answer the raid first.', components: [] });
+  }
+  return flow.run(
+    { status: 'accepted', lateMinutes: null, characterId: existing.characterId },
+    null,
+    replaceReply,
+  );
 }
 
 /**
@@ -528,14 +773,55 @@ async function onNewCharacter(
   const { input, note } = readNewCharacter(interaction);
   const added = await flow.ports.characterAdd(flow.caller, input);
   if (!added.success) {
-    const why = failureText(added, NEEDS_MEMBER_FOR_CHARACTERS, 'That character isn’t valid.');
+    const why = failureText(added, NEEDS_FRIEND_FOR_CHARACTERS, 'That character isn’t valid.');
     return ephemeral(`${why}\nPick **New character…** again to fix it.`);
   }
   const character = added.data!;
+  if (status === 'late') {
+    const existing = await flow.ports.signup(flow.event.id, flow.member.id);
+    if (existing?.status !== 'late' || existing.lateMinutes === null) {
+      return latePicker(flow.event.id, character.id, flow.event.name);
+    }
+  }
   // Only a form that asked for a note sets one; the Switch character form keeps the old note.
   return flow.run(
     { status, characterId: character.id, ...(note === undefined ? {} : { note }) },
     character.isMain ? 'your new character, now your main' : 'your new character',
+  );
+}
+
+async function onLate(
+  flow: Flow,
+  characterId: string,
+  lateMinutes: LateMinutes,
+): Promise<InteractionResponse> {
+  const guessed = await guess(flow.ports, flow.caller, flow.event.id);
+  const fromGuess = guessed?.characterId === characterId ? guessed : null;
+  return flow.run(
+    {
+      status: 'late',
+      characterId,
+      lateMinutes,
+      ...(fromGuess ? { spec: fromGuess.spec } : {}),
+    },
+    fromGuess?.reason ?? null,
+    replaceReply,
+  );
+}
+
+async function onNote(
+  flow: Flow,
+  status: SignupStatus,
+  characterId: string,
+  note: string | null,
+): Promise<InteractionResponse> {
+  // The form came from the guess when it carries the guessed character: play the guessed
+  // spec and say why again. (The id has no room for the spec within Discord's 100.)
+  const guessed = await guess(flow.ports, flow.caller, flow.event.id);
+  const fromGuess = guessed?.characterId === characterId ? guessed : null;
+  return flow.run(
+    { status, characterId, note, ...(fromGuess ? { spec: fromGuess.spec } : {}) },
+    fromGuess?.reason ?? null,
   );
 }
 
@@ -559,25 +845,24 @@ async function handleSignup(
     caller,
     member,
     event,
-    run: (input, reason, respond = replyPrivately) =>
-      answer(ports, caller, member, event, input, reason, respond),
+    run: (input, reason, respond = replyPrivately, options) =>
+      answer(ports, caller, member, event, input, reason, respond, options),
   };
 
   switch (parsed.kind) {
-    case 'note': {
-      const { status, characterId, note } = parsed;
-      // The form came from the guess when it carries the guessed character: play the guessed
-      // spec and say why again. (The id has no room for the spec within Discord's 100.)
-      const guessed = await guess(ports, caller, event.id);
-      const fromGuess = guessed?.characterId === characterId ? guessed : null;
-      return flow.run(
-        { status, characterId, note, ...(fromGuess ? { spec: fromGuess.spec } : {}) },
-        fromGuess?.reason ?? null,
-      );
-    }
+    case 'late':
+      return onLate(flow, parsed.characterId, parsed.lateMinutes);
+    case 'ontime':
+      return onTimeThisWeek(flow);
+    case 'note':
+      return onNote(flow, parsed.status, parsed.characterId, parsed.note);
     case 'pick':
       if (parsed.characterId === NEW_CHARACTER) {
         return newCharacterFormFor(event.id, parsed.status, event.name, true);
+      }
+      if (parsed.status === 'late') {
+        const usual = await weeklyLateFor(ports, member, event);
+        return replaceReply(latePickerMessage(event.id, parsed.characterId, event.name, usual));
       }
       if (ASKS_REASON.has(parsed.status)) {
         return reasonForm(event.id, parsed.status, parsed.characterId, event.name);
@@ -590,12 +875,38 @@ async function handleSignup(
     case 'switch':
     case 'spec':
     case 'role':
+    case 'also':
       return onMenu(flow, parsed);
     case 'new':
       return onNewCharacter(flow, interaction, parsed.status);
     case 'button':
       return onButton(flow, parsed.status);
   }
+}
+
+async function rosterReplyFor(ports: SignupPorts, event: RaidEvent): Promise<InteractionResponse> {
+  const signups = await ports.signups(event.id);
+  if (!ports.rosterContext) return reply(renderRosterReply(event, signups), { ephemeral: true });
+  const { members, absences } = await ports.rosterContext();
+  const tickMembers = members.map((m) => ({
+    memberId: m.id,
+    discordId: m.discordId,
+    displayName: m.displayName,
+    rank: m.rank,
+    dmOptOut: m.prefs.dmOptOut,
+  }));
+  const answered = new Set(signups.map((s) => s.memberId));
+  const away: { displayName: string }[] = [];
+  if (accessOf(event) === 'guild') {
+    for (const m of members) {
+      if (answered.has(m.id)) continue;
+      const mine = absences.filter((a) => a.memberId === m.id);
+      if (resolveAbsenceCoverage(mine, event.startsAt).coverage === 'away') {
+        away.push({ displayName: m.displayName });
+      }
+    }
+  }
+  return reply(renderRosterReply(event, signups, tickMembers, away), { ephemeral: true });
 }
 
 export async function handleSignupInteraction(
@@ -606,12 +917,13 @@ export async function handleSignupInteraction(
   const parsed = roster ? null : parseSignupInteraction(interaction);
   const eventId = roster ?? parsed?.eventId;
   if (!eventId) return null;
-  const who = await whoIsClicking(interaction, ports);
-  if ('refusal' in who) return who.refusal;
+  if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
+    return ephemeral('Random only takes signups in the Vintage guild server.');
+  }
   const event = await ports.event(eventId);
   if (!event) return ephemeral('That raid no longer exists.');
-  if (roster) {
-    return reply(renderRosterReply(event, await ports.signups(event.id)), { ephemeral: true });
-  }
+  const who = await whoIsClicking(interaction, ports, event);
+  if ('refusal' in who) return who.refusal;
+  if (roster) return rosterReplyFor(ports, event);
   return handleSignup(interaction, parsed!, who.member, event, ports);
 }

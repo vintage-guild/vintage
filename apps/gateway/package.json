@@ -8,13 +8,18 @@
     "./commands": "./src/commands.ts"
   },
   "scripts": {
+    "build": "node scripts/build-vercel.mjs",
     "type-check": "tsc6 -p tsconfig.json --noEmit",
     "register-commands": "tsx scripts/register-commands.ts",
     "build:vercel": "node scripts/build-vercel.mjs",
     "set-bot-profile": "tsx scripts/set-bot-profile.ts"
   },
   "dependencies": {
-    "@vintage/discord-kit": "workspace:*"
+    "@lushly-dev/afd-core": "catalog:",
+    "@lushly-dev/afd-server": "catalog:",
+    "@vintage/discord-kit": "workspace:*",
+    "@vintage/features": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",

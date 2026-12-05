@@ -14,7 +14,6 @@ export interface GuildProfileSection {
 export interface GuildProfileDeskProfile {
   pills: string[];
   intro: string;
-  aboutLead: string;
   aboutSections: GuildProfileSection[];
   discordInvite: string | null;
   contactEmail: string | null;
@@ -46,7 +45,7 @@ const template = html<VintageGuildProfileDesk>`
               :value="${(x) => x.pills}"
               @input="${(x, c) => x.edit('pills', (c.event.target as HTMLTextAreaElement).value)}"
             ></textarea>
-            <small>One per line, up to six: ruleset, raid nights, sizes, style. Visitors see them under the title.</small>
+            <small>One per line, up to six. Visitors see them under the title.</small>
           </div>
           <div class="field">
             <label for="intro">Intro</label>
@@ -64,16 +63,6 @@ const template = html<VintageGuildProfileDesk>`
 
         <fieldset part="about" ?disabled="${(x) => !x.canEdit || x.busy}">
           <legend>About page</legend>
-          <div class="field">
-            <label for="lead">Opening line</label>
-            <input
-              id="lead"
-              maxlength="300"
-              required
-              :value="${(x) => x.aboutLead}"
-              @input="${(x, c) => x.edit('aboutLead', (c.event.target as HTMLInputElement).value)}"
-            />
-          </div>
           ${repeat(
             (x) => x.sections,
             html<GuildProfileSection, VintageGuildProfileDesk>`
@@ -124,7 +113,7 @@ const template = html<VintageGuildProfileDesk>`
               :value="${(x) => x.discordInvite}"
               @input="${(x, c) => x.edit('discordInvite', (c.event.target as HTMLInputElement).value)}"
             />
-            <small>"Join the Discord" goes here. Empty sends visitors to the recruiting band instead.</small>
+            <small>"Join the Discord" goes here. Empty sends visitors to the Recruitment page instead.</small>
           </div>
           <div class="field">
             <label for="contact">Contact email</label>
@@ -179,7 +168,7 @@ const styles = css`
 /**
  * The officers' editor for the guild profile: the home page's facts and intro, the About page,
  * the Discord invite, and the contact email. Feed it `guild-profile-get`; Save runs
- * `guild-profile-set` with every field and emits `profile-changed` so the page re-reads.
+ * `guild-profile-set` with every field it edits and emits `profile-changed` so the page re-reads.
  * Without `can-edit` (raid leaders) every field is read-only. With no profile and an `error`,
  * it shows only the error.
  *
@@ -206,7 +195,6 @@ export class VintageGuildProfileDesk extends FASTElement {
   /** The pills, one per line, as the textarea holds them. */
   @observable pills = '';
   @observable intro = '';
-  @observable aboutLead = '';
   @observable sections: GuildProfileSection[] = [];
   @observable discordInvite = '';
   @observable contactEmail = '';
@@ -224,7 +212,6 @@ export class VintageGuildProfileDesk extends FASTElement {
     const p = this.profile;
     this.pills = (p?.pills ?? []).join('\n');
     this.intro = p?.intro ?? '';
-    this.aboutLead = p?.aboutLead ?? '';
     this.sections = (p?.aboutSections ?? []).map((s) => ({ ...s }));
     this.discordInvite = p?.discordInvite ?? '';
     this.contactEmail = p?.contactEmail ?? '';
@@ -252,10 +239,7 @@ export class VintageGuildProfileDesk extends FASTElement {
     }
   }
 
-  edit(
-    field: 'pills' | 'intro' | 'aboutLead' | 'discordInvite' | 'contactEmail',
-    value: string,
-  ): void {
+  edit(field: 'pills' | 'intro' | 'discordInvite' | 'contactEmail', value: string): void {
     this[field] = value;
     this.dirty = true;
   }
@@ -283,7 +267,7 @@ export class VintageGuildProfileDesk extends FASTElement {
     void this.save();
   }
 
-  /** What `guild-profile-set` gets: every field, empty links as null. */
+  /** What `guild-profile-set` gets: every field the desk edits, empty links as null. */
   input(): Record<string, unknown> {
     return {
       pills: this.pills
@@ -291,7 +275,6 @@ export class VintageGuildProfileDesk extends FASTElement {
         .map((p) => p.trim())
         .filter(Boolean),
       intro: this.intro,
-      aboutLead: this.aboutLead,
       aboutSections: this.sections.map((s) => ({ heading: s.heading, body: s.body })),
       discordInvite: this.discordInvite.trim() || null,
       contactEmail: this.contactEmail.trim() || null,

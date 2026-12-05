@@ -9,12 +9,14 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
 
 | Path | Holds |
 |---|---|
-| `src/contract.ts` | `ArmoryLink`, `ArmoryEntry` (a link with its owner now), `ArmoryProfile`, `ArmoryItem`, `ArmoryFetchResult`, the timing constants. The only import other modules may use |
+| `src/contract.ts` | `ArmoryLink`, `ArmoryEntry` (a link with its owner now), `ArmoryProfile`, `ArmoryItem`, `ArmoryFetchResult`, `RosterEntry`, `RosterMember`, `RosterFetchResult`, the timing constants. The only import other modules may use |
 | `src/domain/fetch.ts` | `fetchArmory`: one character's profile, equipment, and media through `@vintage/forever-api`, mapped to a result; never throws |
-| `src/store.ts` | `ArmoryStore` port, `ArmoryCharacters` (identity's characters, adapted by apps/api), `ArmoryEffects` (the fetch, scheduled by apps/api), `command` |
-| `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`; system only: `armory-sweep`, `armory-record` |
-| `src/testing.ts` | Memory store and deps; deps record the fetches asked for |
-| `convex/` | The `armory` Convex component: the `links` table |
+| `src/domain/roster.ts` | `fetchRosterEntry`: one guild-roster character's class, race, spec, professions, known recipes, portrait, and armory page; never throws |
+| `src/store.ts` | `ArmoryStore` and `RosterStore` ports, `ArmoryCharacters` and `ArmoryMembers` (identity's characters and members, adapted by apps/api), `ArmoryEffects` (the fetch) and `RosterEffects` (the roster sync), both scheduled by apps/api, `command` |
+| `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`, `armory-guild-roster`, `roster-rank-audit` (officer, read-only), `armory-recipe-search`, `armory-profession-list`, `armory-profession-get`, `armory-recipe-get`, `armory-character-recipes`, `armory-battlenet-connect-start`, `armory-battlenet-get`, `armory-battlenet-disconnect` (destructive); system only: `armory-sweep`, `armory-record`, `armory-guild-roster-sync`, `armory-guild-roster-record`, `armory-catalog-sync`, `armory-catalog-record`, `armory-recipe-detail-record`, `armory-battlenet-record` |
+| `src/testing.ts` | Memory stores and deps; deps record the fetches and roster syncs asked for |
+| `src/domain/catalog.ts`, `src/domain/recipe.ts` | `fetchCatalog` (one profession's categories and recipes); `fetchRecipeDetail` (a recipe and its crafted item, as tooltip lines and reagents; throws when a request fails) |
+| `convex/` | The `armory` Convex component: the `links`, `rosterEntries`, `rosterRecipes`, `professionCatalog`, `recipeDetails`, and `battleNetLinks` tables |
 
 ## Rules
 
@@ -23,8 +25,8 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
   "First Last" (`armoryName`): a registered last name is the surname, otherwise the member gives
   one. One slug links to at most one registered character per guild.
 - **A link is a claim, not proof.** Anyone can link any armory character whose name matches a
-  character they registered. Never use a link for permissions or ownership decisions; Battle.net
-  sign-in (`/profile/user/wow`) is how ownership gets verified, later.
+  character they registered. Never use a link for permissions or ownership decisions; `verified`
+  (below) is how ownership gets confirmed, from Battle.net sign-in.
 - **Commands never call Blizzard.** They save the link and ask `ArmoryEffects.fetch`; apps/api's
   `armory:refresh` action fetches and records each result through `armory-record` (system only).
   A result for a slug the link no longer has is dropped, so a surname change mid-fetch is safe.
@@ -60,3 +62,111 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
   `ARMORY_NOT_LINKED`.
 - `classMismatch` is true when the armory's class differs from the registered one: usually the
   wrong surname.
+
+## Battle.net sign-in
+
+Confirms which Forever characters a member actually owns, instead of the member just claiming a
+surname ([feature doc](../../docs/features/active/armory/armory.plan.md)).
+
+- **One sign-in per member, replaced outright.** `armory-battlenet-record` (system only) is the
+  only writer; Blizzard gives no refresh token, so a later sign-in overwrites the whole character
+  list rather than merging it, and a fetch that errors leaves the existing link alone.
+- **No command talks to Blizzard.** `armory-battlenet-connect-start` only returns the auth port's
+  URL. The OAuth exchange and `/profile/user/wow` read happen in `apps/api`'s callback
+  (`convex/battlenet.ts`), which then calls `armory-battlenet-record` with what it found.
+- **`verified` is computed at read time**, the same principle as `ArmoryEntry.memberId`:
+  `armory-get` / `armory-list` check the link's slug against the caller's `BattleNetLink`, so
+  connecting or disconnecting Battle.net needs no backfill of stored links.
+- `armory-battlenet-get` answers `{ link }`, null until the member connects.
+  `armory-battlenet-disconnect` is destructive (preview, then confirm) and only forgets the
+  sign-in: the member's links and registered characters are untouched, they just stop verifying.
+  Errors: `ARMORY_BNET_NO_MEMBER`, `ARMORY_BNET_NOT_CONFIGURED` (no Blizzard client set up),
+  `ARMORY_BNET_NOT_LINKED`.
+
+## Guild roster
+
+Every character in the Forever guild's in-game roster, independent of links
+([feature doc](../../docs/features/active/guild-roster/guild-roster.plan.md)).
+
+- **Blizzard's roster is the membership.** Every 30 minutes apps/api's `armory:rosterSync` reads
+  `guildRoster(BLIZZARD_GUILD_SLUG)` (default `vintage`) and hands the full member list to
+  `armory-guild-roster-record`, which inserts new characters as `pending`, updates level and
+  rank, and deletes characters no longer in the guild with their recipes. Rows match by
+  Blizzard's character id (`blizzardId`) only: a rename keeps its row (its armory link is
+  cleared and it's re-enriched next sync), and a newcomer on a freed slug gets a new row. A
+  repeated id or slug in Blizzard's list is ignored (the first wins). An empty member
+  list is refused (`ARMORY_ROSTER_EMPTY`) while the table has rows: that's Blizzard failing, not
+  the guild emptying.
+- **Enrichment is paced.** Each sync also enriches up to `ROSTER_SYNC_BATCH` (60) characters
+  whose last check is older than `ROSTER_STALE_MS` (24 h), never-checked first. `found` replaces
+  class, race, spec, professions, known recipes, portrait, and armory link; `error` keeps them.
+  A request that failed (a 429 or 5xx on `/professions`, say) leaves its fields out of `found`,
+  and the record keeps the stored ones rather than blanking them for a day.
+- **One bad answer never stalls the sync.** The record checks each enrichment on its own; one
+  that doesn't fit the bounds is stored as that character's `error`, and the rest of the batch
+  and the membership changes still land. The sync action splits the enrichments over several
+  record calls under `ROSTER_RECORD_BYTES` (`chunkBySize`), each with the full member list, so a
+  batch heavy with recipes can't outgrow Convex's argument limit.
+- **Recipes live in their own table** (`rosterRecipes`, one row per entry, keyed by entry id),
+  so the roster listing and staleness check read only roster entries. Recipe search reads the
+  recipes for the guild and uses the roster entries to look up the crafters.
+- **`guildRank` is Blizzard's index** (0 = Guild Master); the API has no rank names, so the
+  website names them (`RANK_NAMES` in apps/web's roster page).
+- `armory-guild-roster` is public (Blizzard's armory is) and answers entries sorted by rank, then
+  name, each with `preferredRole` and `alsoRoles` (from the matched registered character,
+  else officer-assigned on the roster entry, else null and `[]`), plus `memberId` and `characterId`
+  (the member/character who linked it, else the registered character matching its full
+  "First Last" name, else null; below recruit both are always null: who plays what is the
+  guild's to know, like `member-list`).
+- `armory-guild-roster-role-set` (officer) sets or clears `preferredRole` and `alsoRoles`
+  directly on an unlinked roster entry (preserved across Blizzard syncs; clearing `preferredRole`
+  also clears `alsoRoles`; an omitted `alsoRoles` keeps the list without the new main role).
+  `alsoRoles` takes only roles the entry's class can play (`INVALID_ROLE` otherwise), and any
+  role while the class is unknown (not yet enriched). Rows set before it carry the legacy
+  `secondaryRole`, read as `alsoRoles` until next set. Linked characters keep their roles in
+  `identity` (`character-update`).
+- `armory-recipe-search` is public too: recipes whose name contains the query (2+ letters, any
+  case), optionally in one profession, from the catalog (below) plus any the roster knows that the
+  catalog lacks, each with every roster character who knows it and their skill, best first, or
+  none. At most `RECIPE_SEARCH_LIMIT` (50) recipes, with `truncated` when more matched. It scans
+  `rosterRecipes` and the catalog, fine at guild size.
+
+## Recipe catalog
+
+Every recipe each crafting profession has, from Blizzard's game data (`static-forever-{region}`),
+so the website can show recipes nobody in the guild knows
+([feature doc](../../docs/features/active/recipe-search/recipe-search.plan.md)).
+
+- **One row per profession** in `professionCatalog`: Blizzard's categories and their recipes (id
+  and name; ids match a character's known recipes). Daily, apps/api's `armory:catalogSync` reads
+  the profession index, each profession's skill tiers, and each tier's categories, and records
+  one profession per `armory-catalog-record` call, replacing the row. A profession that fails
+  keeps its last catalog. Only "Test Profession" is skipped: Forever gives Fishing, Herbalism,
+  and Skinning a few crafts each (Fish Bowl, Incense Candle, Camp Chair).
+- **Skill ranks aren't recipes.** Blizzard lists a profession's skill among a character's known
+  recipes, once per rank ("Fishing", "Mining"). `isSkillRank` (contract) drops any recipe named
+  after its profession, in the catalog fetch and wherever known recipes are read
+  (`knownRecipes`, `armory-character-recipes`), so the stored rows keep them and no list shows
+  them.
+- `armory-profession-list` (public): each profession's catalog size (null before the
+  first sync), how many of those someone knows, how many roster characters level 10 and up have
+  it, and the best three by skill.
+- `armory-profession-get` (public): one profession's catalog in its categories, each recipe with
+  everyone who knows it, best first, or none; recipes the roster knows that the catalog lacks go
+  under "Other". Takes the name in any case, with spaces or hyphens (`first-aid`). Errors:
+  `PROFESSION_NOT_FOUND`. Each recipe carries `itemId`, the item it makes, which the website
+  links to Wowhead, and the item's `quality`, which colors the name. Both are null until the
+  recipe's details sync. The search and `armory-character-recipes` carry them too.
+- **Recipe details** (`recipeDetails`, one row per recipe): after the catalog, the sync fetches
+  each recipe without details (Blizzard's recipe, then its crafted item), up to
+  `RECIPE_DETAIL_SYNC_LIMIT` (2,500) a run, 6 at a time, and records them in batches of
+  `RECIPE_DETAIL_BATCH` (50) through `armory-recipe-detail-record`. Details aren't refetched;
+  a recipe that fails is tried again the next day. `toRecipeDetail` trims to the record's bounds,
+  and the record checks each detail on its own, answering `refused` (recipe id and the first
+  issue) for any that don't fit, so one odd item never costs its batch.
+- Blizzard has no source for a recipe (trainer, vendor, drop); the website links to Wowhead.
+- `armory-recipe-get` (public): one recipe's `detail` (the item's name, quality, quantity,
+  Blizzard's tooltip lines, the reagents), null until synced.
+- `armory-character-recipes` (public): one roster character by slug, any case, with each
+  crafting profession it has, its skill, the recipes it knows, and the catalog's recipes it
+  doesn't, by name. Errors: `CHARACTER_NOT_FOUND`.

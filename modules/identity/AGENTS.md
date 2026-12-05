@@ -24,7 +24,7 @@ Members, characters, and Discord roles → guild rank → permission tier (PLAN 
 - `member-sync` also writes `rankSince`: the sync time when the rank changes or the member is
   first seen, otherwise the stored value. Rows from before 2026-10-27 have none and read as null
   ("before tracking began") until their rank changes; never backfill it with a guessed date. A
-  recruit's trial runs from it; how long a trial lasts is still open (vintage-guild/vintage#30).
+  recruit's trial runs from it; a trial lasts two weeks (decided 2026-11-23, vintage-guild/vintage#30); the Roster flag is #244.
 - The Discord role id → rank map lives in `roleRanks`, read with `guild-roles-get` (leader) and
   replaced with `guild-roles-set` (officer, destructive). The map must keep an officer role, so
   officers can't lock themselves out. Tiers follow at the next sync, not at save time. The first
@@ -38,10 +38,18 @@ Members, characters, and Discord roles → guild rank → permission tier (PLAN 
   the last 30 seconds gets the stored answer (`current`) without asking Discord; otherwise it
   answers `checking`, and the caller reads again a few seconds later. Each call by a
   non-member schedules one Discord read; the 30-second floor only covers known members.
+- `member-sync-request` (officer, #243) schedules a full Discord role sync (`roleSync:syncAllMembers`)
+  through the optional `RoleSyncScheduler` port instead of waiting for the 15-minute cron.
+  `apps/api` guards in-flight runs in `roleSyncRequests` (with a 2-minute TTL cleared in
+  `syncAllMembers`'s `finally`), refusing concurrent calls with `SYNC_ALREADY_PENDING`.
 - Role sync (`apps/api/convex/roleSync.ts`, every 15 min) reads the whole `GuildDirectory` before
   planning. Never plan from a partial or empty directory: missing members are synced as gone.
-- Rank decides tier (`RANK_TIER` in the contract). Discord-only Friends and anyone without a
-  rank role are `public`; being in the Discord server alone grants nothing.
+- Rank decides tier (`RANK_TIER` in the contract). Discord-only Friends get the `friend` tier (can
+  add characters and sign up for open raids); anyone without a rank role is `public` (being in the
+  Discord server alone grants nothing). Exception: `member-sync` accepts a trusted `adminAccess`
+  flag (from Convex's `VINTAGE_ADMIN_ROLE_IDS` or `VINTAGE_ADMIN_DISCORD_IDS` env vars) that grants
+  `officer` tier while keeping the member's real guild `rank`, so developers can use `/officers`
+  without displaying as an Officer on the site.
 - Rank and tier are separate on purpose: Raider and Flex Raider share the `raider` tier, but the
   coordinator gives Raiders priority.
 - A member's first character becomes their main; setting a new main clears the old one. The main
@@ -52,8 +60,15 @@ Members, characters, and Discord roles → guild rank → permission tier (PLAN 
   `character-add`/`character-update`, stored with `rolePicked`; a Fury warrior who tanks). A
   guessed role follows a spec change, a picked one stays, `role: null` goes back to guessing,
   and a class change starts over. Rows from before #149 have no `rolePicked` and read as false.
+  `alsoRoles` lists the other roles a character can play (`[]` when none): only roles its class
+  can play (`classRoles` in `@vintage/wow-data`; anything else is `INVALID_ROLE`), never its
+  main role, each once, in `ROLES` order. A class change clears it unless a new list comes with
+  it; a new main role leaves it. Rows written before it carry the single legacy `secondaryRole`
+  from #301, read as `alsoRoles` until the row's list is next written; drop that field once no
+  row has it.
 - `character-update` edits name (unique, normalized), class (with a spec of that class), spec,
-  role, and main. Discord's `/random character` and the site's Characters page both use it.
+  role, alsoRoles (a full replacement), and main. Discord's `/vintage character`, the site's Characters page, and
+  the Roster page's inline role editor all use it.
 - Members edit only their own characters; officers can edit anyone's.
 - Character names are unique per guild, stored capitalized.
 - When you change a component function, keep `src/testing.ts` behaving the same way, and run

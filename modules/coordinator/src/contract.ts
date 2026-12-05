@@ -1,19 +1,36 @@
 // Public surface of the coordinator module. Other modules import only this file.
 
 import type { GuildRank } from '@vintage/identity/contract';
-import type { EventKind, RoleTargets } from '@vintage/raids/contract';
+import type {
+  EventKind,
+  LateMinutes,
+  RaidAccess,
+  RoleTargets,
+  RosterState,
+  SignupStatus,
+} from '@vintage/raids/contract';
+import type { Role } from '@vintage/wow-data';
 
 /** Guild-wide coordinator settings. Timings live on each raids schedule (PLAN §6.2). */
 export interface CoordinatorConfig {
   guildId: string;
-  /** Where signup posts, reminders, and final rosters go (e.g. #raid-signups). */
+  /** Where guild-raid signup posts, reminders, and final rosters go (e.g. #raid-signups). */
   signupChannelId: string | null;
-  /** Officer channel for digests, addon strings, and failures (e.g. #vintage-ops). */
+  /** Where open-raid (pug) signup posts go; falls back to signupChannelId when null. */
+  openSignupChannelId: string | null;
+  /** Raid-leader and officer channel for digests, party drafts, change alerts, and import strings; falls back to opsChannelId. */
+  leadsChannelId: string | null;
+  /** Officer channel for errors, admin notices, and weekly assessment (e.g. #vintage-ops). */
   opsChannelId: string | null;
   /** Ranks expected to answer every raid; the non-responders among them get reminded. */
   expectedRanks: GuildRank[];
   /** DM non-responders at the last reminder. Members can still opt out in their prefs. */
   dmReminders: boolean;
+  /**
+   * Only non-responders with one of these ranks get the reminder DM; null DMs every
+   * non-responder (the default). `['officer']` keeps DMs to officers while testing.
+   */
+  dmRanks: GuildRank[] | null;
   /**
    * Keep a Discord server event (the Events list) in step with each posted raid. Off by default;
    * the bot needs the CREATE_EVENTS permission first (SETUP.md).
@@ -21,6 +38,18 @@ export interface CoordinatorConfig {
   serverEvents: boolean;
   /** Post the weekly roster and recruitment check to the ops channel (Mondays from 16:00 UTC). Off until an officer turns it on. */
   weeklyAssessment: boolean;
+  /** Open a short anonymous feedback survey when a raid completes (#65). Off by default. */
+  postRaidFeedbackSurvey: boolean;
+  /**
+   * Once the leads get the party draft, DM everyone signed up as Tentative to ask whether they
+   * can make it, with buttons that update their signup. Off until an officer turns it on.
+   */
+  tentativeCheck: boolean;
+  /**
+   * Keep one "This week's raids" post in the signup channel, edited in place, with a My signups
+   * button. Off until an officer turns it on.
+   */
+  weekPost: boolean;
   /** Paused: ticks do nothing until resumed. */
   paused: boolean;
   updatedAt: number;
@@ -37,18 +66,25 @@ export function defaultConfig(guildId: string): CoordinatorConfig {
   return {
     guildId,
     signupChannelId: null,
+    openSignupChannelId: null,
+    leadsChannelId: null,
     opsChannelId: null,
     expectedRanks: [...DEFAULT_EXPECTED_RANKS],
     dmReminders: true,
+    dmRanks: null,
     serverEvents: false,
     weeklyAssessment: false,
+    postRaidFeedbackSurvey: false,
+    tentativeCheck: false,
+    weekPost: false,
     paused: false,
     updatedAt: 0,
   };
 }
 
 /**
- * What triggered an action: `post`, `remind-72h`, `dm-24h`, `digest`, `lock`, `final-roster`,
+ * What triggered an action: `post`, `remind-72h`, `dm-24h`, `digest`, `tentative-check`,
+ * `tentative-answer` (logged when the member answers that DM), `lock`, `final-roster`,
  * `import-string`, `server-event`, `server-event-cancel`, or `raid-summary`. Together with the event and target it is the idempotency key.
  */
 export type CoordinatorRule = string;
@@ -90,6 +126,32 @@ export const COORDINATOR_COMMANDS = [
 ] as const;
 export type CoordinatorCommandName = (typeof COORDINATOR_COMMANDS)[number];
 
+/**
+ * The tentative-check DM's buttons: `tentative-check:<eventId>:<answer>`. `yes` answers Going,
+ * `no` answers Absent, and `unsure` leaves the signup Tentative (apps/api/src/discord-tentative.ts).
+ */
+export const TENTATIVE_CHECK_PREFIX = 'tentative-check';
+/** The log rule for a member's answer to the tentative-check DM; its detail says what they chose. */
+export const TENTATIVE_ANSWER_RULE = 'tentative-answer';
+/**
+ * Log rules for the Bot tab's test DMs (`coordinator-test-dm`) start with this. They're logged on
+ * the next raid so the Bot tab shows them, but a raid's progress and members' feeds leave them out.
+ */
+export const TEST_RULE_PREFIX = 'test-';
+export const TENTATIVE_ANSWERS = ['yes', 'no', 'unsure'] as const;
+export type TentativeAnswer = (typeof TENTATIVE_ANSWERS)[number];
+
+/** The week post belongs to no single raid; the action log files it under this event id. */
+export const WEEK_POST_EVENT_ID = 'week-post';
+/** The week post's log rule; its target is the signup channel. */
+export const WEEK_POST_RULE = 'week-post';
+/** One move of the week post below a new signup card, claimed per card (target: its action id). */
+export const WEEK_POST_MOVE_RULE = 'week-post-move';
+/** How many days ahead the week post and the My signups reply look. */
+export const WEEK_POST_DAYS = 7;
+/** Custom id of the week post's My signups button (apps/api/src/discord-week.ts). */
+export const MY_SIGNUPS_ID = 'my-signups';
+
 /** The polls tag the coordinator owns: polls it opened to pick a raid night. */
 export const RAID_NIGHT_TAG = 'raid-night';
 
@@ -113,6 +175,8 @@ export interface RaidNight {
   instance: string;
   /** The kind of event the winner becomes; nights from before kinds existed are raids. */
   kind: EventKind;
+  /** Guild raid or open (pugs welcome); nights from before access existed are guild. */
+  access: RaidAccess;
   /** Null: an open `other` event (no cap, no queue). */
   size: number | null;
   /** Carried to the event; null means the kind's default. */
@@ -125,6 +189,34 @@ export interface RaidNight {
   raidEventId: string | null;
   /** Why it ended the way it did, in words, once resolved. */
   detail: string | null;
+}
+
+/**
+ * Last announced state for one member on one raid, seeded at T-24h digest and updated after each
+ * `#leads` change post (signup-improvements §4, row 9).
+ */
+export interface AnnouncedMemberState {
+  guildId: string;
+  eventId: string;
+  memberId: string;
+  signupId: string | null;
+  characterName: string | null;
+  class: string | null;
+  spec: string | null;
+  role: Role | null;
+  status: SignupStatus | null;
+  lateMinutes: LateMinutes | null;
+  note: string | null;
+  seated: boolean;
+  group: number | null;
+  roster: RosterState | null;
+  updatedAt: number;
+  updatedBy: string | null;
+  absenceSummary: string | null;
+  /** For the sentinel `__raid__` metadata row: last announced event size and comp targets. */
+  eventSize?: number | null;
+  eventRoleTargets?: RoleTargets | null;
+  announcedAt: number;
 }
 
 /** Events the coordinator emits on the core event bus (PLAN §4.3). None yet. */

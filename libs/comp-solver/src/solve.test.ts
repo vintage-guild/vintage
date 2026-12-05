@@ -3,9 +3,11 @@ import {
   type CompSignup,
   compInputSchema,
   defaultTemplate,
+  groupDraft,
   inputIssues,
   REQUIREMENTS,
   solveComp,
+  totalRoleTargets,
 } from './index';
 
 let clock = 0;
@@ -289,8 +291,75 @@ describe('solveComp', () => {
     for (const raidSize of [10, 20, 40] as const) {
       const template = defaultTemplate(raidSize);
       expect(compInputSchema.safeParse({ raidSize, template, signups: [] }).success).toBe(true);
-      const { tank, healer, dps } = template.targets;
-      expect(tank + healer + dps).toBe(raidSize);
+      expect(totalRoleTargets(template.targets)).toBe(raidSize);
     }
+  });
+
+  it('solves split melee and ranged targets separately', () => {
+    const result = solveComp({
+      raidSize: 5,
+      template: { targets: { tank: 1, healer: 1, melee: 1, ranged: 2 } },
+      signups: [
+        su('Tank', 'warrior', 'protection'),
+        su('Heal', 'priest', 'holy'),
+        su('Melee1', 'rogue', 'combat', { signedUpAt: 1 }),
+        su('Melee2', 'rogue', 'combat', { signedUpAt: 2 }),
+        su('Ranged1', 'mage', 'frost', { signedUpAt: 3 }),
+        su('Ranged2', 'warlock', 'affliction', { signedUpAt: 4 }),
+      ],
+    });
+    expect(result.selected.map((d) => d.signup.name)).toEqual([
+      'Tank',
+      'Heal',
+      'Melee1',
+      'Ranged1',
+      'Ranged2',
+    ]);
+    expect(result.bench.map((d) => ({ name: d.signup.name, reason: d.reason }))).toEqual([
+      { name: 'Melee2', reason: 'melee slots full (1/1)' },
+    ]);
+    expect(result.counts).toMatchObject({ tank: 1, healer: 1, dps: 3, melee: 1, ranged: 2 });
+    expect(result.gaps).toEqual([]);
+  });
+
+  it('goingOnly never seats tentative or bench signups', () => {
+    const result = solveComp({
+      raidSize: 5,
+      template: { targets: { tank: 1, healer: 1, dps: 3 } },
+      goingOnly: true,
+      signups: [
+        su('Tank', 'warrior', 'protection'),
+        su('MaybeHeal', 'priest', 'holy', { status: 'tentative' }),
+        su('StandbyDps', 'mage', 'frost', { status: 'bench' }),
+      ],
+    });
+    expect(result.selected.map((d) => d.signup.name)).toEqual(['Tank']);
+    expect(result.bench.map((d) => ({ name: d.signup.name, code: d.code }))).toEqual([
+      { name: 'StandbyDps', code: 'standby' },
+    ]);
+    expect(result.excluded.map((e) => ({ name: e.signup.name, code: e.code }))).toEqual([
+      { name: 'MaybeHeal', code: 'tentative' },
+    ]);
+  });
+
+  it('groupDraft starts from Group 1, keeps healers together, and preserves leader-set groups', () => {
+    const draft = groupDraft(
+      [
+        { id: 't1', role: 'tank', group: null },
+        { id: 't2', role: 'tank', group: 2 },
+        { id: 'h1', role: 'healer', group: null },
+        { id: 'h2', role: 'healer', group: null },
+        { id: 'm1', role: 'melee', group: null },
+        { id: 'r1', role: 'ranged', group: 2 },
+      ],
+      { raidSize: 10 },
+    );
+    expect(draft.assignments.get('t2')).toBe(2);
+    expect(draft.assignments.get('r1')).toBe(2);
+    expect(draft.assignments.get('t1')).toBe(1);
+    // No group is empty after the leader's picks, so the healers share Group 1 with the tank.
+    expect(draft.assignments.get('h1')).toBe(1);
+    expect(draft.assignments.get('h2')).toBe(1);
+    expect(draft.groups.map((g) => g.group)).toEqual([1, 2]);
   });
 });

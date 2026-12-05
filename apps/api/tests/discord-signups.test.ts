@@ -51,6 +51,7 @@ const oak: Character = {
   class: 'druid',
   spec: 'feral-tank',
   role: 'tank',
+  alsoRoles: [],
   isMain: true,
 };
 const guessOak: SignupGuess = {
@@ -249,9 +250,9 @@ describe('discord signups', () => {
   it('opens the New character form straight away for someone with no characters', async () => {
     const { p } = ports(null);
     p.characters = async () => [];
-    const res = await handleSignupInteraction(interaction('signup:raid1:late'), p);
-    expect(res).toMatchObject({ type: 9, data: { custom_id: 'signup-new:raid1:late' } });
-    // Late asks for its note in the same form; the picker always ends with New character….
+    const res = await handleSignupInteraction(interaction('signup:raid1:tentative'), p);
+    expect(res).toMatchObject({ type: 9, data: { custom_id: 'signup-new:raid1:tentative' } });
+    // Tentative asks for its note in the same form; the picker always ends with New character….
     expect(JSON.stringify(res)).toContain('"custom_id":"note"');
     p.characters = async () => [oak];
     const picker = JSON.stringify(
@@ -260,10 +261,25 @@ describe('discord signups', () => {
     expect(picker).toContain('"label":"New character…","value":"new"');
   });
 
+  it('asks how late with 5 / 15 / 30 min buttons instead of a reason form', async () => {
+    const { p, sets } = ports(guessOak);
+    const picker = await handleSignupInteraction(interaction('signup:raid1:late'), p);
+    const json = JSON.stringify(picker);
+    expect(json).toContain('Later than 30 minutes? Press Absent instead.');
+    expect(json).toContain('signup-late:raid1:oak:5');
+    expect(json).toContain('signup-late:raid1:oak:15');
+    expect(json).toContain('signup-late:raid1:oak:30');
+    const res = await handleSignupInteraction(interaction('signup-late:raid1:oak:15'), p);
+    expect(res).toMatchObject({ type: 7 });
+    expect(sets).toEqual([
+      { eventId: 'raid1', characterId: 'oak', status: 'late', lateMinutes: 15, spec: 'feral' },
+    ]);
+  });
+
   it('the New character form saves the character, then signs up with it in one step', async () => {
     const { p, sets, adds } = ports(null);
     const res = await handleSignupInteraction(
-      newCharacter('signup-new:raid1:late', {
+      newCharacter('signup-new:raid1:tentative', {
         name: 'Elm',
         class: 'warrior',
         spec: 'fury',
@@ -274,7 +290,7 @@ describe('discord signups', () => {
     );
     expect(adds).toEqual([{ name: 'Elm', class: 'warrior', spec: 'fury', role: 'tank' }]);
     expect(sets).toEqual([
-      { eventId: 'raid1', status: 'late', characterId: 'elm', note: 'after work' },
+      { eventId: 'raid1', status: 'tentative', characterId: 'elm', note: 'after work' },
     ]);
     expect(JSON.stringify(res)).toContain('your new character');
 
@@ -299,9 +315,9 @@ describe('discord signups', () => {
 
     // Already signed up: a form that asked for a note still saves it; one that didn't (from
     // Switch character) leaves the signup's note alone.
-    p.signup = async () => ({ status: 'late', characterId: 'gone', note: 'old' }) as Signup;
+    p.signup = async () => ({ status: 'tentative', characterId: 'gone', note: 'old' }) as Signup;
     await handleSignupInteraction(
-      newCharacter('signup-new:raid1:late', {
+      newCharacter('signup-new:raid1:tentative', {
         name: 'Fir',
         class: 'mage',
         spec: 'fire',
@@ -310,12 +326,12 @@ describe('discord signups', () => {
       p,
     );
     await handleSignupInteraction(
-      newCharacter('signup-new:raid1:late', { name: 'Yew', class: 'mage', spec: 'fire' }),
+      newCharacter('signup-new:raid1:tentative', { name: 'Yew', class: 'mage', spec: 'fire' }),
       p,
     );
     expect(sets.slice(2)).toEqual([
-      { eventId: 'raid1', status: 'late', characterId: 'elm', note: 'bus' },
-      { eventId: 'raid1', status: 'late', characterId: 'elm' },
+      { eventId: 'raid1', status: 'tentative', characterId: 'elm', note: 'bus' },
+      { eventId: 'raid1', status: 'tentative', characterId: 'elm' },
     ]);
   });
 
@@ -377,5 +393,144 @@ describe('discord signups', () => {
     expect(click('signup:raid1:accepted')).toMatchObject({ kind: 'button' });
     expect(click('signup:raid1:accepted:junk')).toBeNull();
     expect(pick('signup-pick:raid1:accepted:x', 'oak')).toBeNull();
+  });
+
+  /** 2 tanks, 2 healers, 3 melee, 3 ranged (all raiders): raid full (10/10), melee full (3/3). */
+  function compFullRoster(roster: Signup['roster']): Signup[] {
+    return [
+      ...Array.from({ length: 2 }, (_, i) => ({
+        id: `t${i}`,
+        memberId: `mt${i}`,
+        characterName: `Tank${i}`,
+        class: 'warrior',
+        spec: 'protection',
+        role: 'tank',
+        status: 'accepted',
+        roster,
+        signedUpAt: i,
+      })),
+      ...Array.from({ length: 2 }, (_, i) => ({
+        id: `h${i}`,
+        memberId: `mh${i}`,
+        characterName: `Heal${i}`,
+        class: i === 0 ? 'priest' : 'druid',
+        spec: i === 0 ? 'holy' : 'restoration',
+        role: 'healer',
+        status: 'accepted',
+        roster,
+        signedUpAt: 10 + i,
+      })),
+      ...Array.from({ length: 3 }, (_, i) => ({
+        id: `m${i}`,
+        memberId: `mm${i}`,
+        characterName: `Melee${i}`,
+        class: 'rogue',
+        spec: 'combat',
+        role: 'melee',
+        status: 'accepted',
+        roster,
+        signedUpAt: 20 + i,
+      })),
+      ...Array.from({ length: 3 }, (_, i) => ({
+        id: `r${i}`,
+        memberId: `mr${i}`,
+        characterName: `Ranged${i}`,
+        class: 'mage',
+        spec: 'frost',
+        role: 'ranged',
+        status: 'accepted',
+        roster,
+        signedUpAt: 30 + i,
+      })),
+    ] as Signup[];
+  }
+
+  function fenSignup(p: SignupPorts, spec = 'feral') {
+    p.signupSet = async (_caller, input) => ({
+      success: true,
+      data: {
+        id: 's-fen',
+        guildId: 'g',
+        eventId: 'raid1',
+        memberId: 'fen',
+        characterId: 'oak',
+        characterName: 'Oak',
+        class: 'druid',
+        spec: input.spec ?? spec,
+        role: 'melee',
+        alsoRoles: [],
+        status: input.status,
+        lateMinutes: null,
+        note: null,
+        roster: 'pending',
+        group: null,
+        signedUpAt: 100,
+        updatedAt: 100,
+        updatedBy: 'fen',
+        queued: false,
+        promotedAt: null,
+      } satisfies Signup,
+    });
+  }
+
+  it('a sign-up has no cap: a new signup never hears Standby for capacity alone before an officer decides (#324, row 48)', async () => {
+    const { p } = ports({ ...guessOak, spec: 'feral', role: 'melee' });
+    const smallRaid: RaidEvent = {
+      ...raid,
+      size: 10,
+      kind: 'raid',
+      access: 'guild',
+      roleTargets: { tank: 2, healer: 2, melee: 3, ranged: 3 },
+      rosterApprovedAt: null,
+      rosterApprovedBy: null,
+    };
+    const recruitMember: Member = { ...member, id: 'fen', rank: 'recruit', tier: 'recruit' };
+    // Full by comp math (10/10, melee 3/3), but nobody is explicitly rostered yet: no officer
+    // decision has applied, so this doesn't count as a cap.
+    const existingSignups = compFullRoster('pending');
+    const allMembers: Member[] = [
+      recruitMember,
+      ...existingSignups.map((s) => ({ ...member, id: s.memberId, rank: 'raider' as const })),
+    ];
+    p.memberByDiscordId = async () => recruitMember;
+    p.event = async () => smallRaid;
+    p.signups = async () => existingSignups;
+    p.rosterContext = async () => ({ members: allMembers, absences: [] });
+    fenSignup(p);
+
+    const res = await handleSignupInteraction(interaction('signup:raid1:accepted'), p);
+    const text = JSON.stringify(res);
+    expect(text).not.toContain('Standby');
+    expect(text).toContain('The signup post updates in a few seconds.');
+  });
+
+  it('surfaces the comp-solver bench reason once the raid is already full by explicit seats (#324)', async () => {
+    const { p } = ports({ ...guessOak, spec: 'feral', role: 'melee' });
+    const smallRaid: RaidEvent = {
+      ...raid,
+      size: 10,
+      kind: 'raid',
+      access: 'guild',
+      roleTargets: { tank: 2, healer: 2, melee: 3, ranged: 3 },
+      rosterApprovedAt: null,
+      rosterApprovedBy: null,
+    };
+    const recruitMember: Member = { ...member, id: 'fen', rank: 'recruit', tier: 'recruit' };
+    // Already explicitly seated (roster: 'rostered') to fill the raid: a real leader decision.
+    const existingSignups = compFullRoster('rostered');
+    const allMembers: Member[] = [
+      recruitMember,
+      ...existingSignups.map((s) => ({ ...member, id: s.memberId, rank: 'raider' as const })),
+    ];
+    p.memberByDiscordId = async () => recruitMember;
+    p.event = async () => smallRaid;
+    p.signups = async () => existingSignups;
+    p.rosterContext = async () => ({ members: allMembers, absences: [] });
+    fenSignup(p);
+
+    const res = await handleSignupInteraction(interaction('signup:raid1:accepted'), p);
+    expect(JSON.stringify(res)).toContain(
+      "You're on Standby (melee slots full (3/3)); leaders will seat you if a spot opens.",
+    );
   });
 });

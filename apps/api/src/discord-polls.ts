@@ -1,6 +1,6 @@
 // Polls in Discord (#62). Pure over ports, so Convex (convex/discord.ts) and the JTBD host run the
 // same flow:
-//   /random poll create …           → poll-create as the member, then the post goes up in this channel
+//   /vintage poll create …           → poll-create as the member, then the post goes up in this channel
 //   button  poll:v:<pollId>:<option>  → vote-cast with that option
 //   select  poll:s:<pollId>           → vote-cast with the picked options
 //   button  poll:x:<pollId>           → vote-retract
@@ -21,6 +21,7 @@ import {
   TimestampStyle,
   updateMessage,
 } from '@vintage/discord-kit';
+import { featureOn } from '@vintage/features';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import { parsePollCustomId, pollCustomId } from '@vintage/polls/commands';
 import type { Poll, PollResults } from '@vintage/polls/contract';
@@ -62,7 +63,7 @@ export function splitOptions(text: string): string[] {
 }
 
 /** The poll-create input from the slash command's options. */
-export function createInput(values: OptionValues, now: number) {
+export function createInput(values: OptionValues, now: number, channelId?: string) {
   const hours = typeof values.hours === 'number' ? values.hours : DEFAULT_POLL_HOURS;
   return {
     question: String(values.question ?? ''),
@@ -73,6 +74,7 @@ export function createInput(values: OptionValues, now: number) {
     anonymous: values.anonymous === true,
     resultsVisible: values.results ?? 'live',
     closesAt: now + hours * 60 * 60 * 1000,
+    ...(channelId ? { channelId } : {}),
   };
 }
 
@@ -107,7 +109,7 @@ async function create(ports: PollPorts, caller: Caller, interaction: Interaction
   const result = await ports.run(
     caller,
     'poll-create',
-    createInput(commandOptions(interaction), now),
+    createInput(commandOptions(interaction), now, channelId),
   );
   if (!result.success) return ephemeral(failure(result, NEEDS_RAIDER));
   const poll = result.data as Poll;
@@ -181,7 +183,7 @@ async function pollFor(ports: PollPorts, caller: Caller, pollId: string): Promis
   return result.success ? (result.data as { poll: Poll }).poll : null;
 }
 
-/** Is this one of ours? A poll control, or `/random poll …`. */
+/** Is this one of ours? A poll control, or `/vintage poll …`. */
 export function isPollInteraction(interaction: Interaction): boolean {
   if (interaction.type === InteractionType.APPLICATION_COMMAND) {
     return interaction.data?.name === SLASH_COMMAND && subcommandPath(interaction)[0] === 'poll';
@@ -192,11 +194,16 @@ export function isPollInteraction(interaction: Interaction): boolean {
   );
 }
 
+/** What a poll button or command answers while Polls are off. */
+export const POLLS_OFF = 'Polls are turned off for now.';
+
 export async function handlePollInteraction(
   interaction: Interaction,
   ports: PollPorts,
 ): Promise<InteractionResponse | null> {
   if (!isPollInteraction(interaction)) return null;
+  // Polls are off (`@vintage/features`): buttons on polls already posted say so.
+  if (!featureOn('polls')) return ephemeral(POLLS_OFF);
   const who = await discordCaller(interaction, ports, 'polls');
   if ('refusal' in who) return who.refusal;
   const { caller } = who;

@@ -35,7 +35,7 @@ answer with one click, **so I can** see the answer without counting replies.
 **When** a one-off raid could go on a few nights, **I (raid leader) want** the raid to vote and
 the winner to become the raid, **so I can** skip counting replies and copying dates.
 - [ ] `raid-night-poll` (raid leader) posts a poll of the start times in the signup channel, each
-  labelled in New York time, with every reader's local time in the description. A raider can't
+  labelled in Chicago time, with every reader's local time in the description. A raider can't
   start one.
 - [ ] Raiders vote from the post. Once the poll closes, the next tick creates the raid at the
   winning time and posts its signup message; another tick never makes a second raid.
@@ -69,3 +69,34 @@ counts the same.
 - [ ] Once a ranked poll closes, `/polls/<id>` shows the winner after the runoff (a second choice
   can carry it) and takes no more votes.
 - [ ] A Member (below the poll's audience) sees no poll card on the home page.
+
+### J71 · Keep leader and officer polls out of public channels
+**When** an officer or raid leader posts a restricted poll in Discord, **I (officer) want** leader
+and officer polls refused in public channels and limited to configured leads/officer channels, **so
+I can** keep sensitive questions from leaking to everyone in the channel.
+- [ ] `/random poll create` with `audience: officer` in a public channel (or `#leads`) is refused
+  privately, names the configured officer channel (`opsChannelId`), and creates or posts nothing.
+- [ ] `/random poll create` with `audience: officer` in the configured officer channel succeeds and
+  posts there.
+- [ ] `/random poll create` with `audience: leader` in a public channel is refused privately and
+  suggests the configured leads/officer channel; in `#leads` (`leadsChannelId`) or `#vintage-ops`
+  (`opsChannelId`) it succeeds and posts there.
+- [ ] With no matching channel configured, Discord creation is refused and points to
+  `coordinator-config-set` or the website; web-only creation (no `channelId`) still works because
+  every read command hides polls by tier.
+
+### J81 · Run a post-raid feedback survey with website responses, Discord invite, nudges, and CSV export
+**When** officers want structured feedback with choice and free-text questions, **I (officer) want**
+to open a survey (or have `raid-completed` open one automatically when enabled), post a Discord
+invite with a refreshing responded count, nudge non-responders who allow DMs, and export the
+results as CSV.
+- [ ] `survey-create|open|close|get|list|results|export` and `response-set` support choice
+  (`single`, `multi`, `ranked`) and free-text (≤500 chars) questions, one response per member,
+  and poll-style anonymity.
+- [ ] Discord invite embed shows the responded count and a link button to `/surveys/<id>`, and
+  refreshes in place as responses arrive.
+- [ ] With `postRaidFeedbackSurvey` off by default, completing a raid opens nothing; enabled via
+  `coordinator-config-set`, the next tick opens an anonymous feedback survey and posts its invite.
+- [ ] Non-responder reminder DMs within 24 hours of close skip anyone who already answered or has
+  `dmOptOut: true`.
+- [ ] `survey-export` returns RFC 4180 CSV with respondent columns omitted when `anonymous: true`.

@@ -35,6 +35,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "mutation",
         "internal",
         {
+          alsoRoles: Array<"tank" | "healer" | "melee" | "ranged">;
           class: string;
           guildId: string;
           isMain: boolean;
@@ -68,6 +69,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           characterId: string;
           guildId: string;
           patch: {
+            alsoRoles?: Array<"tank" | "healer" | "melee" | "ranged">;
             class?: string;
             isMain?: boolean;
             name?: string;
@@ -134,7 +136,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           roleIds: Array<string>;
           syncedAt: number;
           tier:
-            "public" | "member" | "recruit" | "raider" | "leader" | "officer";
+            | "public"
+            | "friend"
+            | "member"
+            | "recruit"
+            | "raider"
+            | "leader"
+            | "officer";
         },
         any,
         Name

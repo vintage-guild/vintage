@@ -32,23 +32,16 @@ export function currentView(): View {
 
 /**
  * The home page's sections, each with the lowest tier its reads allow. A section a session
- * can't read isn't shown at all, and neither is its header link: no placeholder copy for
- * people it isn't for. Recruiting is everyone's; About is only the storefront's
- * (`VISITOR_SECTIONS`).
+ * can't read isn't shown at all: no placeholder copy for people it isn't for. Who we are is on
+ * `/about` and the open roles are on `/recruitment`.
  */
 export const HOME_SECTIONS = {
-  about: 'public', // guild-profile-get
   raids: 'member', // raid-list, signup-list
-  progress: 'member', // progress-get
-  recruiting: 'public', // recruiting-get
-  roster: 'recruit', // member-list
+  progress: 'public', // progress-get
   news: 'member', // coordinator-log, poll-list
 } as const satisfies Record<string, Tier>;
 
 export type HomeSection = keyof typeof HOME_SECTIONS;
-
-/** Sections for the storefront only: members already know who we are. */
-const VISITOR_SECTIONS: ReadonlySet<HomeSection> = new Set(['about']);
 
 /** The home sections a session sees. */
 export function sectionsFor(session: Session | null): Set<HomeSection> {
@@ -56,13 +49,22 @@ export function sectionsFor(session: Session | null): Set<HomeSection> {
   const raw = session?.tier ?? 'public';
   const tier: Tier = (TIERS as readonly string[]).includes(raw) ? (raw as Tier) : 'public';
   return new Set(
-    (Object.keys(HOME_SECTIONS) as HomeSection[]).filter(
-      (s) => tierAllows(tier, HOME_SECTIONS[s]) && (tier === 'public' || !VISITOR_SECTIONS.has(s)),
-    ),
+    (Object.keys(HOME_SECTIONS) as HomeSection[]).filter((s) => tierAllows(tier, HOME_SECTIONS[s])),
   );
 }
 
-/** Whether the session's tier can answer signups (`signup-set` is recruit tier). */
-export function canSignUp(session: Session | null): boolean {
-  return ['recruit', 'raider', 'leader', 'officer'].includes(session?.tier ?? '');
+/** Whether the session's tier can view raid pages (`raid-get` is friend tier; guild raids still filter). */
+export function canViewRaids(session: Session | null): boolean {
+  const raw = session?.tier ?? '';
+  return (TIERS as readonly string[]).includes(raw) && tierAllows(raw as Tier, 'friend');
+}
+
+/**
+ * Whether the session's tier can answer signups: `recruit`+ for guild raids (default),
+ * `friend`+ for open raids (`signup-set`, signup-improvements row 23).
+ */
+export function canSignUp(session: Session | null, access: 'guild' | 'open' = 'guild'): boolean {
+  const raw = session?.tier ?? '';
+  if (!(TIERS as readonly string[]).includes(raw)) return false;
+  return tierAllows(raw as Tier, access === 'open' ? 'friend' : 'recruit');
 }

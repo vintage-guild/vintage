@@ -68,6 +68,49 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         Name
       >;
     };
+    announcedState: {
+      listByEvents: FunctionReference<
+        "query",
+        "internal",
+        { eventIds: Array<string>; guildId: string },
+        any,
+        Name
+      >;
+      upsertMany: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          rows: Array<{
+            absenceSummary: string | null;
+            announcedAt: number;
+            characterName: string | null;
+            class: string | null;
+            eventId: string;
+            eventRoleTargets?:
+              | { healer: number; melee: number; ranged: number; tank: number }
+              | { dps: number; healer: number; tank: number }
+              | null;
+            eventSize?: number | null;
+            group: number | null;
+            guildId: string;
+            lateMinutes: 5 | 15 | 30 | null;
+            memberId: string;
+            note: string | null;
+            role: "tank" | "healer" | "melee" | "ranged" | null;
+            roster: "pending" | "rostered" | "benched" | null;
+            seated: boolean;
+            signupId: string | null;
+            spec: string | null;
+            status:
+              "accepted" | "late" | "tentative" | "bench" | "declined" | null;
+            updatedAt: number;
+            updatedBy: string | null;
+          }>;
+        },
+        any,
+        Name
+      >;
+    };
     config: {
       get: FunctionReference<
         "query",
@@ -81,6 +124,15 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "internal",
         {
           config: {
+            dmRanks?: Array<
+              | "officer"
+              | "raid-leader"
+              | "raider"
+              | "flex-raider"
+              | "recruit"
+              | "member"
+              | "friend"
+            > | null;
             dmReminders: boolean;
             expectedRanks: Array<
               | "officer"
@@ -91,10 +143,16 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               | "member"
               | "friend"
             >;
+            leadsChannelId?: string | null;
+            openSignupChannelId?: string | null;
             opsChannelId: string | null;
             paused: boolean;
+            postRaidFeedbackSurvey?: boolean;
+            reminderRoleIds?: Array<string>;
             serverEvents?: boolean;
             signupChannelId: string | null;
+            tentativeCheck?: boolean;
+            weekPost?: boolean;
             weeklyAssessment?: boolean;
           };
           guildId: string;
@@ -109,6 +167,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "mutation",
         "internal",
         {
+          access?: "guild" | "open";
           createdAt: number;
           createdBy: string;
           detail: string | null;
@@ -120,7 +179,10 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           outcome: "pending" | "created" | "unresolved" | "cancelled";
           pollId: string;
           raidEventId: string | null;
-          roleTargets?: { dps: number; healer: number; tank: number } | null;
+          roleTargets?:
+            | { healer: number; melee: number; ranged: number; tank: number }
+            | { dps: number; healer: number; tank: number }
+            | null;
           size: number | null;
         },
         any,

@@ -1,13 +1,17 @@
 import { SIGNUP_STATUSES, type SignupStatus, signupStatusSchema } from '@vintage/comp-solver';
-import { error, success } from '@vintage/guild-kit';
+import { type Caller, error, success, tierAllows } from '@vintage/guild-kit';
 import type { Character } from '@vintage/identity/contract';
-import { type Role, roleFor, roleSchema } from '@vintage/wow-data';
+import { classRoles, cleanAlsoRoles, type Role, roleFor, roleSchema } from '@vintage/wow-data';
 import { z } from 'zod';
-import type { RaidEvent, Signup } from '../contract';
-import { guessCharacter, type PastSignup, roleForSpec, seriesWindow } from '../domain/guess';
-import { LOSES_PLACE, queuePositions } from '../domain/queue';
+import { accessOf, type LateMinutes, type RaidEvent, type Signup } from '../contract';
+import {
+  guessCharacter,
+  mergeHistory,
+  type PastNight,
+  roleForSpec,
+  seriesWindow,
+} from '../domain/guess';
 import { command, type RaidsDeps } from '../store';
-import { syncQueue } from './queue';
 import { eventNotFound, isLeader, notSignedIn, raidClosed } from './shared';
 
 const characterNotFound = () =>
@@ -22,6 +26,21 @@ const badSpec = (character: Character, spec: string) =>
     retryable: false,
   });
 
+const cantPlay = (character: Character, rejected: Role[]) =>
+  error('INVALID_ROLE', `A ${character.class} can't play ${rejected.join(' or ')}`, {
+    suggestion: `alsoRoles takes the roles a ${character.class} can play: ${classRoles(character.class).join(', ')}`,
+    retryable: false,
+  });
+
+const needsLateMinutes = () =>
+  error('LATE_MINUTES_REQUIRED', 'Pick how late you will be: 5, 15, or 30 minutes', {
+    suggestion: 'Pass lateMinutes: 5, 15, or 30 (more than 30 minutes is absent)',
+    retryable: false,
+  });
+
+const lateMinutesSchema = z.union([z.literal(5), z.literal(15), z.literal(30)]);
+const alsoRolesSchema = z.array(roleSchema).max(8);
+
 const statusRank = (s: Signup) => SIGNUP_STATUSES.indexOf(s.status);
 
 interface SignupWrite {
@@ -29,11 +48,14 @@ interface SignupWrite {
   eventId: string;
   character: Character;
   status: SignupStatus;
+  lateMinutes: LateMinutes | null;
   note: string | null | undefined;
-  /** A spec for this raid only; undefined keeps the signup's (or the saved one). */
-  spec: string | undefined;
-  /** A role for this raid only; null goes back to following the spec, undefined keeps it. */
-  role: Role | null | undefined;
+  /** Resolved spec, role, rolePicked, and alsoRoles for this signup. */
+  spec: string;
+  role: Role;
+  rolePicked: boolean;
+  alsoRoles: Role[];
+  updatedBy: string | null;
   existing: Signup | null;
 }
 
@@ -43,47 +65,96 @@ interface SignupWrite {
  * spec and role (switching character clears both). A spec chosen for this raid re-guesses the
  * role unless a role was picked for it; a picked role wins. The saved character never changes.
  */
-function playOf(w: SignupWrite): { spec: string; role: Role; rolePicked: boolean } {
-  const same = w.existing && w.existing.characterId === w.character.id ? w.existing : null;
-  let spec = same ? same.spec : w.character.spec;
-  let role = same ? same.role : w.character.role;
+function playOf(
+  character: Character,
+  existing: Signup | null,
+  specInput: string | undefined,
+  roleInput: Role | null | undefined,
+): { spec: string; role: Role; rolePicked: boolean } {
+  const same = existing && existing.characterId === character.id ? existing : null;
+  let spec = same ? same.spec : character.spec;
+  let role = same ? same.role : character.role;
   let rolePicked = same?.rolePicked ?? false;
-  if (w.spec !== undefined && w.spec !== spec) {
-    spec = w.spec;
-    if (!rolePicked) role = roleForSpec(w.character, spec) ?? role;
+  if (specInput !== undefined && specInput !== spec) {
+    spec = specInput;
+    if (!rolePicked) role = roleForSpec(character, spec) ?? role;
   }
-  if (w.role === null) {
+  if (roleInput === null) {
     rolePicked = false;
-    role = roleForSpec(w.character, spec) ?? role;
-  } else if (w.role !== undefined) {
-    role = w.role;
+    role = roleForSpec(character, spec) ?? role;
+  } else if (roleInput !== undefined) {
+    role = roleInput;
     rolePicked = true;
   }
   return { spec, role, rolePicked };
 }
 
+/** Resolve alsoRoles for a signup: explicit input wins, else keep same-character or copy character's. */
+function resolveAlsoRoles(
+  character: Character,
+  existing: Signup | null,
+  role: Role,
+  input: Role[] | undefined,
+): { alsoRoles: Role[] } | { rejected: Role[] } {
+  if (input !== undefined) {
+    const cleaned = cleanAlsoRoles(character.class, role, input);
+    if (cleaned.rejected.length > 0) return { rejected: cleaned.rejected };
+    return { alsoRoles: cleaned.alsoRoles };
+  }
+  const same = existing && existing.characterId === character.id ? existing : null;
+  const base = same ? same.alsoRoles : character.alsoRoles;
+  return { alsoRoles: cleanAlsoRoles(character.class, role, base).alsoRoles };
+}
+
 /**
- * Insert the member's signup, or update it in place. They keep their place in line unless they
- * step down to tentative, bench, or declined, which puts them at the back.
+ * What a re-answer does to the roster. Swapping characters or declining drops any roster spot,
+ * and so does a seated player changing their own spec (#411): the leader re-places them. A
+ * leader's roster spec was for the old spec or character, or a seat that's gone, so it clears;
+ * a spec change that unseats is recorded for the coordinator's ops notice (#412).
+ */
+type RosterPatch = Partial<
+  Pick<Signup, 'roster' | 'group' | 'rosterSpec' | 'rosterRole' | 'specUnseat'>
+>;
+
+function rosterPatch(existing: Signup, w: SignupWrite, at: number): RosterPatch {
+  const sameCharacter = existing.characterId === w.character.id;
+  const specChanged = sameCharacter && existing.spec !== w.spec;
+  const specUnseats = specChanged && existing.roster === 'rostered' && w.status !== 'declined';
+  const dropSeat = !sameCharacter || w.status === 'declined' || specUnseats;
+  const clearRosterSpec = (existing.rosterSpec ?? null) !== null && (dropSeat || specChanged);
+  return {
+    ...(dropSeat ? { roster: 'pending' as const, group: null } : {}),
+    ...(clearRosterSpec ? { rosterSpec: null, rosterRole: null } : {}),
+    ...(specUnseats
+      ? { specUnseat: { at, from: existing.spec, to: w.spec, group: existing.group } }
+      : {}),
+  };
+}
+
+/**
+ * Insert the member's signup, or update it in place. `signedUpAt` is kept as a record only
+ * (seating is comp-based, not first-come). A new signup always starts `roster: 'pending'`:
+ * standby only ever comes from the member pressing Standby or a leader seating/benching them.
  */
 function writeSignup(deps: RaidsDeps, w: SignupWrite, at: number): Promise<Signup> {
   const snapshot = {
     characterId: w.character.id,
     characterName: w.character.name,
     class: w.character.class,
-    ...playOf(w),
+    spec: w.spec,
+    role: w.role,
+    rolePicked: w.rolePicked,
+    alsoRoles: w.alsoRoles,
   };
   if (w.existing) {
-    // Swapping characters or declining drops any roster spot; the leader re-places them.
-    const keepRoster = w.existing.characterId === w.character.id && w.status !== 'declined';
-    const stepsDown = w.status !== w.existing.status && LOSES_PLACE.has(w.status);
     return deps.raids.updateSignup(w.guildId, w.existing.id, {
       ...snapshot,
       status: w.status,
-      ...(stepsDown ? { signedUpAt: at } : {}),
+      lateMinutes: w.lateMinutes,
       ...(w.note === undefined ? {} : { note: w.note }),
       updatedAt: at,
-      ...(keepRoster ? {} : { roster: 'pending' as const, group: null }),
+      updatedBy: w.updatedBy,
+      ...rosterPatch(w.existing, w, at),
     });
   }
   return deps.raids.insertSignup({
@@ -92,9 +163,11 @@ function writeSignup(deps: RaidsDeps, w: SignupWrite, at: number): Promise<Signu
     memberId: w.character.memberId,
     ...snapshot,
     status: w.status,
+    lateMinutes: w.lateMinutes,
     note: w.note ?? null,
     signedUpAt: at,
     updatedAt: at,
+    updatedBy: w.updatedBy,
     roster: 'pending',
     group: null,
     queued: false,
@@ -114,38 +187,100 @@ function closedTo(event: RaidEvent, leader: boolean, now: number) {
   return null;
 }
 
+/** Gate guild raids to `recruit`+ while open raids allow `friend`+ (signup-improvements row 23). */
+function accessRefusal(caller: Caller, event: RaidEvent) {
+  if (accessOf(event) === 'open') return null;
+  if (tierAllows(caller.tier, 'recruit')) return null;
+  // Friends don't see guild raids at all; Members see them but can't sign up.
+  if (!tierAllows(caller.tier, 'member')) return eventNotFound();
+  return error('FORBIDDEN', 'Signing up for a guild raid needs the Recruit rank or higher', {
+    suggestion: 'Ask an officer if your Discord rank seems wrong, or join an open raid',
+    retryable: false,
+  });
+}
+
+function resolveLateMinutes(
+  status: SignupStatus,
+  input: LateMinutes | null | undefined,
+  existing: Signup | null,
+): { lateMinutes: LateMinutes | null } | { missing: true } {
+  if (status !== 'late') return { lateMinutes: null };
+  const resolved = input ?? (existing?.status === 'late' ? existing.lateMinutes : null);
+  return resolved === null ? { missing: true } : { lateMinutes: resolved };
+}
+
+function signupChanged(existing: Signup | null, written: Signup): boolean {
+  if (!existing) return true;
+  const alsoChanged =
+    existing.alsoRoles.length !== written.alsoRoles.length ||
+    existing.alsoRoles.some((r, i) => r !== written.alsoRoles[i]);
+  return (
+    existing.status !== written.status ||
+    existing.lateMinutes !== written.lateMinutes ||
+    existing.characterId !== written.characterId ||
+    existing.spec !== written.spec ||
+    existing.role !== written.role ||
+    alsoChanged
+  );
+}
+
+async function loadEventForSignup(
+  deps: RaidsDeps,
+  guildId: string,
+  eventId: string,
+  caller: Caller,
+  now: number,
+): Promise<{ event: RaidEvent; leader: boolean } | { failure: ReturnType<typeof error> }> {
+  const leader = isLeader(caller);
+  if (!caller.memberId && !leader) return { failure: notSignedIn() };
+  const event = await deps.raids.getEvent(guildId, eventId);
+  if (!event) return { failure: eventNotFound() };
+  const refusal = accessRefusal(caller, event) ?? closedTo(event, leader, now);
+  if (refusal) return { failure: refusal };
+  return { event, leader };
+}
+
+function signupReasoning(characterName: string, event: RaidEvent, written: Signup): string {
+  if (written.roster === 'benched' && event.rosterApprovedAt !== null) {
+    return `${characterName}: on Standby for ${event.name} (roster is already approved)`;
+  }
+  return `${characterName}: ${written.status} for ${event.name}`;
+}
+
 export const signupSet = command({
   name: 'signup-set',
   description:
     'Sign up for a raid with one of your characters, or change your answer (accepted, late, ' +
-    'tentative, bench, declined). One signup per member per raid. Raid leaders may sign up ' +
+    'tentative, bench, declined). One signup per member per raid. Guild raids require the Recruit ' +
+    'tier; open raids allow Friends and Members too. Raid leaders may sign up ' +
     "anyone's character and may change locked raids. spec plays the character as another of " +
     "its class's specs for this raid only (the role follows); the saved character doesn't " +
     'change. role plays it as tank, healer, melee or ranged for this raid (null follows the ' +
     'spec again); a picked role stays when the spec changes. Switching character clears both; ' +
     'changing your answer keeps them.',
-  tier: 'recruit',
+  tier: 'friend',
   mutation: true,
   input: z.object({
     eventId: z.string().min(1),
     characterId: z.string().min(1),
     status: signupStatusSchema,
+    /** Required when status is `late`: 5, 15, or 30 minutes (more than 30 is absent). */
+    lateMinutes: lateMinutesSchema.nullable().optional(),
     note: z.string().trim().max(200).nullable().optional(),
     /** A spec of the character's class, for this raid only (e.g. a druid's feral-tank). */
     spec: z.string().trim().min(1).max(40).optional(),
     /** A role for this raid only (a Fury warrior tanking); null follows the spec again. */
     role: roleSchema.nullable().optional(),
+    /** Other roles the character can flex to for this raid only; defaults to the character's alsoRoles. */
+    alsoRoles: alsoRolesSchema.optional(),
   }),
   handler: async (
-    { eventId, characterId, status, note, spec, role },
+    { eventId, characterId, status, lateMinutes, note, spec, role, alsoRoles },
     { caller, guildId, deps, now },
   ) => {
-    if (!caller.memberId && !isLeader(caller)) return notSignedIn();
-    const event = await deps.raids.getEvent(guildId, eventId);
-    if (!event) return eventNotFound();
-    const leader = isLeader(caller);
-    const closed = closedTo(event, leader, now());
-    if (closed) return closed;
+    const loaded = await loadEventForSignup(deps, guildId, eventId, caller, now());
+    if ('failure' in loaded) return loaded.failure;
+    const { event, leader } = loaded;
 
     const character = await deps.members.getCharacter(guildId, characterId);
     if (!character || (character.memberId !== caller.memberId && !leader)) {
@@ -154,18 +289,30 @@ export const signupSet = command({
     if (spec !== undefined && !roleFor(character.class, spec)) return badSpec(character, spec);
 
     const existing = await deps.raids.getSignupByMember(guildId, eventId, character.memberId);
+    const late = resolveLateMinutes(status, lateMinutes, existing);
+    if ('missing' in late) return needsLateMinutes();
+
+    const play = playOf(character, existing, spec, role);
+    const resolvedAlso = resolveAlsoRoles(character, existing, play.role, alsoRoles);
+    if ('rejected' in resolvedAlso) return cantPlay(character, resolvedAlso.rejected);
+
     const written = await writeSignup(
       deps,
-      { guildId, eventId, character, status, note, spec, role, existing },
+      {
+        guildId,
+        eventId,
+        character,
+        status,
+        lateMinutes: late.lateMinutes,
+        note,
+        ...play,
+        alsoRoles: resolvedAlso.alsoRoles,
+        updatedBy: caller.memberId ?? caller.discordId ?? null,
+        existing,
+      },
       now(),
     );
-    if (
-      !existing ||
-      existing.status !== status ||
-      existing.characterId !== character.id ||
-      existing.spec !== written.spec ||
-      existing.role !== written.role
-    ) {
+    if (signupChanged(existing, written)) {
       await deps.events.emit(guildId, 'signup-changed', {
         eventId,
         memberId: character.memberId,
@@ -174,37 +321,36 @@ export const signupSet = command({
         to: status,
       });
     }
-    // After the change is recorded: a drop-out may promote someone from the queue.
-    await syncQueue(deps, guildId, event, now());
-    const signup = (await deps.raids.getSignup(guildId, written.id)) ?? written;
-    const reasoning = signup.queued
-      ? `${character.name}: ${status} for ${event.name}, queued (the raid is full)`
-      : `${character.name}: ${status} for ${event.name}`;
-    return success(signup, { reasoning });
+    return success(written, {
+      reasoning: signupReasoning(character.name, event, written),
+    });
   },
 });
 
 /** Enough of the member's recent signups to find SERIES_WINDOW from one series among others. */
 const HISTORY_LIMIT = 50;
 
-/** The member's recent signups in the same series as `event`, with their raids. */
+/** The member's recent attendance and signups in the same series as `event`, with their raids. */
 async function seriesOf(
   deps: RaidsDeps,
   guildId: string,
   memberId: string,
   event: RaidEvent,
-): Promise<PastSignup[]> {
-  const recent = await deps.raids.listSignupsByMember(guildId, memberId, HISTORY_LIMIT);
-  const events = new Map<string, RaidEvent | null>();
-  const past: PastSignup[] = [];
-  for (const signup of recent) {
-    if (!events.has(signup.eventId)) {
-      events.set(signup.eventId, await deps.raids.getEvent(guildId, signup.eventId));
-    }
-    const pastEvent = events.get(signup.eventId);
-    if (pastEvent) past.push({ signup, event: pastEvent });
+): Promise<PastNight[]> {
+  const [recentSignups, recentAttendance] = await Promise.all([
+    deps.raids.listSignupsByMember(guildId, memberId, HISTORY_LIMIT),
+    deps.raids.listAttendanceByMember(guildId, memberId, HISTORY_LIMIT),
+  ]);
+  const eventIds = new Set<string>();
+  for (const s of recentSignups) eventIds.add(s.eventId);
+  for (const a of recentAttendance) {
+    if (a.characterId) eventIds.add(a.eventId);
   }
-  return seriesWindow(event, past);
+  const events = new Map<string, RaidEvent | null>();
+  for (const id of eventIds) {
+    events.set(id, await deps.raids.getEvent(guildId, id));
+  }
+  return seriesWindow(event, mergeHistory(recentSignups, recentAttendance, events));
 }
 
 export const signupSuggest = command({
@@ -212,15 +358,18 @@ export const signupSuggest = command({
   description:
     'Which of your characters you are likely bringing to a raid, with the spec, role and a ' +
     'short reason: this raid’s signup, else your main, else (no main) the one you brought ' +
-    'most to your last 5 raids from the same schedule (one-offs: the same instance), else ' +
-    'your only character. Null when there is no good guess; pick with character-list then.',
-  tier: 'recruit',
+    'most to your last 5 raids from the same schedule (attended raids count above signups ' +
+    'alone; one-offs: the same instance), else your only character. Null when there is no ' +
+    'good guess; pick with character-list then.',
+  tier: 'friend',
   input: z.object({ eventId: z.string().min(1) }),
   handler: async ({ eventId }, { caller, guildId, deps }) => {
     const memberId = caller.memberId;
     if (!memberId) return notSignedIn();
     const event = await deps.raids.getEvent(guildId, eventId);
     if (!event) return eventNotFound();
+    const denied = accessRefusal(caller, event);
+    if (denied) return denied;
     const characters = await deps.members.listCharacters(guildId, memberId);
     const existing = await deps.raids.getSignupByMember(guildId, eventId, memberId);
 
@@ -246,7 +395,7 @@ export const signupSuggest = command({
 export const signupGet = command({
   name: 'signup-get',
   description: "Your signup for a raid. Raid leaders may look up anyone's with memberId.",
-  tier: 'recruit',
+  tier: 'friend',
   input: z.object({ eventId: z.string().min(1), memberId: z.string().min(1).optional() }),
   handler: async ({ eventId, memberId }, { caller, guildId, deps }) => {
     const who = memberId ?? caller.memberId;
@@ -259,6 +408,8 @@ export const signupGet = command({
     }
     const event = await deps.raids.getEvent(guildId, eventId);
     if (!event) return eventNotFound();
+    const denied = accessRefusal(caller, event);
+    if (denied) return denied;
     return success(await deps.raids.getSignupByMember(guildId, eventId, who));
   },
 });
@@ -266,23 +417,28 @@ export const signupGet = command({
 export const signupList = command({
   name: 'signup-list',
   description:
-    'Everyone signed up for a raid, best answer first (accepted before tentative). A queued ' +
-    'signup carries its place in line (queuePosition, 1 is next); everyone else has null.',
-  tier: 'recruit',
+    'Everyone signed up for a raid, best answer first (accepted before tentative). Seating is ' +
+    'comp-based; legacy queuePosition is always null.',
+  tier: 'friend',
   input: z.object({
     eventId: z.string().min(1),
     statuses: z.array(signupStatusSchema).min(1).optional(),
   }),
-  handler: async ({ eventId, statuses }, { guildId, deps }) => {
+  handler: async ({ eventId, statuses }, { caller, guildId, deps }) => {
     const event = await deps.raids.getEvent(guildId, eventId);
     if (!event) return eventNotFound();
+    const denied = accessRefusal(caller, event);
+    if (denied) return denied;
+    const leader = isLeader(caller);
     const all = await deps.raids.listSignups(guildId, eventId);
-    // Positions come from every signup, so a status filter doesn't renumber the line.
-    const positions = queuePositions(all, event.size);
     const signups = all
       .filter((s) => !statuses || statuses.includes(s.status))
       .sort((a, b) => statusRank(a) - statusRank(b) || a.signedUpAt - b.signedUpAt)
-      .map((s) => ({ ...s, queuePosition: positions.get(s.id) ?? null }));
+      .map((s) => ({
+        ...s,
+        note: leader || s.memberId === caller.memberId ? s.note : null,
+        queuePosition: null,
+      }));
     return success(signups);
   },
 });

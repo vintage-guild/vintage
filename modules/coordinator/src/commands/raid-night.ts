@@ -1,8 +1,16 @@
 // raid-night-poll (#64): offer a few start times for a raid, let members vote, and let the tick
 // turn the winner into the raid. The poll itself is made by polls' poll-create, run as this leader.
-import { groupSizeSchema, roleTargetsSchema } from '@vintage/comp-solver';
+import { groupSizeSchema, roleTargetsSchema, totalRoleTargets } from '@vintage/comp-solver';
 import { error, success, TIERS, type Tier, tierAllows } from '@vintage/guild-kit';
-import { AKind, aKind, EVENT_KINDS, kindRules, sizeFits, sizesText } from '@vintage/raids/contract';
+import {
+  AKind,
+  aKind,
+  EVENT_KINDS,
+  kindRules,
+  RAID_ACCESS,
+  sizeFits,
+  sizesText,
+} from '@vintage/raids/contract';
 import { z } from 'zod';
 import { RAID_NIGHT_TAG } from '../contract';
 import { candidateLines, startLabel } from '../domain/raid-night';
@@ -22,7 +30,7 @@ const timeZoneSchema = z.string().refine(
       return false;
     }
   },
-  { message: 'an IANA time zone, e.g. America/New_York' },
+  { message: 'an IANA time zone, e.g. America/Chicago' },
 );
 
 const invalid = (message: string, suggestion: string) =>
@@ -35,7 +43,7 @@ export const raidNightPoll = command({
     'another kind: dungeon, battleground, other, with optional roleTargets; other may leave out ' +
     'size for an open event and instance). When the poll closes, the coordinator creates the ' +
     'event at the winning time; a tie, a missed quorum, or no votes goes to the ops channel ' +
-    'instead. Labels use timeZone (New York by default); the post shows each time in every ' +
+    'instead. Labels use timeZone (Chicago by default); the post shows each time in every ' +
     'reader’s own zone.',
   tier: 'leader',
   mutation: true,
@@ -45,6 +53,7 @@ export const raidNightPoll = command({
       // Both optional only for kind `other`, as raid-create has them (kindRules).
       instance: z.string().trim().max(60).default(''),
       kind: z.enum(EVENT_KINDS).default('raid'),
+      access: z.enum(RAID_ACCESS).default('guild'),
       size: groupSizeSchema
         .nullable()
         .optional()
@@ -58,7 +67,7 @@ export const raidNightPoll = command({
         .default(180),
       startTimes: z.array(instantSchema).min(2).max(10),
       closesAt: instantSchema,
-      timeZone: timeZoneSchema.default('America/New_York'),
+      timeZone: timeZoneSchema.default('America/Chicago'),
       question: z.string().trim().min(1).max(300).optional(),
       eligibleTier: z
         .enum(TIERS)
@@ -77,13 +86,9 @@ export const raidNightPoll = command({
       });
     }
     const targets = input.roleTargets;
-    if (
-      targets &&
-      input.size !== null &&
-      targets.tank + targets.healer + targets.dps > input.size
-    ) {
+    if (targets && input.size !== null && totalRoleTargets(targets) > input.size) {
       return error('ROLE_TARGETS_TOO_BIG', `Role targets add up to more than ${input.size}`, {
-        suggestion: 'Lower the tank, healer, or dps targets so they fit the size',
+        suggestion: 'Lower the role targets so they fit the size',
         retryable: false,
       });
     }
@@ -129,6 +134,7 @@ export const raidNightPoll = command({
       name: input.name,
       instance: input.instance,
       kind: input.kind,
+      access: input.access,
       size: input.size,
       roleTargets: input.roleTargets,
       durationMinutes: input.durationMinutes,

@@ -1,7 +1,7 @@
 // Applications in Discord (#135). Pure: data in, discord-kit shapes out.
 //   button app:start:<role> on the recruiting post → the full apply modal; modal app:open:<role>
 //                       → application-submit
-//   /random apply character class spec role → the apply modal (the long answers)
+//   /vintage apply character class spec role → the apply modal (the long answers)
 //   modal  app:form:<class>:<role>:<name>:<spec> → application-submit
 //   button app:ok:<id>  → application-review accepted; the officer is told which role to give
 //   button app:re:<id>  → the Ask more modal; modal app:rs:<id> → application-review in-review + reply
@@ -277,9 +277,22 @@ export function renderAcceptReply(application: Application, giveRole: GiveRole):
 
 export interface NeedLineView {
   wowClass: WowClass;
+  /** The role the line recruits for; `any` (or absent) leaves it out of the line. */
+  role?: string;
+  /** Special notes; empty (or "any", from before notes) leaves them out. */
   specs: string;
-  need: 'high' | 'medium' | 'closed';
+  need: 'high' | 'medium' | 'low' | 'closed';
 }
+
+/** A special note as shown: empty for none and for "any", the old placeholder. */
+const note = (specs: string) => (specs.trim().toLowerCase() === 'any' ? '' : specs.trim());
+
+const DEMAND_WORDS: Record<NeedLineView['need'], string> = {
+  high: 'high need',
+  medium: 'some need',
+  low: 'low need',
+  closed: 'closed',
+};
 
 /** A loop, not a regex: `/\/+$/` backtracks on a long run of slashes (CodeQL). */
 function withoutTrailingSlashes(url: string): string {
@@ -288,7 +301,7 @@ function withoutTrailingSlashes(url: string): string {
   return url.slice(0, end);
 }
 
-/** `/random recruiting`: the open needs (`recruiting-get`), and buttons that open the application. */
+/** `/vintage recruiting`: the open needs (`recruiting-get`), and buttons that open the application. */
 export function renderRecruitingPost(
   headline: string,
   needs: readonly NeedLineView[],
@@ -296,9 +309,15 @@ export function renderRecruitingPost(
 ): MessageData {
   const open = needs.filter((n) => n.need !== 'closed');
   const lines = open.length
-    ? open.map(
-        (n) =>
-          `**${title(n.wowClass)}** · ${n.specs} · ${n.need === 'high' ? 'high need' : 'some need'}`,
+    ? open.map((n) =>
+        [
+          `**${title(n.wowClass)}**`,
+          n.role && n.role !== 'any' ? title(n.role) : '',
+          note(n.specs),
+          DEMAND_WORDS[n.need],
+        ]
+          .filter(Boolean)
+          .join(' · '),
       )
     : ['No classes listed right now; strong players of any class are welcome to apply.'];
   return {

@@ -134,6 +134,16 @@ export interface AllowedMentions {
   parse?: Array<'roles' | 'users' | 'everyone'>;
   roles?: string[];
   users?: string[];
+  /** For a reply: whether the replied-to message's author is pinged. */
+  replied_user?: boolean;
+}
+
+/** Makes a channel message a reply to another message in the same channel. */
+export interface MessageReference {
+  message_id: string;
+  channel_id?: string;
+  /** False: if the message is gone, send without the reply instead of failing. */
+  fail_if_not_exists?: boolean;
 }
 
 export interface MessageData {
@@ -143,6 +153,8 @@ export interface MessageData {
   components?: (ActionRow | LayoutComponent)[];
   flags?: number;
   allowed_mentions?: AllowedMentions;
+  /** Channel messages only: send as a reply to this message. */
+  message_reference?: MessageReference;
 }
 
 export type InteractionResponse =

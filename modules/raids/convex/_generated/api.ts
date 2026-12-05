@@ -8,7 +8,9 @@
  * @module
  */
 
+import type * as absences from "../absences.js";
 import type * as raidEvents from "../raidEvents.js";
+import type * as raidTypes from "../raidTypes.js";
 import type * as records from "../records.js";
 import type * as schedules from "../schedules.js";
 import type * as signups from "../signups.js";
@@ -21,7 +23,9 @@ import type {
 import { anyApi, componentsGeneric } from "convex/server";
 
 const fullApi: ApiFromModules<{
+  absences: typeof absences;
   raidEvents: typeof raidEvents;
+  raidTypes: typeof raidTypes;
   records: typeof records;
   schedules: typeof schedules;
   signups: typeof signups;

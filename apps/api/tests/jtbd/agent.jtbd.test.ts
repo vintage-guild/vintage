@@ -6,8 +6,12 @@ import { recordProgress } from '@vintage/agent/commands';
 import { createFakeDecisions } from '@vintage/decisions/testing';
 import type { Caller } from '@vintage/guild-kit';
 import type { RaidEvent, Signup } from '@vintage/raids/contract';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHost, DAY, type Host, OPS_CHANNEL, ROLES, SIGNUP_CHANNEL } from './host';
+
+// These tests cover the poll surfaces, so they run with Polls on; help-polls-off.test.ts covers
+// the flag being off.
+vi.mock('@vintage/features', () => ({ FEATURES: { polls: true }, featureOn: () => true }));
 
 interface Guild {
   host: Host;
@@ -210,7 +214,7 @@ describe('Guild agent', () => {
       }),
     );
     await g.host.tick();
-    g.host.clock.advance(3 * DAY);
+    g.host.clock.advance(3.5 * DAY); // the raid is 4 days out; the digest goes 12h before
     await g.host.tick();
     const digest = g.host
       .sentTo(OPS_CHANNEL)
@@ -221,7 +225,7 @@ describe('Guild agent', () => {
     );
   });
 
-  it('J31 · Find out what I can do, for my rank', async () => {
+  it('J77 · Find out what I can do, for my rank', async () => {
     const ROOK = '500000000000000002';
     await g.host.discordMember(ROOK, 'Rook', [ROLES.raidLeader]);
     const page = (response: unknown) =>
@@ -232,9 +236,9 @@ describe('Guild agent', () => {
     const raider = page(await g.host.helpUi.slash(AERYN));
     expect(raider.flags).toBe(64);
     expect(raider.embeds[0]?.title).toBe('Random help');
-    expect(raider.embeds[0]?.description).toContain('You can use `/random poll create`.');
+    expect(raider.embeds[0]?.description).toContain('You can use `/vintage poll create`.');
     expect(raider.embeds[0]?.description).toContain(
-      '-# Raid leaders and officers can: `/random event create`, `/random event pick-night`.',
+      '-# Raid leaders and officers can: `/vintage event create`, `/vintage event pick-night`.',
     );
     const raiderEvents = page(await g.host.helpUi.slash(AERYN, { group: 'event' }));
     expect(raiderEvents.embeds[0]?.description).toContain('Your rank can’t use these yet.');
@@ -243,14 +247,14 @@ describe('Guild agent', () => {
     const leader = page(await g.host.helpUi.slash(ROOK, { topic: 'events' }));
     expect(leader.embeds[0]?.title).toBe('Random help: Events');
     expect(leader.embeds[0]?.description).toContain(
-      '**`/random event create`** · Make a one-off event, open for signups',
+      '**`/vintage event create`** · Make a one-off event, open for signups',
     );
     expect(leader.embeds[0]?.description).toContain('**Examples**');
 
     // Someone Random doesn't know yet: the role-sync note and what anyone can do.
     const stranger = page(await g.host.helpUi.slash('500000000000000099'));
     expect(stranger.embeds[0]?.description).toMatch(/^-# I don't know you yet/);
-    expect(stranger.embeds[0]?.description).toContain('You can use `/random apply`');
+    expect(stranger.embeds[0]?.description).toContain('You can use `/vintage apply`');
 
     // Asking in plain words: the agent reads the same page as the member.
     await g.host.agentUi.ask(AERYN, 'how do I make a dungeon run?');
@@ -258,11 +262,112 @@ describe('Guild agent', () => {
     await g.host.agentUi.answer(
       runId,
       [{ tool: 'afd-call', args: { name: 'help-get', input: { topic: 'events' } } }],
-      'Raid leaders and officers make events with /random event create.',
+      'Raid leaders and officers make events with /vintage event create.',
     );
     const read = await g.host.deps.agent.getToolResult('guild-test', runId, 'call-0');
     expect(read?.output).toContain('Your rank can’t use these yet.');
-    expect(read?.output).toContain('Raid leaders and officers can: `/random event create`');
+    expect(read?.output).toContain('Raid leaders and officers can: `/vintage event create`');
+  });
+
+  it('J79 · Sign up with a character, spec, or role by asking', async () => {
+    const warrior = await g.host.ok<{ id: string; role: string; rolePicked: boolean }>(
+      g.aeryn,
+      'character-add',
+      { name: 'Kael', class: 'warrior', spec: 'fury', isMain: false },
+    );
+    g.host.agentUi.setDecisions(
+      createFakeDecisions({ route: { choice: 'own-change', confidence: 0.95 } }),
+    );
+
+    const deferred = await g.host.agentUi.ask(
+      AERYN,
+      'put me down as a tank on my warrior for Molten Core',
+    );
+    expect(deferred).toEqual({ type: 5, data: { flags: 64 } });
+    const { runId } = g.host.agentUi.queued[0]!;
+
+    // Both full discovery and filtered discovery include signup-suggest (read-only) and signup-set.
+    const reply = await g.host.agentUi.answer(
+      runId,
+      [
+        { tool: 'afd-discover', args: {} },
+        { tool: 'afd-detail', args: { name: 'signup-set' } },
+        { tool: 'afd-call', args: { name: 'signup-suggest', input: { eventId: g.raid.id } } },
+        { tool: 'afd-call', args: { name: 'character-list', input: {} } },
+        {
+          tool: 'afd-call',
+          args: {
+            name: 'signup-set',
+            input: {
+              eventId: g.raid.id,
+              characterId: warrior.id,
+              status: 'accepted',
+              spec: 'fury',
+              role: 'tank',
+            },
+          },
+        },
+      ],
+      'Press Confirm to sign up for Molten Core on Kael (Fury Warrior, tank).',
+    );
+
+    // signup-suggest is read-only and discoverable; signup-set exposes spec and role and confirms.
+    const discovered = JSON.parse(
+      (await g.host.deps.agent.getToolResult('guild-test', runId, 'call-0'))!.output,
+    ) as { name: string; changesData: boolean }[];
+    expect(discovered).toContainEqual(
+      expect.objectContaining({ name: 'signup-suggest', changesData: false }),
+    );
+    expect(discovered).toContainEqual(
+      expect.objectContaining({ name: 'signup-set', changesData: true }),
+    );
+
+    const detail = JSON.parse(
+      (await g.host.deps.agent.getToolResult('guild-test', runId, 'call-1'))!.output,
+    ) as { input: { properties: Record<string, unknown> } };
+    expect(detail.input.properties).toHaveProperty('spec');
+    expect(detail.input.properties).toHaveProperty('role');
+
+    const suggested = JSON.parse(
+      (await g.host.deps.agent.getToolResult('guild-test', runId, 'call-2'))!.output,
+    ) as { success: boolean; data: { characterName: string; spec: string; role: string } };
+    expect(suggested.success).toBe(true);
+    expect(suggested.data).toMatchObject({ characterName: 'Aeryn', spec: 'holy', role: 'healer' });
+
+    // Only signup-set created a confirmation; the reply names character, spec, and role.
+    expect(reply.content).toContain('Kael (Fury Warrior, tank)');
+    expect(reply.content).toMatch(
+      /\*\*Change 1:\*\* signup-set: status accepted, spec fury, role tank/,
+    );
+    const confirmations = await g.host.deps.agent.listConfirmations('guild-test', runId);
+    expect(confirmations).toHaveLength(1);
+    expect(
+      await g.host.ok<Signup | null>(g.aeryn, 'signup-get', { eventId: g.raid.id }),
+    ).toBeNull();
+
+    // Confirm runs signup-set with the alt, spec, and role; the saved character keeps its role.
+    const row = reply.components?.[0] as { components: { custom_id: string }[] } | undefined;
+    const confirm = row?.components?.[0];
+    const done = await g.host.agentUi.click(AERYN, confirm!.custom_id, reply.content!);
+    expect(content(done)).toMatch(/Done\.$/);
+
+    const signup = await g.host.ok<Signup>(g.aeryn, 'signup-get', { eventId: g.raid.id });
+    expect(signup).toMatchObject({
+      characterId: warrior.id,
+      characterName: 'Kael',
+      spec: 'fury',
+      role: 'tank',
+      rolePicked: true,
+      status: 'accepted',
+    });
+    const saved = await g.host.ok<{ id: string; role: string; rolePicked: boolean }[]>(
+      g.aeryn,
+      'character-list',
+    );
+    expect(saved.find((c) => c.id === warrior.id)).toMatchObject({
+      role: 'melee',
+      rolePicked: false,
+    });
   });
 });
 
@@ -359,6 +464,35 @@ describe('Raid insights', () => {
     await host.ok(officer, 'insights-send', { runId: imported.runId });
     expect(host.insightsSent).toEqual([imported.runId]);
     expect((await host.run(officer, 'insights-send', { runId: imported.runId })).error?.code).toBe(
+      'ALREADY_SENT',
+    );
+
+    // An officer can remove a wrong import before sending; already-sent runs refuse unless allowSent.
+    const wrong = await host.ok<{ runId: string; imported: boolean }>(aeryn, 'run-import', {
+      upload: { ...upload, run: { ...upload.run, run_key: 'wrong-upload:1' } },
+    });
+    expect(wrong.imported).toBe(true);
+    const delPreview = await host.preview<{
+      willDelete: { id: string; runKey: string };
+      alreadySent: boolean;
+      warning: string | null;
+    }>(officer, 'run-delete', { runId: wrong.runId });
+    expect(delPreview.willDelete).toMatchObject({ id: wrong.runId, runKey: 'wrong-upload:1' });
+    expect(delPreview.alreadySent).toBe(false);
+    expect(delPreview.warning).toBeNull();
+    await host.ok(officer, 'run-delete', { runId: wrong.runId });
+    expect((await host.run(officer, 'insights-get', { runId: wrong.runId })).error?.code).toBe(
+      'RUN_NOT_FOUND',
+    );
+    // The freed run_key can be re-imported, while the already-sent run refuses default delete.
+    expect(
+      (
+        await host.ok<{ imported: boolean }>(aeryn, 'run-import', {
+          upload: { ...upload, run: { ...upload.run, run_key: 'wrong-upload:1' } },
+        })
+      ).imported,
+    ).toBe(true);
+    expect((await host.run(officer, 'run-delete', { runId: imported.runId })).error?.code).toBe(
       'ALREADY_SENT',
     );
   });

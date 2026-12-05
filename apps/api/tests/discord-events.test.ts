@@ -13,7 +13,7 @@ import { raidsCommands } from '@vintage/raids/commands';
 import type { ExportCheck, RaidEvent } from '@vintage/raids/contract';
 import { createMemoryRaidsDeps } from '@vintage/raids/testing';
 import { fixedClock, testRegistry } from '@vintage/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type EventAutocompletePorts,
   type EventPorts,
@@ -23,6 +23,10 @@ import {
   parseLocalTime,
 } from '../src/discord-events';
 
+// These tests cover the poll surfaces, so they run with Polls on; help-polls-off.test.ts covers
+// the flag being off.
+vi.mock('@vintage/features', () => ({ FEATURES: { polls: true }, featureOn: () => true }));
+
 const GUILD = 'guild-test';
 const DISCORD_GUILD = '600000000000000001';
 const NY = 'America/New_York';
@@ -30,6 +34,8 @@ const NY = 'America/New_York';
 const NOW = Date.UTC(2026, 9, 26, 16);
 /** Tue 10 Nov 2026, 20:00 New York (EST). */
 const TUE_8PM = Date.UTC(2026, 10, 11, 1);
+/** Tue 10 Nov 2026, 20:00 Chicago (CST): the guild's clock when it has no schedule yet. */
+const GUILD_8PM = Date.UTC(2026, 10, 11, 2);
 const HOUR = 60 * 60 * 1000;
 
 const member = (id: string, tier: Tier): Member => ({
@@ -106,7 +112,7 @@ const slash = (
   channel_id: '400000000000000009',
   member: { user: { id: `d-${who}`, username: who }, roles: [] },
   data: {
-    name: 'random',
+    name: 'vintage',
     options: [
       {
         name: 'event',
@@ -130,7 +136,7 @@ const slash = (
 const said = (r: unknown) => (r as { data?: { content?: string; flags?: number } }).data ?? {};
 const BASICS = { name: 'Onyxia run', instance: 'Onyxia’s Lair', size: 40 };
 
-describe('/random event create', () => {
+describe('/vintage event create', () => {
   it('makes the raid as the raid leader, in the guild clock, and starts a tick', async () => {
     const reply = said(
       await handleEventInteraction(
@@ -143,13 +149,13 @@ describe('/random event create', () => {
       name: 'Onyxia run',
       instance: 'Onyxia’s Lair',
       size: 40,
-      startsAt: TUE_8PM,
+      startsAt: GUILD_8PM,
       durationMinutes: 180,
       status: 'open',
     });
     expect(ticks).toBe(1);
     expect(reply.flags).toBe(MessageFlags.EPHEMERAL);
-    expect(reply.content).toContain(`<t:${TUE_8PM / 1000}:F>`);
+    expect(reply.content).toContain(`<t:${GUILD_8PM / 1000}:F>`);
     expect(reply.content).toContain('signup card goes up');
   });
 
@@ -159,10 +165,11 @@ describe('/random event create', () => {
       name: 'Old night',
       instance: 'Molten Core',
       kind: 'raid',
+      access: 'guild',
       size: 40,
       recurrence: { weekdays: ['wed'], time: '20:00', timeZone: 'Australia/Sydney' },
       durationMinutes: 180,
-      timings: { leadDays: 7, reminderHours: [72, 24], lockHours: 2 },
+      timings: { leadDays: 7, reminderHours: [72, 24], digestHours: 24, lockHours: 2 },
       roleTargets: null,
       lootMethodId: null,
       notes: null,
@@ -174,10 +181,11 @@ describe('/random event create', () => {
       name: 'Raid night',
       instance: 'Molten Core',
       kind: 'raid',
+      access: 'guild',
       size: 40,
       recurrence: { weekdays: ['tue'], time: '20:00', timeZone: 'Europe/Berlin' },
       durationMinutes: 180,
-      timings: { leadDays: 7, reminderHours: [72, 24], lockHours: 2 },
+      timings: { leadDays: 7, reminderHours: [72, 24], digestHours: 24, lockHours: 2 },
       roleTargets: null,
       lootMethodId: null,
       notes: null,
@@ -198,10 +206,11 @@ describe('/random event create', () => {
       name: 'Raid night',
       instance: 'Molten Core',
       kind: 'raid',
+      access: 'guild',
       size: 40,
       recurrence: { weekdays: ['tue'], time: '20:00', timeZone: 'Europe/Berlin' },
       durationMinutes: 180,
-      timings: { leadDays: 7, reminderHours: [72, 24], lockHours: 2 },
+      timings: { leadDays: 7, reminderHours: [72, 24], digestHours: 24, lockHours: 2 },
       roleTargets: null,
       lootMethodId: null,
       notes: null,
@@ -324,7 +333,7 @@ describe('/random event create', () => {
   });
 });
 
-describe('/random event pick-night', () => {
+describe('/vintage event pick-night', () => {
   it('opens a raid-night vote with the times, closing after the vote hours', async () => {
     const reply = said(
       await handleEventInteraction(
@@ -338,13 +347,16 @@ describe('/random event pick-night', () => {
     );
     const [poll] = [...deps.coordinatorPolls.polls.values()];
     expect(poll).toMatchObject({ tags: ['raid-night'], closesAt: NOW + 48 * HOUR });
-    expect(poll?.options.map((o) => Number(o.value))).toEqual([TUE_8PM, TUE_8PM + 2 * 24 * HOUR]);
+    expect(poll?.options.map((o) => Number(o.value))).toEqual([
+      GUILD_8PM,
+      GUILD_8PM + 2 * 24 * HOUR,
+    ]);
     expect([...deps.coordinator.raidNights.values()]).toEqual([
       expect.objectContaining({ name: 'Onyxia run', size: 40, outcome: 'pending' }),
     ]);
     expect(reply.content).toContain('vote on **Onyxia run**’s night is up');
-    expect(reply.content?.indexOf(`<t:${TUE_8PM / 1000}:F>`)).toBeLessThan(
-      reply.content?.indexOf(`<t:${(TUE_8PM + 2 * 24 * HOUR) / 1000}:F>`) ?? 0,
+    expect(reply.content?.indexOf(`<t:${GUILD_8PM / 1000}:F>`)).toBeLessThan(
+      reply.content?.indexOf(`<t:${(GUILD_8PM + 2 * 24 * HOUR) / 1000}:F>`) ?? 0,
     );
   });
 
@@ -405,7 +417,7 @@ describe('scope', () => {
   it('ignores other commands', async () => {
     const poll = {
       ...slash('rook', 'create', {}),
-      data: { name: 'random', options: [{ name: 'poll', type: T.SUB_COMMAND_GROUP }] },
+      data: { name: 'vintage', options: [{ name: 'poll', type: T.SUB_COMMAND_GROUP }] },
     };
     expect(await handleEventInteraction(poll as Interaction, ports)).toBeNull();
   });
@@ -442,7 +454,7 @@ const exportCheck = (over: Partial<ExportCheck> = {}): ExportCheck => ({
 
 const many = (n: number, what: string) => Array.from({ length: n }, (_, i) => `${what}${i}`);
 
-describe('/random event check-export, bosses', () => {
+describe('/vintage event check-export, bosses', () => {
   it('says which bosses died and how many wipes', () => {
     const boss = (name: string, kills: number, wipes: number) => ({
       encounterId: null,
@@ -464,7 +476,7 @@ describe('/random event check-export, bosses', () => {
   });
 });
 
-describe('/random event check-export, the reply', () => {
+describe('/vintage event check-export, the reply', () => {
   const lineOf = (text: string, prefix: string) =>
     text.split('\n').findIndex((l) => l.startsWith(prefix));
 
@@ -592,7 +604,7 @@ describe('/random event check-export, the reply', () => {
   });
 });
 
-describe('/random event check-export, suggesting raids', () => {
+describe('/vintage event check-export, suggesting raids', () => {
   const raid = (id: string, name: string, startsAt: number, status = 'open') =>
     ({ id, guildId: GUILD, name, startsAt, status }) as RaidEvent;
   const EVENTS = [

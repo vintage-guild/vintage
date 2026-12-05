@@ -123,12 +123,12 @@ describe('who may apply (#145)', () => {
     expect((await check(guest)).reason).toBe('open');
   });
 
-  it('asks website applicants to join the Discord first; /random apply is already there', async () => {
+  it('asks website applicants to join the Discord first; /vintage apply is already there', async () => {
     harness.notInServer.add('d-web');
     const refused = await run('application-submit', form, web('d-web'));
     expect(code(refused)).toBe('JOIN_DISCORD_FIRST');
     expect(refused.error?.suggestion).toMatch(/join/i);
-    // Someone using /random is in the server whatever the last sync said.
+    // Someone using /vintage is in the server whatever the last sync said.
     harness.notInServer.add('d-kol');
     expect(code(await run('application-submit', form, guest))).toBe('OK');
   });
@@ -498,5 +498,22 @@ describe('the recruiting post', () => {
   it('points only to Discord without a site', () => {
     expect(text(null)).not.toContain('https://');
     expect(text(null)).not.toContain('on the site');
+  });
+
+  it('names each open line’s role and demand, and leaves out closed lines', () => {
+    const post = JSON.stringify(
+      renderRecruitingPost(
+        'Tanks.',
+        [
+          { wowClass: 'druid', role: 'tank', specs: 'feral', need: 'high' },
+          { wowClass: 'mage', role: 'any', specs: 'any', need: 'low' },
+          { wowClass: 'rogue', role: 'melee', specs: 'any', need: 'closed' },
+        ],
+        null,
+      ),
+    );
+    expect(post).toContain('**Druid** · Tank · feral · high need');
+    expect(post).toContain('**Mage** · low need');
+    expect(post).not.toContain('Rogue');
   });
 });

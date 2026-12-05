@@ -17,9 +17,14 @@ export const LABEL_THRESHOLDS = { role: 0.8, complete: 0.7, fitConfidence: 0.6 }
 /** A recruiting need as the labeler reads it. */
 export interface NeedLine {
   wowClass: string;
+  /** The role the line recruits for, or `any`. */
+  role?: string;
   specs: string;
   need: string;
 }
+
+/** A special note, or empty for none and for "any", the old placeholder. */
+const noteOf = (specs: string) => (specs.trim().toLowerCase() === 'any' ? '' : specs.trim());
 
 export function labelRequest(
   application: Application,
@@ -31,7 +36,12 @@ export function labelRequest(
     'An application to raid with a World of Warcraft guild.',
     `Open recruiting needs: ${
       open.length
-        ? open.map((n) => `${n.wowClass} (${n.specs}, ${n.need})`).join('; ')
+        ? open
+            .map(
+              (n) =>
+                `${n.wowClass}${n.role && n.role !== 'any' ? ` ${n.role}` : ''} (${[noteOf(n.specs), n.need].filter(Boolean).join(', ')})`,
+            )
+            .join('; ')
         : 'none listed'
     }.`,
     '',

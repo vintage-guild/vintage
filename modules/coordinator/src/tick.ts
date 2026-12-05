@@ -2,13 +2,27 @@
 // action. Every action is claimed in the store before it is sent, so two overlapping ticks can't
 // both send it, and re-running a tick sends nothing twice.
 import {
+  actionRow,
   DiscordRestError,
+  discordTimestamp,
+  linkButton,
   type MessageData,
   ScheduledEventStatus,
+  TimestampStyle,
   UNKNOWN_SCHEDULED_EVENT,
 } from '@vintage/discord-kit';
-import type { Poll } from '@vintage/polls/contract';
-import type { CoordinatorAction, CoordinatorConfig, RaidNight } from './contract';
+import { tierAllows } from '@vintage/guild-kit';
+import { RANK_TIER } from '@vintage/identity/contract';
+import type { Poll, Survey } from '@vintage/polls/contract';
+import {
+  type CoordinatorAction,
+  type CoordinatorConfig,
+  type RaidNight,
+  TEST_RULE_PREFIX,
+  WEEK_POST_EVENT_ID,
+  WEEK_POST_MOVE_RULE,
+  WEEK_POST_RULE,
+} from './contract';
 import {
   assessmentFacts,
   assessmentRule,
@@ -16,7 +30,20 @@ import {
   renderAssessment,
   WORDING_INSTRUCTIONS,
 } from './domain/assessment';
-import { renderFinalRoster, renderSignupPost } from './domain/card';
+import {
+  raidSiteLink,
+  renderCancelledPost,
+  renderFinalRoster,
+  renderPartyDraft,
+  renderPartyPost,
+  renderSignupPost,
+} from './domain/card';
+import {
+  renderChangeBatch,
+  renderDropoutAlert,
+  renderLockOpenSeats,
+  snapshotForEvent,
+} from './domain/changes';
 import { triageNotes } from './domain/notes';
 import { type PlannedAction, planTick } from './domain/plan';
 import {
@@ -25,18 +52,30 @@ import {
   renderRaidNightUnresolved,
 } from './domain/raid-night';
 import {
+  asTestDm,
   digestNotes,
+  dmDetail,
   hashMessage,
+  reminderDetail,
+  renderApprovalHoldNotice,
   renderDigest,
   renderDm,
   renderFailure,
   renderImportString,
+  renderOvercapApprovalNotice,
+  renderOvercommittedNotice,
   renderPromotion,
+  renderRaidTypeChangeNotice,
   renderReminder,
+  renderSpecUnseatNotice,
+  renderStepFailure,
+  renderTentativeCheck,
+  tidyDetail,
 } from './domain/render';
 import { hashServerEvent, renderServerEvent, signupLink } from './domain/server-event';
 import { renderRaidSummary } from './domain/summary';
-import type { TickEvent, TickPorts, TickState } from './store';
+import { renderWeekPost } from './domain/week-post';
+import type { TickEvent, TickFailure, TickMember, TickPorts, TickState } from './store';
 
 /** A claim older than this is treated as abandoned (the tick that took it crashed). */
 export const CLAIM_STALE_MS = 10 * 60 * 1000;
@@ -62,18 +101,26 @@ type Performed = {
 };
 
 /** Planned actions that edit in place and are never logged. */
-type Unlogged = { kind: 'refresh' | 'server-event-update' | 'summary-update' };
+type Unlogged = {
+  kind:
+    | 'refresh'
+    | 'cancelled-card'
+    | 'server-event-update'
+    | 'summary-update'
+    | 'party-draft-update'
+    | 'party-post-update';
+};
 type Logged = Exclude<PlannedAction, Unlogged>;
 
 /** Discord 50013: the bot lacks a permission. For server events that is CREATE_EVENTS. */
 const MISSING_PERMISSIONS = 50013;
 
-/** The server event a raid should have, linking to its signup post. */
-function serverEventFor(tick: TickEvent, post: CoordinatorAction, ports: TickPorts) {
-  return renderServerEvent(
-    tick,
-    signupLink(ports.links, { channelId: post.target, messageId: post.discordMessageId }),
-  );
+/** Card options shared across signup, party draft, party post, and final roster renders. */
+const cardOptions = (ports: TickPorts) => ({ siteUrl: ports.links?.siteUrl ?? null });
+
+/** The server event a raid should have, using its short site link when VINTAGE_SITE_URL is set. */
+function serverEventFor(tick: TickEvent, ports: TickPorts) {
+  return renderServerEvent(tick, raidSiteLink(ports.links?.siteUrl, tick.event)?.url ?? null);
 }
 
 /** Name the missing permission instead of Discord's bare "Missing Permissions". */
@@ -117,7 +164,7 @@ async function perform(
     ({ status: 'sent', messageId: (await ports.discord.post(action.target, message)).id }) as const;
   switch (action.kind) {
     case 'post': {
-      const message = renderSignupPost(tick, state.members);
+      const message = renderSignupPost(tick, state.members, cardOptions(ports));
       const sent = await send(message);
       if (previousMessageId) {
         // A repost: clear the old card so the channel has one live post per raid.
@@ -134,39 +181,82 @@ async function perform(
         ),
       );
     case 'remind':
-      return send(renderReminder(tick, action.waiting));
-    case 'dm':
-      try {
-        const link = signupLink(ports.links, {
-          channelId: action.post.target,
-          messageId: action.post.discordMessageId,
-        });
-        const { id } = await ports.discord.dm(
-          action.member.discordId,
-          renderDm(tick, action.member, link),
-        );
-        return { status: 'sent', messageId: id };
-      } catch (err) {
-        // 50007: the member doesn't accept DMs from this server. Not worth retrying.
-        if (err instanceof DiscordRestError && err.code === 50007) {
-          return { status: 'skipped', detail: 'member does not accept DMs' };
-        }
-        throw err;
-      }
+      return sendReminder(action, ports);
+    case 'tidy-reminder':
+      return tidyReminder(action, ports);
+    case 'dm': {
+      const link = await postLink(ports, action.post);
+      return dmMember(
+        ports,
+        action.member,
+        renderDm(tick, action.member, link),
+        dmDetail(action.member, !!link?.startsWith(DISCORD_MESSAGE_LINK)),
+      );
+    }
+    case 'tentative-check':
+      return dmMember(
+        ports,
+        action.member,
+        renderTentativeCheck(tick, action.member, action.signup),
+        `Sent to ${action.member.displayName}.`,
+      );
     case 'digest': {
       const labels = await triageNotes(ports.decisions, state.guildId, digestNotes(tick));
-      return send(renderDigest(tick, state.members, action.waiting, labels));
+      const sent = await send(renderDigest(tick, state.members, action.waiting, labels));
+      await ports.store.upsertAnnouncedState?.(
+        snapshotForEvent(state.guildId, tick, state.members, now),
+      );
+      return sent;
     }
+    case 'dropout': {
+      const sent = await send(renderDropoutAlert(tick, action.dropout, state.members));
+      await ports.store.upsertAnnouncedState?.([action.dropout.nextState]);
+      return sent;
+    }
+    case 'change-feed': {
+      const sent = await send(renderChangeBatch(tick, action.lines));
+      await ports.store.upsertAnnouncedState?.(action.changedRows);
+      return sent;
+    }
+    case 'party-draft': {
+      // The website's Tonight board starts from this draft (#416). A failed save never holds the
+      // draft back: leaders can still Generate groups there.
+      await ports.raids.draft(state.guildId, tick.event.id).catch(() => undefined);
+      const message = renderPartyDraft(tick, state.members, {
+        ...cardOptions(ports),
+        locked: action.locked,
+      });
+      return { ...(await send(message)), renderHash: hashMessage(message) };
+    }
+    case 'party-post': {
+      const message = renderPartyPost(tick, state.members, {
+        locked: action.locked,
+        ...cardOptions(ports),
+      });
+      return { ...(await send(message)), renderHash: hashMessage(message) };
+    }
+    case 'approval-hold':
+      return send(renderApprovalHoldNotice(tick, state.members));
+    case 'spec-unseat':
+      return send(renderSpecUnseatNotice(tick, action.signup));
+    case 'raid-type-changed':
+      return send(renderRaidTypeChangeNotice(tick));
+    case 'overcap-approval':
+      return send(renderOvercapApprovalNotice(tick, state.members));
+    case 'overcommitted-notice':
+      return send(renderOvercommittedNotice(tick, state.members));
+    case 'open-seats':
+      return send(renderLockOpenSeats(tick, state.members, { reason: action.reason }));
     case 'lock':
       await ports.raids.lock(state.guildId, tick.event.id);
       return { status: 'sent' };
     case 'final-roster':
-      return send(renderFinalRoster(tick, state.members));
+      return send(renderFinalRoster(tick, state.members, cardOptions(ports)));
     case 'import-string':
-      return send(renderImportString(tick, state.members, state.guildId, now));
+      return send(renderImportString(tick, state.members, state.guildId, now, action.subRaid));
     case 'server-event': {
       // The Discord event id is stored where posts keep their message id.
-      const data = serverEventFor(tick, action.post, ports);
+      const data = serverEventFor(tick, ports);
       const { id } = await ports.discord.createEvent(data).catch(explainEventError);
       return { status: 'sent', messageId: id, renderHash: hashServerEvent(data) };
     }
@@ -181,14 +271,225 @@ async function perform(
   }
 }
 
+/** The channel reminder, as a reply to the signup post; its log note says who and where. */
+async function sendReminder(
+  action: Extract<PlannedAction, { kind: 'remind' }>,
+  ports: TickPorts,
+): Promise<Performed> {
+  const post = { channelId: action.post.target, messageId: action.post.discordMessageId };
+  const { id } = await ports.discord.post(
+    action.target,
+    renderReminder(action.tick, action.waiting, post),
+  );
+  const channel = await channelOf(ports, action.target);
+  return {
+    status: 'sent',
+    messageId: id,
+    detail: reminderDetail(action.waiting, channel?.name ?? null, !!post.messageId),
+  };
+}
+
+/** Delete a reminder that's done its job. One someone already deleted is skipped. */
+async function tidyReminder(
+  action: Extract<PlannedAction, { kind: 'tidy-reminder' }>,
+  ports: TickPorts,
+): Promise<Performed> {
+  try {
+    await ports.discord.remove(action.reminder.target, action.target);
+  } catch (err) {
+    // 10008: someone already deleted it in Discord.
+    if (err instanceof DiscordRestError && err.code === 10008) {
+      return { status: 'skipped', detail: 'it was already deleted in Discord' };
+    }
+    throw err;
+  }
+  return { status: 'sent', detail: tidyDetail(action.reminder, action.replacedBy) };
+}
+
+/** DM a member, with the log's note. 50007 (they don't accept DMs here) is skipped, not retried. */
+async function dmMember(
+  ports: TickPorts,
+  member: TickMember,
+  message: MessageData,
+  detail: string,
+): Promise<Performed> {
+  try {
+    const { id } = await ports.discord.dm(member.discordId, message);
+    return { status: 'sent', messageId: id, detail };
+  } catch (err) {
+    if (err instanceof DiscordRestError && err.code === 50007) {
+      return { status: 'skipped', detail: 'member does not accept DMs' };
+    }
+    throw err;
+  }
+}
+
+const DISCORD_MESSAGE_LINK = 'https://discord.com/channels/';
+
+type ChannelInfo = { name: string | null; guildId: string | null };
+const channelLookups = new WeakMap<TickPorts, Map<string, Promise<ChannelInfo | null>>>();
+
+/**
+ * A channel's name and server, asked once per channel per set of ports (a tick's DMs share one
+ * lookup). A failed lookup is null: it only costs the log a name or a DM its link, and never
+ * fails (and so resends) a message that already went out.
+ */
+function channelOf(ports: TickPorts, channelId: string): Promise<ChannelInfo | null> {
+  const { discord } = ports;
+  if (!discord.channel) return Promise.resolve(null);
+  let byId = channelLookups.get(ports);
+  if (!byId) {
+    byId = new Map();
+    channelLookups.set(ports, byId);
+  }
+  let found = byId.get(channelId);
+  if (!found) {
+    found = discord.channel(channelId).catch(() => null);
+    byId.set(channelId, found);
+  }
+  return found;
+}
+
+/**
+ * A link straight to the signup post. The server comes from `links.discordGuildId`, else from
+ * the post's channel; with neither, the site (or null).
+ */
+async function postLink(ports: TickPorts, post: CoordinatorAction): Promise<string | null> {
+  const guildId =
+    ports.links?.discordGuildId ?? (await channelOf(ports, post.target))?.guildId ?? null;
+  return signupLink(
+    { discordGuildId: guildId, siteUrl: ports.links?.siteUrl ?? null },
+    { channelId: post.target, messageId: post.discordMessageId },
+  );
+}
+
+/**
+ * The Bot tab's test (`coordinator-test-dm`): DM one member the next raid's reminder DM and its
+ * Tentative check, worded as the raid would send them, marked as a test with the buttons off.
+ * Both are logged on that raid so the Bot tab shows them. Each press logs new rows, and it runs
+ * whether or not the coordinator is paused or the member turned DMs off: they asked for it.
+ */
+export async function sendTestDms(
+  ports: TickPorts,
+  guildId: string,
+  memberId: string,
+  now: number,
+): Promise<TickOutcome[]> {
+  const state = await ports.source.load(guildId, now);
+  const member = state.members.find((m) => m.memberId === memberId);
+  const [tick] = state.events;
+  // coordinator-test-dm checked both; the raid or the member may have gone since.
+  if (!member || !tick) return [];
+  const post = state.actions.find(
+    (a) => a.eventId === tick.event.id && a.rule === 'post' && a.status === 'sent',
+  );
+  const link = post ? await postLink(ports, post) : null;
+  const signup = tick.signups.find((s) => s.memberId === memberId) ?? {
+    characterName: member.displayName,
+  };
+  const tests = [
+    {
+      rule: `${TEST_RULE_PREFIX}dm`,
+      message: renderDm(tick, member, link),
+      detail: dmDetail(member, !!link?.startsWith(DISCORD_MESSAGE_LINK)),
+    },
+    {
+      rule: `${TEST_RULE_PREFIX}tentative-check`,
+      message: renderTentativeCheck(tick, member, signup),
+      detail: `Sent to ${member.displayName}.`,
+    },
+  ];
+  const outcomes: TickOutcome[] = [];
+  for (const test of tests) {
+    const key = { guildId, eventId: tick.event.id, rule: test.rule, target: `${memberId}:${now}` };
+    const claimed = await ports.store.claimAction(key, now, CLAIM_STALE_MS);
+    if (!claimed) {
+      outcomes.push({ ...key, status: 'busy' });
+      continue;
+    }
+    let done: Omit<Performed, 'status'> & { status: Performed['status'] | 'failed' };
+    try {
+      done = await dmMember(ports, member, asTestDm(test.message), test.detail);
+    } catch (err) {
+      done = { status: 'failed', detail: describe(err) };
+    }
+    await ports.store.completeAction(
+      guildId,
+      claimed.action.id,
+      {
+        status: done.status,
+        discordMessageId: done.messageId ?? null,
+        detail: done.detail ?? null,
+      },
+      now,
+    );
+    outcomes.push({ ...key, status: done.status, ...(done.detail ? { detail: done.detail } : {}) });
+  }
+  return outcomes;
+}
+
+/**
+ * A leader's manual, one-off reminder DM (`coordinator-remind-now`): the real reminder DM,
+ * outside the schedule, for one non-responder. The command handler checks they haven't answered
+ * and aren't in the 10-minute cooldown before calling this; here it's just the send, logged under
+ * its own `remind-now` rule so it never collides with a scheduled `dm-<h>h`.
+ */
+export async function sendReminderNow(
+  ports: TickPorts,
+  guildId: string,
+  eventId: string,
+  memberId: string,
+  now: number,
+): Promise<TickOutcome> {
+  const state = await ports.source.load(guildId, now);
+  const tick = state.events.find((t) => t.event.id === eventId);
+  const member = state.members.find((m) => m.memberId === memberId);
+  const key = { guildId, eventId, rule: 'remind-now', target: `${memberId}:${now}` };
+  if (!tick || !member)
+    return { ...key, status: 'failed', detail: 'raid or member no longer exists' };
+  const post = state.actions.find(
+    (a) => a.eventId === eventId && a.rule === 'post' && a.status === 'sent',
+  );
+  const link = post ? await postLink(ports, post) : null;
+  const claimed = await ports.store.claimAction(key, now, CLAIM_STALE_MS);
+  if (!claimed) return { ...key, status: 'busy' };
+  let done: Omit<Performed, 'status'> & { status: Performed['status'] | 'failed' };
+  try {
+    done = await dmMember(
+      ports,
+      member,
+      renderDm(tick, member, link),
+      dmDetail(member, !!link?.startsWith(DISCORD_MESSAGE_LINK)),
+    );
+  } catch (err) {
+    done = { status: 'failed', detail: describe(err) };
+  }
+  await ports.store.completeAction(
+    guildId,
+    claimed.action.id,
+    { status: done.status, discordMessageId: done.messageId ?? null, detail: done.detail ?? null },
+    now,
+  );
+  return { ...key, status: done.status, ...(done.detail ? { detail: done.detail } : {}) };
+}
+
 /** Edit the signup post in place; failures are retried next tick and never logged as actions. */
 function refresh(
   action: Extract<PlannedAction, { kind: 'refresh' }>,
   state: TickState,
   ports: TickPorts,
+  now: number,
 ): Promise<TickOutcome> {
   const { tick, post } = action;
-  return editPost('refresh', post, renderSignupPost(tick, state.members), state, ports);
+  return editPost(
+    'refresh',
+    tick,
+    post,
+    renderSignupPost(tick, state.members, cardOptions(ports)),
+    state,
+    ports,
+    now,
+  );
 }
 
 /** Edit a raid's summary when a different export replaced its record. */
@@ -196,13 +497,16 @@ function updateSummary(
   action: Extract<PlannedAction, { kind: 'summary-update' }>,
   state: TickState,
   ports: TickPorts,
+  now: number,
 ): Promise<TickOutcome> {
   return editPost(
     'summary-update',
+    action.tick,
     action.summary,
     renderRaidSummary(action.recorded),
     state,
     ports,
+    now,
   );
 }
 
@@ -212,10 +516,12 @@ function updateSummary(
  */
 async function editPost(
   rule: string,
+  tick: TickEvent,
   post: CoordinatorAction,
   message: MessageData,
   state: TickState,
   ports: TickPorts,
+  now: number,
 ): Promise<TickOutcome> {
   const base = { eventId: post.eventId, rule, target: post.target };
   if (!post.discordMessageId)
@@ -231,11 +537,26 @@ async function editPost(
         state.guildId,
         post.id,
         { status: 'failed', detail: 'the post was deleted in Discord; reposting' },
-        Date.now(),
+        now,
       );
       return { ...base, status: 'failed', detail: 'post deleted; it will be reposted' };
     }
-    return { ...base, status: 'failed', detail: describe(err) };
+    const detail = describe(err);
+    if (post.target !== state.config.opsChannelId) {
+      await reportTickFailure(
+        state.config,
+        ports,
+        {
+          key: `coordinator:${rule}:${post.eventId}`,
+          step: rule,
+          subject: tick.event.name,
+          error: detail,
+          message: renderFailure(tick, rule, detail),
+        },
+        now,
+      );
+    }
+    return { ...base, status: 'failed', detail };
   }
 }
 
@@ -244,13 +565,14 @@ async function updateServerEvent(
   action: Extract<PlannedAction, { kind: 'server-event-update' }>,
   state: TickState,
   ports: TickPorts,
+  now: number,
 ): Promise<TickOutcome> {
-  const { tick, serverEvent, post } = action;
+  const { tick, serverEvent } = action;
   const base = { eventId: tick.event.id, rule: 'server-event-update', target: serverEvent.target };
   if (!serverEvent.discordMessageId) {
     return { ...base, status: 'skipped', detail: 'server event has no Discord id' };
   }
-  const data = serverEventFor(tick, post, ports);
+  const data = serverEventFor(tick, ports);
   try {
     await ports.discord.editEvent(serverEvent.discordMessageId, data);
     await ports.store.setRenderHash(state.guildId, serverEvent.id, hashServerEvent(data));
@@ -262,34 +584,50 @@ async function updateServerEvent(
         state.guildId,
         serverEvent.id,
         { status: 'failed', detail: 'the server event was deleted in Discord; recreating' },
-        Date.now(),
+        now,
       );
       return { ...base, status: 'failed', detail: 'server event deleted; it will be recreated' };
     }
-    return { ...base, status: 'failed', detail: describe(err) };
+    const detail = describe(err);
+    await reportTickFailure(
+      state.config,
+      ports,
+      {
+        key: `coordinator:server-event-update:${tick.event.id}`,
+        step: 'server-event-update',
+        subject: tick.event.name,
+        error: detail,
+        message: renderFailure(tick, 'server-event-update', detail),
+      },
+      now,
+    );
+    return { ...base, status: 'failed', detail };
   }
 }
 
 const describe = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-async function reportFailure(
-  state: TickState,
+async function reportTickFailure(
+  config: CoordinatorConfig,
   ports: TickPorts,
-  action: PlannedAction,
-  error: string,
+  failure: TickFailure,
+  now: number,
 ) {
-  const ops = state.config.opsChannelId;
-  if (
-    !ops ||
-    action.kind === 'refresh' ||
-    action.kind === 'server-event-update' ||
-    action.kind === 'summary-update' ||
-    action.target === ops
-  ) {
+  if (ports.opsAlert) {
+    try {
+      await ports.opsAlert.report(failure, now);
+    } catch {
+      // Never let error reporting abort the tick.
+    }
     return;
   }
+  const ops = config.opsChannelId;
+  if (!ops) return;
   try {
-    await ports.discord.post(ops, renderFailure(action.tick, action.rule, error));
+    await ports.discord.post(
+      ops,
+      failure.message ?? renderStepFailure(failure.step, failure.error, failure.subject),
+    );
   } catch {
     // The ops channel itself is failing; the action log still records the failure.
   }
@@ -323,8 +661,21 @@ async function execute(
   } catch (err) {
     const detail = describe(err);
     await ports.store.completeAction(guildId, claimed.action.id, { status: 'failed', detail }, now);
-    // Report the first failure only; retries on later ticks stay quiet.
-    if (!claimed.retry) await reportFailure(state, ports, action, detail);
+    // With opsAlert, hourly deduplication decides when to re-report; without it, report the first failure only.
+    if (action.target !== state.config.opsChannelId && (ports.opsAlert || !claimed.retry)) {
+      await reportTickFailure(
+        state.config,
+        ports,
+        {
+          key: `coordinator:${action.rule}:${action.tick.event.id}`,
+          step: action.rule,
+          subject: action.tick.event.name,
+          error: detail,
+          message: renderFailure(action.tick, action.rule, detail),
+        },
+        now,
+      );
+    }
     return { ...key, status: 'failed', detail };
   }
 }
@@ -348,6 +699,7 @@ async function settleRaidNight(
         name: night.name,
         instance: night.instance,
         kind: night.kind,
+        access: night.access,
         size: night.size,
         roleTargets: night.roleTargets,
         startsAt: decision.startsAt,
@@ -415,6 +767,19 @@ async function resolveRaidNights(
         { status: 'failed', detail },
         now,
       );
+      if (ports.opsAlert || !claimed.retry) {
+        await reportTickFailure(
+          config,
+          ports,
+          {
+            key: `coordinator:raid-night:${night.pollId}`,
+            step: 'raid-night',
+            subject: `**${night.name}**`,
+            error: detail,
+          },
+          now,
+        );
+      }
       outcomes.push({ ...key, status: 'failed', detail });
     }
   }
@@ -426,32 +791,314 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   if (config.paused) return { skipped: 'paused', outcomes: [] };
   if (!config.signupChannelId) return { skipped: 'no signup channel configured', outcomes: [] };
 
+  const outcomes: TickOutcome[] = [];
   // Raid nights first, so a raid made from a poll gets its signup post in this same tick.
-  const settled = await resolveRaidNights(ports, config, now);
-  await ports.raids.materialize(guildId);
-  const state = await ports.source.load(guildId, now);
+  try {
+    outcomes.push(...(await resolveRaidNights(ports, config, now)));
+  } catch (err) {
+    const detail = describe(err);
+    outcomes.push({
+      eventId: 'raid-nights',
+      rule: 'raid-night',
+      target: guildId,
+      status: 'failed',
+      detail,
+    });
+    await reportTickFailure(
+      config,
+      ports,
+      { key: 'coordinator:raid-nights', step: 'raid-night', error: detail },
+      now,
+    );
+  }
+  try {
+    await ports.raids.materialize(guildId);
+  } catch (err) {
+    const detail = describe(err);
+    outcomes.push({
+      eventId: 'materialize',
+      rule: 'schedule-materialize',
+      target: guildId,
+      status: 'failed',
+      detail,
+    });
+    await reportTickFailure(
+      config,
+      ports,
+      { key: 'coordinator:schedule-materialize', step: 'schedule-materialize', error: detail },
+      now,
+    );
+  }
+  let state: TickState;
+  try {
+    state = await ports.source.load(guildId, now);
+  } catch (err) {
+    const detail = describe(err);
+    outcomes.push({
+      eventId: 'tick',
+      rule: 'source-load',
+      target: guildId,
+      status: 'failed',
+      detail,
+    });
+    await reportTickFailure(
+      config,
+      ports,
+      { key: 'coordinator:source-load', step: 'source-load', error: detail },
+      now,
+    );
+    return { outcomes };
+  }
   const plan = planTick(
     state,
     now,
-    (tick) => hashMessage(renderSignupPost(tick, state.members)),
-    (tick, post) => hashServerEvent(serverEventFor(tick, post, ports)),
+    (tick) => hashMessage(renderSignupPost(tick, state.members, cardOptions(ports))),
+    (tick) => hashServerEvent(serverEventFor(tick, ports)),
     (recorded) => hashMessage(renderRaidSummary(recorded)),
+    (tick, locked) =>
+      hashMessage(renderPartyDraft(tick, state.members, { ...cardOptions(ports), locked })),
+    (tick, locked) =>
+      hashMessage(renderPartyPost(tick, state.members, { locked, ...cardOptions(ports) })),
+    (tick) => hashMessage(renderCancelledPost(tick.event)),
   );
-  const outcomes: TickOutcome[] = [...settled];
   // In order: a raid's post goes out before its reminders, the lock before the final roster.
   for (const action of plan) {
-    outcomes.push(
-      action.kind === 'refresh'
-        ? await refresh(action, state, ports)
-        : action.kind === 'server-event-update'
-          ? await updateServerEvent(action, state, ports)
-          : action.kind === 'summary-update'
-            ? await updateSummary(action, state, ports)
-            : await execute(action, state, ports, now),
-    );
+    outcomes.push(await runPlannedAction(action, state, ports, now));
   }
+  outcomes.push(...(await runWeekPost(ports, state, config, now)));
   outcomes.push(...(await runAssessment(ports, state, config, now)));
+  outcomes.push(...(await runSurveys(ports, state, config, now)));
   return { outcomes };
+}
+
+function runPlannedAction(
+  action: PlannedAction,
+  state: TickState,
+  ports: TickPorts,
+  now: number,
+): Promise<TickOutcome> {
+  switch (action.kind) {
+    case 'refresh':
+      return refresh(action, state, ports, now);
+    case 'cancelled-card':
+      return editPost(
+        'cancelled-card',
+        action.tick,
+        action.post,
+        renderCancelledPost(action.tick.event),
+        state,
+        ports,
+        now,
+      );
+    case 'server-event-update':
+      return updateServerEvent(action, state, ports, now);
+    case 'summary-update':
+      return updateSummary(action, state, ports, now);
+    case 'party-draft-update':
+      return editPost(
+        'party-draft-update',
+        action.tick,
+        action.draft,
+        renderPartyDraft(action.tick, state.members, {
+          ...cardOptions(ports),
+          locked: action.locked,
+        }),
+        state,
+        ports,
+        now,
+      );
+    case 'party-post-update':
+      return editPost(
+        'party-post-update',
+        action.tick,
+        action.partyPost,
+        renderPartyPost(action.tick, state.members, {
+          locked: action.locked,
+          ...cardOptions(ports),
+        }),
+        state,
+        ports,
+        now,
+      );
+    default:
+      return execute(action, state, ports, now);
+  }
+}
+
+/** The newest signup card the bot posted in the channel after the week post, which pushed it up. */
+async function cardAfter(
+  ports: TickPorts,
+  state: TickState,
+  channel: string,
+  weekPost: CoordinatorAction,
+): Promise<CoordinatorAction | undefined> {
+  const eventIds = state.events.map((t) => t.event.id);
+  if (!eventIds.length) return undefined;
+  const cards = await ports.store.listActions(state.guildId, { eventIds });
+  const sentAt = (a: CoordinatorAction) => a.finishedAt ?? a.claimedAt;
+  return cards
+    .filter(
+      (a) =>
+        a.rule === 'post' &&
+        a.status === 'sent' &&
+        a.target === channel &&
+        sentAt(a) > sentAt(weekPost),
+    )
+    .sort((a, b) => sentAt(b) - sentAt(a))[0];
+}
+
+/**
+ * Posts the week post again at the bottom of the channel, points its action at the new message,
+ * then deletes the old one. A bot can delete its own messages without Manage Messages. The move is
+ * claimed once per card (rule `week-post-move`, target the card's action id), so two overlapping
+ * ticks can't both post a copy. False when another tick has the claim.
+ */
+async function moveWeekPost(
+  ports: TickPorts,
+  state: TickState,
+  weekPost: CoordinatorAction & { discordMessageId: string },
+  card: CoordinatorAction,
+  message: MessageData,
+  renderHash: string,
+  now: number,
+): Promise<boolean> {
+  const claimed = await ports.store.claimAction(
+    {
+      guildId: state.guildId,
+      eventId: WEEK_POST_EVENT_ID,
+      rule: WEEK_POST_MOVE_RULE,
+      target: card.id,
+    },
+    now,
+    CLAIM_STALE_MS,
+  );
+  if (!claimed) return false;
+  try {
+    const sent = await ports.discord.post(weekPost.target, message);
+    await ports.store.completeAction(
+      state.guildId,
+      weekPost.id,
+      { status: 'sent', discordMessageId: sent.id, renderHash },
+      now,
+    );
+    await ports.store.completeAction(
+      state.guildId,
+      claimed.action.id,
+      { status: 'sent', discordMessageId: sent.id },
+      now,
+    );
+  } catch (err) {
+    await ports.store.completeAction(
+      state.guildId,
+      claimed.action.id,
+      { status: 'failed', detail: describe(err) },
+      now,
+    );
+    throw err;
+  }
+  try {
+    await ports.discord.remove(weekPost.target, weekPost.discordMessageId);
+  } catch (err) {
+    if (!(err instanceof DiscordRestError && err.code === 10008)) throw err;
+  }
+  return true;
+}
+
+/** An existing week post: moved below a newer signup card, else edited when its content changed. */
+async function updateWeekPost(
+  ports: TickPorts,
+  state: TickState,
+  current: CoordinatorAction & { discordMessageId: string },
+  message: MessageData,
+  renderHash: string,
+  now: number,
+): Promise<TickOutcome[]> {
+  const key = {
+    guildId: state.guildId,
+    eventId: WEEK_POST_EVENT_ID,
+    rule: WEEK_POST_RULE,
+    target: current.target,
+  };
+  const card = await cardAfter(ports, state, current.target, current);
+  if (card) {
+    const moved = await moveWeekPost(ports, state, current, card, message, renderHash, now);
+    return moved ? [{ ...key, status: 'sent', detail: 'moved below the newest signup card' }] : [];
+  }
+  if (current.renderHash === renderHash) return [];
+  await ports.discord.edit(current.target, current.discordMessageId, message);
+  await ports.store.setRenderHash(state.guildId, current.id, renderHash);
+  return [{ ...key, status: 'edited' }];
+}
+
+/**
+ * The week post (`weekPost`): posted once in the signup channel, then edited whenever what it
+ * shows changes. When the bot posts a new signup card below it, it moves back to the bottom. One
+ * deleted in Discord is marked failed, so the next tick posts it again.
+ */
+async function runWeekPost(
+  ports: TickPorts,
+  state: TickState,
+  config: CoordinatorConfig,
+  now: number,
+): Promise<TickOutcome[]> {
+  const channel = config.signupChannelId;
+  if (!config.weekPost || !channel) return [];
+  const message = renderWeekPost(state, now, ports.links);
+  const renderHash = hashMessage(message);
+  const key = {
+    guildId: state.guildId,
+    eventId: WEEK_POST_EVENT_ID,
+    rule: WEEK_POST_RULE,
+    target: channel,
+  };
+  const logged = await ports.store.listActions(state.guildId, { eventIds: [WEEK_POST_EVENT_ID] });
+  const current = logged.find(
+    (a) => a.target === channel && a.status === 'sent' && a.discordMessageId,
+  );
+  try {
+    if (current?.discordMessageId) {
+      const old = { ...current, discordMessageId: current.discordMessageId };
+      return await updateWeekPost(ports, state, old, message, renderHash, now);
+    }
+    const claimed = await ports.store.claimAction(key, now, CLAIM_STALE_MS);
+    if (!claimed) return [];
+    try {
+      const sent = await ports.discord.post(channel, message);
+      await ports.store.completeAction(
+        state.guildId,
+        claimed.action.id,
+        { status: 'sent', discordMessageId: sent.id, renderHash },
+        now,
+      );
+      return [{ ...key, status: 'sent' }];
+    } catch (err) {
+      await ports.store.completeAction(
+        state.guildId,
+        claimed.action.id,
+        { status: 'failed', detail: describe(err) },
+        now,
+      );
+      throw err;
+    }
+  } catch (err) {
+    if (current && err instanceof DiscordRestError && err.code === 10008) {
+      await ports.store.completeAction(
+        state.guildId,
+        current.id,
+        { status: 'failed', detail: 'the post was deleted in Discord; reposting' },
+        now,
+      );
+      return [{ ...key, status: 'failed', detail: 'post deleted; it will be reposted' }];
+    }
+    const detail = describe(err);
+    await reportTickFailure(
+      config,
+      ports,
+      { key: 'coordinator:week-post', step: WEEK_POST_RULE, error: detail },
+      now,
+    );
+    return [{ ...key, status: 'failed', detail }];
+  }
 }
 
 /** The weekly roster and recruitment check (#130), claimed once per week like any action. */
@@ -493,4 +1140,166 @@ async function runAssessment(
     );
     return [{ ...key, status: 'failed', detail }];
   }
+}
+
+const FEEDBACK_SURVEY_WINDOW_MS = 48 * 60 * 60 * 1000;
+const SURVEY_NUDGE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+function surveyLinkFor(siteUrl: string | null | undefined, surveyId: string): string | null {
+  return siteUrl ? `${siteUrl.replace(/\/$/, '')}/surveys/${surveyId}` : null;
+}
+
+function buildSurveyNudgeMessage(survey: Survey, surveyUrl: string | null): MessageData {
+  const closeNote =
+    survey.closesAt !== null
+      ? ` — closes ${discordTimestamp(survey.closesAt, TimestampStyle.RELATIVE)}`
+      : '';
+  const linkLine = surveyUrl ? `\n${surveyUrl}` : '';
+  return {
+    content: `Quick reminder: **${survey.title}** is still open${closeNote}. Answer on the website.${linkLine}`,
+    components: surveyUrl ? [actionRow(linkButton('Answer survey', surveyUrl))] : [],
+  };
+}
+
+async function openFeedbackSurveyForRaid(
+  ports: TickPorts,
+  state: TickState,
+  config: CoordinatorConfig,
+  raid: { id: string; name: string },
+  now: number,
+): Promise<TickOutcome | null> {
+  const target = config.signupChannelId ?? raid.id;
+  const key = { guildId: state.guildId, eventId: raid.id, rule: 'feedback-survey', target };
+  const claimed = await ports.store.claimAction(key, now, CLAIM_STALE_MS);
+  if (!claimed || !ports.surveys) return null;
+  try {
+    const created = await ports.surveys.createFeedback(
+      state.guildId,
+      {
+        title: `Feedback: ${raid.name}`,
+        description: `Quick post-raid check-in for ${raid.name}. Responses are anonymous.`,
+        questions: [
+          {
+            prompt: 'How did the raid feel?',
+            kind: 'single',
+            required: true,
+            options: ['Smooth', 'Good', 'Rough'],
+          },
+          {
+            prompt: 'Anything we should change next week?',
+            kind: 'text',
+            required: false,
+          },
+        ],
+        eligibleTier: 'raider',
+        anonymous: true,
+        closesAt: now + FEEDBACK_SURVEY_WINDOW_MS,
+        tags: ['raid-feedback'],
+      },
+      config.signupChannelId,
+    );
+    const detail = `survey ${created.id}`;
+    await ports.store.completeAction(
+      state.guildId,
+      claimed.action.id,
+      { status: 'sent', detail },
+      now,
+    );
+    return { ...key, status: 'sent', detail };
+  } catch (err) {
+    const detail = describe(err);
+    await ports.store.completeAction(
+      state.guildId,
+      claimed.action.id,
+      { status: 'failed', detail },
+      now,
+    );
+    return { ...key, status: 'failed', detail };
+  }
+}
+
+async function nudgeSurveyMember(
+  ports: TickPorts,
+  guildId: string,
+  survey: Survey,
+  member: TickState['members'][number],
+  url: string | null,
+  now: number,
+): Promise<TickOutcome | null> {
+  const key = { guildId, eventId: survey.id, rule: 'survey-dm', target: member.memberId };
+  const claimed = await ports.store.claimAction(key, now, CLAIM_STALE_MS);
+  if (!claimed) return null;
+  if (member.dmOptOut) {
+    await ports.store.completeAction(
+      guildId,
+      claimed.action.id,
+      { status: 'skipped', detail: 'opted out of DMs' },
+      now,
+    );
+    return { ...key, status: 'skipped', detail: 'opted out of DMs' };
+  }
+  try {
+    const sent = await ports.discord.dm(member.discordId, buildSurveyNudgeMessage(survey, url));
+    await ports.store.completeAction(
+      guildId,
+      claimed.action.id,
+      { status: 'sent', discordMessageId: sent.id },
+      now,
+    );
+    return { ...key, status: 'sent' };
+  } catch (err) {
+    const detail = describe(err);
+    await ports.store.completeAction(guildId, claimed.action.id, { status: 'failed', detail }, now);
+    return { ...key, status: 'failed', detail };
+  }
+}
+
+async function nudgeSurveyNonResponders(
+  ports: TickPorts,
+  state: TickState,
+  survey: Survey,
+  respondedMemberIds: readonly string[],
+  now: number,
+): Promise<TickOutcome[]> {
+  if (survey.closesAt === null) return [];
+  const remaining = survey.closesAt - now;
+  if (remaining <= 0 || remaining > SURVEY_NUDGE_WINDOW_MS) return [];
+  const answered = new Set(respondedMemberIds);
+  const url = surveyLinkFor(ports.links?.siteUrl, survey.id);
+  const outcomes: TickOutcome[] = [];
+  for (const m of state.members) {
+    const memberTier = m.rank ? RANK_TIER[m.rank] : 'public';
+    if (!tierAllows(memberTier, survey.eligibleTier) || answered.has(m.memberId)) continue;
+    const outcome = await nudgeSurveyMember(ports, state.guildId, survey, m, url, now);
+    if (outcome) outcomes.push(outcome);
+  }
+  return outcomes;
+}
+
+/** Post-raid feedback surveys (off by default) and non-responder nudges respecting DM opt-out (#65). */
+async function runSurveys(
+  ports: TickPorts,
+  state: TickState,
+  config: CoordinatorConfig,
+  now: number,
+): Promise<TickOutcome[]> {
+  if (!ports.surveys) return [];
+  const outcomes: TickOutcome[] = [];
+
+  if (config.postRaidFeedbackSurvey) {
+    for (const raid of state.completed ?? []) {
+      const outcome = await openFeedbackSurveyForRaid(ports, state, config, raid, now);
+      if (outcome) outcomes.push(outcome);
+    }
+  }
+
+  if (config.dmReminders) {
+    for (const { survey, respondedMemberIds } of await ports.surveys.listOpen(state.guildId)) {
+      outcomes.push(
+        ...(await nudgeSurveyNonResponders(ports, state, survey, respondedMemberIds, now)),
+      );
+    }
+  }
+
+  return outcomes;
 }

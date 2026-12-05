@@ -31,13 +31,17 @@ const template = html<Page>`
         <li><b>Raid signups:</b> your answer for each raid, any note you add, and the roster
           decisions officers make (group, bench, queue).</li>
         <li><b>Poll votes:</b> your ballot in guild polls.</li>
-        <li><b>Preferences:</b> your time zone and whether our Discord bot, Random, may send you reminder DMs.</li>
+        <li><b>Preferences:</b> your time zone and whether our Discord bot, Vintage, may send you reminder DMs.</li>
         <li><b>Sign-in sessions:</b> a session record for each sign-in, which can include the IP
           address and browser it came from, kept so we can sign you out and spot misuse.</li>
-        <li><b>Random's log:</b> which reminders and posts the bot sent and to whom.</li>
+        <li><b>Vintage's log:</b> which reminders and posts the bot sent and to whom.</li>
       </ul>
       <p>Sign-in asks Discord only for your basic identity (the <code>identify</code> scope). We
         never see your Discord password or email address.</p>
+      <p>Whether or not you use this site, we also keep the guild roster from Blizzard's public
+        WoW: Forever armory: each character in the in-game guild with its guild rank, level,
+        class, race, spec, professions, known recipes, and portrait. A character leaves it when it leaves the
+        guild.</p>
     </section>
 
     <section aria-labelledby="browser">
@@ -53,9 +57,9 @@ const template = html<Page>`
         <a href="https://vercel.com" rel="noopener">Vercel</a>, and sign-in, posts, and DMs go
         through <a href="https://discord.com" rel="noopener">Discord</a>. Each handles it under
         its own privacy policy; these services may store it outside your country.</p>
-      <p>Class icons load from <a href="https://www.wowhead.com" rel="noopener">Wowhead</a>'s image
+      <p>Class and spell icons load from <a href="https://www.wowhead.com" rel="noopener">Wowhead</a>'s image
         server, so your browser fetches them from Wowhead like any image: it sees your IP address,
-        nothing about your account.</p>
+        nothing about your account. Character portraits load the same way from Blizzard's.</p>
     </section>
 
     <section aria-labelledby="use">

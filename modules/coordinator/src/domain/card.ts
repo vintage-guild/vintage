@@ -1,8 +1,20 @@
-// The coordinator's raid cards: Discord embeds with three role columns (Components V2 can't do
-// columns), our own outline status icons, and class-colored squares, all as the app's own emoji.
-// Columns cap at a few names so a 40-person card keeps its height; the Roster button shows the full
-// list privately. Pure: data in, MessageData out. Ideas from docs/research/raid-helper.md.
-import { type CompGap, compRoleOf } from '@vintage/comp-solver';
+// The coordinator's raid cards (signup-improvements §1 & §1a):
+// - Four role columns (Tanks / Healers on row 1, Melee / Ranged on row 2, padded with empty inline
+//   spacers so Discord renders 2x2), sorted by class then name.
+// - Spec icons (`spec_<class>_<spec>`, falling back to `square_<class>`), no spec text, no place
+//   numbers, late minutes icon/text, and recruit sprout mark.
+// - Line-safe character-budget packing (<= 1,024 chars/field, never slicing mid-token).
+// - Tentative names without public reasons (reasons stay leader-only in the digest and quarters);
+//   Missing going-only + subtext if tentative or standby would change it; Absent names below Missing.
+// - T-24h party draft in #leads (Approve and post / Edit on the website) and approved party
+//   post that promotes in place into the Final Roster at lock.
+// Pure: data in, MessageData out.
+import {
+  type CompGap,
+  groupDraft,
+  hasSplitDpsTargets,
+  type RoleTargets,
+} from '@vintage/comp-solver';
 import { discordColor } from '@vintage/design-tokens';
 import {
   actionRow,
@@ -11,39 +23,58 @@ import {
   discordTimestamp,
   type EmbedField,
   embed,
+  linkButton,
   type MessageData,
   TimestampStyle,
 } from '@vintage/discord-kit';
+import type { GuildRank } from '@vintage/identity/contract';
 import {
+  asRostered,
+  competingGoingSignups,
+  DEFAULT_TIMINGS,
+  describeOverSizeGroups,
   hasRoleTargets,
+  isRosterOvercommitted,
   kindOf,
+  localGroupOf,
+  MAX_EVENT_SIZE,
+  type OverSizeGroup,
+  overSizeGroups,
+  RANK_PRIORITY,
   type RaidEvent,
+  rosterChanged,
+  rosterRoleOf,
+  rosterSpecOf,
   type Signup,
+  signupsInSubRaid,
   targetsOf,
 } from '@vintage/raids/contract';
-import type { TickEvent, TickMember } from '../store';
+import type { Role } from '@vintage/wow-data';
+import type { TickAway, TickEvent, TickMember } from '../store';
 import { EMOJI_IDS } from './emoji-ids';
-import { cardTitle, countOf, eventTitle, sizeWords } from './kind-words';
-import { compFor, finalRoster } from './render';
+import { cardTitle, countOf, eventTitle, noun, sizeWords, subRaidTitle } from './kind-words';
+import { compFor, finalRoster, recommendedSitsFromBench, visibleRoster } from './render';
 
-type CompRoleName = 'tank' | 'healer' | 'dps';
-const ROLES: [CompRoleName, string][] = [
-  ['tank', 'Tanks'],
-  ['healer', 'Healers'],
-  ['dps', 'DPS'],
+const ROLE_ROWS: readonly (readonly [Role, string][])[] = [
+  [
+    ['tank', 'Tanks'],
+    ['healer', 'Healers'],
+  ],
+  [
+    ['melee', 'Melee'],
+    ['ranged', 'Ranged'],
+  ],
 ];
+
+const ALL_ROLES: readonly [Role, string][] = ROLE_ROWS.flat();
 
 /** Discord collapses repeated spaces, so the status counts are spaced with em spaces. */
 const GAP = String.fromCharCode(0x2003);
-/** An empty line: spacing at the end of a description, or an empty field name. */
+/** An empty line: spacing at the end of a description, or an empty field name/spacer. */
 const BLANK = String.fromCharCode(0x200b);
 
-/** Names shown per column before "+N more"; the Roster button shows everyone. */
-export const COLUMN_CAP = 8;
 const FIELD_MAX = 1024;
-
-const GOING = new Set(['accepted', 'late']);
-const inRaid = (s: Signup) => GOING.has(s.status) && !s.queued;
+const GROUP_SIZE = 5;
 
 /** `<:name:id>` for one of the app's emoji, or '' when it isn't uploaded. */
 export function emoji(name: string): string {
@@ -51,49 +82,122 @@ export function emoji(name: string): string {
   return id ? `<:${name}:${id}>` : '';
 }
 
-/** A column header: the role's outline icon, its name, and a count. */
-const header = (role: CompRoleName, label: string, count: string) =>
-  `${emoji(`head_${role}`)} ${label} ${count}`.trim();
-
-const SHORT_SPEC: Record<string, string> = {
-  protection: 'prot',
-  restoration: 'resto',
-  'feral-tank': 'bear',
-  'beast-mastery': 'bm',
-  marksmanship: 'mm',
-  assassination: 'assa',
-  discipline: 'disc',
-  enhancement: 'enh',
-  elemental: 'ele',
-  affliction: 'affli',
-  demonology: 'demo',
-  destruction: 'destro',
-  retribution: 'ret',
-};
-const shortSpec = (spec: string) => SHORT_SPEC[spec] ?? spec;
-
-/** Place in line among everyone going, 1-based, by first answer. */
-function places(signups: Signup[]): Map<string, number> {
-  const going = signups
-    .filter((s) => GOING.has(s.status))
-    .sort((a, b) => a.signedUpAt - b.signedUpAt || a.id.localeCompare(b.id));
-  return new Map(going.map((s, i) => [s.id, i + 1]));
+function headerIcon(role: Role): string {
+  const direct = emoji(`head_${role}`);
+  if (direct) return direct;
+  return role === 'melee' || role === 'ranged' ? emoji('head_dps') : '';
 }
 
-/** "<square> 3 Frostwyn *frost*" plus a clock when late. */
-function line(s: Signup, place?: number): string {
-  const late = s.status === 'late' ? ` ${emoji('status_late')}` : '';
-  const n = place ? `${place} ` : '';
-  return `${emoji(`square_${s.class}`)} ${n}${s.characterName} *${shortSpec(s.spec)}*${late}`.trim();
+/** A column header: the role's outline icon, its name, and a count (with target when set). */
+function header(role: Role, label: string, count: number, targets: RoleTargets | null): string {
+  let countStr = String(count);
+  if (targets) {
+    if (role === 'tank' || role === 'healer') {
+      countStr = `${count}/${targets[role]}`;
+    } else if (hasSplitDpsTargets(targets)) {
+      countStr = `${count}/${targets[role]}`;
+    }
+  }
+  return `${headerIcon(role)} ${label} ${countStr}`.trim();
 }
 
-/** Names shown in the queue, standby, and tentative lines before "+N more". */
-const LIST_CAP = 10;
+function specIcon(s: Pick<Signup, 'class' | 'spec'>): string {
+  const key = `spec_${s.class}_${s.spec.replace(/-/g, '_')}`;
+  return emoji(key) || emoji(`square_${s.class}`);
+}
 
-const capped = (lines: string[], cap = COLUMN_CAP) =>
-  lines.length <= cap ? lines : [...lines.slice(0, cap), `+${lines.length - cap} more…`];
+function lateMark(s: Pick<Signup, 'status' | 'lateMinutes'>): string {
+  if (s.status !== 'late' && s.lateMinutes === null) return '';
+  if (s.lateMinutes) {
+    const custom = emoji(`late_${s.lateMinutes}`);
+    if (custom) return ` ${custom}`;
+    const clock = emoji('status_late');
+    return clock ? ` ${clock} ${s.lateMinutes}m` : ` ${s.lateMinutes}m`;
+  }
+  const clock = emoji('status_late');
+  return clock ? ` ${clock}` : '';
+}
 
-const value = (lines: string[]) => (lines.length ? lines.join('\n') : '—').slice(0, FIELD_MAX);
+function recruitMark(rank: GuildRank | null | undefined): string {
+  if (rank !== 'recruit') return '';
+  const sprout = emoji('recruit');
+  return sprout ? ` ${sprout}` : '';
+}
+
+/** "<spec_icon> Frostwyn" plus late minutes and recruit sprout when applicable. */
+function line(s: Signup, ranks?: ReadonlyMap<string, GuildRank | null>): string {
+  const rank = ranks?.get(s.memberId);
+  return `${specIcon(s)} ${s.characterName}${lateMark(s)}${recruitMark(rank)}`.trim();
+}
+
+/** "restoration" → "Restoration", "feral-tank" → "Feral (tank)". */
+function specName(spec: string): string {
+  const name = spec
+    .replace(/-tank$/, '')
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+  return spec.endsWith('-tank') ? `${name} (tank)` : name;
+}
+
+/**
+ * A seated player as the roster plays them (#411): the roster spec's icon, and when a leader
+ * changed their spec, "🔄 Restoration healer (signed up Enhancement)" so they see it at a glance.
+ * The signup card and Roster reply keep `line`, which shows what the player chose.
+ */
+function rosterLine(s: Signup, ranks?: ReadonlyMap<string, GuildRank | null>): string {
+  if (!rosterChanged(s)) return line(s, ranks);
+  const played = asRostered(s);
+  const role = played.role !== s.role ? ` ${played.role}` : '';
+  return `${line(played, ranks)} · 🔄 ${specName(played.spec)}${role} (signed up ${specName(s.spec)})`;
+}
+
+/** Sort within a role column: class first so icons cluster, then character name. */
+function byClassThenName(a: Signup, b: Signup): number {
+  return a.class.localeCompare(b.class) || a.characterName.localeCompare(b.characterName);
+}
+
+/** Sort Standby by rank priority (Raider > Recruit > Flex Raider > Member > Friend), then name. */
+function byStandbyOrder(ranks: ReadonlyMap<string, GuildRank | null>) {
+  return (a: Signup, b: Signup) => {
+    const ra = ranks.get(a.memberId);
+    const rb = ranks.get(b.memberId);
+    const pa = ra ? RANK_PRIORITY[ra] : 0;
+    const pb = rb ? RANK_PRIORITY[rb] : 0;
+    return pb - pa || a.characterName.localeCompare(b.characterName);
+  };
+}
+
+/**
+ * Pack whole lines within `budget` characters, ending with `+N more…` if truncated.
+ * Never slices mid-line or mid-emoji token.
+ */
+export function fitLines(
+  lines: readonly string[],
+  budget = FIELD_MAX,
+  sep = '\n',
+  prefix = '',
+): { text: string; hidden: number } {
+  if (lines.length === 0) return { text: prefix ? `${prefix}—` : '—', hidden: 0 };
+  const full = `${prefix}${lines.join(sep)}`;
+  if (full.length <= budget) return { text: full, hidden: 0 };
+
+  const kept: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const remaining = lines.length - (i + 1);
+    const suffix = remaining > 0 ? `${sep}+${remaining} more…` : '';
+    const candidate = `${prefix}${[...kept, lines[i]!].join(sep)}${suffix}`;
+    if (candidate.length > budget) {
+      const hidden = lines.length - kept.length;
+      const out = kept.length
+        ? `${prefix}${kept.join(sep)}${sep}+${hidden} more…`
+        : `${prefix}+${hidden} more…`;
+      return { text: out, hidden };
+    }
+    kept.push(lines[i]!);
+  }
+  return { text: `${prefix}${kept.join(sep)}`, hidden: 0 };
+}
 
 const when = (ms: number) =>
   `${discordTimestamp(ms, TimestampStyle.LONG_DATE_TIME)} · ${discordTimestamp(ms, TimestampStyle.RELATIVE)}`;
@@ -115,35 +219,40 @@ function missing(event: RaidEvent, gaps: CompGap[]): string {
     .join(' · ');
 }
 
-/** "<icon> **12** going  <icon> **2** late …", queued only when someone is waiting. */
-function statusLine(signups: Signup[]): string {
-  const n = (pred: (s: Signup) => boolean) => signups.filter(pred).length;
-  const parts = [
-    [emoji('status_going'), n((s) => s.status === 'accepted' && !s.queued), 'going'],
-    [emoji('status_late'), n((s) => s.status === 'late' && !s.queued), 'late'],
-    [emoji('status_tentative'), n((s) => s.status === 'tentative'), 'tentative'],
-    [emoji('status_standby'), n((s) => s.status === 'bench'), 'standby'],
-    [emoji('status_out'), n((s) => s.status === 'declined'), 'out'],
-  ] as const;
-  const queued = n((s) => s.queued);
-  const all = queued ? [...parts, [emoji('status_queued'), queued, 'queued'] as const] : parts;
-  return all.map(([icon, count, label]) => `${icon} **${count}** ${label}`.trim()).join(GAP);
+/** Partition signups into going, explicit/decided `standby`, and unseated `maybe`. */
+function partitionSignups(
+  tick: TickEvent,
+  members: TickMember[],
+  ranks: ReadonlyMap<string, GuildRank | null>,
+): { going: Signup[]; standby: Signup[]; maybe: Signup[] } {
+  const { going, bench } = visibleRoster(tick, members);
+  const standby = [...bench].sort(byStandbyOrder(ranks));
+  const maybe = tick.signups
+    .filter((s) => s.status === 'tentative' && s.roster !== 'rostered')
+    .sort(byClassThenName);
+  return { going, standby, maybe };
 }
 
-/** "Late: Bramble (after work) · Tentative: Pip (maybe)" for the footer, or undefined. */
-function reasons(signups: Signup[]): string | undefined {
-  const groups: [Signup['status'], string][] = [
-    ['late', 'Late'],
-    ['tentative', 'Tentative'],
-    ['bench', 'Standby'],
-  ];
-  const parts = groups.flatMap(([status, title]) => {
-    const noted = signups.filter((s) => s.status === status && s.note);
-    return noted.length
-      ? [`${title}: ${noted.map((s) => `${s.characterName} (${s.note})`).join(', ')}`]
-      : [];
-  });
-  return parts.length ? parts.join(' · ') : undefined;
+/** "<icon> **12** going  <icon> **2** late  …  <icon> **1** absent". */
+function statusLine(
+  going: readonly Signup[],
+  standby: readonly Signup[],
+  maybe: readonly Signup[],
+  signups: readonly Signup[],
+  awayCount = 0,
+): string {
+  const parts = [
+    [emoji('status_going'), going.filter((s) => s.status !== 'late').length, 'going'],
+    [emoji('status_late'), going.filter((s) => s.status === 'late').length, 'late'],
+    [emoji('status_tentative'), maybe.length, 'tentative'],
+    [emoji('status_standby'), standby.length, 'standby'],
+    [
+      emoji('status_out'),
+      signups.filter((s) => s.status === 'declined').length + awayCount,
+      'absent',
+    ],
+  ] as const;
+  return parts.map(([icon, count, label]) => `${icon} **${count}** ${label}`.trim()).join(GAP);
 }
 
 const SIGNUP_BUTTONS = [
@@ -151,7 +260,7 @@ const SIGNUP_BUTTONS = [
   ['late', 'Late', ButtonStyle.PRIMARY],
   ['tentative', 'Tentative', ButtonStyle.SECONDARY],
   ['bench', 'Standby', ButtonStyle.SECONDARY],
-  ['declined', 'Decline', ButtonStyle.DANGER],
+  ['declined', 'Absent', ButtonStyle.DANGER],
 ] as const;
 
 /**
@@ -166,96 +275,204 @@ function notesLines(event: RaidEvent): string[] {
   return paragraphs.flatMap((p) => ['', ...p.split('\n').map((l) => `> ${l.trim()}`)]);
 }
 
+export interface CardOptions {
+  /** Base site URL (e.g. `https://vintageguild.gg`) for short raid links and Edit in quarters buttons. */
+  siteUrl?: string | null;
+  /** Override locked display state (e.g. on the lock tick before `event.status` flips to `locked`). */
+  locked?: boolean;
+}
+
+/** Strip trailing slashes in linear time (avoids polynomial regex backtracking on untrusted input). */
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return value.slice(0, end);
+}
+
+/** Short site link for a raid (`vintageguild.gg/r/<code>`), or `/raids/<id>` on unbackfilled rows. */
+export function raidSiteLink(
+  siteUrl: string | null | undefined,
+  event: Pick<RaidEvent, 'id' | 'shortCode'>,
+): { url: string; label: string; markdown: string } | null {
+  const base = siteUrl ? stripTrailingSlashes(siteUrl.trim()) : '';
+  if (!base) return null;
+  const path = event.shortCode
+    ? `/r/${encodeURIComponent(event.shortCode)}`
+    : `/raids/${encodeURIComponent(event.id)}`;
+  const url = `${base}${path}`;
+  const label = `${base.replace(/^https?:\/\//i, '')}${path}`;
+  return { url, label, markdown: `[${label}](${url})` };
+}
+
+function rankMap(members: readonly TickMember[]): Map<string, GuildRank | null> {
+  return new Map(members.map((m) => [m.memberId, m.rank]));
+}
+
+function buildRoleColumns(
+  going: readonly Signup[],
+  targets: RoleTargets,
+  ranks: ReadonlyMap<string, GuildRank | null>,
+  event: RaidEvent,
+  { roster = false }: { roster?: boolean } = {},
+): { fields: EmbedField[]; hidden: number } {
+  // The final roster places players by the role they play on it; the signup post by their own.
+  const roleOf = roster ? rosterRoleOf : (s: Signup) => s.role;
+  const show = roster ? rosterLine : line;
+  if (!hasRoleTargets(targets)) {
+    const fitted = fitLines([...going].sort(byClassThenName).map((s) => show(s, ranks)));
+    return {
+      fields: [{ name: `Going ${countOf(going.length, event)}`, value: fitted.text }],
+      hidden: fitted.hidden,
+    };
+  }
+  const fields: EmbedField[] = [];
+  let hidden = 0;
+  for (const row of ROLE_ROWS) {
+    for (const [role, label] of row) {
+      const inRole = going.filter((s) => roleOf(s) === role).sort(byClassThenName);
+      const fitted = fitLines(inRole.map((s) => show(s, ranks)));
+      hidden += fitted.hidden;
+      fields.push({
+        name: header(role, label, inRole.length, targets),
+        value: fitted.text,
+        inline: true,
+      });
+    }
+    // Empty inline spacer keeps Discord's 3-column grid to 2x2.
+    fields.push({ name: BLANK, value: BLANK, inline: true });
+  }
+  return { fields, hidden };
+}
+
+function buildMissingValue(tick: TickEvent, members: TickMember[]): string {
+  const compGoing = compFor(tick, members, { goingOnly: true });
+  const mainText = compGoing.gaps.length
+    ? `${emoji('info_missing')} **Missing** ${missing(tick.event, compGoing.gaps)}`
+    : '**Comp** no gaps';
+  if (!compGoing.gaps.length) return mainText;
+  const hasMaybeOrStandby = tick.signups.some(
+    (s) => s.status === 'tentative' || s.status === 'bench' || s.roster === 'benched',
+  );
+  if (!hasMaybeOrStandby) return mainText;
+  const compAll = compFor(tick, members, { goingOnly: false });
+  const goingStr = missing(tick.event, compGoing.gaps);
+  const allStr = missing(tick.event, compAll.gaps);
+  if (allStr === goingStr) return mainText;
+  const sub = allStr
+    ? `-# ${allStr} if tentative and standby come`
+    : '-# no gaps if tentative and standby come';
+  return `${mainText}\n${sub}`;
+}
+
+/** Plain names for everyone absent: declined signups and scheduled absences, sorted, no reasons. */
+function absentNames(
+  signups: readonly Signup[],
+  away: readonly Pick<TickAway, 'displayName'>[] = [],
+): string[] {
+  const declined = signups.filter((s) => s.status === 'declined').map((s) => s.characterName);
+  const covered = away.map((a) => a.displayName);
+  return [...declined, ...covered].sort((a, b) => a.localeCompare(b));
+}
+
+/** Pack bottom summary lines into as few embed fields as fit (<= 1,024 chars) to avoid blank gaps. */
+function packFooterFields(blocks: readonly string[]): EmbedField[] {
+  const out: EmbedField[] = [];
+  let current = '';
+  for (const block of blocks) {
+    if (!current) {
+      current = block;
+    } else if (current.length + 1 + block.length <= FIELD_MAX) {
+      current = `${current}\n${block}`;
+    } else {
+      out.push({ name: BLANK, value: current });
+      current = block;
+    }
+  }
+  if (current) out.push({ name: BLANK, value: current });
+  return out;
+}
+
 /**
- * The signup post: when and how it locks, the raid's notes, status counts, three role columns against the comp
- * targets (class square, place in line, name, spec), the queue, standby and tentative, what the comp
- * is missing, reasons in the footer, the answer buttons, and a Roster button for the full list
- * when the card leaves someone out.
+ * The signup post (Card v2): 2x2 role columns (Tanks/Healers, Melee/Ranged), sorted by class then
+ * name, spec icons, late minutes, recruit mark, Standby, Tentative (names only; reasons stay
+ * leader-only), going-only Missing + tentative/standby subtext, Absent names below Missing,
+ * answer buttons, and Row 2 Raid page + Roster (when anything overflows).
  */
-export function renderSignupPost(tick: TickEvent, members: TickMember[]): MessageData {
+export function renderSignupPost(
+  tick: TickEvent,
+  members: TickMember[],
+  options: CardOptions = {},
+): MessageData {
   const { event, signups, timings } = tick;
   const locked = event.status === 'locked';
   const targets = targetsOf(event);
-  const place = places(signups);
-  const going = signups.filter(inRaid);
-  const queue = signups.filter((s) => s.queued).sort((a, b) => a.signedUpAt - b.signedUpAt);
-  const standby = signups.filter((s) => s.status === 'bench');
-  const maybe = signups.filter((s) => s.status === 'tentative');
-  const comp = compFor(tick, members);
+  const ranks = rankMap(members);
+  const { going, standby, maybe } = partitionSignups(tick, members, ranks);
 
   const lock = locked
     ? `${emoji('info_locked')} Signups locked`
     : `${emoji('info_open')} Signups open · lock ${timings.lockHours}h before`;
-  // An event with no role targets (kind `other` by default) lists everyone going in one column:
-  // three columns of "0/0" would say nothing.
-  const fields: EmbedField[] = hasRoleTargets(targets)
-    ? ROLES.map(([role, label]) => {
-        const inRole = going.filter((s) => compRoleOf(s.role) === role);
-        return {
-          name: header(role, label, `${inRole.length}/${targets[role]}`),
-          value: value(capped(inRole.map((s) => line(s, place.get(s.id))))),
-          inline: true,
-        };
-      })
-    : [
-        {
-          name: `Going ${countOf(going.length, event)}`,
-          value: value(capped(going.map((s) => line(s, place.get(s.id))))),
-        },
-      ];
-  if (queue.length) {
-    fields.push({
-      name: `Queue ${queue.length}`,
-      value: value([
-        capped(
-          queue.map((s, i) => `${i + 1}. ${line(s)}`),
-          LIST_CAP,
-        ).join(' · '),
-      ]),
-    });
-  }
-  const sitting = [
-    standby.length
-      ? `${emoji('status_standby')} **Standby** ${capped(
-          standby.map((s) => line(s)),
-          LIST_CAP,
-        ).join(' · ')}`
-      : null,
-    maybe.length
-      ? `${emoji('status_tentative')} **Tentative** ${capped(
-          maybe.map((s) => line(s)),
-          LIST_CAP,
-        ).join(' · ')}`
-      : null,
-  ].filter((l): l is string => l !== null);
-  if (sitting.length) fields.push({ name: BLANK, value: value(sitting) });
-  fields.push({
-    name: BLANK,
-    value: comp.gaps.length
-      ? `${emoji('info_missing')} **Missing** ${missing(event, comp.gaps)}`
-      : '**Comp** no gaps',
-  });
 
-  const footer = reasons(signups);
+  const { fields, hidden: columnHidden } = buildRoleColumns(going, targets, ranks, event);
+  let hidden = columnHidden;
+  const footerBlocks: string[] = [];
+
+  if (standby.length) {
+    const fitted = fitLines(
+      standby.map((s) => line(s, ranks)),
+      FIELD_MAX,
+      ' · ',
+      `${emoji('status_standby')} **Standby** `,
+    );
+    hidden += fitted.hidden;
+    footerBlocks.push(fitted.text);
+  }
+  if (maybe.length) {
+    const fitted = fitLines(
+      maybe.map((s) => line(s, ranks)),
+      FIELD_MAX,
+      ' · ',
+      `${emoji('status_tentative')} **Tentative** `,
+    );
+    hidden += fitted.hidden;
+    footerBlocks.push(fitted.text);
+  }
+  footerBlocks.push(buildMissingValue(tick, members));
+
+  const absent = absentNames(signups, tick.away);
+  if (absent.length) {
+    const fitted = fitLines(absent, FIELD_MAX, ' · ', `${emoji('status_out')} **Absent** `);
+    hidden += fitted.hidden;
+    footerBlocks.push(fitted.text);
+  }
+  fields.push(...packFooterFields(footerBlocks));
+
+  const awayCount = tick.away?.length ?? 0;
+  const showRoster = hidden > 0;
+  const siteLink = raidSiteLink(options.siteUrl, event);
+  const row2 = [
+    ...(siteLink ? [linkButton(siteLink.url, 'Raid page')] : []),
+    ...(showRoster ? [button(`roster:${event.id}`, 'Roster', ButtonStyle.SECONDARY)] : []),
+    // Move or cancel, for raid leaders and officers; everyone else gets a private "can't".
+    button(`${MANAGE_PREFIX}:${event.id}`, 'Manage', ButtonStyle.SECONDARY),
+  ];
+
   return {
     embeds: [
       embed({
         title: cardTitle(event),
-        // When; the lock and size as quieter subtext; the notes; then the counts with room around
-        // them. The render hash covers the notes, so editing them refreshes the post.
         description: [
           `${emoji('info_calendar')} ${when(event.startsAt)}`,
-          `-# ${lock} · ${sizeWords(event)}`,
+          `-# ${lock} · ${sizeWords(event)}${siteLink ? ` · ${siteLink.markdown}` : ''}`,
           ...notesLines(event),
           '',
-          statusLine(signups),
+          statusLine(going, standby, maybe, signups, awayCount),
           BLANK,
         ].join('\n'),
         color: locked
           ? discordColor('color.border.strong')
           : discordColor('color.accent.secondary'),
         fields,
-        ...(footer ? { footer: { text: footer } } : {}),
       }),
     ],
     components: [
@@ -264,29 +481,64 @@ export function renderSignupPost(tick: TickEvent, members: TickMember[]): Messag
           button(`signup:${event.id}:${status}`, text, style, { disabled: locked }),
         ),
       ),
-      // Roster only when it shows more than the card: a full column, a long list, or the
-      // declined, whom the card counts but doesn't name.
-      ...(cardHidesSomeone(tick, targets)
-        ? [actionRow(button(`roster:${event.id}`, 'Roster', ButtonStyle.SECONDARY))]
-        : []),
+      actionRow(...row2),
     ],
     allowed_mentions: { parse: [] },
   };
 }
 
+/** The custom id prefix of the card's Manage button (`manage:<eventId>`). */
+export const MANAGE_PREFIX = 'manage';
+
+/** A cancelled raid's signup post: the title and time kept, no answer buttons. */
+export function renderCancelledPost(event: TickEvent['event']): MessageData {
+  return {
+    embeds: [
+      embed({
+        title: `Cancelled · ${cardTitle(event)}`,
+        description: `~~${when(event.startsAt)}~~
+-# This ${noun(event)} was cancelled. Signups are kept for history.`,
+        color: discordColor('color.border.strong'),
+      }),
+    ],
+    components: [],
+    allowed_mentions: { parse: [] },
+  };
+}
+
 /** Does the card leave anyone out that the Roster reply would show? */
-export function cardHidesSomeone(tick: TickEvent, targets = targetsOf(tick.event)): boolean {
-  const { signups } = tick;
-  const going = signups.filter(inRaid);
-  const columns = hasRoleTargets(targets)
-    ? ROLES.map(([role]) => going.filter((s) => compRoleOf(s.role) === role).length)
-    : [going.length];
+export function cardHidesSomeone(tick: TickEvent, members: TickMember[] = []): boolean {
+  const targets = targetsOf(tick.event);
+  const ranks = rankMap(members);
+  const { going, standby, maybe } = partitionSignups(tick, members, ranks);
+  const { hidden } = buildRoleColumns(going, targets, ranks, tick.event);
+  if (hidden > 0) return true;
+  if (
+    standby.length &&
+    fitLines(
+      standby.map((s) => line(s, ranks)),
+      FIELD_MAX,
+      ' · ',
+      `${emoji('status_standby')} **Standby** `,
+    ).hidden > 0
+  ) {
+    return true;
+  }
+  if (
+    maybe.length &&
+    fitLines(
+      maybe.map((s) => line(s, ranks)),
+      FIELD_MAX,
+      ' · ',
+      `${emoji('status_tentative')} **Tentative** `,
+    ).hidden > 0
+  ) {
+    return true;
+  }
+  const absent = absentNames(tick.signups, tick.away);
   return (
-    columns.some((n) => n > COLUMN_CAP) ||
-    signups.filter((s) => s.queued).length > LIST_CAP ||
-    signups.filter((s) => s.status === 'bench').length > LIST_CAP ||
-    signups.filter((s) => s.status === 'tentative').length > LIST_CAP ||
-    signups.some((s) => s.status === 'declined')
+    absent.length > 0 &&
+    fitLines(absent, FIELD_MAX, ' · ', `${emoji('status_out')} **Absent** `).hidden > 0
   );
 }
 
@@ -306,17 +558,26 @@ function chunkFields(title: string, lines: string[], inline: boolean): EmbedFiel
 }
 
 /**
- * Everyone signed up, privately (the Roster button): each role in full with places in line, then
- * the queue, standby, tentative, and declined, and the reasons.
+ * Everyone signed up, privately (the Roster button): 4 roles in full, then Standby, Tentative,
+ * and Absent. Reasons stay officer-only (digest and quarters), never shown here.
  */
-export function renderRosterReply(event: RaidEvent, signups: Signup[]): MessageData {
-  const place = places(signups);
-  const going = signups.filter(inRaid);
-  const fields = ROLES.flatMap(([role, label]) => {
-    const inRole = going.filter((s) => compRoleOf(s.role) === role);
+export function renderRosterReply(
+  event: RaidEvent,
+  signups: Signup[],
+  members: TickMember[] = [],
+  away: readonly Pick<TickAway, 'displayName'>[] = [],
+): MessageData {
+  const ranks = rankMap(members);
+  const { going, standby, maybe } = partitionSignups(
+    { event, timings: DEFAULT_TIMINGS, signups },
+    members,
+    ranks,
+  );
+  const fields = ALL_ROLES.flatMap(([role, label]) => {
+    const inRole = going.filter((s) => s.role === role).sort(byClassThenName);
     return chunkFields(
-      header(role, label, `(${inRole.length})`),
-      inRole.map((s) => line(s, place.get(s.id))),
+      `${headerIcon(role)} ${label} (${inRole.length})`.trim(),
+      inRole.map((s) => line(s, ranks)),
       true,
     );
   });
@@ -324,68 +585,371 @@ export function renderRosterReply(event: RaidEvent, signups: Signup[]): MessageD
     list.length
       ? chunkFields(
           `${title} (${list.length})`,
-          list.map((s) => line(s)),
+          list.map((s) => line(s, ranks)),
           false,
         )
       : [];
+  const declinedLines = signups
+    .filter((s) => s.status === 'declined')
+    .sort(byClassThenName)
+    .map((s) => line(s, ranks));
+  // Absence reasons stay officer-only; the Roster reply shows names only (absences.plan.md §4).
+  const awayLines = [...away]
+    .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    .map((a) => a.displayName);
+  const absentLines = [...declinedLines, ...awayLines];
   fields.push(
-    ...group(
-      'Queue',
-      signups.filter((s) => s.queued),
-    ),
-    ...group(
-      'Standby',
-      signups.filter((s) => s.status === 'bench'),
-    ),
-    ...group(
-      'Tentative',
-      signups.filter((s) => s.status === 'tentative'),
-    ),
-    ...group(
-      'Declined',
-      signups.filter((s) => s.status === 'declined'),
-    ),
+    ...group('Standby', standby),
+    ...group('Tentative', maybe),
+    ...(absentLines.length
+      ? chunkFields(`Absent (${absentLines.length})`, absentLines, false)
+      : []),
   );
-  const footer = reasons(signups);
   return {
     embeds: [
       embed({
         title: `Roster · ${eventTitle(event)}`,
-        description: `${emoji('info_calendar')} ${when(event.startsAt)}\n\n${statusLine(signups)}\n${BLANK}`,
+        description: `${emoji('info_calendar')} ${when(event.startsAt)}\n\n${statusLine(going, standby, maybe, signups, away.length)}\n${BLANK}`,
         fields: fields.slice(0, 25),
-        ...(footer ? { footer: { text: footer } } : {}),
       }),
     ],
     allowed_mentions: { parse: [] },
   };
 }
 
-/** The final roster at lock: who's in per role (in columns), then who the leader benched. */
-export function renderFinalRoster(tick: TickEvent, members: TickMember[]): MessageData {
-  const { going, bench } = finalRoster(tick, members);
-  const fields: EmbedField[] = ROLES.map(([role, label]) => {
-    const inRole = going.filter((s) => compRoleOf(s.role) === role);
-    return {
-      name: header(role, label, String(inRole.length)),
-      value: value(
-        capped(
-          inRole.map((s) => line(s)),
-          15,
-        ),
-      ),
-      inline: true,
-    };
+/** Group 1..N embed fields for a raid's (or one sub-raid's, #418) drafted or approved parties. */
+function groupDraftFields(
+  raidSize: number,
+  going: readonly Signup[],
+  ranks: ReadonlyMap<string, GuildRank | null>,
+): EmbedField[] {
+  const draft = groupDraft(
+    going.map((s) => ({
+      id: s.id,
+      role: rosterRoleOf(s),
+      group: s.group,
+      class: s.class,
+      spec: rosterSpecOf(s),
+    })),
+    { raidSize, groupSize: GROUP_SIZE },
+  );
+  const byId = new Map(going.map((s) => [s.id, s]));
+  const fields: EmbedField[] = draft.groups.map((g) => {
+    const lines = g.ids.map((id) => rosterLine(byId.get(id)!, ranks));
+    const open = GROUP_SIZE - lines.length;
+    for (let i = 0; i < open; i++) lines.push('— open —');
+    // A leader can overfill a group mid-swap (#410); say so instead of hiding the extra player.
+    const name =
+      lines.length > GROUP_SIZE
+        ? `Group ${g.group} (${lines.length}/${GROUP_SIZE}, over)`
+        : `Group ${g.group}`;
+    return { name, value: fitLines(lines).text, inline: true };
   });
-  fields.push({ name: 'Benched', value: value([bench.map((s) => line(s)).join(' · ')]) });
+  for (const g of draft.outOfRange) {
+    const lines = g.ids.map((id) => rosterLine(byId.get(id)!, ranks));
+    fields.push({
+      name: `Group ${g.group} (over size)`,
+      value: fitLines(lines).text,
+      inline: true,
+    });
+  }
+  if (draft.overflow.length) {
+    fields.push({
+      name: `Over size (move to Standby) (${draft.overflow.length})`,
+      value: fitLines(
+        draft.overflow.map((id) => rosterLine(byId.get(id)!, ranks)),
+        FIELD_MAX,
+        ' · ',
+      ).text,
+    });
+  }
+  return fields;
+}
+
+/** Display name for each sub-raid's assigned leader (#418), keyed by sub-raid number. */
+function subRaidLeaderNames(
+  event: Pick<RaidEvent, 'subRaidLeaders'>,
+  members: readonly TickMember[],
+): Map<number, string> {
+  const byId = new Map(members.map((m) => [m.memberId, m.displayName]));
+  const out = new Map<number, string>();
+  for (const { subRaid, memberId } of event.subRaidLeaders ?? []) {
+    const name = byId.get(memberId);
+    if (name) out.set(subRaid, name);
+  }
+  return out;
+}
+
+/**
+ * Build Group 1..N embed fields for a raid's drafted or approved parties: one section when it
+ * isn't split, or one per sub-raid (#418) with a "Raid N of M · Leader: …" header and groups
+ * renumbered from 1 within that sub-raid, matching the addon import string. Standby and
+ * recommended sits are shared across sub-raids (nobody's assigned to one yet), so they stay at
+ * the bottom, not split per section.
+ */
+function partyFields(
+  event: RaidEvent,
+  going: readonly Signup[],
+  bench: readonly Signup[],
+  ranks: ReadonlyMap<string, GuildRank | null>,
+  recommendedSit: readonly Signup[] = [],
+  subRaidLeaders: ReadonlyMap<number, string> | null = null,
+): EmbedField[] {
+  const { subRaidCount } = event;
+  const size = event.size ?? MAX_EVENT_SIZE;
+  const fields: EmbedField[] = subRaidCount
+    ? Array.from({ length: subRaidCount }, (_, i) => i + 1).flatMap((subRaid) => {
+        const subGoing = signupsInSubRaid(going, size, subRaidCount, subRaid).map((s) =>
+          s.group === null ? s : { ...s, group: localGroupOf(s.group, size, subRaidCount) },
+        );
+        const leader = subRaidLeaders?.get(subRaid);
+        return [
+          {
+            name: `${subRaidTitle(event, subRaid)}${leader ? ` · Leader: ${leader}` : ''}`,
+            value: BLANK,
+          },
+          ...groupDraftFields(Math.ceil(size / subRaidCount), subGoing, ranks),
+        ];
+      })
+    : groupDraftFields(size, going, ranks);
+  if (recommendedSit.length) {
+    const sortedSit = [...recommendedSit].sort(byStandbyOrder(ranks));
+    fields.push({
+      name: `Recommended to sit (${sortedSit.length})`,
+      value: fitLines(
+        sortedSit.map((s) => line(s, ranks)),
+        FIELD_MAX,
+        ' · ',
+      ).text,
+    });
+  }
+  if (bench.length) {
+    const sortedBench = [...bench].sort(byStandbyOrder(ranks));
+    fields.push({
+      name: `Standby (${sortedBench.length})`,
+      value: fitLines(
+        sortedBench.map((s) => line(s, ranks)),
+        FIELD_MAX,
+        ' · ',
+      ).text,
+    });
+  }
+  return fields;
+}
+
+/** More seated than the raid holds, explicitly or by the drafted going count. */
+function isDraftOverSize(tick: TickEvent, goingCount: number): boolean {
+  const size = tick.event.size;
+  return size !== null && (isRosterOvercommitted(tick.event, tick.signups) || goingCount > size);
+}
+
+/**
+ * The draft's status line while a group holds more than five (#410) but the raid isn't over
+ * size; an over-size raid's line says how many to move to Standby instead.
+ */
+function overGroupsStatusLine(
+  overGroups: readonly OverSizeGroup[],
+  approved: boolean,
+  locked: boolean,
+): string {
+  const prefix = approved
+    ? 'Approved · '
+    : locked
+      ? `${emoji('info_locked')} Signups locked · Final roster held · `
+      : '';
+  const suffix = approved ? '' : ' before approving';
+  return `-# ${prefix}${describeOverSizeGroups(overGroups)} of ${GROUP_SIZE} — move someone out${suffix}`;
+}
+
+function partyDraftStatusLine(
+  tick: TickEvent,
+  goingCount: number,
+  recommendedSitCount: number,
+  {
+    approved,
+    locked,
+    overcommitted,
+  }: { approved: boolean; locked: boolean; overcommitted: boolean },
+): string {
+  const size = tick.event.size;
+  if (overcommitted && size !== null) {
+    const over = goingCount - size;
+    const prefix = approved
+      ? 'Approved · '
+      : locked
+        ? `${emoji('info_locked')} Signups locked · Final roster held · `
+        : '';
+    const suffix = approved ? '' : ' before approving';
+    return `-# ${prefix}Over size: ${goingCount}/${size} seated — move ${over} to Standby${suffix}`;
+  }
+  if (approved) return `-# Approved · ${countOf(goingCount, tick.event)}`;
+  const competing = competingGoingSignups(tick.signups).length;
+  if (locked && recommendedSitCount > 0 && size !== null) {
+    return `-# ${emoji('info_locked')} Signups locked · Final roster held for officer approval · ${competing} going for ${size} seats`;
+  }
+  if (recommendedSitCount > 0) {
+    return `-# Waiting for approval · ${countOf(goingCount, tick.event)} · ${competing} going (${recommendedSitCount} recommended to sit)`;
+  }
+  return `-# Waiting for approval · ${countOf(goingCount, tick.event)}`;
+}
+
+/**
+ * T-24h party draft in `#leads`: Group 1..N laid out by `groupDraft`, with Approve and post and
+ * Edit on the website buttons. Party changes are made on the website (#416): the coordinator saves
+ * this draft as the board's groups when it posts, and edits the post as leaders move people there.
+ */
+export function renderPartyDraft(
+  tick: TickEvent,
+  members: TickMember[],
+  options: CardOptions = {},
+): MessageData {
+  const ranks = rankMap(members);
+  const { going, bench } = finalRoster(tick, members);
+  const approved = tick.event.rosterApprovedAt !== null;
+  const locked = options.locked ?? tick.event.status === 'locked';
+  const overGroups = overSizeGroups(tick.signups);
+  const overcommitted = overGroups.length > 0 || isDraftOverSize(tick, going.length);
+  const recSit = approved ? [] : recommendedSitsFromBench(tick.event, bench);
+  const recSitIds = new Set(recSit.map((s) => s.id));
+  const otherBench = bench.filter((s) => !recSitIds.has(s.id));
+  const fields = partyFields(
+    tick.event,
+    going,
+    otherBench,
+    ranks,
+    recSit,
+    subRaidLeaderNames(tick.event, members),
+  );
+  const buttons = [
+    button(`party-approve:${tick.event.id}`, 'Approve and post', ButtonStyle.SUCCESS, {
+      disabled: approved || overcommitted,
+    }),
+    ...(options.siteUrl
+      ? [linkButton(`${options.siteUrl.replace(/\/$/, '')}/officers/events`, 'Edit on the website')]
+      : []),
+  ];
   return {
     embeds: [
       embed({
+        title: `Party draft · ${eventTitle(tick.event)}`,
+        description: [
+          `${emoji('info_calendar')} ${when(tick.event.startsAt)}`,
+          overGroups.length > 0 && !isDraftOverSize(tick, going.length)
+            ? overGroupsStatusLine(overGroups, approved, locked)
+            : partyDraftStatusLine(tick, going.length, recSit.length, {
+                approved,
+                locked,
+                overcommitted,
+              }),
+        ].join('\n'),
+        color: approved
+          ? discordColor('color.border.strong')
+          : discordColor('color.accent.secondary'),
+        fields: fields.slice(0, 25),
+      }),
+    ],
+    components: [actionRow(...buttons)],
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/**
+ * Approved party post in the signup channel; edited in place when leaders move people or at lock
+ * (where `locked: true` turns it into the Final Roster with Standby mentions).
+ */
+export function renderPartyPost(
+  tick: TickEvent,
+  members: TickMember[],
+  { locked = false, siteUrl = null }: { locked?: boolean } & CardOptions = {},
+): MessageData {
+  const ranks = rankMap(members);
+  const { going, bench } = finalRoster(tick, members);
+  const fields = partyFields(
+    tick.event,
+    going,
+    bench,
+    ranks,
+    [],
+    subRaidLeaderNames(tick.event, members),
+  );
+  const memberById = new Map(members.map((m) => [m.memberId, m]));
+  const standbyUsers = locked
+    ? bench
+        .map((s) => memberById.get(s.memberId)?.discordId)
+        .filter((id): id is string => Boolean(id))
+    : [];
+  const content =
+    locked && standbyUsers.length
+      ? `${standbyUsers.map((id) => `<@${id}>`).join(' ')} You're on standby tonight. Stay close in case a seat opens.`
+      : undefined;
+  const siteLink = raidSiteLink(siteUrl, tick.event);
+  const linkSuffix = siteLink ? ` · ${siteLink.markdown}` : '';
+  return {
+    ...(content ? { content } : {}),
+    embeds: [
+      embed({
+        title: locked
+          ? `Final roster · ${eventTitle(tick.event)}`
+          : `Parties · ${eventTitle(tick.event)}`,
+        description: locked
+          ? `${emoji('info_calendar')} ${when(tick.event.startsAt)}  ${emoji('info_locked')} Signups locked · ${countOf(going.length, tick.event)}${linkSuffix}`
+          : `${emoji('info_calendar')} ${when(tick.event.startsAt)} · ${countOf(going.length, tick.event)}${linkSuffix}`,
+        color: locked
+          ? discordColor('color.border.strong')
+          : discordColor('color.accent.secondary'),
+        fields: fields.slice(0, 25),
+      }),
+    ],
+    allowed_mentions: standbyUsers.length ? { users: standbyUsers } : { parse: [] },
+  };
+}
+
+/**
+ * Fallback Final Roster at lock when nobody approved the party draft (or for non-raid events):
+ * 4 role columns, Standby, and Standby mentions.
+ */
+export function renderFinalRoster(
+  tick: TickEvent,
+  members: TickMember[],
+  options: CardOptions = {},
+): MessageData {
+  const ranks = rankMap(members);
+  const { going, bench } = finalRoster(tick, members);
+  const { fields } = buildRoleColumns(going, targetsOf(tick.event), ranks, tick.event, {
+    roster: true,
+  });
+  const sortedBench = [...bench].sort(byStandbyOrder(ranks));
+  fields.push({
+    name: 'Standby',
+    value: sortedBench.length
+      ? fitLines(
+          sortedBench.map((s) => line(s, ranks)),
+          FIELD_MAX,
+          ' · ',
+        ).text
+      : '—',
+  });
+  const memberById = new Map(members.map((m) => [m.memberId, m]));
+  const standbyUsers = sortedBench
+    .map((s) => memberById.get(s.memberId)?.discordId)
+    .filter((id): id is string => Boolean(id));
+  const content = standbyUsers.length
+    ? `${standbyUsers.map((id) => `<@${id}>`).join(' ')} You're on standby tonight. Stay close in case a seat opens.`
+    : undefined;
+  const open = tick.event.size !== null ? Math.max(0, tick.event.size - going.length) : 0;
+  const openSuffix = open > 0 ? ` · ${open} open` : '';
+  const siteLink = raidSiteLink(options.siteUrl, tick.event);
+  const linkSuffix = siteLink ? ` · ${siteLink.markdown}` : '';
+  return {
+    ...(content ? { content } : {}),
+    embeds: [
+      embed({
         title: `Final roster · ${eventTitle(tick.event)}`,
-        description: `${emoji('info_calendar')} ${when(tick.event.startsAt)}  ${emoji('info_locked')} Signups locked · ${countOf(going.length, tick.event)}`,
+        description: `${emoji('info_calendar')} ${when(tick.event.startsAt)}  ${emoji('info_locked')} Signups locked · ${countOf(going.length, tick.event)}${openSuffix}${linkSuffix}`,
         color: discordColor('color.border.strong'),
         fields,
       }),
     ],
-    allowed_mentions: { parse: [] },
+    allowed_mentions: standbyUsers.length ? { users: standbyUsers } : { parse: [] },
   };
 }

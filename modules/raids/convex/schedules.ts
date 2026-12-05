@@ -5,8 +5,15 @@ import { mutation, query } from './_generated/server';
 import { scheduleFields } from './schema';
 
 const toSchedule = (doc: Doc<'schedules'>) => {
-  const { _id, _creationTime, kind, notes, ...rest } = doc;
-  return { id: _id as string, ...rest, kind: kind ?? ('raid' as const), notes: notes ?? null };
+  const { _id, _creationTime, kind, access, notes, timings, ...rest } = doc;
+  return {
+    id: _id as string,
+    ...rest,
+    kind: kind ?? ('raid' as const),
+    access: access ?? ('guild' as const),
+    notes: notes ?? null,
+    timings: { ...timings, digestHours: timings.digestHours ?? 12 },
+  };
 };
 
 const { guildId: _guildId, ...patchable } = scheduleFields;
@@ -51,5 +58,15 @@ export const update = mutation({
     if (!doc || doc.guildId !== guildId) throw new Error('schedule not found');
     await ctx.db.patch(doc._id, patch);
     return toSchedule({ ...doc, ...patch });
+  },
+});
+
+export const remove = mutation({
+  args: { guildId: v.string(), scheduleId: v.string() },
+  handler: async (ctx, { guildId, scheduleId }) => {
+    const id = ctx.db.normalizeId('schedules', scheduleId);
+    const doc = id ? await ctx.db.get(id) : null;
+    if (!doc || doc.guildId !== guildId) throw new Error('schedule not found');
+    await ctx.db.delete(doc._id);
   },
 });

@@ -10,9 +10,9 @@ adds characters, and an officer's agent lists members over MCP from Claude or th
 | Spike | Result |
 |---|---|
 | Q8: Convex local components from a workspace package | **Pass** (2026-10-25). `modules/identity/convex` installs as component `identity`; the module package must export `./_generated/component.js` for the app's codegen. |
-| AFD 2.2 stateless Streamable HTTP | In progress in a separate AFD session; `/mcp` waits on it |
+| AFD 2.2 stateless Streamable HTTP | **Pass** (2026-11-23). `@lushly-dev/afd-server` / `afd-cli` 2.4.0 shipped; `/mcp` (`apps/gateway/src/mcp.ts`) and `apps/cli` built and tested |
 | Q14: Violet CLI export from in-repo nodes | **Fail → plain-DTCG fallback** (2026-10-25). Not installable: `@lushly-dev/violet-cli` and `violet-core` 404 on npm (control: `afd-core` resolves 2.1.0); `lushly-dev/violet` is private, `dist/` is gitignored, and the CLI depends on `violet-core` and `violet-server` via `workspace:*`, so a git dependency means cloning with a token and building the Violet monorepo in CI. No server needed (the CLI runs commands against SQLite via `better-sqlite3` or `--memory`), but no file-based input: nodes live in the database (`~/.violet/violet.db`), `--memory` lasts one process, and `import json` reads Style Dictionary `value` (not DTCG `$value`) and drops `$type` / `$description`. CI would replay `node create` + `import json` per node into a scratch DB before `export css/ts`. Exporters: json, css, scss, ts, swift, kotlin, dart, tailwind; no Lua. `libs/design-tokens` keeps the same node names and tiers as plain DTCG with a pure resolver. |
-| Q10: Vercel plan (Pro seat vs public repo) | **Public repo** (2026-10-25), so the Vercel Hobby plan can deploy it. Convex plan and OpenAI budget still open |
+| Q10: Vercel plan (Pro seat vs public repo) | **Public repo** (2026-10-25), so the Vercel Hobby plan can deploy it. Convex production is set up and the GM pays for OpenAI (2026-11-23, #30) |
 
 ## Tasks
 
@@ -25,12 +25,12 @@ adds characters, and an officer's agent lists members over MCP from Claude or th
 - [x] `apps/api`: Convex app composing `identity`, `commands.read` / `commands.run` / `syncMember`
 - [x] `botcore-vintage` plugin: `module-new`, `repo-check`
 - [x] GitHub org + remote (`vintage-guild/vintage`, public); ruleset requiring `ci-ok`; CodeQL, secret scanning, Dependabot
-- [ ] Better Auth with Discord sign-in (`@convex-dev/better-auth`) → `resolveCaller` uses it
-- [x] Role sync: role → rank map in identity, `guild-roles-get`/`-set`, 15-minute cron (#44). Live Discord path waits on the bot invite
-- [ ] `/mcp` on AFD 2.2 with meta-tools; `apps/cli` = `afd-cli`
-- [x] `libs/design-tokens` (plain DTCG; Q14): CSS per theme, TS map, interim FenUI Lua table
-- [ ] `packages/ui-kit` on FAST-AF; `apps/web` shell. Components, shell, and routes built (#13); sign-in (#7), a live Convex connection, and the Vercel deploy remain
-- [ ] Discord: app and bot created ✅, `libs/discord-kit` + `/discord/interactions` built and tested (#43) ✅; bot invite (Stridulent), Server Members intent, deploy + endpoint verification still to do
+- [x] Better Auth with Discord sign-in (`@convex-dev/better-auth`) → `resolveCaller` uses it, plus MCP OAuth (`oauthProvider`) (#7, #176, #179, #186)
+- [x] Role sync: role → rank map in identity, `guild-roles-get`/`-set`, 15-minute cron (#8, #44)
+- [ ] `/mcp` on AFD 2.4 with meta-tools; `apps/cli` = `afd-cli` — handler and CLI shipped and deployed (#334); only live verification from Claude remains (#9)
+- [x] `libs/design-tokens` (plain DTCG; Q14): CSS per theme, TS map, interim FenUI Lua table (#12, #45)
+- [x] `packages/ui-kit` on FAST-AF; `apps/web` shell, sign-in, profile, characters, live Convex connection, deployed to Vercel (`https://vintageguild.gg`) (#13)
+- [x] Discord: app and bot created, `libs/discord-kit` + `/discord/interactions` built, deployed on `vintage-gateway`, verified by Discord, and live in the Vintage server (#10, #43)
 
 ## Decisions
 

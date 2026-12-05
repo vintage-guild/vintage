@@ -45,8 +45,8 @@ where their commands are buttons.
 ### Visitor (`public`)
 
 What the home page is now: the recruiting hero with Apply and Discord, then raids, progress,
-recruiting, roster, news. Also what a `friend`-ranked Discord member sees, since friends are
-`public` tier.
+recruiting, news. Also what a `friend`-ranked Discord member sees, since friends are `public`
+tier.
 
 ### Member and raider (`member`, `recruit`, `raider`)
 
@@ -59,12 +59,13 @@ recruiting, roster, news. Also what a `friend`-ranked Discord member sees, since
   `member` tier can't answer (that is `recruit`), so for them the card reads as the calendar with
   a line saying what unlocks when they are promoted.
 - **The hero shrinks to a band.** Logo context, the identity pills, and the figures, now the
-  member's: days to their next raid, their answer, bosses down, names on the rolls. The
+  member's: days to their next raid, their answer, bosses down, roles we need most. The
   headline and standfirst go; the visitor already read them.
 - **Recruiting collapses** to one line at the bottom: "We need two healers for the twenties.
-  Know anyone?" with the Discord link. The needs table stays reachable on `/about`.
-- **Progress, roster, news** stay as they are. On the roster wall the member's own row is already
-  marked.
+  Know anyone?" with the Discord link. The needs table stays reachable on `/about`. (Replaced
+  2026-11-27: recruiting is its own page, `/recruitment`, for everyone; see Decisions.)
+- **Progress and news** stay as they are. The roster wall was dropped from the home page (below):
+  the guild's full roster lives at `/roster`, open to everyone.
 
 ### Officer and raid leader (`leader`, `officer`)
 
@@ -87,9 +88,9 @@ marked **new**.
 | Tab | What it shows | Actions (`@command`) | Commands |
 |---|---|---|---|
 | **Tonight** | The digest in web form for the next raid: signups by role, comp gaps with reasons, non-responders by name, the queue, late and tentative with notes | Lock and unlock the roster; bench, move, remove; copy the addon import string | `raid-get`, `signup-list`, `comp-suggest`, `roster-lock`, `roster-unlock`, `roster-bench`, `roster-move`, `roster-remove` |
-| **Calendar** | Schedules and one-off raids: an agenda by day (or a month table), the last month folded under Earlier | Add a one-off, move, cancel (preview, then confirm), mark done; add or edit a schedule, pause or resume it, create raids now | `raid-list`, `raid-create`, `raid-reschedule`, `raid-cancel`, `raid-complete`, `schedule-list`, `schedule-create`, `schedule-update`, `schedule-materialize` |
-| **Random** (the coordinator) | Running, paused, or not set up; per upcoming raid what it did, what is due, and who it is still chasing; Random's log for the upcoming raids and the last week's with the "why" per entry; the channels, expected ranks, and DM reminders | Pause, resume, run a check, replace a signup post; edit the settings (`officer`) | `coordinator-status`, `coordinator-log`, `coordinator-pause`, `coordinator-resume`, `coordinator-run`, `coordinator-repost`, `coordinator-config-set` |
-| **Roster** | Members by rank with the date they got it, the last sync (flagged when the 15-minute sync has stopped), who has no character yet, recruits on trial with their start date | Edit the role-to-rank map (`officer`; preview, then confirm). "Sync now" waits: a full sync calls Discord, which a command can't | `member-list`, `guild-roles-get`, `guild-roles-set`; the trial start is `rankSince` on each member (2026-10-27) |
+| **Calendar** | Schedules and one-off raids: a month table (choosing a raid opens its card) or an agenda by day, the last month folded under Earlier; on each raid coming up, what Random did, what is due, and who it is still chasing | Add a one-off, move, cancel (preview, then confirm), mark done; add or edit a schedule, pause or resume it, create raids now; replace a raid's signup post | `raid-list`, `raid-create`, `raid-reschedule`, `raid-cancel`, `raid-complete`, `schedule-list`, `schedule-create`, `schedule-update`, `schedule-materialize`, `coordinator-status`, `coordinator-repost` |
+| **Bot** (the coordinator) | Running, paused, or not set up; then the settings (channels, expected ranks, DM reminders, the Tentative check); then Random's log for the upcoming raids and the last week's with the "why" per entry | Pause, resume, run a check; edit the settings (`officer`) | `coordinator-status`, `coordinator-log`, `coordinator-pause`, `coordinator-resume`, `coordinator-run`, `coordinator-config-set` |
+| **Roster** | Members by rank with the date they got it, the last sync (flagged when the 15-minute sync has stopped), who has no character yet, recruits on trial with their start date (14-day "due for review" flag, #244) | Edit the role-to-rank map (`officer`; preview, then confirm); Sync now (`officer`, schedules `roleSync.syncAllMembers`, #243) | `member-list`, `member-sync-request`, `guild-roles-get`, `guild-roles-set`; the trial start is `rankSince` on each member (2026-10-27) |
 | **Recruiting** | The open roles and the pitch the public band shows | Edit them | `site` module: `recruiting-get` (public) and `recruiting-set` (`officer`); leaders see the tab read-only |
 | **Polls** | Open and closed polls with results | Open, close, cancel, sweep | `poll-list`, `poll-results`, `poll-open`, `poll-close`, `poll-cancel`, `poll-sweep` |
 | **Progress** | The ledger with a form beside it, closed until the raids unlock | Record a kill with its loot | `progress-get`, `kill-record` |
@@ -157,11 +158,30 @@ New jobs for [docs/jtbd](../../../jtbd/README.md), each as a scenario test and a
 | 2026-10-26 | Leaders and officers get "Preview as" on the live site (`src/preview.ts`): the page composes for a lower tier, reads above it answer `COMMAND_NOT_FOUND` from the manifest's tiers, and every action answers `PREVIEW_ONLY`. Reads within the tier still return the officer's own data (their characters and answers). The dev-only fixture switch stays for building without sign-in. |
 | 2026-10-26 | The Calendar tab leads with an agenda by day, with a month view as a plain `<table>` beside it (not an ARIA grid: at two or three raids a week the raids are ordinary buttons and empty days aren't tab stops). Times are in the viewer's zone with the guild's clock alongside; the week the US and Europe change clocks on different dates gets a note. Edits are scoped the way the commands are: a raid on its own (`raid-reschedule`, `raid-cancel`), or the schedule, which changes raids not yet created; no "this and following". Storybook was tried for building it and dropped: the `/ui` gallery and happy-dom tests cover the states without 70-odd new packages. |
 | 2026-10-27 | The Coordinator tab is **Random**, the bot's name in Discord and on the home page ("From Random Raven"), and its log is "Random's log"; the code keeps `coordinator`. The log asks `coordinator-log` once per raid (the upcoming ones and the last week's, since a raid leaves `coordinator-status` when it starts), so no all-raids command was needed. Channels are typed as ids: nothing lists the server's channels yet. |
-| 2026-10-27 | The trial start date is a general `rankSince` on members, written by `member-sync` when the rank changes (or the member is first seen), not a recruit-only field: it also dates promotions. Members whose rank last changed before it existed read null and show as "before tracking began" rather than a guessed date. The Roster tab shows days on trial with no "due for review" flag until the trial length is settled (open question 3). |
+| 2026-10-27 | The trial start date is a general `rankSince` on members, written by `member-sync` when the rank changes (or the member is first seen), not a recruit-only field: it also dates promotions. Members whose rank last changed before it existed read null and show as "before tracking began" rather than a guessed date. Trial length settled at 14 days (2026-11-23, #30, #244): recruits at or past 14 days are flagged "due for review" on the Roster tab, oldest first. |
 | 2026-10-27 | The raids module says when signups lock (`locksAt` on `raid-list` and `raid-get`) and where a queued signup is in line (`queuePosition` on `signup-list`); the site shows both and never recomputes them. Signed out, the home page gets an **About** section from the guild profile (the about lead and sections officers edit in the Guild tab), between the hero and recruiting: members already know us, so it's the storefront's only (`VISITOR_SECTIONS` in `src/view.ts`). |
 | 2026-10-27 | Raid notes are edited through `raid-reschedule` (its `startsAt` became optional, `notes` added; one of them required), not a new `raid-update`: the Calendar tab's one raid form saves time and notes in one call, and a second command doing half of the same edit would split the contract. Schedules carry default notes that each new raid copies (raid nights repeat the same "flasks, on at 7:45"); editing a schedule's notes leaves raids already created alone, as with its time. |
 | 2026-10-26 | The Progress tab records kills only; there is no way to correct or remove one yet. The form says what it will record, and whether it becomes the ledger entry, before it is sent. A `kill-remove` command (officer, destructive, with the confirm step) is the follow-up if a wrong kill gets recorded. Repeat kills are kept but not listed: `progress-get` answers first kills only. |
 | 2026-10-26 | The site module's commands are `recruiting-get` / `recruiting-set`, not `site-recruiting-*`: names say the noun, as `progress-get` and `kill-record` do, not the module. Until an officer saves, `recruiting-get` answers the copy the site shipped with. |
+| 2026-11-27 | Recruiting moves off the home page to its own page, **Recruitment** (`/recruitment`, in the header nav), for everyone (TJ). The visitors' full band and the members' one-line ask both leave the home page; "Apply to raid" and the no-invite "Join the Discord" go to `/recruitment`, and `HOME_SECTIONS` no longer has a `recruiting` entry. The visitor hero's countdowns (days to launch, days to raids) and "bosses down" become one figure per raid (bosses down of that raid's total). The progress ledger follows the hero with no section heading and no "Opens Wednesday, December 9" callout. The "10 · 20 · 40" pill left the starter profile. This replaces "Recruiting collapses to one line" in the member view above. |
+| 2026-11-27 | Each recruiting line is a class, a role (tank, healer, melee, ranged, or any), the specs, and a demand (high, medium, low, closed), so a class can be wanted for more than one role (TJ). The Recruiting tab edits every field on each line, with Add a line and Remove; the Role menu offers only the roles the class plays. The Recruitment page's table gains a Role column, and the `/vintage recruiting` post and the weekly assessment's buttons name the role. Lines saved before roles read as any; specs stays as free text. |
+| 2026-11-27 | The Calendar tab opens on the month, not the agenda (TJ). Choosing a raid in the month opens that raid's own card above the table, with the same details and buttons as its agenda row (Edit, Cancel, Mark done, Replace the signup post) and Close, instead of switching to the agenda and scrolling to the row. This replaces the 2026-10-26 lead-with-the-agenda choice. |
+| 2026-11-27 | The site's public words come from the GM (TJ): the starter profile and band reuse his guild overview, and the guiding principles appear word for word on the About page and in the recruiting pitch (`GUIDING_PRINCIPLES`, pinned by a test). The pitch and the About bodies render markdown, and the pitch limit is 2,000 characters so the principles fit. |
+| 2026-11-27 | The Recruitment page is one column on the site's dark surfaces, in the same page column and heading as Roster and Professions (TJ): the headline, the pitch, then the classes in a raised card. The cream band and the shield-and-staff art are gone, so the page no longer stands apart from the rest of the site. |
+| 2026-11-25 | The coordinator's tab is **Bot** (TJ), with the settings first and the log after them. Its per-raid "Coming up" cards moved onto the Calendar tab's raids (what Random did, what is due, who hasn't answered, Replace the signup post), so the quarters lists the raids coming up once. The tab keeps `?tab=coordinator` so old links still open it. The Calendar tab reads `coordinator-status` for this; if that read fails the rows just leave it off. |
+| 2026-11-27 | The next-raid card takes less room (TJ): its signups list starts collapsed, showing only the status counts (going, late, tentative, standby, absent) with a Show signups toggle at their end. Opening it shows the role columns, Standby, Tentative, Missing, and Absent as before. |
+| 2026-11-27 | The home hero drops its member count ("52 on the rolls") for everyone (TJ). The fourth figure is the high-demand recruiting count, as it already was whenever the count couldn't be read, and the page no longer reads `member-list`. |
+| 2026-11-27 | The header splits the quarters into three links after a thin rule, **Event Management** (Tonight, Calendar, Progress), **Guild** (Guild, Recruiting, Applications, Discord roles), and **Bot** (TJ), at `/officers/events`, `/officers/guild`, and `/officers/bot`. The quarters' Roster tab goes (the public `/roster` page covers the guild); its Discord role → rank map moves to Guild's **Discord roles** tab, so recruits on trial and members without a character aren't listed in the quarters any more. Older `/officers?tab=…` links open the right section. |
+| 2026-11-27 | For signed-in members the home page's Raids section sits on the hero art with the greeting (TJ), through `vintage-hero`'s `after` slot. The art then keeps its own shape at the top and fades into the page, so it isn't cropped to a short band or blown up to cover the taller hero. |
+| 2026-11-27 | Polls are off everywhere behind a feature flag (TJ): `polls` in `@vintage/features` hides the Polls page, header link, home card, and quarters tab, `/vintage poll` and `/vintage event pick-night`, their vote buttons, and the help topic. The poll commands stay registered and `help-get` still takes `topic: polls` (it answers the overview), so the command contract is unchanged. |
+| 2026-11-27 | The home page's next-raid card shows the raid's signups the way the Discord signup post does (TJ, so it feels familiar): the status counts, Tanks / Healers / Melee / Ranged columns with the bot's spec icons, Standby and Tentative names, what's missing, and who's absent (`vintage-raid-post`), with the raid's notes as a quote. The member's own answer comes first and the roster after it (the card's `roster` slot). It needs `signup-list` (recruits and up); below that the card keeps its plain counts. The spec icons moved into `@vintage/wow-data` (`SPEC_ICONS`), and a test keeps them equal to the bot's emoji list. Missing counts the role targets only; the post's buff gaps (Mark of the Wild, Fortitude) need the comp, which is raiders and up. |
+| 2026-11-28 | A sent channel reminder in Random's log names who it pinged and the channel (TJ): "Pinged Bram and Cade in #raid-signups.", or with reminder roles "Pinged @Raider in #raid-signups. Still waiting on …". The tick writes it as the action's `detail` when it sends, looking up the channel and role names through two optional Discord port calls. A failed lookup falls back to "the signup channel" or "the reminder role" and never fails the reminder. Reminders sent before this have no note. |
+| 2026-11-28 | A quieter signup channel (TJ: too much noise there was making people miss the signup posts). Reminders ping each person who hasn't answered, by name; `reminderRoleIds` is retired (a breaking change to `coordinator-config-set`), since a role ping reached everyone, answered or not. Each reminder is a reply to the signup post, and a new `tidy-reminder` action deletes it once a newer one is out and the last one once signups close. Reminder DMs link straight to the signup post, taking the server from the post's channel when `DISCORD_GUILD_ID` isn't set. Every reminder, DM, Tentative check and cleanup is logged with a note naming who and where. |
+| 2026-11-29 | **Send me test DMs** on the Bot tab (TJ): a raid leader or officer gets the next raid's reminder DM and Tentative check in their own DMs, worded as members get them, under a "Test from the Bot tab" line with the Tentative buttons turned off so a click can't change a signup. `coordinator-test-dm` (leader tier) checks there's a raid and a Discord account, then a Convex action sends both through the tick's ports. Each is logged on that raid as `test-dm` / `test-tentative-check`; members' feeds and the raid's progress leave them out. |
+| 2026-11-23 | The member/recruit home composition drops the "On the rolls" roster-wall section (TJ): it duplicated `/roster` (open to everyone, Blizzard armory data with search and filters) under the same word for a different, narrower dataset (`member-list`, mains only, Discord rank groups). The home page keeps the member count in its hero figure and links out to `/roster`; `HOME_SECTIONS` no longer has a `roster` entry. |
+| 2026-11-23 | The header nav drops its in-page jump links (About, Raids, Progress, Recruiting, News) (TJ): mixing them with real pages (Roster, Professions) read as one kind of link when they weren't, and each composition is short enough to scroll without a jump menu. The nav now lists only real routes; `main.ts` no longer prunes jump links by `sectionsFor`, and the hero and in-page CTAs still scroll to a section the normal way. |
+| 2026-12-03 | The home page drops its About block for visitors too (TJ: no text on two pages). Who we are is on `/about` only, so the signed-out home is the hero and Progress. `VISITOR_SECTIONS` is gone, and the Guild tab no longer edits `aboutLead`, which `guild-profile-set` still stores. This replaces the 2026-10-27 About section. |
+| 2026-12-04 | The guiding principles are on the Recruitment page only, in the recruiting pitch (TJ). The starter About page drops its Guiding principles section, which changes the 2026-11-27 decision that put them on both. The Recruitment page's title is "Recruitment", like every page's is its name. The officers' headline is the lead under it, and the "Recruiting · updated" eyebrow is gone. |
 
 ## Open questions
 
@@ -170,8 +190,8 @@ New jobs for [docs/jtbd](../../../jtbd/README.md), each as a scenario test and a
    since it shows what joining gets them.
 2. Does the officer strip belong on every page or only the home page? Proposed: home page only;
    the quarters has the full picture.
-3. Trial length for recruits (the roster tab's clock). The band says "about two weeks"; the GM
-   should confirm (vintage-guild/vintage#30).
+3. ~~Trial length for recruits (the roster tab's clock).~~ Settled 2026-11-23: two weeks
+   (vintage-guild/vintage#30); the "due for review" flag shipped in #244.
 4. ~~Whether `raid-leader` rank should see the Coordinator tab's config items.~~ Settled
    2026-10-27: leaders see Random's settings read-only and run everything else; saving is
    `officer` tier.
@@ -191,7 +211,7 @@ New jobs for [docs/jtbd](../../../jtbd/README.md), each as a scenario test and a
 - `vintage-hero` `compact`: heading kept (the page's h1, now "Welcome back, Bloodfen."), the
   standfirst and actions hidden, a shorter band. Member figures: days to their next raid, going
   count with their own answer ("you're going", "you haven't answered" in accent, or "recruits
-  and up sign up"), bosses down, names on the rolls. Pills become their rank and main character.
+  and up sign up"), bosses down, roles we need most. Pills become their rank and main character.
 - Composition: members get "Your next raid" at the top, the signup card read-only with a note
   for `member` tier, and recruiting as one line at the foot ("Know a Warrior, Priest, or
   Shaman…"). The full band stays the visitor's. Officers get the member composition for now;
@@ -250,8 +270,8 @@ should not show. `HOME_SECTIONS` in `src/view.ts` gives each home section the ti
 need; the page renders only those, and the header drops links to the rest. Visitors see the hero
 and recruiting; `member` tier sees all but the roster. Pending reads now show a loading state
 (home calendar, Coming up, the news log, the officer strip, Tonight) distinct from empty and
-from refused. Open: `progress-get` is `member` tier, so the ledger is hidden from visitors; making
-it public would let recruits see the scoreboard (a command change).
+from refused. (Settled 2026-11-23, #340: `progress-get` is now `public` tier and `HOME_SECTIONS.progress`
+is `public`, so visitors see the live progression ledger on the home page.)
 
 ## Tasks
 
@@ -263,12 +283,12 @@ it public would let recruits see the scoreboard (a command change).
 - [x] `/officers` route, tier guard, Tonight tab (digest, non-responders, roster controls, import string)
 - [x] Polls tab: open and closed polls with results, open, close and cancel with confirm, the sweep (#63)
 - [x] Calendar tab (`vintage-calendar-desk`, `vintage-raid-month`, the schedule and raid forms); J24
-- [x] Random tab, the coordinator (`vintage-coordinator-desk`)
+- [x] Bot tab, the coordinator (`vintage-coordinator-desk`); its per-raid progress on the Calendar tab (2026-11-25)
 - [x] Progress tab (`vintage-progress-desk`)
 - [x] `site` module: `recruiting-get` / `recruiting-set`, Recruiting tab (`vintage-recruiting-desk`), band reads it
 - [x] Trial start date on identity (`rankSince`, set by `member-sync`)
 - [x] Roster tab (`vintage-roster-desk`)
 - [x] J19 in `docs/jtbd/raid-night.md` and `raid-night.jtbd.test.ts`, with "what to bring" (raid notes)
-- [ ] J20 in `docs/jtbd` and `apps/api/tests/jtbd` (J21 done: `docs/jtbd/recruiting.md`)
-- [x] About for visitors on the home page, from the guild profile
+- [x] J20 in `docs/jtbd` and `apps/api/tests/jtbd` (J21 done: `docs/jtbd/recruiting.md`)
+- [x] About for visitors on the home page, from the guild profile (removed 2026-12-03; it's on `/about`)
 - [ ] Docs: `apps/web/README.md` routes table, `packages/ui-kit/README.md`, architecture status

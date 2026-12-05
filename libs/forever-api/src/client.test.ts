@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  armoryProfileUrl,
   characterSlug,
   createForeverApi,
+  exchangeUserCode,
   type FetchLike,
   ForeverApiError,
   guildSlug,
   parseRegion,
+  userAuthorizeUrl,
+  userCharacters,
 } from './client';
 
 interface Call {
@@ -70,6 +74,15 @@ describe('slugs', () => {
     expect(parseRegion(' EU ')).toBe('eu');
     expect(parseRegion('cn')).toBeNull();
     expect(parseRegion(undefined)).toBeNull();
+  });
+
+  it('builds the public armory page url, not an API call', () => {
+    expect(armoryProfileUrl('us', 'Lornn', 'Arcos')).toBe(
+      'https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/lornn-arcos',
+    );
+    expect(armoryProfileUrl('eu', ' Ærin ', 'Stormwind')).toBe(
+      'https://worldofwarcraft.blizzard.com/en-us/forever/eu/armory/character/ærin-stormwind',
+    );
   });
 });
 
@@ -195,6 +208,120 @@ describe('createForeverApi', () => {
     ]);
   });
 
+  it('reads the profession catalog from the static namespace', async () => {
+    const { fetch, calls } = fakeFetch(
+      tokenOk,
+      json(200, { professions: [{ id: 164, name: 'Blacksmithing' }] }),
+      json(200, {
+        id: 164,
+        name: 'Blacksmithing',
+        type: { type: 'PRIMARY', name: 'Primary' },
+        skill_tiers: [{ id: 2938, name: 'Blacksmithing' }],
+      }),
+      json(200, {
+        id: 2938,
+        name: 'Blacksmithing',
+        categories: [
+          { name: 'Weapon Stones', recipes: [{ id: 1631, name: 'Rough Sharpening Stone' }] },
+        ],
+      }),
+    );
+    const client = api(fetch);
+    expect((await client.professionIndex())?.professions).toEqual([
+      { id: 164, name: 'Blacksmithing' },
+    ]);
+    expect((await client.profession(164))?.skill_tiers).toEqual([
+      { id: 2938, name: 'Blacksmithing' },
+    ]);
+    expect((await client.professionSkillTier(164, 2938))?.categories).toEqual([
+      { name: 'Weapon Stones', recipes: [{ id: 1631, name: 'Rough Sharpening Stone' }] },
+    ]);
+    const urls = calls.slice(1).map((c) => new URL(c.url));
+    expect(urls.map((u) => u.pathname)).toEqual([
+      '/data/wow/profession/index',
+      '/data/wow/profession/164',
+      '/data/wow/profession/164/skill-tier/2938',
+    ]);
+    expect(urls.every((u) => u.searchParams.get('namespace') === 'static-forever-us')).toBe(true);
+  });
+
+  it('reads a recipe and its crafted item from the static namespace', async () => {
+    const { fetch, calls } = fakeFetch(
+      tokenOk,
+      json(200, {
+        id: 9331,
+        name: 'Lionheart Helm',
+        crafted_item: { id: 12640, name: 'Lionheart Helm' },
+        reagents: [{ reagent: { id: 12359, name: 'Thorium Bar' }, quantity: 80 }],
+        crafted_quantity: { value: 1 },
+      }),
+      json(200, {
+        id: 12640,
+        name: 'Lionheart Helm',
+        quality: { type: 'EPIC', name: 'Epic' },
+        preview_item: {
+          binding: { type: 'ON_EQUIP', name: 'Binds when equipped' },
+          stats: [{ value: 18, display: { display_string: '+18 Strength' } }],
+          sell_price: { value: 21894 },
+        },
+      }),
+    );
+    const client = api(fetch);
+    expect((await client.recipe(9331))?.reagents).toEqual([
+      { reagent: { id: 12359, name: 'Thorium Bar' }, quantity: 80 },
+    ]);
+    const item = await client.item(12640);
+    expect(item?.preview_item?.stats[0]?.display?.display_string).toBe('+18 Strength');
+    expect(calls.slice(1).map((c) => new URL(c.url).pathname)).toEqual([
+      '/data/wow/recipe/9331',
+      '/data/wow/item/12640',
+    ]);
+  });
+
+  it('reads professions, trimmed to what Vintage shows', async () => {
+    const { fetch, calls } = fakeFetch(
+      tokenOk,
+      // Forever's live shape: skill points per tier, and every recipe the character knows.
+      json(200, {
+        character: { id: 1, name: 'Judgement', surname: 'Judy' },
+        primaries: [
+          {
+            profession: { id: 164, name: 'Blacksmithing' },
+            tiers: [
+              {
+                skill_points: 150,
+                max_skill_points: 225,
+                tier: { id: 2938, name: 'Blacksmithing' },
+                known_recipes: [{ id: 1993, name: 'Green Iron Bracers' }],
+              },
+            ],
+          },
+        ],
+        secondaries: [
+          {
+            profession: { id: 185, name: 'Cooking' },
+            tiers: [{ skill_points: 50, max_skill_points: 75 }],
+          },
+        ],
+      }),
+    );
+    const professions = await api(fetch).characterProfessions('Judgement', 'Judy');
+    expect(professions?.primaries[0]).toEqual({
+      profession: { id: 164, name: 'Blacksmithing' },
+      tiers: [
+        {
+          skill_points: 150,
+          max_skill_points: 225,
+          known_recipes: [{ id: 1993, name: 'Green Iron Bracers' }],
+        },
+      ],
+    });
+    expect(professions?.secondaries[0]).toMatchObject({ profession: { name: 'Cooking' } });
+    expect(new URL(calls[1]!.url).pathname).toBe(
+      '/profile/wow/character/judgement-judy/professions',
+    );
+  });
+
   it('refuses a body that no longer has the shape Vintage reads', async () => {
     const { fetch } = fakeFetch(tokenOk, json(200, { ...PROFILE, level: 'forty-one' }));
     const err = await api(fetch)
@@ -262,5 +389,119 @@ describe('createForeverApi', () => {
         (e: ForeverApiError) => e,
       );
     expect(dropped).toMatchObject({ kind: 'network', retryable: true });
+  });
+});
+
+describe('userAuthorizeUrl', () => {
+  it('builds Battle.net’s sign-in link with the wow.profile scope', () => {
+    const url = new URL(
+      userAuthorizeUrl({
+        clientId: 'id-1',
+        redirectUri: 'https://api.example.test/armory/battlenet/callback',
+        state: 'the-state',
+      }),
+    );
+    expect(url.origin + url.pathname).toBe('https://oauth.battle.net/authorize');
+    expect(url.searchParams.get('client_id')).toBe('id-1');
+    expect(url.searchParams.get('redirect_uri')).toBe(
+      'https://api.example.test/armory/battlenet/callback',
+    );
+    expect(url.searchParams.get('response_type')).toBe('code');
+    expect(url.searchParams.get('scope')).toBe('wow.profile');
+    expect(url.searchParams.get('state')).toBe('the-state');
+  });
+});
+
+describe('exchangeUserCode', () => {
+  it('trades the code for a user access token over Basic auth', async () => {
+    const { fetch, calls } = fakeFetch(tokenOk);
+    const token = await exchangeUserCode(
+      { clientId: 'id-1', clientSecret: 'secret-1', fetch },
+      'the-code',
+      'https://api.example.test/armory/battlenet/callback',
+    );
+    expect(token).toBe('tok-1');
+    expect(calls[0]?.url).toBe('https://oauth.battle.net/token');
+    const init = calls[0]!.init;
+    expect(init.headers).toMatchObject({
+      authorization: `Basic ${btoa('id-1:secret-1')}`,
+      'content-type': 'application/x-www-form-urlencoded',
+    });
+    expect(init.body).toBe(
+      new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: 'the-code',
+        redirect_uri: 'https://api.example.test/armory/battlenet/callback',
+      }).toString(),
+    );
+  });
+
+  it('reports a rejected code without leaking the secret', async () => {
+    const { fetch } = fakeFetch(json(400, { error: 'invalid_grant' }));
+    const err = await exchangeUserCode(
+      { clientId: 'id-1', clientSecret: 'secret-1', fetch },
+      'stale-code',
+      'https://api.example.test/armory/battlenet/callback',
+    ).then(
+      () => {
+        throw new Error('expected a failure');
+      },
+      (e: ForeverApiError) => e,
+    );
+    expect(err).toMatchObject({ kind: 'auth', path: '/token', status: 400, retryable: false });
+    expect(err.message).not.toContain('secret-1');
+  });
+});
+
+describe('userCharacters', () => {
+  const FOREVER_PROFILE = {
+    id: 50254467,
+    wow_accounts: [
+      {
+        id: 46562431,
+        characters: [
+          { id: 1891516, name: 'Moist', surname: 'Brisket', level: 2 },
+          { id: 6210084, name: 'Strattaca', surname: 'Windfury', level: 60 },
+        ],
+      },
+    ],
+  };
+
+  it('flattens every WoW account’s Forever characters, slugged', async () => {
+    const { fetch, calls } = fakeFetch(json(200, FOREVER_PROFILE));
+    const result = await userCharacters({ region: 'us', fetch }, 'user-token-1');
+    expect(calls[0]?.url).toContain('https://us.api.blizzard.com/profile/user/wow?');
+    expect(calls[0]?.url).toContain('namespace=profile-forever-us');
+    expect(calls[0]?.init.headers).toMatchObject({ authorization: 'Bearer user-token-1' });
+    expect(result).toEqual({
+      bnetAccountId: 50254467,
+      characters: [
+        { name: 'Moist', surname: 'Brisket', slug: 'moist-brisket', level: 2 },
+        { name: 'Strattaca', surname: 'Windfury', slug: 'strattaca-windfury', level: 60 },
+      ],
+    });
+  });
+
+  it('drops a character with no surname (unslugged, so unmatchable)', async () => {
+    const { fetch } = fakeFetch(
+      json(200, {
+        id: 1,
+        wow_accounts: [{ characters: [{ id: 1, name: 'Nameless', level: 1 }] }],
+      }),
+    );
+    const result = await userCharacters({ region: 'us', fetch }, 'tok');
+    expect(result).toEqual({ bnetAccountId: 1, characters: [] });
+  });
+
+  it('answers null for no WoW profile at all (404)', async () => {
+    const { fetch } = fakeFetch(json(404, {}));
+    expect(await userCharacters({ region: 'us', fetch }, 'tok')).toBeNull();
+  });
+
+  it('throws on an unexpected shape', async () => {
+    const { fetch } = fakeFetch(json(200, { nope: true }));
+    await expect(userCharacters({ region: 'us', fetch }, 'tok')).rejects.toMatchObject({
+      kind: 'shape',
+    });
   });
 });

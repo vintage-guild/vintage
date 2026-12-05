@@ -23,6 +23,98 @@ import type { FunctionReference } from "convex/server";
  */
 export type ComponentApi<Name extends string | undefined = string | undefined> =
   {
+    battlenet: {
+      get: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string; memberId: string },
+        any,
+        Name
+      >;
+      put: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          bnetAccountId: number;
+          characters: Array<{
+            level: number | null;
+            name: string;
+            slug: string;
+            surname: string;
+          }>;
+          guildId: string;
+          linkedAt: number;
+          memberId: string;
+        },
+        any,
+        Name
+      >;
+      remove: FunctionReference<
+        "mutation",
+        "internal",
+        { guildId: string; memberId: string },
+        any,
+        Name
+      >;
+    };
+    catalog: {
+      getRecipeDetail: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string; recipeId: number },
+        any,
+        Name
+      >;
+      list: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string },
+        any,
+        Name
+      >;
+      listRecipeItems: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string },
+        any,
+        Name
+      >;
+      put: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          categories: Array<{
+            name: string;
+            recipes: Array<{ id: number; name: string }>;
+          }>;
+          guildId: string;
+          profession: string;
+          professionId: number;
+          syncedAt: number;
+        },
+        any,
+        Name
+      >;
+      putRecipeDetails: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          details: Array<{
+            guildId: string;
+            itemId: number | null;
+            itemName: string | null;
+            lines: Array<string>;
+            quality: string | null;
+            quantity: number;
+            reagents: Array<{ name: string; quantity: number }>;
+            recipeId: number;
+            syncedAt: number;
+          }>;
+        },
+        any,
+        Name
+      >;
+    };
     links: {
       byCharacter: FunctionReference<
         "query",
@@ -143,6 +235,109 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             requestedAt?: number;
             slug?: string;
             status?: "pending" | "found" | "not-found" | "error";
+            surname?: string;
+          };
+        },
+        any,
+        Name
+      >;
+    };
+    roster: {
+      bySlug: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string; slug: string },
+        any,
+        Name
+      >;
+      insert: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          activeSpec: string | null;
+          alsoRoles?: Array<"tank" | "healer" | "melee" | "ranged">;
+          avatarUrl: string | null;
+          blizzardId: number;
+          checkedAt: number | null;
+          className: string | null;
+          error: string | null;
+          guildId: string;
+          guildRank: number;
+          level: number;
+          name: string;
+          preferredRole?: "tank" | "healer" | "melee" | "ranged" | null;
+          professions: Array<{
+            level: number;
+            maxLevel: number | null;
+            name: string;
+          }>;
+          profileUrl: string | null;
+          raceName: string | null;
+          slug: string;
+          status: "pending" | "found" | "error";
+          surname: string;
+        },
+        any,
+        Name
+      >;
+      list: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string },
+        any,
+        Name
+      >;
+      listRecipes: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string },
+        any,
+        Name
+      >;
+      remove: FunctionReference<
+        "mutation",
+        "internal",
+        { entryId: string; guildId: string },
+        any,
+        Name
+      >;
+      setRecipes: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          entryId: string;
+          guildId: string;
+          recipes: Array<{ id: number; name: string; profession: string }>;
+        },
+        any,
+        Name
+      >;
+      update: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          entryId: string;
+          guildId: string;
+          patch: {
+            activeSpec?: string | null;
+            alsoRoles?: Array<"tank" | "healer" | "melee" | "ranged">;
+            avatarUrl?: string | null;
+            checkedAt?: number | null;
+            className?: string | null;
+            error?: string | null;
+            guildRank?: number;
+            level?: number;
+            name?: string;
+            preferredRole?: "tank" | "healer" | "melee" | "ranged" | null;
+            professions?: Array<{
+              level: number;
+              maxLevel: number | null;
+              name: string;
+            }>;
+            profileUrl?: string | null;
+            raceName?: string | null;
+            slug?: string;
+            status?: "pending" | "found" | "error";
             surname?: string;
           };
         },

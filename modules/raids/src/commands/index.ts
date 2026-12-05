@@ -1,9 +1,36 @@
+import { absenceAdd, absenceList, absenceRemove, absenceWeeklySet } from './absence';
 import { compSuggest } from './comp';
 import { attendanceList, raidExportCheck, raidExportRecord } from './export';
-import { raidCancel, raidComplete, raidCreate, raidGet, raidList, raidReschedule } from './raid';
-import { rosterBench, rosterLock, rosterMove, rosterRemove, rosterUnlock } from './roster';
-import { scheduleCreate, scheduleList, scheduleMaterialize, scheduleUpdate } from './schedule';
+import {
+  raidCancel,
+  raidComplete,
+  raidConvert,
+  raidCreate,
+  raidDelete,
+  raidGet,
+  raidList,
+  raidUpdate,
+} from './raid';
+import { raidTypeAdd, raidTypeList } from './raid-type';
+import {
+  rosterApprove,
+  rosterBench,
+  rosterDraft,
+  rosterLock,
+  rosterMove,
+  rosterRemove,
+  rosterSpec,
+  rosterUnlock,
+} from './roster';
+import {
+  scheduleCreate,
+  scheduleDelete,
+  scheduleList,
+  scheduleMaterialize,
+  scheduleUpdate,
+} from './schedule';
 import { signupGet, signupList, signupSet, signupSuggest } from './signup';
+import { raidSplit, raidSubRaidLeader } from './split';
 
 export {
   isValidTimeZone,
@@ -18,11 +45,16 @@ export type { RaidsDeps, RaidsEventSink, RaidsLoot, RaidsMembers, RaidsStore } f
 export const raidsCommands = [
   scheduleCreate,
   scheduleUpdate,
+  scheduleDelete,
   scheduleList,
   scheduleMaterialize,
   raidCreate,
-  raidReschedule,
+  raidUpdate,
+  raidConvert,
+  raidSplit,
+  raidSubRaidLeader,
   raidCancel,
+  raidDelete,
   raidComplete,
   raidGet,
   raidList,
@@ -32,11 +64,20 @@ export const raidsCommands = [
   signupList,
   rosterLock,
   rosterUnlock,
+  rosterApprove,
+  rosterDraft,
   rosterBench,
   rosterMove,
+  rosterSpec,
   rosterRemove,
   compSuggest,
   raidExportCheck,
   raidExportRecord,
   attendanceList,
+  absenceAdd,
+  absenceWeeklySet,
+  absenceRemove,
+  absenceList,
+  raidTypeList,
+  raidTypeAdd,
 ] as const;

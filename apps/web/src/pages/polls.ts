@@ -44,6 +44,7 @@ const template = html<Page>`
         html<Page>`
           <p class="links">
             ${when((x) => x.pollId, html`<a href="/polls">All polls</a>`)}
+            <a href="/surveys">Surveys</a>
             ${when(
               (x) => x.view === 'officer',
               html`<a href="/officers?tab=polls">Close and manage in the quarters</a>`,
@@ -80,7 +81,7 @@ const template = html<Page>`
           <h2 id="open-title">Open</h2>
           ${when(
             (x) => x.loaded && x.open.length === 0,
-            html`<p class="muted">No open polls. Raid leaders open one with /random poll create in Discord.</p>`,
+            html`<p class="muted">No open polls. Raid leaders open one with /vintage poll create in Discord.</p>`,
           )}
           <div class="cards">${repeat((x) => x.open, card)}</div>
         </section>

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { CommandResult } from '@vintage/guild-kit';
 import type { CommandClient } from '@vintage/ui-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commandTiers, previewClient, previewFrom } from './preview';
@@ -43,7 +46,7 @@ describe('the previewed session', () => {
     expect(currentPreview()).toBe('raider');
     expect(currentSession()).toMatchObject({ displayName: 'Ana', tier: 'raider', rank: 'raider' });
     expect(viewFor(currentSession())).toBe('member');
-    expect(sectionsFor(currentSession()).has('roster')).toBe(true);
+    expect(sectionsFor(currentSession()).has('news')).toBe(true);
     expect(realSession()?.tier).toBe('officer');
   });
 
@@ -51,7 +54,7 @@ describe('the previewed session', () => {
     setSession(officer);
     setPreview('visitor');
     expect(currentSession()).toBeNull();
-    expect([...sectionsFor(currentSession())]).toEqual(['about', 'recruiting']);
+    expect([...sectionsFor(currentSession())]).toEqual(['progress']);
   });
 
   it('only lets leaders and officers preview, and only below their own tier', () => {
@@ -95,14 +98,58 @@ describe('previewClient', () => {
     expect(result.success ? '' : result.error?.message).toContain('as a raider');
     expect(inner.run).not.toHaveBeenCalled();
   });
+
+  it('watches allowed commands live and refuses commands above the preview tier without subscribing', async () => {
+    const unsub = vi.fn();
+    let push: ((r: CommandResult<unknown>) => void) | undefined;
+    const liveInner: CommandClient = {
+      read: vi.fn(async () => ({ success: true, data: 'one-shot' })) as CommandClient['read'],
+      run: vi.fn(async () => ({ success: true })) as CommandClient['run'],
+      watch: vi.fn((_name, _input, onUpdate) => {
+        push = onUpdate;
+        return unsub;
+      }) as CommandClient['watch'],
+    };
+    const asMember = previewClient(liveInner, 'member', tiers);
+    const seenAllowed: unknown[] = [];
+    const stopAllowed = asMember.watch?.('raid-list', {}, (r) => seenAllowed.push(r.data));
+    push?.({ success: true, data: 'live-1' });
+    push?.({ success: true, data: 'live-2' });
+    expect(seenAllowed).toEqual(['live-1', 'live-2']);
+    stopAllowed?.();
+    expect(unsub).toHaveBeenCalledOnce();
+
+    const seenRefused: CommandResult<unknown>[] = [];
+    asMember.watch?.('member-list', {}, (r) => seenRefused.push(r));
+    await Promise.resolve();
+    expect(seenRefused).toHaveLength(1);
+    expect(seenRefused[0]?.success ? 'OK' : seenRefused[0]?.error?.code).toBe('COMMAND_NOT_FOUND');
+    expect(liveInner.watch).toHaveBeenCalledTimes(1);
+    expect(liveInner.read).not.toHaveBeenCalled();
+  });
 });
 
 describe('commandTiers', () => {
   it('reads each command’s tier from the module lists the server registers', async () => {
     const tiers = await commandTiers();
     expect(tiers['member-list']).toBe('recruit');
+    expect(tiers['progress-get']).toBe('public');
     expect(tiers['recruiting-get']).toBe('public');
     expect(tiers['recruiting-set']).toBe('officer');
     expect(Object.keys(tiers).length).toBeGreaterThan(40);
+  });
+
+  it('has every module command the server registers, at the manifest’s tier', async () => {
+    // A command left out is refused as officer-only: visitor preview broke Roster and
+    // Professions this way while armory was missing from the list.
+    const manifest = JSON.parse(
+      readFileSync(join(__dirname, '../../../commands.manifest.json'), 'utf8'),
+    ) as { commands: { name: string; tier: string }[] };
+    const tiers = await commandTiers();
+    // help-get is apps/api's own, not a module's, and the site doesn't call it.
+    const expected = manifest.commands.filter((c) => c.name !== 'help-get');
+    expect(Object.fromEntries(expected.map((c) => [c.name, tiers[c.name]]))).toEqual(
+      Object.fromEntries(expected.map((c) => [c.name, c.tier])),
+    );
   });
 });

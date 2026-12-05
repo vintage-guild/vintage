@@ -42,6 +42,8 @@ export interface ArmoryCardEntry {
   error: string | null;
   requestedAt: number;
   checkedAt: number | null;
+  /** Battle.net sign-in confirmed this slug is one of the member's Forever characters. */
+  verified: boolean;
   /** When the link was last saved. Later than `requestedAt`: saved within the cooldown, no fetch yet. */
   linkedAt?: number;
 }
@@ -117,6 +119,12 @@ const template = html<VintageArmoryCard>`
       <div class="who">
         <h3 style="color: var(--color-class-${(x) => x.character?.class ?? 'warrior'})">
           ${(x) => x.title}
+          ${when(
+            (x) => x.entry?.verified,
+            html<VintageArmoryCard>`<span class="verified" part="verified" title="Battle.net confirmed this is yours"
+              >Verified</span
+            >`,
+          )}
         </h3>
         <p class="line">${(x) => x.summary}</p>
       </div>
@@ -244,6 +252,18 @@ const styles = css`
     margin: 0;
     font-family: var(--font-family-display);
     font-size: var(--font-size-md);
+  }
+
+  .verified {
+    margin-left: var(--space-xs);
+    padding: 0.05rem 0.4rem;
+    border-radius: 1rem;
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-feedback-success);
+    border: var(--border-width-thin) solid var(--color-feedback-success);
+    vertical-align: middle;
   }
 
   .line,
@@ -450,6 +470,7 @@ const styles = css`
  * @fires armory-changed - After a link, refresh, or unlink succeeds; `detail` is the character id.
  * @csspart card - The whole card.
  * @csspart avatar - The armory portrait, or the initial without one.
+ * @csspart verified - The "Verified" badge, shown once Battle.net sign-in confirms the link.
  * @csspart item-level - The equipped item level figure.
  * @csspart note - What the armory said last, or what to do.
  * @csspart mismatch - The armory's class differs from the registered one.

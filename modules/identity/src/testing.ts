@@ -61,7 +61,7 @@ export function createMemoryIdentityStore(): IdentityStore & {
       return c && c.guildId === guildId ? c : null;
     },
     async insertCharacter(input) {
-      const character = { ...input, id: id('character') };
+      const character: Character = { ...input, id: id('character') };
       characters.set(character.id, character);
       return character;
     },
@@ -71,8 +71,8 @@ export function createMemoryIdentityStore(): IdentityStore & {
       characters.set(characterId, updated);
       return updated;
     },
-    async deleteCharacter(_guildId, characterId) {
-      characters.delete(characterId);
+    async deleteCharacter(guildId, characterId) {
+      if (characters.get(characterId)?.guildId === guildId) characters.delete(characterId);
     },
     async getRoleRankMap(guildId) {
       return sortedMap(roleRanks.get(guildId) ?? {});

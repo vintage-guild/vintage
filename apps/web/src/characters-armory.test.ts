@@ -1,7 +1,12 @@
 // The characters page's Armory section over the example guild: the real armory commands, a fake
 // Blizzard (fixtures/armory.ts), and the page's reads.
 import type { Character } from '@vintage/identity/contract';
-import { type ArmoryCardEntry, type CommandClient, setCommandClient } from '@vintage/ui-kit';
+import {
+  type ArmoryCardEntry,
+  type BattleNetConnectLink,
+  type CommandClient,
+  setCommandClient,
+} from '@vintage/ui-kit';
 import { afterEach, describe, expect, it } from 'vitest';
 import { inFlight } from './armory';
 import { FIXTURE_NOW } from './fixtures/data';
@@ -13,9 +18,15 @@ await import('./pages/characters');
 type Page = HTMLElement & {
   load(): Promise<void>;
   loadArmory(): Promise<void>;
+  loadBattleNet(): Promise<void>;
+  consumeBattleNetRedirect(): void;
   characters: Character[];
   armory: Record<string, ArmoryCardEntry>;
   armoryError: string;
+  battleNet: BattleNetConnectLink | null;
+  battleNetBanner: string;
+  battleNetBannerKind: 'ok' | 'error';
+  registeredSlugs: string[];
   disconnectedCallback(): void;
 };
 
@@ -55,7 +66,7 @@ describe('the characters page’s armory', () => {
   });
 
   it('links a character by surname and reads the fetch once it lands', async () => {
-    const { host, page, caller } = await pageAs('Morwenna');
+    const { host, page, caller } = await pageAs('Gwendolyn');
     const [character] = page.characters;
     expect(page.armory[character!.id]).toBeUndefined();
     const linked = await host.execute(caller, 'armory-link', {
@@ -100,6 +111,49 @@ describe('the characters page’s armory', () => {
     card.now = at;
     expect(card.note).toContain('Saved as Morwenna Ashgrove');
     expect(card.note).toContain('press Refresh in 8 minutes');
+  });
+});
+
+describe('the characters page’s Battle.net sign-in', () => {
+  it('slugs registered characters that have a surname', async () => {
+    const { page } = await pageAs('Bloodfen');
+    expect(page.registeredSlugs).toEqual(['bloodfen-il']);
+  });
+
+  it('is null until the member connects, then shows what came back', async () => {
+    // The dev fixture persists a connected link in sessionStorage across the redirect (fixtures/battlenet.ts).
+    sessionStorage.clear();
+    const { host, page, caller } = await pageAs('Bloodfen');
+    await page.loadBattleNet();
+    expect(page.battleNet).toBeNull();
+
+    const started = await host.execute(caller, 'armory-battlenet-connect-start', {});
+    expect(started.success).toBe(true);
+    await page.loadBattleNet();
+    expect(page.battleNet?.characters.map((c) => c.slug)).toContain('bloodfen-il');
+  });
+
+  it('shows a one-time banner from ?bnet=ok or ?bnet=error, then drops it from the address', async () => {
+    const { page } = await pageAs('Bloodfen');
+
+    history.pushState(null, '', '/characters?bnet=ok');
+    page.consumeBattleNetRedirect();
+    expect(page.battleNetBannerKind).toBe('ok');
+    expect(page.battleNetBanner).not.toBe('');
+    expect(location.search).toBe('');
+
+    history.pushState(null, '', '/characters?bnet=error');
+    page.consumeBattleNetRedirect();
+    expect(page.battleNetBannerKind).toBe('error');
+    expect(location.search).toBe('');
+  });
+
+  it('ignores an address with no ?bnet= at all', async () => {
+    const { page } = await pageAs('Bloodfen');
+    history.pushState(null, '', '/characters');
+    page.battleNetBanner = 'untouched';
+    page.consumeBattleNetRedirect();
+    expect(page.battleNetBanner).toBe('untouched');
   });
 });
 

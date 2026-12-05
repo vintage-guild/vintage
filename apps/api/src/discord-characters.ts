@@ -1,9 +1,9 @@
 // Characters from Discord (#149, character-choice §3). Pure over ports, so Convex
 // (convex/discord.ts) and the JTBD host run the same flow:
-//   /random character add name class spec [role] [main] → character-add as the member
-//   /random character list                             → character-list, main marked
-//   /random character main name                        → character-update { isMain }
-//   /random character remove name                      → character-remove's preview, with a
+//   /vintage character add name class spec [role] [main] → character-add as the member
+//   /vintage character list                             → character-list, main marked
+//   /vintage character main name                        → character-update { isMain }
+//   /vintage character remove name                      → character-remove's preview, with a
 //                                                        Confirm button
 //   button  char-rm:<characterId>                      → character-remove for real (a fresh
 //                                                        preview, confirmed at once)
@@ -39,6 +39,7 @@ import type { Character, Member } from '@vintage/identity/contract';
 import {
   CLASS_NAMES,
   CLASSES,
+  classRoles,
   normalizeCharacterName,
   ROLES,
   type Role,
@@ -84,16 +85,39 @@ export interface AutocompletePorts extends MemberPorts {
 
 const failure = (result: CommandResult<unknown>) => failureText(result, NEEDS_MEMBER);
 
-/** "**Aeryn** · Holy Priest, healer · main" */
+/** " · also ranged, melee" for the other roles a character plays; "" when none. */
+const alsoText = (c: Character) =>
+  c.alsoRoles.length > 0 ? ` · also ${c.alsoRoles.map((r) => ROLE_WORDS[r]).join(', ')}` : '';
+
+/** "**Aeryn** · Holy Priest, healer · also ranged · main" */
 const line = (c: Character) =>
-  `**${c.name}** · ${playing(c)}${c.rolePicked ? ' (picked)' : ''}${c.isMain ? ' · main' : ''}`;
+  `**${c.name}** · ${playing(c)}${c.rolePicked ? ' (picked)' : ''}${alsoText(c)}${c.isMain ? ' · main' : ''}`;
+
+/**
+ * The `also` option's roles ("tank, melee" or "tank melee"), or the words that aren't roles.
+ * A class with one role plays nothing else, so the option is ignored for it.
+ */
+export function parseAlsoRoles(
+  typed: unknown,
+  wowClass: unknown,
+): { alsoRoles: Role[] } | { unknown: string[] } | null {
+  if (typeof typed !== 'string' || !typed.trim()) return null;
+  if (isClass(String(wowClass)) && classRoles(wowClass as WowClass).length < 2) return null;
+  const words = typed
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  const unknown = words.filter((w) => !isRole(w));
+  if (unknown.length > 0) return { unknown };
+  return { alsoRoles: words as Role[] };
+}
 
 const isRole = (s: string | undefined): s is Role =>
   !!s && (ROLES as readonly string[]).includes(s);
 const isClass = (s: string | undefined): s is WowClass =>
   !!s && (CLASS_NAMES as readonly string[]).includes(s);
 
-/** Is this one of ours? `/random character …`, its autocomplete, or the remove confirm. */
+/** Is this one of ours? `/vintage character …`, its autocomplete, or the remove confirm. */
 export function isCharacterInteraction(interaction: Interaction): boolean {
   if (
     interaction.type === InteractionType.APPLICATION_COMMAND ||
@@ -138,16 +162,23 @@ export function findCharacter(characters: Character[], typed: string): Character
 
 const notYours = (typed: string) =>
   ephemeral(
-    `You have no character called **${typed.slice(0, 40)}**. See yours with \`/random character list\`.`,
+    `You have no character called **${typed.slice(0, 40)}**. See yours with \`/vintage character list\`.`,
   );
 
 async function add(ports: CharacterPorts, caller: Caller, interaction: Interaction) {
   const o = commandOptions(interaction);
+  const also = parseAlsoRoles(o.also, o.class);
+  if (also && 'unknown' in also) {
+    return ephemeral(
+      `**${also.unknown.join(', ').slice(0, 60)}** isn't a role. \`also\` takes tank, healer, melee, or ranged.`,
+    );
+  }
   const result = await ports.run(caller, 'character-add', {
     name: o.name,
     class: o.class,
     spec: typeof o.spec === 'string' ? o.spec.trim().toLowerCase() : o.spec,
     ...(isRole(String(o.role)) ? { role: o.role } : {}),
+    ...(also ? { alsoRoles: also.alsoRoles } : {}),
     ...(o.main === true ? { isMain: true } : {}),
   });
   if (!result.success) return ephemeral(failure(result));
@@ -161,7 +192,7 @@ async function list(ports: CharacterPorts, caller: Caller) {
   const mine = await myCharacters(ports, caller);
   if ('refusal' in mine) return mine.refusal;
   if (mine.characters.length === 0) {
-    return ephemeral('No characters yet. Add one with `/random character add`.');
+    return ephemeral('No characters yet. Add one with `/vintage character add`.');
   }
   return ephemeral(
     [
@@ -267,7 +298,7 @@ function specChoices(wowClass: string | undefined, typed: string): AutocompleteC
 }
 
 /**
- * Suggestions for `/random character` as the member types: specs filtered by the class chosen so
+ * Suggestions for `/vintage character` as the member types: specs filtered by the class chosen so
  * far, and the member's own characters for `name`. Anything unexpected (another server, someone
  * Random doesn't know, another option) gets no suggestions; the command checks the value anyway.
  */
@@ -337,13 +368,21 @@ const ROLE_OPTIONS: SelectOption[] = [
   ...ROLES.map((r) => ({ label: titleCase(ROLE_WORDS[r]), value: r })),
 ];
 
+const ALSO_ROLE_OPTIONS: SelectOption[] = ROLES.map((r) => ({
+  label: titleCase(ROLE_WORDS[r]),
+  value: r,
+}));
+
 /** What the note field says for a late or tentative answer. */
 export interface NoteField {
   label: string;
   placeholder: string;
 }
 
-/** The New character form. `note` adds the late/tentative reason field (one form, one step). */
+/**
+ * The New character form. `note` adds the late/tentative reason field (one form, one step);
+ * without `note`, the fifth modal slot asks for the other roles it can play.
+ */
 export function newCharacterForm(customId: string, title: string, note?: NoteField) {
   return modal(
     customId,
@@ -363,7 +402,7 @@ export function newCharacterForm(customId: string, title: string, note?: NoteFie
         ]
       : []),
     label(
-      'Role',
+      'Main role',
       stringSelect('role', ROLE_OPTIONS, { required: false }),
       'For a Fury warrior who tanks, say',
     ),
@@ -379,7 +418,17 @@ export function newCharacterForm(customId: string, title: string, note?: NoteFie
             }),
           ),
         ]
-      : []),
+      : [
+          label(
+            'Other roles it can play (optional)',
+            stringSelect('also', ALSO_ROLE_OPTIONS, {
+              required: false,
+              min_values: 0,
+              max_values: ALSO_ROLE_OPTIONS.length,
+            }),
+            'Only roles its class can play count',
+          ),
+        ]),
   );
 }
 
@@ -388,7 +437,7 @@ export function newCharacterForm(customId: string, title: string, note?: NoteFie
  * the form had no note field, null when it was left empty.
  */
 export function readNewCharacter(interaction: Interaction): {
-  input: { name: string; class: string; spec: string; role?: Role };
+  input: { name: string; class: string; spec: string; role?: Role; alsoRoles?: Role[] };
   note: string | null | undefined;
 } {
   const text = modalValues(interaction);
@@ -397,6 +446,9 @@ export function readNewCharacter(interaction: Interaction): {
   // Without a spec list the class's first spec stands in, and Change spec fixes it after.
   const firstSpec = isClass(wowClass) ? Object.keys(CLASSES[wowClass])[0]! : '';
   const role = picked.role?.[0];
+  // The form can't narrow the list to the class picked beside it, so other roles drop here.
+  const playable: readonly string[] = isClass(wowClass) ? classRoles(wowClass) : ROLES;
+  const alsoRoles = (picked.also ?? []).filter((r): r is Role => isRole(r) && playable.includes(r));
   const note = text.note?.trim();
   return {
     input: {
@@ -404,6 +456,7 @@ export function readNewCharacter(interaction: Interaction): {
       class: wowClass,
       spec: picked.spec?.[0] ?? firstSpec,
       ...(isRole(role) ? { role } : {}),
+      ...(alsoRoles.length > 0 ? { alsoRoles } : {}),
     },
     note: note === undefined ? undefined : note || null,
   };

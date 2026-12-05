@@ -2,15 +2,21 @@ import { type Caller, error, success } from '@vintage/guild-kit';
 import type { Character, Member } from '@vintage/identity/contract';
 import type { LootDropInput } from '@vintage/loot/contract';
 import { RAIDS_OPEN_AT } from '@vintage/progress/contract';
-import type {
-  RaidAttendance,
-  RaidEvent,
-  RaidRecord,
-  RaidsEvents,
-  Schedule,
-  Signup,
+import {
+  type Absence,
+  generateShortCode,
+  normalizeShortCode,
+  type RaidAttendance,
+  type RaidEvent,
+  type RaidRecord,
+  type RaidsEvents,
+  type RaidTypeRecord,
+  type Schedule,
+  SHORT_CODE_MAX_RETRIES,
+  type Signup,
 } from './contract';
 import type {
+  RaidsArmory,
   RaidsDeps,
   RaidsEventSink,
   RaidsLoot,
@@ -19,6 +25,17 @@ import type {
   RaidsStore,
 } from './store';
 
+/** Deletes every row for this guild/event whose sub-raid (#418) matches, null meaning unsplit. */
+function deleteMatchingSubRaid<
+  T extends { id: string; guildId: string; eventId: string; subRaid?: number | null },
+>(rows: Map<string, T>, guildId: string, eventId: string, subRaid: number | null): void {
+  for (const row of rows.values()) {
+    if (row.guildId === guildId && row.eventId === eventId && (row.subRaid ?? null) === subRaid) {
+      rows.delete(row.id);
+    }
+  }
+}
+
 /** In-memory RaidsStore for tests and local agents. Same behavior contract as the Convex component. */
 export function createMemoryRaidsStore(): RaidsStore & {
   schedules: Map<string, Schedule>;
@@ -26,12 +43,16 @@ export function createMemoryRaidsStore(): RaidsStore & {
   signups: Map<string, Signup>;
   records: Map<string, RaidRecord>;
   attendance: Map<string, RaidAttendance>;
+  absences: Map<string, Absence>;
+  raidTypes: Map<string, RaidTypeRecord>;
 } {
   const schedules = new Map<string, Schedule>();
   const events = new Map<string, RaidEvent>();
   const signups = new Map<string, Signup>();
   const records = new Map<string, RaidRecord>();
   const attendance = new Map<string, RaidAttendance>();
+  const absences = new Map<string, Absence>();
+  const raidTypes = new Map<string, RaidTypeRecord>();
   let seq = 0;
   const id = (prefix: string) => `${prefix}_${++seq}`;
   const inGuild = <T extends { guildId: string }>(value: T | undefined, guildId: string) =>
@@ -47,6 +68,8 @@ export function createMemoryRaidsStore(): RaidsStore & {
     signups,
     records,
     attendance,
+    absences,
+    raidTypes,
     async listSchedules(guildId, filter = {}) {
       return [...schedules.values()]
         .filter(
@@ -71,6 +94,10 @@ export function createMemoryRaidsStore(): RaidsStore & {
       schedules.set(scheduleId, updated);
       return updated;
     },
+    async deleteSchedule(guildId, scheduleId) {
+      must(inGuild(schedules.get(scheduleId), guildId), 'schedule');
+      schedules.delete(scheduleId);
+    },
 
     async listEvents(guildId, filter = {}) {
       return [...events.values()]
@@ -87,8 +114,34 @@ export function createMemoryRaidsStore(): RaidsStore & {
     async getEvent(guildId, eventId) {
       return inGuild(events.get(eventId), guildId);
     },
+    async getEventByShortCode(guildId, shortCode) {
+      const normalized = normalizeShortCode(shortCode);
+      if (!normalized) return null;
+      return (
+        [...events.values()].find((e) => e.guildId === guildId && e.shortCode === normalized) ??
+        null
+      );
+    },
     async insertEvent(input) {
-      const event = { ...input, id: id('raid') };
+      let shortCode: string;
+      if (input.shortCode) {
+        shortCode = normalizeShortCode(input.shortCode);
+      } else {
+        let candidate = '';
+        for (let attempt = 0; attempt < SHORT_CODE_MAX_RETRIES; attempt++) {
+          const next = generateShortCode();
+          const taken = [...events.values()].some(
+            (e) => e.guildId === input.guildId && e.shortCode === next,
+          );
+          if (!taken) {
+            candidate = next;
+            break;
+          }
+        }
+        if (!candidate) throw new Error('could not allocate a unique shortCode');
+        shortCode = candidate;
+      }
+      const event = { ...input, shortCode, id: id('raid') };
       events.set(event.id, event);
       return event;
     },
@@ -96,6 +149,9 @@ export function createMemoryRaidsStore(): RaidsStore & {
       const updated = { ...must(inGuild(events.get(eventId), guildId), 'raid'), ...patch };
       events.set(eventId, updated);
       return updated;
+    },
+    async deleteEvent(guildId, eventId) {
+      if (inGuild(events.get(eventId), guildId)) events.delete(eventId);
     },
 
     async listSignups(guildId, eventId) {
@@ -133,24 +189,33 @@ export function createMemoryRaidsStore(): RaidsStore & {
       if (inGuild(signups.get(signupId), guildId)) signups.delete(signupId);
     },
 
-    async getRecord(guildId, eventId) {
+    async getRecord(guildId, eventId, subRaid = null) {
       return (
-        [...records.values()].find((r) => r.guildId === guildId && r.eventId === eventId) ?? null
+        [...records.values()].find(
+          (r) => r.guildId === guildId && r.eventId === eventId && (r.subRaid ?? null) === subRaid,
+        ) ?? null
       );
+    },
+    async listRecords(guildId, eventId) {
+      return [...records.values()]
+        .filter((r) => r.guildId === guildId && r.eventId === eventId)
+        .sort((a, b) => (a.subRaid ?? 0) - (b.subRaid ?? 0));
     },
     async listAttendance(guildId, eventId) {
       return [...attendance.values()]
         .filter((a) => a.guildId === guildId && a.eventId === eventId)
         .sort((a, b) => a.name.localeCompare(b.name));
     },
+    async listAttendanceByMember(guildId, memberId, limit) {
+      return [...attendance.values()]
+        .filter((a) => a.guildId === guildId && a.memberId === memberId)
+        .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
+        .slice(0, limit);
+    },
     async putRecord(input, people) {
-      const { guildId, eventId } = input;
-      for (const r of records.values()) {
-        if (r.guildId === guildId && r.eventId === eventId) records.delete(r.id);
-      }
-      for (const a of attendance.values()) {
-        if (a.guildId === guildId && a.eventId === eventId) attendance.delete(a.id);
-      }
+      const { guildId, eventId, subRaid = null } = input;
+      deleteMatchingSubRaid(records, guildId, eventId, subRaid);
+      deleteMatchingSubRaid(attendance, guildId, eventId, subRaid);
       for (const person of people) {
         const row = { ...person, id: id('attendance'), guildId, eventId };
         attendance.set(row.id, row);
@@ -158,6 +223,40 @@ export function createMemoryRaidsStore(): RaidsStore & {
       const record = { ...input, id: id('record') };
       records.set(record.id, record);
       return record;
+    },
+
+    async listAbsences(guildId, filter = {}) {
+      const activeOnly = filter.activeOnly ?? true;
+      return [...absences.values()].filter(
+        (a) =>
+          a.guildId === guildId &&
+          (filter.memberId === undefined || a.memberId === filter.memberId) &&
+          (!activeOnly || a.endedAt === null),
+      );
+    },
+    async getAbsence(guildId, absenceId) {
+      return inGuild(absences.get(absenceId), guildId);
+    },
+    async insertAbsence(input) {
+      const absence = { ...input, id: id('absence') };
+      absences.set(absence.id, absence);
+      return absence;
+    },
+    async endAbsence(guildId, absenceId, endedAt) {
+      const updated = { ...must(inGuild(absences.get(absenceId), guildId), 'absence'), endedAt };
+      absences.set(absenceId, updated);
+      return updated;
+    },
+
+    async listRaidTypes(guildId) {
+      return [...raidTypes.values()]
+        .filter((t) => t.guildId === guildId)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async insertRaidType(input) {
+      const raidType = { ...input, id: id('raidType') };
+      raidTypes.set(raidType.id, raidType);
+      return raidType;
     },
   };
 }
@@ -244,6 +343,24 @@ export function createMemoryRaidsLoot(): RaidsLoot & { drops: Map<string, LootDr
   };
 }
 
+/**
+ * Professions by character id, as a host's armory port answers them. `reads` counts calls, so
+ * tests can check the roster is read only when a need asks for a profession.
+ */
+export function createMemoryRaidsArmory(
+  professions: Record<string, string[]> = {},
+): RaidsArmory & { professions: Record<string, string[]>; reads: number } {
+  const armory = {
+    professions,
+    reads: 0,
+    async professionsByCharacter() {
+      armory.reads += 1;
+      return new Map(Object.entries(armory.professions));
+    },
+  };
+  return armory;
+}
+
 export function createMemoryRaidsDeps(
   members: Member[] = [],
   characters: Character[] = [],
@@ -252,6 +369,7 @@ export function createMemoryRaidsDeps(
   events: ReturnType<typeof createRecordingEventSink>;
   raidLoot: ReturnType<typeof createMemoryRaidsLoot>;
   raidProgress: ReturnType<typeof createMemoryRaidsProgress>;
+  raidArmory: ReturnType<typeof createMemoryRaidsArmory>;
 } {
   return {
     raids: createMemoryRaidsStore(),
@@ -259,5 +377,6 @@ export function createMemoryRaidsDeps(
     events: createRecordingEventSink(),
     raidLoot: createMemoryRaidsLoot(),
     raidProgress: createMemoryRaidsProgress(),
+    raidArmory: createMemoryRaidsArmory(),
   };
 }

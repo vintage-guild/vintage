@@ -9,6 +9,7 @@ import {
 } from '@vintage/discord-kit';
 import type { Poll } from '@vintage/polls/contract';
 import {
+  type AnnouncedMemberState,
   type CoordinatorAction,
   type CoordinatorConfig,
   defaultConfig,
@@ -29,16 +30,19 @@ export function createMemoryCoordinatorStore(): CoordinatorStore & {
   configs: Map<string, CoordinatorConfig>;
   actions: Map<string, CoordinatorAction>;
   raidNights: Map<string, RaidNight>;
+  announcedState: Map<string, AnnouncedMemberState>;
 } {
   const configs = new Map<string, CoordinatorConfig>();
   const actions = new Map<string, CoordinatorAction>();
   const raidNights = new Map<string, RaidNight>();
+  const announcedState = new Map<string, AnnouncedMemberState>();
   let seq = 0;
 
   return {
     configs,
     actions,
     raidNights,
+    announcedState,
     async getConfig(guildId) {
       return configs.get(guildId) ?? defaultConfig(guildId);
     },
@@ -123,6 +127,17 @@ export function createMemoryCoordinatorStore(): CoordinatorStore & {
       raidNights.set(raidNightId, next);
       return next;
     },
+    async listAnnouncedState(guildId, eventIds) {
+      const ids = new Set(eventIds);
+      return [...announcedState.values()].filter(
+        (r) => r.guildId === guildId && ids.has(r.eventId),
+      );
+    },
+    async upsertAnnouncedState(rows) {
+      for (const row of rows) {
+        announcedState.set(`${row.guildId}|${row.eventId}|${row.memberId}`, row);
+      }
+    },
   };
 }
 
@@ -151,6 +166,10 @@ export function createFakeDiscord(): CoordinatorDiscord & {
   serverEvents: Map<string, FakeServerEvent>;
   eventCalls: { kind: 'create' | 'edit'; id: string; data: Partial<ScheduledEventData> }[];
   deleteEvent(id: string): void;
+  /** Channel names the fake server knows; anything else has no name. */
+  channelNames: Map<string, string>;
+  /** The server every channel is in; null when it won't say. */
+  guildId: string | null;
 } {
   let seq = 0;
   const fake = {
@@ -160,6 +179,11 @@ export function createFakeDiscord(): CoordinatorDiscord & {
     eventCalls: [] as { kind: 'create' | 'edit'; id: string; data: Partial<ScheduledEventData> }[],
     deleteEvent(id: string) {
       fake.serverEvents.delete(id);
+    },
+    channelNames: new Map<string, string>(),
+    guildId: null as string | null,
+    async channel(channelId: string) {
+      return { name: fake.channelNames.get(channelId) ?? null, guildId: fake.guildId };
     },
     async createEvent(data: ScheduledEventData) {
       if (fake.failWith) throw fake.failWith;
@@ -254,6 +278,9 @@ export function createFakeRaids(
       calls.push(`lock:${eventId}`);
       onLock?.(eventId);
     },
+    async draft(_guildId, eventId) {
+      calls.push(`draft:${eventId}`);
+    },
   };
 }
 
@@ -275,6 +302,9 @@ export function createStateSource(
         guildId,
         config: await store.getConfig(guildId),
         actions: await store.listActions(guildId, { eventIds }),
+        ...(store.listAnnouncedState
+          ? { announced: await store.listAnnouncedState(guildId, eventIds) }
+          : {}),
       };
     },
   };
@@ -339,17 +369,29 @@ export function createMemoryCoordinatorDeps(
   coordinator: ReturnType<typeof createMemoryCoordinatorStore>;
   coordinatorPolls: ReturnType<typeof createFakePolls>;
   ticks: string[];
+  testDms: { guildId: string; memberId: string }[];
+  reminders: { guildId: string; eventId: string; memberId: string }[];
 } {
   const coordinator = createMemoryCoordinatorStore();
   const ticks: string[] = [];
+  const testDms: { guildId: string; memberId: string }[] = [];
+  const reminders: { guildId: string; eventId: string; memberId: string }[] = [];
   return {
     coordinator,
     ticks,
+    testDms,
+    reminders,
     tickSource: createStateSource(state, coordinator),
     coordinatorPolls: createFakePolls(),
     scheduler: {
       runTickNow: async (guildId) => {
         ticks.push(guildId);
+      },
+      sendTestDms: async (guildId, memberId) => {
+        testDms.push({ guildId, memberId });
+      },
+      sendReminderNow: async (guildId, eventId, memberId) => {
+        reminders.push({ guildId, eventId, memberId });
       },
     },
   };

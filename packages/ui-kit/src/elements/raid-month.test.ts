@@ -41,6 +41,17 @@ describe('monthWeeks', () => {
     expect(ny[0]?.[3]?.label).toMatch(/Wednesday, November 4, 1 raid$/);
     expect(london[0]?.[4]?.raids[0]?.time).toMatch(/1:00/);
   });
+
+  it('gives days from addFrom on a +, and none without it', () => {
+    const days = monthWeeks('2026-11', [], 'America/New_York', '2026-11-02', '2026-11-02').flat();
+    const add = (key: string) => days.find((c) => c.key === key)?.add;
+    expect(add('2026-11-01')).toBe(false);
+    expect(add('2026-11-02')).toBe(true);
+    expect(add('2026-11-30')).toBe(true);
+    expect(days.filter((c) => !c.key).every((c) => !c.add)).toBe(true);
+    const none = monthWeeks('2026-11', [], 'America/New_York', '2026-11-02').flat();
+    expect(none.some((c) => c.add)).toBe(false);
+  });
 });
 
 describe('shiftMonth', () => {
@@ -79,6 +90,24 @@ describe('vintage-raid-month', () => {
     el.addEventListener('raid-selected', (e) => picked((e as CustomEvent).detail));
     ($(el, '[data-raid="r1"] .name') as HTMLElement).click();
     expect(picked).toHaveBeenCalledWith({ id: 'r1' });
+  });
+
+  it('raises day-add with the date for a day’s +, and shows none without add-from', async () => {
+    const el = await month();
+    expect(el.shadowRoot?.querySelectorAll('.add')).toHaveLength(0);
+    el.addFrom = '2026-11-02';
+    await settle();
+    // Nov 2 to 30.
+    expect(el.shadowRoot?.querySelectorAll('.add')).toHaveLength(29);
+    const added = vi.fn();
+    const picked = vi.fn();
+    el.addEventListener('day-add', (e) => added((e as CustomEvent).detail));
+    el.addEventListener('raid-selected', picked);
+    const plus = $(el, '[data-add="2026-11-04"]');
+    expect(plus.getAttribute('aria-label')).toBe('Add an event on Wednesday, November 4');
+    plus.click();
+    expect(added).toHaveBeenCalledWith({ date: '2026-11-04' });
+    expect(picked).not.toHaveBeenCalled();
   });
 
   it('stops the arrows at the loaded months', async () => {

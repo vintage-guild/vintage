@@ -175,6 +175,32 @@ describe('vintage-calendar-desk agenda', () => {
     expect($(el, 'vintage-raid-month')).toBeTruthy();
   });
 
+  it('adds a one-off on the day whose + was pressed', async () => {
+    useClient(() => ({ success: true, data: {} }));
+    const el = await desk({ view: 'month' });
+    const month = $(el, 'vintage-raid-month');
+    // From today on (Mon 26 Oct in New York); none before it.
+    expect(month.getAttribute('add-from')).toBe('2026-10-26');
+    expect(month.shadowRoot?.querySelector('[data-add="2026-10-25"]')).toBeNull();
+    month.shadowRoot?.querySelector<HTMLElement>('[data-add="2026-10-30"]')?.click();
+    await settle();
+    const form = $<VintageRaidForm>(el, 'vintage-raid-form');
+    expect(form.raid).toBeNull();
+    expect(form.date).toBe('2026-10-30');
+    expect(form.shadowRoot?.querySelector<HTMLInputElement>('#date')?.value).toBe('2026-10-30');
+    // Another day's + moves the open form to that date.
+    month.shadowRoot?.querySelector<HTMLElement>('[data-add="2026-10-31"]')?.click();
+    await settle();
+    expect(form.date).toBe('2026-10-31');
+  });
+
+  it('shows no + to anyone who can’t change the calendar', async () => {
+    const el = await desk({ view: 'month', canEdit: false });
+    const month = $(el, 'vintage-raid-month');
+    expect(month.getAttribute('add-from')).toBe('');
+    expect(month.shadowRoot?.querySelectorAll('.add')).toHaveLength(0);
+  });
+
   it('opens a card for a raid chosen in the month, with its buttons, until Close', async () => {
     const el = await desk({ view: 'month' });
     const month = $(el, 'vintage-raid-month');

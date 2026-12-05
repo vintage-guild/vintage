@@ -1101,6 +1101,8 @@ const raidTemplate = html<VintageRaidForm>`
 export class VintageRaidForm extends KindedForm {
   /** The raid being edited; null adds a one-off. */
   @observable raid: CalendarRaid | null = null;
+  /** The date (`YYYY-MM-DD`) a new one-off starts on, from the calendar day it was added on. */
+  @observable day = '';
   @attr({ attribute: 'default-zone' }) defaultZone = '';
   /** The clock, so a time in the past is caught before the server says so (tests pin it). */
   @observable now = Date.now();
@@ -1136,9 +1138,13 @@ export class VintageRaidForm extends KindedForm {
     }
     this.loadKind(r);
     this.notes = r?.notes ?? '';
-    this.date = r ? dayKey(r.startsAt, this.zone) : '';
+    this.date = r ? dayKey(r.startsAt, this.zone) : this.day;
     this.time = r ? timeOfDay(r.startsAt, this.zone) : '20:00';
     this.problem = '';
+  }
+
+  dayChanged(): void {
+    if (!this.raid) this.date = this.day;
   }
 
   set(field: string, value: string | number): void {

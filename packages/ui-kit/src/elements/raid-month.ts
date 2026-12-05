@@ -18,6 +18,10 @@ interface Cell {
   today: boolean;
   raids: Chip[];
   label: string;
+  /** "Wednesday, November 4", for the add button's label. */
+  name: string;
+  /** Shows the + that adds an event on this day. */
+  add: boolean;
 }
 
 /** A raid as its day cell shows it. */
@@ -50,13 +54,15 @@ export function shiftMonth(value: string, delta: number): string {
 
 /**
  * Weeks of a month, Sunday first, each raid on the day the viewer's zone puts it. Calendar math
- * is on UTC dates (a date has no zone); only the raids are placed by zone.
+ * is on UTC dates (a date has no zone); only the raids are placed by zone. Days on or after
+ * `addFrom` (`YYYY-MM-DD`) get the + that adds an event; none when it's empty.
  */
 export function monthWeeks(
   value: string,
   raids: readonly CalendarRaid[],
   timeZone: string,
   today: string,
+  addFrom = '',
 ): Cell[][] {
   const p = parseMonth(value);
   if (!p) return [];
@@ -67,7 +73,15 @@ export function monthWeeks(
   }
   const first = new Date(Date.UTC(p.year, p.month, 1)).getUTCDay();
   const days = new Date(Date.UTC(p.year, p.month + 1, 0)).getUTCDate();
-  const blank = (): Cell => ({ key: '', day: 0, today: false, raids: [], label: '' });
+  const blank = (): Cell => ({
+    key: '',
+    day: 0,
+    today: false,
+    raids: [],
+    label: '',
+    name: '',
+    add: false,
+  });
   const cells: Cell[] = Array.from({ length: first }, blank);
   for (let day = 1; day <= days; day++) {
     const key = `${p.year}-${pad(p.month + 1)}-${pad(day)}`;
@@ -93,6 +107,8 @@ export function monthWeeks(
       today: key === today,
       raids: dayRaids,
       label: `${name}${key === today ? ', today' : ''}, ${count ? `${count} raid${count === 1 ? '' : 's'}` : 'no raids'}`,
+      name,
+      add: addFrom !== '' && key >= addFrom,
     });
   }
   while (cells.length % 7) cells.push(blank());
@@ -147,6 +163,10 @@ const template = html<VintageRaidMonth>`
                       html<Cell>`
                         <span class="num" aria-hidden="true">${(c) => c.day}</span>
                         <span class="sr">${(c) => c.label}</span>
+                        ${when(
+                          (c) => c.add,
+                          html<Cell>`<button type="button" class="add" data-add="${(c) => c.key}" aria-label="${(c) => `Add an event on ${c.name}`}" title="Add an event">+</button>`,
+                        )}
                         ${repeat(
                           (c) => c.raids,
                           html<Chip>`
@@ -223,10 +243,39 @@ const styles = css`
   }
 
   td {
+    position: relative;
     vertical-align: top;
     block-size: 5.5rem;
     padding: 0.3rem;
     border: var(--border-width-thin) solid var(--color-border-default);
+  }
+
+  .add {
+    position: absolute;
+    inset-block-start: 0.2rem;
+    inset-inline-end: 0.2rem;
+    display: grid;
+    place-items: center;
+    inline-size: 1.4rem;
+    block-size: 1.4rem;
+    padding: 0;
+    border: var(--border-width-thin) solid transparent;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: var(--font-weight-medium) var(--font-size-md) / 1 var(--font-family-sans);
+    cursor: pointer;
+  }
+
+  .add:hover {
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-raised);
+    color: var(--color-accent-secondary);
+  }
+
+  .add:focus-visible {
+    outline: var(--border-width-thin) solid var(--color-focus-ring);
+    outline-offset: var(--border-width-thin);
   }
 
   td.blank {
@@ -364,6 +413,8 @@ export class VintageRaidMonth extends FASTElement {
   /** Earliest and latest months the arrows reach (`YYYY-MM`), so it never shows unloaded months. */
   @attr min = '';
   @attr max = '';
+  /** Days from this date (`YYYY-MM-DD`) show a + that raises `day-add`; empty for none. */
+  @attr({ attribute: 'add-from' }) addFrom = '';
   @observable raids: CalendarRaid[] = [];
   /** The clock, for "today" (tests pin it). */
   @observable now = Date.now();
@@ -394,12 +445,21 @@ export class VintageRaidMonth extends FASTElement {
 
   @volatile
   get weeks(): Cell[][] {
-    return monthWeeks(this.shown, this.raids, this.zone, dayKey(this.now, this.zone));
+    return monthWeeks(this.shown, this.raids, this.zone, dayKey(this.now, this.zone), this.addFrom);
   }
 
-  /** A click on a raid's chip raises `raid-selected` with its id. */
+  /**
+   * A click on a raid's chip raises `raid-selected` with its id; on a day's + it raises `day-add`
+   * with the date (`YYYY-MM-DD`).
+   */
   pick(event: Event): void {
-    const chip = (event.target as Element | null)?.closest?.('[data-raid]');
+    const target = event.target as Element | null;
+    const add = target?.closest?.('[data-add]')?.getAttribute('data-add');
+    if (add) {
+      this.$emit('day-add', { date: add });
+      return;
+    }
+    const chip = target?.closest?.('[data-raid]');
     const id = chip?.getAttribute('data-raid');
     if (id) this.$emit('raid-selected', { id });
   }

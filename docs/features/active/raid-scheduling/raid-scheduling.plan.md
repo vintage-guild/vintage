@@ -266,6 +266,7 @@ TJ decides how it behaves; Bloodfen makes the technical calls. Dated rows are de
 | 24 | A recurring event's raids are created 90 days ahead (`SCHEDULE_AHEAD_DAYS`), and the Calendar tab and home calendar read that far, so they show on the calendar | A recurring event made on the site showed nothing until 7 days before its first night | TJ, 2026-12-04 |
 | 25 | Discord doesn't change: the coordinator and **My signups** see a recurring event's raid only from its `leadDays` (raids' `onDiscord`), so posts, reminders, server events, and the week post go out when they did before | "This should not impact Discord at all" | TJ, 2026-12-04 |
 | 26 | A raid nobody has seen yet (not on Discord, no signups, not edited) is made again when its recurring event changes, removed when it's paused, and removed rather than cancelled when it's deleted; the rest keep their details, as before | 90 days of raids would otherwise keep an old time, and fill the calendar with cancelled nights | Claude, 2026-12-04 |
+| 27 | Each day in the Calendar tab's month view, from today on, has a + in its top right for leaders and officers; it opens the one-off event form with that date filled in (`vintage-raid-month` `add-from`, `day-add`) | Adding an event starts from the day it's on | TJ, 2026-12-04 |
 
 ## Open questions
 

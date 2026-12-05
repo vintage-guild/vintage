@@ -83,7 +83,8 @@ export interface AgendaDay {
 /** The open form, if any. */
 type Editing =
   | { kind: 'schedule'; schedule: CalendarSchedule | null }
-  | { kind: 'raid'; raid: CalendarRaid | null };
+  /** `day` (`YYYY-MM-DD`): a new one-off from a day's + starts on that date. */
+  | { kind: 'raid'; raid: CalendarRaid | null; day?: string };
 
 /** A `raid-cancel` or `schedule-delete` preview, waiting for the officer to confirm or keep it. */
 type Pending =
@@ -279,6 +280,7 @@ const template = html<VintageCalendarDesk>`
         <vintage-raid-form
           default-zone="${(x) => x.guildZone}"
           :now="${(x) => x.now}"
+          :day="${(x) => (x.editing?.kind === 'raid' ? (x.editing.day ?? '') : '')}"
           :raid="${(x) => (x.editing?.kind === 'raid' ? x.editing.raid : null)}"
           @form-submit="${(x, c) => x.save((c.event as CustomEvent<CalendarFormSubmit>).detail)}"
           @form-cancel="${(x) => x.closeForm()}"
@@ -322,8 +324,10 @@ const template = html<VintageCalendarDesk>`
           min="${(x) => x.minMonth}"
           max="${(x) => x.maxMonth}"
           :now="${(x) => x.now}"
+          add-from="${(x) => (x.canEdit ? dayKey(x.now, x.viewerZone) : '')}"
           :raids="${(x) => x.raids}"
           @raid-selected="${(x, c) => x.pick((c.event as CustomEvent<{ id: string }>).detail.id)}"
+          @day-add="${(x, c) => x.addOn((c.event as CustomEvent<{ date: string }>).detail.date)}"
         ></vintage-raid-month>
       `,
     )}
@@ -852,6 +856,20 @@ export class VintageCalendarDesk extends FASTElement {
   openRaid(raid: CalendarRaid | null): void {
     this.pending = null;
     this.editing = { kind: 'raid', raid };
+  }
+
+  /** From a day's + in the month: a new one-off on that date, its form brought into view. */
+  addOn(date: string): void {
+    if (!this.canEdit) return;
+    this.pending = null;
+    this.editing = { kind: 'raid', raid: null, day: date };
+    queueMicrotask(() => {
+      requestAnimationFrame(() => {
+        const form = this.shadowRoot?.querySelector('vintage-raid-form');
+        form?.scrollIntoView({ block: 'nearest' });
+        (form?.shadowRoot?.querySelector('input, select') as HTMLElement | null)?.focus();
+      });
+    });
   }
 
   openSchedule(schedule: CalendarSchedule | null): void {

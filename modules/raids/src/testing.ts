@@ -150,6 +150,9 @@ export function createMemoryRaidsStore(): RaidsStore & {
       events.set(eventId, updated);
       return updated;
     },
+    async deleteEvent(guildId, eventId) {
+      if (inGuild(events.get(eventId), guildId)) events.delete(eventId);
+    },
 
     async listSignups(guildId, eventId) {
       return [...signups.values()]

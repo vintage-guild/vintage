@@ -305,7 +305,14 @@ const SCHEDULE_GROUP = {
       type: T.SUB_COMMAND,
       name: 'delete',
       description: 'Delete a schedule for good; cancels its upcoming raids',
-      options: [SCHEDULE_PICK],
+      options: [
+        SCHEDULE_PICK,
+        {
+          type: T.BOOLEAN,
+          name: 'delete_past_raids',
+          description: 'Also delete its past raids, instead of keeping them for history',
+        },
+      ],
     },
   ],
 };

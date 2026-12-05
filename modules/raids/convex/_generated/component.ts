@@ -145,6 +145,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         any,
         Name
       >;
+      remove: FunctionReference<
+        "mutation",
+        "internal",
+        { eventId: string; guildId: string },
+        any,
+        Name
+      >;
       update: FunctionReference<
         "mutation",
         "internal",

@@ -197,6 +197,8 @@ export function raidsStore(ctx: Ctx): RaidsStore {
     insertEvent: (event) => writable(ctx).runMutation(raids.raidEvents.insert, event),
     updateEvent: (guildId, eventId, patch) =>
       writable(ctx).runMutation(raids.raidEvents.update, { guildId, eventId, patch }),
+    deleteEvent: (guildId, eventId) =>
+      writable(ctx).runMutation(raids.raidEvents.remove, { guildId, eventId }),
 
     listSignups: async (guildId, eventId) =>
       (await ctx.runQuery(raids.signups.list, { guildId, eventId })).map(asSignup),

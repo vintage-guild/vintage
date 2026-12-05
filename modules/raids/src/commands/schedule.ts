@@ -309,19 +309,25 @@ export const scheduleDelete = command({
   name: 'schedule-delete',
   description:
     'Delete a recurring schedule. Shows a preview first; confirm to delete. Cancels its upcoming ' +
-    'open or locked raids (signups stay for history); past raids and their records are untouched, ' +
-    'and schedule-materialize stops creating new ones. Use schedule-update with active: false or ' +
-    'an endDate instead to stop it without losing the schedule.',
+    'open or locked raids (signups stay for history); past raids stay on the calendar, and ' +
+    'schedule-materialize stops creating new ones. Set deletePastRaids to also delete the past ' +
+    'raids themselves (and their signups) instead of keeping them for history. Use schedule-update ' +
+    'with active: false or an endDate instead to stop it without losing the schedule.',
   tier: 'leader',
   destructive: true,
-  input: z.object({ scheduleId: z.string().min(1) }),
-  handler: async ({ scheduleId }, { guildId, deps, dryRun }) => {
+  input: z.object({
+    scheduleId: z.string().min(1),
+    deletePastRaids: z.boolean().optional().default(false),
+  }),
+  handler: async ({ scheduleId, deletePastRaids }, { guildId, deps, dryRun }) => {
     const schedule = await deps.raids.getSchedule(guildId, scheduleId);
     if (!schedule) return scheduleNotFound();
-    const upcoming = (await deps.raids.listEvents(guildId, { scheduleId })).filter(isLive);
+    const all = await deps.raids.listEvents(guildId, { scheduleId });
+    const upcoming = all.filter(isLive);
+    const past = all.filter((event) => !isLive(event));
     if (dryRun) {
       return success(
-        { willDelete: schedule, raids: upcoming.length },
+        { willDelete: schedule, raids: upcoming.length, pastRaids: past.length },
         {
           reasoning: upcoming.length
             ? `Deletes ${schedule.name}; cancels ${upcoming.length} upcoming raid${upcoming.length === 1 ? '' : 's'}`
@@ -332,9 +338,21 @@ export const scheduleDelete = command({
     for (const event of upcoming) {
       await deps.raids.updateEvent(guildId, event.id, { status: 'cancelled' });
     }
+    if (deletePastRaids) {
+      for (const event of past) {
+        for (const signup of await deps.raids.listSignups(guildId, event.id)) {
+          await deps.raids.deleteSignup(guildId, signup.id);
+        }
+        await deps.raids.deleteEvent(guildId, event.id);
+      }
+    }
     await deps.raids.deleteSchedule(guildId, scheduleId);
     return success(
-      { deleted: schedule, cancelled: upcoming.length },
+      {
+        deleted: schedule,
+        cancelled: upcoming.length,
+        deletedPastRaids: deletePastRaids ? past.length : 0,
+      },
       { reasoning: `${schedule.name} deleted` },
     );
   },

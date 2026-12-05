@@ -5793,7 +5793,7 @@
     },
     {
       "name": "schedule-delete",
-      "description": "Delete a recurring schedule. Shows a preview first; confirm to delete. Cancels its upcoming open or locked raids (signups stay for history); past raids and their records are untouched, and schedule-materialize stops creating new ones. Use schedule-update with active: false or an endDate instead to stop it without losing the schedule.",
+      "description": "Delete a recurring schedule. Shows a preview first; confirm to delete. Cancels its upcoming open or locked raids (signups stay for history); past raids stay on the calendar, and schedule-materialize stops creating new ones. Set deletePastRaids to also delete the past raids themselves (and their signups) instead of keeping them for history. Use schedule-update with active: false or an endDate instead to stop it without losing the schedule.",
       "tier": "leader",
       "mutation": true,
       "destructive": true,
@@ -5804,6 +5804,10 @@
           "scheduleId": {
             "type": "string",
             "minLength": 1
+          },
+          "deletePastRaids": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [

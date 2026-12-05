@@ -79,7 +79,11 @@ const base = (who: string) => ({
   member: { user: { id: `d-${who}`, username: who }, roles: [] },
 });
 
-const slash = (who: string, sub: string, options: Record<string, string> = {}): Interaction => ({
+const slash = (
+  who: string,
+  sub: string,
+  options: Record<string, string | boolean> = {},
+): Interaction => ({
   ...base(who),
   type: InteractionType.APPLICATION_COMMAND,
   data: {
@@ -94,7 +98,10 @@ const slash = (who: string, sub: string, options: Record<string, string> = {}): 
             type: ApplicationCommandOptionType.SUB_COMMAND,
             options: Object.entries(options).map(([name, value]) => ({
               name,
-              type: ApplicationCommandOptionType.STRING,
+              type:
+                typeof value === 'boolean'
+                  ? ApplicationCommandOptionType.BOOLEAN
+                  : ApplicationCommandOptionType.STRING,
               value,
             })),
           },
@@ -453,6 +460,83 @@ describe('discord schedules (/vintage schedule)', () => {
       expect(deps.raids.events.get(event.id)?.status).toBe('cancelled');
     }
     expect(ticks).toBe(1);
+  });
+
+  it('also deletes past raids and their signups when delete_past_raids is set', async () => {
+    const existing = await deps.raids.insertSchedule({
+      guildId: GUILD,
+      name: 'MC Night',
+      instance: 'Molten Core',
+      kind: 'raid',
+      access: 'guild',
+      size: 40,
+      recurrence: { weekdays: ['mon'], time: '20:00', timeZone: 'America/New_York' },
+      durationMinutes: 180,
+      timings: { leadDays: 7, reminderHours: [72, 30], digestHours: 24, lockHours: 2 },
+      roleTargets: null,
+      lootMethodId: null,
+      notes: null,
+      active: true,
+      configVersion: 1,
+    });
+    const past = await deps.raids.insertEvent({
+      guildId: GUILD,
+      scheduleId: existing.id,
+      name: 'MC Night',
+      instance: 'Molten Core',
+      kind: 'raid',
+      access: 'guild',
+      size: 40,
+      startsAt: NOW - 7 * 24 * 3_600_000,
+      durationMinutes: 180,
+      status: 'completed',
+      roleTargets: null,
+      lootMethodId: null,
+      notes: null,
+      rosterApprovedAt: null,
+      rosterApprovedBy: null,
+      configVersion: 1,
+    });
+    await deps.raids.insertSignup({
+      guildId: GUILD,
+      eventId: past.id,
+      memberId: 'aeryn',
+      characterId: 'c1',
+      characterName: 'Aeryn',
+      class: 'warrior',
+      spec: 'protection',
+      role: 'tank',
+      alsoRoles: [],
+      status: 'accepted',
+      lateMinutes: null,
+      note: null,
+      signedUpAt: NOW - 7 * 24 * 3_600_000,
+      updatedAt: NOW - 7 * 24 * 3_600_000,
+      updatedBy: null,
+      roster: 'pending',
+      group: null,
+      queued: false,
+      promotedAt: null,
+    });
+    const { created } = (
+      await ports.run(makeCaller('leader'), 'schedule-materialize', { scheduleId: existing.id })
+    ).data as { created: RaidEvent[] };
+    expect(created.length).toBeGreaterThanOrEqual(1);
+
+    const asked = await handleScheduleInteraction(
+      slash('rook', 'delete', { schedule: existing.id, delete_past_raids: true }),
+      ports,
+    );
+    expect(dataOf(asked).content).toContain('1 past raid will be deleted too, signups and all');
+
+    const confirmed = await handleScheduleInteraction(
+      click('rook', `${SCHED_FORM_IDS.deleteConfirm}:${existing.id}:1`, dataOf(asked)),
+      ports,
+    );
+    expect(dataOf(confirmed).content).toBe('Deleted **MC Night** and 1 past raid.');
+    expect(deps.raids.schedules.has(existing.id)).toBe(false);
+    expect(deps.raids.events.has(past.id)).toBe(false);
+    expect([...deps.raids.signups.values()].some((s) => s.eventId === past.id)).toBe(false);
   });
 
   it("says a deleted schedule's gone, and keeping it on a not-found target", async () => {

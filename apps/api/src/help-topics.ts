@@ -65,6 +65,7 @@ const ALL_TOPICS: readonly HelpTopic[] = [
       '/vintage schedule pause schedule:sched-1',
       '/vintage schedule resume schedule:sched-1',
       '/vintage schedule delete schedule:sched-1',
+      '/vintage schedule delete schedule:sched-1 delete_past_raids:true',
     ],
     sitePath: '/officers/events',
   },

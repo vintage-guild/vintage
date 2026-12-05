@@ -53,9 +53,14 @@ directly. Maturity: **core**.
   occurrence (cancels it; signups stay for history; `schedule-materialize` never recreates it).
   `schedule-delete` deletes the recurring schedule itself, which `active: false` and `endDate`
   only pause or taper: it cancels every one of the schedule's own open or locked raids
-  (`isLive`), then removes the schedule row (`deps.raids.deleteSchedule`). Raids already
-  completed or cancelled, and their records, are untouched and keep the now-gone `scheduleId`
-  (same as a one-off raid's `scheduleId: null`, which every reader already handles).
+  (`isLive`), then removes the schedule row (`deps.raids.deleteSchedule`). By default, raids
+  already completed or cancelled, and their records, stay for history and keep the now-gone
+  `scheduleId` (same as a one-off raid's `scheduleId: null`, which every reader already
+  handles). `deletePastRaids: true` also hard-deletes those past raids themselves
+  (`deps.raids.deleteEvent`) and their signups (`deleteSignup`), for an officer who wants no
+  trace left; it never touches `raidRecords`/attendance or anything in loot or progress, which
+  stay keyed to the now-gone `eventId` (raids doesn't reach into another module's tables,
+  invariant 3) — a known gap if full cleanup is ever needed.
 - **One signup per member per raid.** Changing your character, or switching between accepted
   and late, keeps `signedUpAt` as a tie-breaker record. Stepping down to tentative, bench, or
   declined resets it to now. Swapping characters or declining drops the roster spot.

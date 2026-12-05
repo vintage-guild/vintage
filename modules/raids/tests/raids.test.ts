@@ -318,25 +318,76 @@ describe('raids commands', () => {
         ).toEqual([]);
       });
 
-      it('leaves past raids alone and refuses twice', async () => {
+      it('leaves past raids and their signups alone by default, and refuses twice', async () => {
         const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
         const [thursday] = (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader))
           .created;
+        await ok(
+          'signup-set',
+          { eventId: thursday!.id, characterId: 'aeryn', status: 'accepted' },
+          as('aeryn'),
+        );
         clock.advance(2 * DAY);
         await ok('raid-complete', { eventId: thursday!.id }, leader);
 
-        await previewAndConfirm(
+        const { result } = await previewAndConfirm(
           registry,
           { name: 'schedule-delete', input: { scheduleId: schedule.id }, caller: leader },
           deps,
         );
+        expect(result).toMatchObject({ success: true, data: { deletedPastRaids: 0 } });
         expect(
           (await ok<{ event: RaidEvent }>('raid-get', { eventId: thursday!.id }, leader)).event
             .status,
         ).toBe('completed');
+        expect(await ok<Signup[]>('signup-list', { eventId: thursday!.id }, leader)).toHaveLength(
+          1,
+        );
         expect(await run('schedule-delete', { scheduleId: schedule.id }, leader)).toMatchObject({
           error: { code: 'SCHEDULE_NOT_FOUND' },
         });
+      });
+
+      it('deletePastRaids also deletes the past raids and their signups', async () => {
+        const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+        const [thursday, tuesday] = (
+          await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)
+        ).created;
+        await ok(
+          'signup-set',
+          { eventId: thursday!.id, characterId: 'aeryn', status: 'accepted' },
+          as('aeryn'),
+        );
+        clock.advance(2 * DAY);
+        await ok('raid-complete', { eventId: thursday!.id }, leader);
+
+        const { preview, result } = await previewAndConfirm(
+          registry,
+          {
+            name: 'schedule-delete',
+            input: { scheduleId: schedule.id, deletePastRaids: true },
+            caller: leader,
+          },
+          deps,
+        );
+        expect(preview).toMatchObject({
+          success: true,
+          data: { preview: { raids: 1, pastRaids: 1 } },
+        });
+        expect(result).toMatchObject({
+          success: true,
+          data: { cancelled: 1, deletedPastRaids: 1 },
+        });
+
+        expect(await run('raid-get', { eventId: thursday!.id }, leader)).toMatchObject({
+          error: { code: 'RAID_NOT_FOUND' },
+        });
+        expect(await deps.raids.listSignups(G, thursday!.id)).toEqual([]);
+        // Tuesday's raid was upcoming, not past: it's cancelled, never deleted.
+        expect(
+          (await ok<{ event: RaidEvent }>('raid-get', { eventId: tuesday!.id }, leader)).event
+            .status,
+        ).toBe('cancelled');
       });
 
       it('is leader-only', async () => {

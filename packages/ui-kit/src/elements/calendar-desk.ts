@@ -82,7 +82,27 @@ type Editing =
 /** A `raid-cancel` or `schedule-delete` preview, waiting for the officer to confirm or keep it. */
 type Pending =
   | { kind: 'raid'; raid: CalendarRaid; token: string; summary: string }
-  | { kind: 'schedule'; schedule: CalendarSchedule; token: string; summary: string };
+  | {
+      kind: 'schedule';
+      schedule: CalendarSchedule;
+      raids: number;
+      pastRaids: number;
+      deletePastRaids: boolean;
+    };
+
+/** The schedule-delete confirm dialog's detail text; reacts to the past-raids checkbox. */
+function scheduleDeleteDetail(pending: Pending | null): string {
+  if (pending?.kind !== 'schedule') return '';
+  const { raids, pastRaids, deletePastRaids } = pending;
+  const cancel = raids
+    ? `${raids} upcoming raid${raids === 1 ? '' : 's'} will be cancelled; their signups stay for history.`
+    : 'It has no upcoming raids.';
+  if (!pastRaids) return `${cancel} A deleted recurring event can’t be reopened.`;
+  const past = deletePastRaids
+    ? `${pastRaids} past raid${pastRaids === 1 ? '' : 's'} will be deleted too, signups and all.`
+    : `It has ${pastRaids} past raid${pastRaids === 1 ? '' : 's'}, kept for history.`;
+  return `${cancel} ${past} A deleted recurring event can’t be reopened.`;
+}
 
 /** In an agenda row (a repeat inside a day's repeat), the desk itself. */
 const host = (c: ExecutionContext) => c.parentContext.parent as VintageCalendarDesk;
@@ -225,7 +245,20 @@ const template = html<VintageCalendarDesk>`
       html<VintageCalendarDesk>`
         <div class="confirm" role="alertdialog" aria-labelledby="cal-confirm" aria-describedby="cal-confirm-detail">
           <p id="cal-confirm"><strong>${(x) => (x.pending?.kind === 'schedule' ? 'Delete' : 'Cancel')} ${(x) => (x.pending?.kind === 'schedule' ? x.pending.schedule.name : x.pending?.raid.name)}?</strong></p>
-          <p id="cal-confirm-detail">${(x) => x.pending?.summary}</p>
+          <p id="cal-confirm-detail">${(x) => (x.pending?.kind === 'schedule' ? scheduleDeleteDetail(x.pending) : x.pending?.summary)}</p>
+          ${when(
+            (x) => x.pending?.kind === 'schedule' && x.pending.pastRaids > 0,
+            html<VintageCalendarDesk>`
+              <label class="past-raids-toggle">
+                <input
+                  type="checkbox"
+                  ?checked="${(x) => x.pending?.kind === 'schedule' && x.pending.deletePastRaids}"
+                  @change="${(x, c) => x.toggleDeletePastRaids((c.event.target as HTMLInputElement).checked)}"
+                />
+                Also delete its past raids
+              </label>
+            `,
+          )}
           <p class="actions">
             <button type="button" class="danger" ?disabled="${(x) => x.busy}" @click="${(x) => x.confirm()}">${(x) => (x.pending?.kind === 'schedule' ? 'Delete the recurring event' : `Cancel the ${kindNoun(x.pending?.kind === 'raid' ? x.pending.raid.kind : 'raid')}`)}</button>
             <button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.keep()}">Keep it</button>
@@ -553,6 +586,13 @@ const styles = css`
 
   .confirm p {
     margin: 0;
+  }
+
+  .past-raids-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    font-size: var(--font-size-sm);
   }
 
   button.danger {
@@ -987,19 +1027,40 @@ export class VintageCalendarDesk extends FASTElement {
     this.busy = true;
     try {
       if (pending.kind === 'schedule') {
+        // The past-raids checkbox can change the input after the first preview, so get a fresh
+        // token bound to the final input instead of reusing an earlier one (it won't verify).
+        const input = {
+          scheduleId: pending.schedule.id,
+          deletePastRaids: pending.deletePastRaids,
+        };
+        const fresh = await getCommandClient().run<{ confirmToken?: string }>(
+          'schedule-delete',
+          input,
+        );
+        if (!fresh.success) {
+          this.pending = null;
+          const result = toElementResult(fresh);
+          this.say('error', describeError(result));
+          return result;
+        }
         const result = toElementResult(
-          await getCommandClient().run(
-            'schedule-delete',
-            { scheduleId: pending.schedule.id },
-            { confirmToken: pending.token },
-          ),
+          await getCommandClient().run('schedule-delete', input, {
+            confirmToken: fresh.data?.confirmToken,
+          }),
         );
         this.pending = null;
         if (!result.success) {
           this.say('error', describeError(result));
           return result;
         }
-        this.say('success', `Deleted ${pending.schedule.name}`);
+        const deletedPast =
+          (result.data as { deletedPastRaids?: number } | undefined)?.deletedPastRaids ?? 0;
+        this.say(
+          'success',
+          deletedPast
+            ? `Deleted ${pending.schedule.name} and ${deletedPast} past raid${deletedPast === 1 ? '' : 's'}`
+            : `Deleted ${pending.schedule.name}`,
+        );
         this.$emit('calendar-changed');
         return result;
       }
@@ -1033,6 +1094,12 @@ export class VintageCalendarDesk extends FASTElement {
     }
     this.say('idle', `Kept ${pending.raid.name}`);
     this.reveal(pending.raid.id);
+  }
+
+  /** The pending schedule-delete dialog's "also delete its past raids" checkbox. */
+  toggleDeletePastRaids(checked: boolean): void {
+    if (this.pending?.kind !== 'schedule') return;
+    this.pending = { ...this.pending, deletePastRaids: checked };
   }
 
   @command('vintage.schedule-materialize', {
@@ -1095,15 +1162,21 @@ export class VintageCalendarDesk extends FASTElement {
     label: 'Delete a recurring event',
     description:
       'Preview deleting a recurring event; confirm to delete it. Cancels its upcoming raids; ' +
-      'past raids stay for history.',
+      'past raids stay for history unless deletePastRaids is set.',
     category: 'Officers',
     parameters: {
       type: 'object',
-      properties: { scheduleId: { type: 'string' } },
+      properties: {
+        scheduleId: { type: 'string' },
+        deletePastRaids: { type: 'boolean' },
+      },
       required: ['scheduleId'],
     },
   })
-  async deleteSchedule(scheduleId: unknown): Promise<ElementResult<unknown>> {
+  async deleteSchedule(
+    scheduleId: unknown,
+    deletePastRaids?: unknown,
+  ): Promise<ElementResult<unknown>> {
     if (typeof scheduleId !== 'string') {
       return failure({ code: 'INVALID_PARAMETERS', message: 'Give a recurring event to delete' });
     }
@@ -1112,7 +1185,7 @@ export class VintageCalendarDesk extends FASTElement {
     this.busy = true;
     try {
       const raw = await getCommandClient().run<{
-        preview?: { raids?: number };
+        preview?: { raids?: number; pastRaids?: number };
         confirmToken?: string;
       }>('schedule-delete', { scheduleId });
       const result = toElementResult(raw);
@@ -1127,16 +1200,14 @@ export class VintageCalendarDesk extends FASTElement {
         return result;
       }
       const raids = (raw.success ? raw.data?.preview?.raids : undefined) ?? 0;
+      const pastRaids = (raw.success ? raw.data?.preview?.pastRaids : undefined) ?? 0;
       this.editing = null;
       this.pending = {
         kind: 'schedule',
         schedule,
-        token,
-        summary: `${
-          raids
-            ? `${raids} upcoming raid${raids === 1 ? '' : 's'} will be cancelled; their signups stay for history.`
-            : 'It has no upcoming raids.'
-        } A deleted recurring event can’t be reopened.`,
+        raids,
+        pastRaids,
+        deletePastRaids: deletePastRaids === true,
       };
       this.say('idle', '');
       return result;

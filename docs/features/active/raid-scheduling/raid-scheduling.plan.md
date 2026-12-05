@@ -110,7 +110,7 @@ Every reply is private.
 | `schedule list` | `schedule-list` | Every schedule, paused ones marked, with its nights, time and next raid. `schedule-list` (or a raids contract helper) provides `nextStartsAt` so Discord stays thin |
 | `schedule edit [schedule]` | `schedule-update` | Autocomplete from the guild's schedules; opens straight to the filled-in preview (at `step: 2` with **Save schedule**, Edit details, Edit size and comp, Open to pugs, Cancel, and Length select) so quick tweaks don't force both modals. Sends only changed fields so unshown schedule settings (`timeZone`, `timings`, `notes`, `lootMethodId`) are preserved (Bloodfen, 2026-11-22). Changes reach raids made from now on; raids already made keep theirs |
 | `schedule pause [schedule]` and `schedule resume [schedule]` | `schedule-update` with `active` | Paused schedules make no new raids; resumed ones trigger `afterChange()` so upcoming raids materialize and post shortly |
-| `schedule delete [schedule]` | `schedule-delete` | Previews how many upcoming open/locked raids it will cancel, then a **Yes, delete it** / **Keep it** confirm, like the Manage button's Cancel event. Past raids and their records are untouched; `schedule-materialize` makes nothing for a deleted schedule |
+| `schedule delete [schedule] [delete_past_raids]` | `schedule-delete` | Previews how many upcoming open/locked raids it will cancel and how many past raids it has, then a **Yes, delete it** / **Keep it** confirm, like the Manage button's Cancel event. `delete_past_raids` (optional, off by default) also deletes those past raids and their signups instead of keeping them for history; `schedule-materialize` makes nothing for a deleted schedule either way |
 
 - **A raid per night:** a schedule can hold several weekdays, and a guild can run several
   schedules. Raid 1 on Mondays and raid 2 on Wednesdays can be two schedules (different names,
@@ -125,6 +125,13 @@ Every reply is private.
   false` and `endDate` only pause or taper a schedule. `schedule-delete` removes the schedule
   itself for good, cancelling its own upcoming open/locked raids first (signups stay for
   history) — the website's Calendar tab gets the same Delete button and confirm.
+- **Keeping past raids, by default:** deleting a schedule only ever cancels its upcoming raids;
+  past ones (already completed or cancelled) stay on the calendar for history, same as today.
+  An officer who wants a full cleanup instead can set `deletePastRaids` (`schedule-delete`'s
+  input), `delete_past_raids` (`/vintage schedule delete`'s option), or check "Also delete its
+  past raids" in the website's confirm dialog: it also deletes those past raids and their
+  signups. It never touches `raidRecords`, attendance, loot, or progress kills already recorded
+  for them — those stay, keyed to the now-gone raid, same as any other orphaned `eventId`.
 
 Copy (UI copy mode):
 
@@ -135,7 +142,7 @@ Copy (UI copy mode):
 - Paused: "Paused **Raid night**. No new raids until you resume it."
 - Resumed: "Resumed **Raid night**. Its next raids post shortly."
 - No schedules: "No schedules yet. Use `/vintage schedule create` to add one."
-- Deleted: "Deleted **Raid night**."
+- Deleted: "Deleted **Raid night**." / "Deleted **Raid night** and 3 past raids."
 
 ### 3. A short link to the site on every signup post
 
@@ -252,6 +259,7 @@ TJ decides how it behaves; Bloodfen makes the technical calls. Dated rows are de
 | 20 | A schedule's recurrence has a `startDate` (defaults to today) and an `endDate` (defaults to none, settable or clearable later via `schedule-update`), like a recurring event on a calendar; Discord's schedule commands don't expose either yet | Raid nights have a season; officers need to say when one stops without deleting the schedule | TJ, 2026-11-30 |
 | 21 | The quarters' Calendar tab calls the section **Recurring Events** (was Schedules) with a **New** button (was New schedule); the site's other schedule-related copy (empty states, status messages, the agent panel's command labels) follows. The command names, `Schedule`/`CalendarSchedule` types, and Discord's `/vintage schedule` commands keep their names | "Schedule" reads as a chore (a calendar hold), not the recurring raid night it is on the site | TJ, 2026-12-04 |
 | 22 | A new `schedule-delete` command (leader, destructive) removes a recurring schedule for good, cancelling its own upcoming open/locked raids first; `/vintage schedule delete` and a Delete button on the Calendar tab both preview the raid count before confirming | `raid-cancel` only deletes one occurrence, and `active: false`/`endDate` only pause or taper a schedule — nothing removed the schedule itself | TJ, 2026-12-04 |
+| 23 | `schedule-delete` keeps past raids for history by default (unchanged); a `deletePastRaids` input, `/vintage schedule delete`'s `delete_past_raids` option, and a checkbox in the Calendar tab's confirm dialog let an officer also delete those past raids and their signups | Deleting a schedule should only cancel it moving forward unless an officer explicitly asks for a full cleanup | TJ, 2026-12-04 |
 
 ## Open questions
 
@@ -302,5 +310,11 @@ approved seats).
   deletes the schedule row; past raids and their records keep their now-gone `scheduleId`.
   `/vintage schedule delete` (ask/confirm, like Manage's Cancel event) and a Delete button +
   confirm dialog on the quarters' Calendar tab. Job J73 extended; J24 bullet added.
+- [x] **Optionally delete past raids too** (raids, apps/api, gateway, ui-kit): `schedule-delete`'s
+  `deletePastRaids` hard-deletes the schedule's past raids and their signups instead of keeping
+  them; `/vintage schedule delete`'s `delete_past_raids` boolean option and a checkbox in the
+  Calendar tab's confirm dialog (off by default, so the existing history-preserving behavior is
+  unchanged unless an officer opts in). Never touches `raidRecords`, attendance, loot, or
+  progress (raids doesn't reach into another module's tables).
 - [ ] **Production setup (human step):** verify `VINTAGE_SITE_URL` is set in production Convex and
   run `npx convex run coordinator:backfillRaidShortCodes` once to assign codes to existing raids.

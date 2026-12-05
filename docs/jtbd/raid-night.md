@@ -143,7 +143,7 @@ site, **so I can** keep the calendar true without commands (the quarters' Calend
   comes along.
 - [ ] Rook pauses the schedule: creating raids now makes none. Resumed, its next nights appear.
 - [ ] Rook deletes a schedule for good: a confirm names how many upcoming raids it will cancel;
-  past raids and the other schedule are untouched.
+  past raids and the other schedule are untouched unless he checks "Also delete its past raids".
 - [ ] Once a raid has started, Rook marks it done; it moves under Earlier.
 - [ ] Cancel previews first ("N people have signed up"), then cancels (J08).
 - [ ] With `serverEvents` on (test server first; the bot needs Create Events, SETUP.md), each
@@ -563,6 +563,8 @@ edit, pause, resume, and delete schedules right from Discord.
 - [x] `/vintage schedule delete` previews how many upcoming raids it would cancel, then a Yes,
   delete it / Keep it confirm removes the schedule for good; materializing again makes nothing
   for it, and the other schedule is untouched.
+- [ ] `/vintage schedule delete ... delete_past_raids:true` also deletes its past raids and
+  their signups instead of keeping them for history.
 
 ### J74 · Sign up on the site from the Discord post
 **When** I see a raid in Discord and prefer answering on the site, **I (raider) want** a short link

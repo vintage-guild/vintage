@@ -44,6 +44,7 @@ export interface RaidsStore {
     eventId: string,
     patch: Partial<Omit<RaidEvent, 'id' | 'guildId'>>,
   ): Promise<RaidEvent>;
+  deleteEvent(guildId: string, eventId: string): Promise<void>;
 
   /** Sorted by first signup time. */
   listSignups(guildId: string, eventId: string): Promise<Signup[]>;

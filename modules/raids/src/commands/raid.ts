@@ -241,21 +241,12 @@ function partsUpdatePatch(
 }
 
 /**
- * A locked raid rescheduled so its new lock time is still ahead opens for signups again, and the
- * coordinator locks it at the new time. An approved roster stays approved, seats and all.
+ * A locked raid that moves opens for signups again right away (TJ, 2026-12-05), and the
+ * coordinator locks it at the new lock time. An approved roster stays approved, seats and all.
  */
-async function reopenPatch(
-  deps: RaidsDeps,
-  guildId: string,
-  event: RaidEvent,
-  startsAt: number | undefined,
-  at: number,
-): Promise<Partial<RaidEvent>> {
-  if (startsAt === undefined || event.status !== 'locked') return {};
-  const schedule = event.scheduleId
-    ? await deps.raids.getSchedule(guildId, event.scheduleId)
-    : null;
-  return locksAt({ startsAt }, timingsFor(schedule)) > at ? { status: 'open' } : {};
+function reopenPatch(event: RaidEvent, startsAt: number | undefined): Partial<RaidEvent> {
+  const moved = startsAt !== undefined && startsAt !== event.startsAt;
+  return moved && event.status === 'locked' ? { status: 'open' } : {};
 }
 
 /**
@@ -297,8 +288,8 @@ export const raidUpdate = command({
     'raid-create) changes the raids the night runs back to back, and its split; refused once the ' +
     'roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give ' +
     'at least one. Allowed while open or locked, including after start; completed and cancelled ' +
-    'raids refuse. Signups and approved seats are kept. A locked raid moved so its new lock time ' +
-    'is still ahead opens for signups again.',
+    'raids refuse. Signups and approved seats are kept. Moving a locked raid opens it for ' +
+    'signups again.',
   tier: 'leader',
   mutation: true,
   input: z
@@ -358,7 +349,7 @@ export const raidUpdate = command({
     const at = now();
     const by = caller.memberId ?? caller.discordId ?? null;
     const handTyped = raidType !== null || input.instance !== undefined || input.size !== undefined;
-    const reopen = await reopenPatch(deps, guildId, event, startsAt, at);
+    const reopen = reopenPatch(event, startsAt);
     const updated = await deps.raids.updateEvent(guildId, eventId, {
       ...raidUpdatePatch({ ...input, instance, size }),
       ...reopen,
@@ -378,7 +369,7 @@ export const raidUpdate = command({
       ? `${updated.name} now runs ${night.instance} (${sizeLabel(event.kind, night.size)}); signups kept`
       : raidUpdateReasoningWithType(event, updated, raidType, input);
     return success(updated, {
-      reasoning: reopen.status ? `${reasoning}; signups open again until the new lock` : reasoning,
+      reasoning: reopen.status ? `${reasoning}; signups open again` : reasoning,
     });
   },
 });

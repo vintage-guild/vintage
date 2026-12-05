@@ -518,7 +518,7 @@ describe('raids commands', () => {
       });
     });
 
-    it('opens a locked raid moved past its lock time, keeping an approved roster', async () => {
+    it('opens a locked raid when it moves, keeping an approved roster', async () => {
       const raid = await createRaid({ startsAt: clock.now() + 3 * HOUR });
       await ok('roster-approve', { eventId: raid.id }, leader);
       await ok('roster-lock', { eventId: raid.id }, leader);
@@ -530,17 +530,15 @@ describe('raids commands', () => {
         ),
       ).toMatchObject({ error: { code: 'RAID_CLOSED' } });
 
-      // Moved, but still inside the 2-hour lock window: it stays locked.
-      const soon = await run(
-        'raid-update',
-        { eventId: raid.id, startsAt: clock.now() + HOUR },
-        leader,
-      );
-      expect(soon).toMatchObject({ success: true, data: { status: 'locked' } });
+      // A save that keeps the same time isn't a move: it stays locked.
+      expect(
+        await run('raid-update', { eventId: raid.id, startsAt: raid.startsAt }, leader),
+      ).toMatchObject({ success: true, data: { status: 'locked' } });
 
+      // Moved, even inside the 2-hour lock window: it opens right away.
       const result = await run(
         'raid-update',
-        { eventId: raid.id, startsAt: clock.now() + 7 * DAY },
+        { eventId: raid.id, startsAt: clock.now() + HOUR },
         leader,
       );
       expect(result).toMatchObject({ success: true, data: { status: 'open' } });

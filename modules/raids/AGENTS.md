@@ -139,8 +139,8 @@ directly. Maturity: **core**.
   (`notesSchema`). Set by `raid-create`, changed by `raid-update` (`name`, `startsAt`, `notes`, `instance`,
   `size`, `roleTargets`; at least one; allowed open or locked, including after start; only
   completed or cancelled raids refuse; records `updatedAt`/`updatedBy`, which also keeps the raid
-  as it is when its schedule changes; a locked raid rescheduled so its new lock time is still
-  ahead opens again, keeping an approved roster, and the coordinator locks it at the new time),
+  as it is when its schedule changes; moving a locked raid opens it again right away (TJ,
+  2026-12-05), keeping an approved roster, and the coordinator locks it at the new lock time),
   and a schedule's `notes`
   are the default `schedule-materialize` copies to each new raid. `instance` empty is refused
   unless the kind allows it (`instanceForKind`, same rule as create); omitting it leaves the raid's

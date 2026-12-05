@@ -45,7 +45,7 @@ import {
   type Unsubscribe,
   watchCommand,
 } from '@vintage/ui-kit';
-import { formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
+import { formatDateTime, formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
 import { markCurrentLink } from '../nav';
 import {
   type OfficerSection,
@@ -110,6 +110,9 @@ type PollRow = Omit<PollsDeskPoll, 'results'> & { results: PollsDeskResults | nu
 interface RaidRow {
   event: RaidEvent;
   counts?: Record<'accepted' | 'late' | 'tentative' | 'bench' | 'declined', number>;
+  /** Whether Vintage has posted its signup on Discord, and when it will (null: a one-off). */
+  posted?: boolean;
+  postsAt?: number | null;
 }
 
 /** How far back and ahead the Calendar tab reads: last month, and every raid recurring events make. */
@@ -457,6 +460,7 @@ const template = html<Page>`
               :buffs="${(x) => x.buffs}"
               :professions="${(x) => x.professions}"
               :waiting="${(x) => x.waitingRows}"
+              posts-label="${(x) => x.postsLabel}"
               :recentRaids="${(x) => x.recentRaids}"
               ?loading="${(x) => !x.loaded}"
               @tonight-changed="${(x) => x.onTonightChanged()}"
@@ -827,6 +831,13 @@ export class Page extends FASTElement {
       if (c.isMain) byMember[c.memberId] = { characterId: c.id, class: c.class, role: c.role };
     }
     this.mainCharacters = byMember;
+  }
+
+  /** When Vintage posts the picked raid's signup on Discord, or empty once it's posted. */
+  @volatile
+  get postsLabel(): string {
+    const row = this.raids.find((r) => r.event.id === this.selectedId);
+    return row?.posted === false && row.postsAt ? formatDateTime(row.postsAt) : '';
   }
 
   /** Who hasn't answered, joined with their main character's class and role for the waiting card. */

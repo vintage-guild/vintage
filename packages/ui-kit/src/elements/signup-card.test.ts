@@ -32,15 +32,15 @@ describe('vintage-signup-card', () => {
     const el = await mount<VintageSignupCard>(
       '<vintage-signup-card event-id="e1" event-title="Launch night" starts-at="2026-11-05T01:00:00Z" status="tentative" character-id="c1" character-label="Bloodfen · Protection"></vintage-signup-card>',
     );
-    el.counts = { ...EMPTY_COUNTS, accepted: 27, tentative: 4, tank: 4, healer: 7, dps: 16 };
+    el.counts = { ...EMPTY_COUNTS, accepted: 27, tentative: 4, declined: 3 };
     await settle();
     const text = shadowText(el);
     expect(text).toContain('Launch night');
     expect(text).toContain('27 Going');
-    expect(text).toContain('4 Tanks');
+    expect(text).toContain('3 Absent');
     expect(
       [...el.shadowRoot!.querySelectorAll('.counts span')].map((s) => s.textContent?.trim()),
-    ).toEqual(['Going', 'Tanks', 'Healers', 'DPS', 'Tentative']);
+    ).toEqual(['Going', 'Late', 'Tentative', 'Standby', 'Absent']);
     expect(text).toContain('as Bloodfen · Protection');
     expect(el.shadowRoot!.querySelector('time')?.getAttribute('datetime')).toBe(
       '2026-11-05T01:00:00Z',

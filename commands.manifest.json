@@ -3925,7 +3925,7 @@
     },
     {
       "name": "raid-list",
-      "description": "Raids in a time window, soonest first, with signup counts, your own answer (and the character and late minutes), whether an absence of yours covers it, and when signups lock. Defaults to open and locked raids in the next 14 days. Friends see open raids only.",
+      "description": "Raids in a time window, soonest first, with signup counts, your own answer (and the character and late minutes), whether an absence of yours covers it, when signups lock, and whether its signup is posted on Discord (posted, postsAt: a recurring raid leadDays before it starts, a one-off at once with postsAt null). Defaults to open and locked raids in the next 14 days. Friends see open raids only.",
       "tier": "friend",
       "mutation": false,
       "destructive": false,

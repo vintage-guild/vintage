@@ -61,17 +61,21 @@ export const playersLabel = (e: RaidEvent) => {
   return kindOf(e) === 'raid' ? size : `${size} · ${KIND_LABELS[kindOf(e)]}`;
 };
 
-/** The signup card's counts: the answers, plus who's going by role and how many wait in line. */
+/**
+ * The signup card's counts: each answer, from `raid-list` or `raid-get`, which every member can
+ * read, plus the legacy queue from the signup list when it can be read.
+ */
 export function signupCounts(
   counts: RaidRosterCounts,
   rows: readonly (Signup & { queued?: boolean })[],
 ): SignupCounts {
-  const going = rows.filter((s) => (s.status === 'accepted' || s.status === 'late') && !s.queued);
+  const { accepted, late, tentative, bench, declined } = counts;
   return {
-    ...counts,
-    tank: going.filter((s) => s.role === 'tank').length,
-    healer: going.filter((s) => s.role === 'healer').length,
-    dps: going.filter((s) => s.role === 'melee' || s.role === 'ranged').length,
+    accepted,
+    late,
+    tentative,
+    bench,
+    declined,
     queued: rows.filter((s) => s.queued).length,
   };
 }

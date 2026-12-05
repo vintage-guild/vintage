@@ -229,6 +229,29 @@ describe('raids commands', () => {
       ).toEqual([]);
     });
 
+    it('says which signups Vintage has posted: a recurring raid from leadDays out, a one-off at once', async () => {
+      await ok<Schedule>('schedule-create', { ...tueThu, leadDays: 3 }, leader);
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      const oneOff = await createRaid({ startsAt: clock.now() + 30 * DAY });
+      const list = await ok<{ event: RaidEvent; posted: boolean; postsAt: number | null }[]>(
+        'raid-list',
+        { to: clock.now() + 31 * DAY },
+        as('aeryn', 'member'),
+      );
+      const row = (id: string | undefined) => list.find((r) => r.event.id === id);
+      const soon = created.find((e) => e.startsAt < clock.now() + 3 * DAY);
+      const later = created.find((e) => e.startsAt > clock.now() + 3 * DAY);
+      expect(row(soon?.id)).toMatchObject({
+        posted: true,
+        postsAt: (soon?.startsAt ?? 0) - 3 * DAY,
+      });
+      expect(row(later?.id)).toMatchObject({
+        posted: false,
+        postsAt: (later?.startsAt ?? 0) - 3 * DAY,
+      });
+      expect(row(oneOff.id)).toMatchObject({ posted: true, postsAt: null });
+    });
+
     it("says when signups lock: the schedule's lock hours, or two hours before a one-off", async () => {
       await ok<Schedule>('schedule-create', { ...tueThu, lockHours: 6 }, leader);
       const [scheduled] = (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader))

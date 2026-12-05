@@ -127,7 +127,9 @@ directly. Maturity: **core**.
   `bench`; only `roster` and `group` change.
 - **When signups lock** (`domain/timings.ts`): `locksAt` = start minus the schedule's
   `lockHours`, or `DEFAULT_TIMINGS` for a one-off, the same rule the coordinator's tick source
-  uses. `raid-list` rows and `raid-get` carry it.
+  uses. `raid-list` rows and `raid-get` carry it. `raid-list` rows also carry `postsAt`
+  (`domain/timings.ts`: `leadDays` before a recurring raid, null for a one-off) and `posted`
+  (`onDiscord`), so the website lists the same raids the bot has posted.
 - **Short site links** (`domain/short-code.ts`): every new raid gets a 6-character lowercase
   `shortCode` from the unambiguous alphabet `23456789abcdefghjkmnpqrstuvwxyz` (no `0/o/1/l/i`),
   unique per guild with collision retry on insert (`by_guild_short_code` index; optional in Convex

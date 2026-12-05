@@ -12,3 +12,14 @@ export function timingsFor(schedule: Schedule | null): ScheduleTimings {
 export function locksAt(event: Pick<RaidEvent, 'startsAt'>, timings: ScheduleTimings): number {
   return event.startsAt - timings.lockHours * HOUR_MS;
 }
+
+/**
+ * When the coordinator posts a raid's signup on Discord: a recurring event's raid `leadDays`
+ * before it starts, the same rule as `onDiscord`. Null for a one-off, which is posted at once.
+ */
+export function postsAt(
+  event: Pick<RaidEvent, 'scheduleId' | 'startsAt'>,
+  timings: ScheduleTimings,
+): number | null {
+  return event.scheduleId ? event.startsAt - timings.leadDays * 24 * HOUR_MS : null;
+}

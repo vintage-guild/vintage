@@ -61,8 +61,11 @@ directly. Maturity: **core**.
   `endDate` are guild-clock `YYYY-MM-DD`, inclusive; `occurrences()` skips any day outside them.
   Both are optional (absent or null reads as unbounded, for rows from before this existed).
   `schedule-create` defaults `startDate` to today in the schedule's own zone and `endDate` to
-  `null`; `schedule-update` can change either, and `endDate: null` reopens an ended series. Only
-  materializing looks at the bounds — raids already made keep their status either way.
+  `null`; `schedule-update` can change either, and `endDate: null` reopens an ended series. Raids
+  nobody has seen yet outside new dates are removed with the rest of the unseen ones. A raid
+  people can see (posted, signed up for, or edited) is never left running outside them:
+  `schedule-update` refuses new dates that would (`RAIDS_OUTSIDE_DATES`, naming them) unless
+  `cancelOutside: true`, which cancels them with signups kept, and the calendar asks first.
 - **Deleting a schedule vs. one raid** (leader, destructive): `raid-cancel` deletes a single
   occurrence (cancels it; signups stay for history; `schedule-materialize` never recreates it).
   `schedule-delete` deletes the recurring schedule itself, which `endDate` only tapers: it cancels every one of the schedule's own open or locked raids

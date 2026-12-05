@@ -5998,7 +5998,7 @@
     },
     {
       "name": "schedule-update",
-      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts sets several raids each night instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids not yet posted to Discord (more than the old leadDays ahead) are made again from the new schedule, unless they have signups or a leader edited them; raids already posted keep their time, size, comp, and notes; use raid-update for those.",
+      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts sets several raids each night instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids not yet posted to Discord (more than the old leadDays ahead) are made again from the new schedule, unless they have signups or a leader edited them; raids already posted keep their time, size, comp, and notes; use raid-update for those. A new startDate or endDate that leaves open or locked raids outside the dates (posted, signed up for, or edited) is refused with RAIDS_OUTSIDE_DATES naming them, unless cancelOutside is true, which cancels them (signups stay for history).",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -6239,6 +6239,9 @@
                 "raidTypeId"
               ]
             }
+          },
+          "cancelOutside": {
+            "type": "boolean"
           }
         },
         "required": [

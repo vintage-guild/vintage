@@ -106,7 +106,9 @@ type Pending =
       raids: number;
       pastRaids: number;
       deletePastRaids: boolean;
-    };
+    }
+  /** A `schedule-update` whose new dates would leave raids behind (`RAIDS_OUTSIDE_DATES`). */
+  | { kind: 'dates'; submit: CalendarFormSubmit; summary: string };
 
 /** The schedule-delete confirm dialog's detail text; reacts to the past-raids checkbox. */
 function scheduleDeleteDetail(pending: Pending | null): string {
@@ -125,15 +127,17 @@ function scheduleDeleteDetail(pending: Pending | null): string {
 /** The confirm dialog's question: "Cancel Raid night?", "Delete Raid night?". */
 function confirmTitle(pending: Pending | null): string {
   if (!pending) return '';
+  if (pending.kind === 'dates') return 'Cancel the raids outside the new dates?';
   if (pending.kind === 'schedule') return `Delete ${pending.schedule.name}?`;
   return `${pending.action === 'delete' ? 'Delete' : 'Cancel'} ${pending.raid.name}?`;
 }
 
 /** The confirm dialog's danger button: "Cancel the raid", "Delete the dungeon". */
 function confirmLabel(pending: Pending | null): string {
+  if (pending?.kind === 'dates') return 'Cancel them and save';
   if (pending?.kind === 'schedule') return 'Delete the recurring event';
-  const noun = kindNoun(pending?.raid.kind ?? 'raid');
-  return `${pending?.action === 'delete' ? 'Delete' : 'Cancel'} the ${noun}`;
+  const noun = kindNoun(pending?.kind === 'raid' ? pending.raid.kind : 'raid');
+  return `${pending?.kind === 'raid' && pending.action === 'delete' ? 'Delete' : 'Cancel'} the ${noun}`;
 }
 
 /** In an agenda row (a repeat inside a day's repeat), the desk itself. */
@@ -926,6 +930,18 @@ export class VintageCalendarDesk extends FASTElement {
         : undefined,
     );
     if (result.success) this.editing = null;
+    else if (submit.command === 'schedule-update' && result.error.code === 'RAIDS_OUTSIDE_DATES') {
+      // Ask before cancelling raids people can see; the form stays open behind the question.
+      this.pending = {
+        kind: 'dates',
+        submit,
+        summary: `${result.error.message}. Their signups stay for history.`,
+      };
+      this.say('idle', '');
+      Updates.enqueue(() =>
+        this.shadowRoot?.querySelector<HTMLButtonElement>('.confirm button.danger')?.focus(),
+      );
+    }
     return result;
   }
 
@@ -1117,6 +1133,11 @@ export class VintageCalendarDesk extends FASTElement {
   async confirm(): Promise<ElementResult<unknown>> {
     const pending = this.pending;
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'Nothing waiting' });
+    if (pending.kind === 'dates') {
+      this.pending = null;
+      const { submit } = pending;
+      return this.save({ ...submit, input: { ...submit.input, cancelOutside: true } });
+    }
     this.busy = true;
     try {
       if (pending.kind === 'schedule') return await this.confirmScheduleDelete(pending);
@@ -1185,6 +1206,10 @@ export class VintageCalendarDesk extends FASTElement {
     const pending = this.pending;
     this.pending = null;
     if (!pending) return;
+    if (pending.kind === 'dates') {
+      this.say('idle', 'Nothing saved. Those raids are still on');
+      return;
+    }
     if (pending.kind === 'schedule') {
       this.say('idle', `Kept ${pending.schedule.name}`);
       return;

@@ -308,15 +308,19 @@ export const scheduleUpdate = command({
     'endDate (inclusive) stops it making new raids after that date, or send null to make it run ' +
     'indefinitely again. Raids not yet posted to Discord (more than the old leadDays ahead) are ' +
     'made again from the new schedule, unless they have signups or a leader edited them; raids ' +
-    'already posted keep their time, size, comp, and notes; use raid-update for those.',
+    'already posted keep their time, size, comp, and notes; use raid-update for those. A new ' +
+    'startDate or endDate that leaves open or locked raids outside the dates (posted, signed up ' +
+    'for, or edited) is refused with RAIDS_OUTSIDE_DATES naming them, unless cancelOutside is ' +
+    'true, which cancels them (signups stay for history).',
   tier: 'leader',
   mutation: true,
   input: z.object({
     scheduleId: z.string().min(1),
     ...z.object(scheduleFields).partial().shape,
+    cancelOutside: z.boolean().optional(),
   }),
   handler: async (
-    { scheduleId, raidTypeId, parts: partsInput, ...input },
+    { scheduleId, raidTypeId, parts: partsInput, cancelOutside, ...input },
     { guildId, deps, now },
   ) => {
     const current = await deps.raids.getSchedule(guildId, scheduleId);
@@ -344,6 +348,10 @@ export const scheduleUpdate = command({
     );
     if (invalid) return invalid;
 
+    // New dates that leave raids people can already see outside them: cancel those, or ask first.
+    const outside = await raidsOutsideDates(deps, guildId, current, input, endDate, now());
+    if (outside.length && !cancelOutside) return outsideDates(current, outside);
+
     const patch = buildSchedulePatch(current, {
       ...input,
       ...(raidType
@@ -354,17 +362,75 @@ export const scheduleUpdate = command({
       }),
     });
     const updated = await deps.raids.updateSchedule(guildId, scheduleId, patch);
+    for (const event of outside) {
+      await deps.raids.updateEvent(guildId, event.id, { status: 'cancelled', cancelledAt: now() });
+    }
     const redone = await redoUnseen(deps, guildId, current, updated, now());
-    return success(updated, { reasoning: updateReasoning(updated, redone) });
+    return success(
+      { ...updated, cancelled: outside.length },
+      { reasoning: updateReasoning(updated, redone, outside.length) },
+    );
   },
 });
 
-/** "Raid night is now version 3; 12 raids not yet posted made again". */
-function updateReasoning(updated: Schedule, redone: number): string {
-  const version = `${updated.name} is now version ${updated.configVersion}`;
-  if (!redone) return version;
-  const raids = `${redone} raid${redone === 1 ? '' : 's'}`;
-  return `${version}; ${raids} not yet posted made again`;
+/** "Raid night is now version 3; 12 raids not yet posted made again; 2 raids cancelled". */
+function updateReasoning(updated: Schedule, redone: number, cancelled: number): string {
+  const plural = (n: number) => `${n} raid${n === 1 ? '' : 's'}`;
+  return [
+    `${updated.name} is now version ${updated.configVersion}`,
+    redone ? `${plural(redone)} not yet posted made again` : '',
+    cancelled ? `${plural(cancelled)} outside its dates cancelled` : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
+/**
+ * When an update changes the start or end date: the schedule's open or locked raids still to
+ * start whose night falls outside the new dates, leaving out the ones nobody has seen yet (the
+ * update removes those anyway). Empty when neither date changes.
+ */
+async function raidsOutsideDates(
+  deps: RaidsDeps,
+  guildId: string,
+  schedule: Schedule,
+  input: { startDate?: string; endDate?: string | null },
+  endDate: string | null,
+  at: number,
+): Promise<RaidEvent[]> {
+  if (input.startDate === undefined && input.endDate === undefined) return [];
+  const startDate = input.startDate ?? schedule.recurrence.startDate ?? null;
+  const zone = schedule.recurrence.timeZone;
+  const unseen = new Set((await unseenRaids(deps, guildId, schedule, at)).map((e) => e.id));
+  const live = await deps.raids.listEvents(guildId, {
+    scheduleId: schedule.id,
+    from: at,
+    statuses: ['open', 'locked'],
+  });
+  return live.filter((event) => {
+    if (unseen.has(event.id)) return false;
+    const date = localDateOf(event.startsAt, zone);
+    return (startDate !== null && date < startDate) || (endDate !== null && date > endDate);
+  });
+}
+
+/** RAIDS_OUTSIDE_DATES: the raids new dates would leave behind, by name and date. */
+function outsideDates(schedule: Schedule, raids: RaidEvent[]) {
+  const zone = schedule.recurrence.timeZone;
+  const named = raids
+    .slice(0, 5)
+    .map((event) => `${event.name} on ${localDateOf(event.startsAt, zone)}`)
+    .join(', ');
+  const more = raids.length > 5 ? ` and ${raids.length - 5} more` : '';
+  const n = raids.length;
+  return error(
+    'RAIDS_OUTSIDE_DATES',
+    `${n} raid${n === 1 ? '' : 's'} of ${schedule.name} already posted or signed up for would fall outside the new dates: ${named}${more}`,
+    {
+      suggestion:
+        'Send cancelOutside: true to cancel them (signups stay for history), or pick dates that keep them',
+    },
+  );
 }
 
 /** Deletes past raids and their signups, for schedule-delete's `deletePastRaids`. */

@@ -300,6 +300,56 @@ describe('raids commands', () => {
       expect(listed.map((s) => [s.id, s.nextStartsAt])).toEqual([[schedule.id, null]]);
     });
 
+    it('asks before an end date leaves posted or signed-up raids behind, then cancels them', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      await ok('schedule-materialize', {}, leader);
+      const raids = await deps.raids.listEvents(G, { scheduleId: schedule.id });
+      const night = (e: RaidEvent) => localDateOf(e.startsAt, 'America/New_York');
+      // Tue 10 Nov is inside lead days (posted); Tue 24 Nov gets a signup; Thu 26 Nov is unseen.
+      const posted = raids.find((e) => night(e) === '2026-11-10')!;
+      const signedUp = raids.find((e) => night(e) === '2026-11-24')!;
+      const unseen = raids.find((e) => night(e) === '2026-11-26')!;
+      await ok(
+        'signup-set',
+        { eventId: signedUp.id, characterId: 'aeryn', status: 'accepted' },
+        as('aeryn'),
+      );
+
+      const refused = await run(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: '2026-11-05' },
+        leader,
+      );
+      expect(refused.success).toBe(false);
+      expect(refused.error?.code).toBe('RAIDS_OUTSIDE_DATES');
+      expect(refused.error?.message).toContain('2 raids');
+      expect(refused.error?.message).toContain('MC nights on 2026-11-10');
+      expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.endDate).toBeNull();
+
+      const saved = await ok<Schedule & { cancelled: number }>(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: '2026-11-05', cancelOutside: true },
+        leader,
+      );
+      expect(saved.cancelled).toBe(2);
+      expect((await deps.raids.getEvent(G, posted.id))?.status).toBe('cancelled');
+      expect((await deps.raids.getEvent(G, signedUp.id))?.status).toBe('cancelled');
+      expect(await deps.raids.listSignups(G, signedUp.id)).toHaveLength(1);
+      expect(await deps.raids.getEvent(G, unseen.id)).toBeNull();
+    });
+
+    it('lets dates change without asking when no raid people can see falls outside them', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      await ok('schedule-materialize', {}, leader);
+      // Ends after the posted raids; every raid it leaves out is still unseen.
+      const saved = await ok<Schedule & { cancelled: number }>(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: '2026-11-12' },
+        leader,
+      );
+      expect(saved.cancelled).toBe(0);
+    });
+
     it('ignores the old active input on schedule-update', async () => {
       const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
       await ok('schedule-update', { scheduleId: schedule.id, active: false, notes: 'x' }, leader);

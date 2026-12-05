@@ -2,7 +2,15 @@
   "$schema": "https://turbo.build/schema.json",
   "cacheDir": ".turbo/cache",
   "globalDependencies": ["tsconfig.base.json"],
-  "globalPassThroughEnv": ["CI", "NODE_ENV", "CONVEX_DEPLOYMENT", "CONVEX_AGENT_MODE"],
+  "globalPassThroughEnv": [
+    "CI",
+    "NODE_ENV",
+    "CONVEX_DEPLOYMENT",
+    "CONVEX_AGENT_MODE",
+    "BLIZZARD_CLIENT_ID",
+    "BLIZZARD_CLIENT_SECRET",
+    "BLIZZARD_REGION"
+  ],
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".vercel/output/**"] },
     "dev": { "cache": false, "persistent": true },

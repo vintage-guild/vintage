@@ -28,3 +28,4 @@ when they affect every contributor, in the Decisions table in [AGENTS.md](../../
 | Signup improvements: card layout, Standby, late minutes, change alerts, other roles | active | [signup-improvements](active/signup-improvements/signup-improvements.plan.md) |
 | Raid scheduling: edit a raid's comp and size, schedules from Discord, short site links | active | [raid-scheduling](active/raid-scheduling/raid-scheduling.plan.md) |
 | Raid types: convert or split an event on the roster board (#418) | active | [raid-types](active/raid-types/raid-types.plan.md) |
+| Dungeon loot matching: find guildmates who need loot from the same place (#420) | active | [dungeon-loot-matching](active/dungeon-loot-matching/dungeon-loot-matching.plan.md) |

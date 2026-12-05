@@ -786,7 +786,7 @@ const scheduleTemplate = html<VintageScheduleForm>`
             @input="${(x, c) => x.set('digestHours', Number((c.event.target as HTMLInputElement).value))}" />
         </div>
       </div>
-      <small>Vintage posts the signup that many days ahead, reminds anyone who hasn't answered at each reminder, sends the leads the roster, and locks signups before the pull.</small>
+      <small>Vintage posts the signup that many days ahead, reminds anyone who hasn't answered at each reminder, and sends the leads the roster before it's due.</small>
     </fieldset>
 
     ${notesField('Each new raid copies these; change one raid from the agenda. A blank line starts a new paragraph.')}

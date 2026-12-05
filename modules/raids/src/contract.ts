@@ -205,8 +205,6 @@ export interface Schedule {
   lootMethodId: string | null;
   /** Default notes each new raid copies when it is created; null for none. */
   notes: string | null;
-  /** Inactive schedules create no new events. */
-  active: boolean;
   /** Bumped on every update; events record the version they were created from. */
   configVersion: number;
   /**

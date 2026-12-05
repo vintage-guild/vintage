@@ -124,6 +124,12 @@ const template = html<VintageArmoryCard>`
             html<VintageArmoryCard>`<span class="verified" part="verified" title="Battle.net confirmed this is yours"
               >Verified</span
             >`,
+            html<VintageArmoryCard>`<span
+              class="unverified"
+              part="unverified"
+              title="Battle.net hasn't confirmed this character is yours. Connect Battle.net to verify it."
+              >Unverified</span
+            >`,
           )}
         </h3>
         <p class="line">${(x) => x.summary}</p>
@@ -144,6 +150,8 @@ const template = html<VintageArmoryCard>`
         registered as a ${(x) => titleCase(x.character?.class ?? '')}. Check the name.
       </p>`,
     )}
+
+    <slot name="raid"></slot>
 
     ${when(
       (x) => x.state === 'found' && (x.entry?.equipment.length ?? 0) > 0,
@@ -263,6 +271,18 @@ const styles = css`
     font-weight: var(--font-weight-medium);
     color: var(--color-feedback-success);
     border: var(--border-width-thin) solid var(--color-feedback-success);
+    vertical-align: middle;
+  }
+
+  .unverified {
+    margin-left: var(--space-xs);
+    padding: 0.05rem 0.4rem;
+    border-radius: 1rem;
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-secondary);
+    border: var(--border-width-thin) dashed var(--color-border-strong);
     vertical-align: middle;
   }
 
@@ -463,7 +483,8 @@ const styles = css`
  * Unlink (`armory-unlink`: the server's preview, then confirm). Unlinked, it offers to find the
  * character (`armory-link`), asking for a surname only when the registered name has none. Feed
  * it the character and its `armory-list` entry; it emits `armory-changed` after a change so the
- * page re-reads (a fetch lands a few seconds later).
+ * page re-reads (a fetch lands a few seconds later). The `raid` slot takes the character's
+ * raid setup (`vintage-raid-setup`), so one card holds what the armory says and how they raid.
  *
  * @tagname vintage-armory-card
  * @summary A character's armory card: level, item level, gear, and link controls.
@@ -471,6 +492,7 @@ const styles = css`
  * @csspart card - The whole card.
  * @csspart avatar - The armory portrait, or the initial without one.
  * @csspart verified - The "Verified" badge, shown once Battle.net sign-in confirms the link.
+ * @csspart unverified - The "Unverified" badge: added by hand, or not confirmed by Battle.net.
  * @csspart item-level - The equipped item level figure.
  * @csspart note - What the armory said last, or what to do.
  * @csspart mismatch - The armory's class differs from the registered one.
@@ -479,6 +501,7 @@ const styles = css`
  * @csspart controls - Refresh and Unlink.
  * @csspart confirm - An unlink waiting for confirmation.
  * @csspart status - What just happened.
+ * @slot raid - The character's raid setup: main, raid spec, role, and other roles.
  */
 export class VintageArmoryCard extends FASTElement {
   @observable character: ArmoryCardCharacter | null = null;

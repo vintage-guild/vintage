@@ -40,7 +40,6 @@ const schedule: Schedule = {
   roleTargets: null,
   lootMethodId: null,
   notes: null,
-  active: true,
   configVersion: 3,
 };
 

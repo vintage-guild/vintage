@@ -142,7 +142,7 @@ function absenceErrorText(result: CommandResult<unknown>): string {
 }
 
 async function absenceZone(ports: AbsencePorts, caller: Caller): Promise<string> {
-  const res = await ports.run(caller, 'schedule-list', { includeInactive: true });
+  const res = await ports.run(caller, 'schedule-list', {});
   const list = res.success && Array.isArray(res.data) ? (res.data as Schedule[]) : [];
   return list.length ? resolveGuildClock(list).zone : FALLBACK_TIME_ZONE;
 }

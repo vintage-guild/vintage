@@ -52,7 +52,6 @@ const SCHEDULE: CalendarSchedule = {
   durationMinutes: 180,
   timings: { leadDays: 7, reminderHours: [72, 24], lockHours: 2 },
   notes: null,
-  active: true,
 };
 
 const raid = (over: Partial<CalendarRaid> = {}): CalendarRaid => ({
@@ -94,6 +93,66 @@ const text = (e: Element | null | undefined) => (e?.textContent ?? '').replace(/
 const $$ = (el: Element, s: string) => [...(el.shadowRoot?.querySelectorAll(s) ?? [])];
 const button = (el: Element, label: string) =>
   $$(el, 'button').find((b) => b.textContent?.trim() === label) as HTMLButtonElement | undefined;
+
+describe('vintage-calendar-desk end dates', () => {
+  it('asks before new dates cancel raids people can see, then saves with cancelOutside', async () => {
+    const client = useClient((_name, input) =>
+      (input as { cancelOutside?: boolean }).cancelOutside
+        ? { success: true, data: { ...SCHEDULE, cancelled: 1 } }
+        : {
+            success: false,
+            error: {
+              code: 'RAIDS_OUTSIDE_DATES',
+              message:
+                '1 raid of Raid night already posted or signed up for would fall outside the new dates: Raid night on 2026-11-11',
+              suggestion: 'Send cancelOutside: true to cancel them',
+            },
+          },
+    );
+    const el = await desk();
+    el.openSchedule(SCHEDULE);
+    const submit = {
+      command: 'schedule-update' as const,
+      input: { scheduleId: 's1', endDate: '2026-11-05' },
+    };
+    const first = await el.save(submit);
+    await settle();
+    expect(first.success).toBe(false);
+    expect(text($(el, '.confirm'))).toBe(
+      'Cancel the raids outside the new dates? 1 raid of Raid night already posted or signed up for would fall outside the new dates: Raid night on 2026-11-11. Their signups stay for history. Cancel them and save Keep it',
+    );
+    expect(el.editing?.kind).toBe('schedule');
+
+    button(el, 'Cancel them and save')?.click();
+    await settle();
+    await settle();
+    expect(client.run).toHaveBeenLastCalledWith('schedule-update', {
+      scheduleId: 's1',
+      endDate: '2026-11-05',
+      cancelOutside: true,
+    });
+    expect(el.pending).toBeNull();
+    expect(el.editing).toBeNull();
+  });
+
+  it('saves nothing when the officer keeps the raids', async () => {
+    const client = useClient(() => ({
+      success: false,
+      error: { code: 'RAIDS_OUTSIDE_DATES', message: '1 raid would fall outside the new dates' },
+    }));
+    const el = await desk();
+    await el.save({
+      command: 'schedule-update',
+      input: { scheduleId: 's1', endDate: '2026-11-05' },
+    });
+    await settle();
+    button(el, 'Keep it')?.click();
+    await settle();
+    expect(el.pending).toBeNull();
+    expect(client.run).toHaveBeenCalledTimes(1);
+    expect(text($(el, '.status'))).toBe('Nothing saved. Those raids are still on');
+  });
+});
 
 describe('vintage-calendar-desk agenda', () => {
   it('lists raids by day with their counts and where they come from', async () => {
@@ -502,21 +561,6 @@ describe('vintage-calendar-desk actions', () => {
     await el.save({ command: 'schedule-create', input: { name: 'Raid night' } });
     await settle();
     expect(text($(el, '.status'))).toBe('Recurring event added. Its raids show here 90 days ahead');
-  });
-
-  it('opens raids on resume but not on pause', async () => {
-    const client = useClient((name) =>
-      name === 'schedule-update'
-        ? { success: true, data: {} }
-        : { success: true, data: { created: [{}, {}] } },
-    );
-    const el = await desk();
-    await el.setActive('s1', false);
-    expect(client.run).toHaveBeenCalledTimes(1);
-    await el.setActive('s1', true);
-    expect(client.run).toHaveBeenLastCalledWith('schedule-materialize', { scheduleId: 's1' });
-    await settle();
-    expect(text($(el, '.status'))).toBe('Raid night resumed with 2 raids on the calendar');
   });
 
   it('shows the server’s refusal with what to do', async () => {

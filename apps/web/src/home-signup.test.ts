@@ -110,6 +110,44 @@ describe('the home signup card', () => {
     expect(page.mySignup?.rolePicked).toBe(false);
   });
 
+  it('lists only raids whose signup Vintage has posted, as Discord does', async () => {
+    const later = { ...event, id: 'r2', startsAt: event.startsAt + 7 * 86_400_000 };
+    const farOut = { ...event, id: 'r3', startsAt: event.startsAt + 30 * 86_400_000 };
+    const counts = { accepted: 0, late: 0, tentative: 0, bench: 0, declined: 0 };
+    client((name) =>
+      name === 'raid-list'
+        ? {
+            success: true,
+            data: [
+              { event, counts, myStatus: null, posted: true },
+              { event: later, counts, myStatus: null, posted: false },
+              { event: farOut, counts, myStatus: null, posted: true },
+            ],
+          }
+        : reader(name),
+    );
+    setSession({ memberId: 'm1', tier: 'raider', rank: 'raider' } as never);
+    const page = document.createElement('vintage-home-page') as HomePage & {
+      raids: { event: RaidEvent }[];
+      raidsNote: string;
+    };
+    await page.loadRaids();
+    expect(page.raids.map((r) => r.event.id)).toEqual(['r1', 'r3']);
+    expect(page.raidsNote).toBe('2 raids posted');
+  });
+
+  it('counts down in days, then hours under a day, then minutes', async () => {
+    const { countdown } = await import('./dates');
+    const now = Date.UTC(2026, 11, 9, 15);
+    const hour = 3_600_000;
+    expect(countdown(now + 47 * hour, now)).toEqual({ value: '2', unit: 'days' });
+    expect(countdown(now + 25 * hour, now)).toEqual({ value: '1', unit: 'day' });
+    expect(countdown(now + 10 * hour + 59 * 60_000, now)).toEqual({ value: '10', unit: 'hours' });
+    expect(countdown(now + hour, now)).toEqual({ value: '1', unit: 'hour' });
+    expect(countdown(now + 45 * 60_000, now)).toEqual({ value: '45', unit: 'min' });
+    expect(countdown(now + 10_000, now)).toEqual({ value: '1', unit: 'min' });
+  });
+
   it('asks for no guess when the viewer cannot sign up', async () => {
     const reads = client(reader);
     setSession({ memberId: 'm9', tier: 'member', rank: 'member' } as never);
@@ -206,21 +244,21 @@ describe('the home signup card on raid day', () => {
     });
     setSession({ memberId: 'm1', tier: 'raider', rank: 'raider' } as never);
     const page = document.createElement('vintage-home-page') as HomePage & {
-      nextCounts: { accepted: number; dps: number };
+      nextCounts: { accepted: number; tentative: number };
     };
     document.body.append(page);
     try {
       await new Promise((r) => setTimeout(r, 20));
       expect(page.nextCounts.accepted).toBe(2);
-      expect(page.nextCounts.dps).toBe(0);
+      expect(page.nextCounts.tentative).toBe(0);
 
-      // Another raider signs up as melee DPS: live updates push through without calling loadRaids().
+      // Two more answer, one going and one tentative: live updates push through without loadRaids().
       watchers.get('raid-list')?.({
         success: true,
         data: [
           {
             event,
-            counts: { accepted: 3, late: 0, tentative: 0, bench: 0, declined: 0 },
+            counts: { accepted: 3, late: 0, tentative: 1, bench: 0, declined: 0 },
             myStatus: 'accepted',
           },
         ],
@@ -231,7 +269,7 @@ describe('the home signup card on raid day', () => {
       });
       await new Promise((r) => setTimeout(r, 20));
       expect(page.nextCounts.accepted).toBe(3);
-      expect(page.nextCounts.dps).toBe(1);
+      expect(page.nextCounts.tentative).toBe(1);
     } finally {
       page.remove();
     }

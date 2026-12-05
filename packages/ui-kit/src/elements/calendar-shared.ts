@@ -73,8 +73,6 @@ export interface CalendarSchedule {
   timings: { leadDays: number; reminderHours: number[]; digestHours?: number; lockHours: number };
   /** Default notes each new raid copies; null for none. */
   notes: string | null;
-  /** Paused schedules create no new raids. */
-  active: boolean;
 }
 
 /** Sunday first, as the guild's calendar reads in the US. */

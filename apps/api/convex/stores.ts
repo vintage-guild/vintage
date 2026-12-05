@@ -179,8 +179,7 @@ const asSignup = (row: Omit<Signup, 'class'> & { class: string }): Signup => ({
 
 export function raidsStore(ctx: Ctx): RaidsStore {
   return {
-    listSchedules: (guildId, filter = {}) =>
-      ctx.runQuery(raids.schedules.list, { guildId, ...filter }),
+    listSchedules: (guildId) => ctx.runQuery(raids.schedules.list, { guildId }),
     getSchedule: (guildId, scheduleId) =>
       ctx.runQuery(raids.schedules.get, { guildId, scheduleId }),
     insertSchedule: (schedule) => writable(ctx).runMutation(raids.schedules.insert, schedule),
@@ -445,8 +444,12 @@ export function rosterStore(ctx: Ctx): RosterStore {
   };
 }
 
-/** Identity's characters, as armory reads them; fetches run as a scheduled action (armory.ts). */
-export function armoryDeps(ctx: Ctx): ArmoryDeps {
+/**
+ * Identity's characters, as armory reads them; fetches run as a scheduled action (armory.ts).
+ * `run` is the registry: armory-battlenet-add registers through identity's own character-add,
+ * run as the member, so identity keeps its checks.
+ */
+export function armoryDeps(ctx: Ctx, run: RunCommand): ArmoryDeps {
   const asArmoryCharacter = ({ id, memberId, name, class: cls, role, alsoRoles }: Character) => ({
     id,
     memberId,
@@ -464,6 +467,20 @@ export function armoryDeps(ctx: Ctx): ArmoryDeps {
       },
       listCharacters: async (guildId) =>
         (await identityStore(ctx).listCharacters(guildId)).map(asArmoryCharacter),
+    },
+    armoryCharacterAdd: {
+      add: async (caller, character) => {
+        const result = (await run(caller, 'character-add', character)) as CommandResult<Character>;
+        if (result.success && result.data) {
+          return { ok: true, character: asArmoryCharacter(result.data) };
+        }
+        return {
+          ok: false,
+          code: result.error?.code ?? 'CHARACTER_ADD_FAILED',
+          message: result.error?.message ?? 'character-add failed',
+          ...(result.error?.suggestion ? { suggestion: result.error.suggestion } : {}),
+        };
+      },
     },
     armoryMembers: {
       listMembers: async (guildId) =>

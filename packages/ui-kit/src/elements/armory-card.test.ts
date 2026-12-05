@@ -100,14 +100,18 @@ describe('vintage-armory-card', () => {
     expect(el.shadowRoot!.querySelector('form')).toBeNull();
   });
 
-  it('shows a Verified badge once Battle.net confirmed the link', async () => {
-    const unverified = await card({ id: 'c1', name: 'Bloodfen Il', class: 'warrior' }, FOUND);
-    expect(shadowText(unverified)).not.toContain('Verified');
+  it('shows Verified once Battle.net confirmed the link, and Unverified until then', async () => {
+    const badge = (el: Element) =>
+      el.shadowRoot?.querySelector('[part="verified"], [part="unverified"]')?.textContent?.trim();
+    const linked = await card({ id: 'c1', name: 'Bloodfen Il', class: 'warrior' }, FOUND);
+    expect(badge(linked)).toBe('Unverified');
+    const unlinked = await card({ id: 'c2', name: 'Bladefen', class: 'rogue' }, null);
+    expect(badge(unlinked)).toBe('Unverified');
     const verified = await card(
       { id: 'c1', name: 'Bloodfen Il', class: 'warrior' },
       { ...FOUND, verified: true },
     );
-    expect(shadowText(verified)).toContain('Verified');
+    expect(badge(verified)).toBe('Verified');
   });
 
   it('flags an armory class that differs from the registered one', async () => {

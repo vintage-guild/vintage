@@ -5,6 +5,7 @@ import {
   accessOf,
   kindOf,
   normalizeShortCode,
+  onDiscord,
   RAID_ACCESS,
   RAID_STATUSES,
   type RaidEvent,
@@ -14,7 +15,7 @@ import {
   sizeLabel,
 } from '../contract';
 import { localDateOf, resolveAbsenceCoverage } from '../domain/absence';
-import { locksAt, timingsFor } from '../domain/timings';
+import { locksAt, postsAt, timingsFor } from '../domain/timings';
 import { command, type RaidsDeps } from '../store';
 import {
   eventNotFound,
@@ -284,7 +285,8 @@ function raidUpdateReasoningWithType(
 export const raidUpdate = command({
   name: 'raid-update',
   description:
-    'Update a raid after it exists: rename it, move its start time, change its notes (what to bring, when to ' +
+    'Update a raid after it exists: rename it, move its start time (a recurring raid rescheduled ' +
+    'to another day still holds its original night, so the schedule won’t make a new raid there), change its notes (what to bring, when to ' +
     'be on; empty or null clears them), change its instance (empty only for kind other), change its ' +
     'size (nullable for kind other), change its comp roleTargets (null resets to the kind ' +
     'default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance ' +
@@ -362,6 +364,9 @@ export const raidUpdate = command({
       updatedAt: at,
       updatedBy: by,
     });
+
+    // A recurring raid rescheduled to another day still holds its original night.
+    if (startsAt !== undefined) await holdNight(deps, guildId, event, startsAt);
 
     // Before approval, shrinking a raid clears manual group numbers above the new group count.
     // After approval, seats and groups stay for leaders to move or bench.
@@ -508,12 +513,24 @@ const justCancelled = () =>
     retryable: true,
   });
 
-/** A recurring night's date, added to its schedule's skipDates so materializing skips it. */
-async function skipNight(deps: RaidsDeps, guildId: string, event: RaidEvent): Promise<void> {
+/**
+ * Keeps a recurring raid's original night from being made again by adding it to the schedule's
+ * skipDates: the raid was deleted, or rescheduled to another day. With `movedTo` (raid-update),
+ * only when the new start is another day in the schedule's zone.
+ */
+async function holdNight(
+  deps: RaidsDeps,
+  guildId: string,
+  event: RaidEvent,
+  movedTo?: number,
+): Promise<void> {
   if (!event.scheduleId) return;
   const schedule = await deps.raids.getSchedule(guildId, event.scheduleId);
   if (!schedule) return;
-  const date = localDateOf(event.startsAt, schedule.recurrence.timeZone);
+  const zone = schedule.recurrence.timeZone;
+  const date = localDateOf(event.startsAt, zone);
+  if (movedTo !== undefined && localDateOf(movedTo, zone) === date) return;
+  if (schedule.recurrence.skipDates?.includes(date)) return;
   const skipDates = [...new Set([...(schedule.recurrence.skipDates ?? []), date])].sort();
   await deps.raids.updateSchedule(guildId, schedule.id, {
     recurrence: { ...schedule.recurrence, skipDates },
@@ -545,7 +562,7 @@ export const raidDelete = command({
       );
     }
     for (const signup of signups) await deps.raids.deleteSignup(guildId, signup.id);
-    await skipNight(deps, guildId, event);
+    await holdNight(deps, guildId, event);
     await deps.raids.deleteEvent(guildId, eventId);
     return success(
       { deleted: event, signups: signups.length },
@@ -642,8 +659,9 @@ export const raidList = command({
   name: 'raid-list',
   description:
     'Raids in a time window, soonest first, with signup counts, your own answer (and the ' +
-    'character and late minutes), whether an absence of yours covers it, and when the roster ' +
-    'is due (locksAt). Defaults to open and locked raids in the next 14 days. Friends see open raids only.',
+    'character and late minutes), whether an absence of yours covers it, when the roster is due (locksAt), ' +
+    'and whether its signup is posted on Discord (posted, postsAt: a recurring raid leadDays ' +
+    'before it starts, a one-off at once with postsAt null). Defaults to open and locked raids in the next 14 days. Friends see open raids only.',
   tier: 'friend',
   input: z.object({
     from: instantSchema.optional(),
@@ -679,6 +697,7 @@ export const raidList = command({
           scheduleOf(event.scheduleId),
         ]);
         const mine = signups.find((s) => s.memberId === caller.memberId);
+        const timings = timingsFor(schedule);
         return {
           event,
           counts: countByStatus(signups),
@@ -686,7 +705,9 @@ export const raidList = command({
           myCharacterName: mine?.characterName ?? null,
           myLateMinutes: mine?.lateMinutes ?? null,
           myAway: resolveAbsenceCoverage(myAbsences, event.startsAt).coverage === 'away',
-          locksAt: locksAt(event, timingsFor(schedule)),
+          locksAt: locksAt(event, timings),
+          postsAt: postsAt(event, timings),
+          posted: onDiscord(event, timings, now()),
         };
       }),
     );

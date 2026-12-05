@@ -48,22 +48,18 @@ const ALL_TOPICS: readonly HelpTopic[] = [
   {
     key: 'schedules',
     title: 'Schedules',
-    summary: 'Recurring raid nights: create, list, edit, pause, resume, and delete from Discord.',
+    summary: 'Recurring raid nights: create, list, edit, and delete from Discord.',
     group: 'schedule',
     runs: {
       'schedule create': 'schedule-create',
       'schedule list': 'schedule-list',
       'schedule edit': 'schedule-update',
-      'schedule pause': 'schedule-update',
-      'schedule resume': 'schedule-update',
       'schedule delete': 'schedule-delete',
     },
     examples: [
       '/vintage schedule create',
       '/vintage schedule list',
       '/vintage schedule edit schedule:sched-1',
-      '/vintage schedule pause schedule:sched-1',
-      '/vintage schedule resume schedule:sched-1',
       '/vintage schedule delete schedule:sched-1',
       '/vintage schedule delete schedule:sched-1 delete_past_raids:true',
     ],

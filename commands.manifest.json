@@ -743,6 +743,45 @@
       }
     },
     {
+      "name": "armory-battlenet-add",
+      "description": "Add one of the Forever characters your Battle.net sign-in confirmed (by its slug from armory-battlenet-get): registers it under its full name and links its armory in one step. If you already have it under its first name only, with no armory link, that character is linked instead of adding another. The class is Blizzard’s, read at sign-in: one it hasn’t given (an older sign-in, or a character under about level 10) can’t be added this way. spec defaults to your talents’; give spec when you raid as another one, and role for a role other than the spec’s.",
+      "tier": "member",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "spec": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "tank",
+              "healer",
+              "melee",
+              "ranged"
+            ]
+          },
+          "isMain": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slug"
+        ]
+      }
+    },
+    {
       "name": "armory-battlenet-connect-start",
       "description": "Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, and approve access. Vintage then marks any of your linked characters that match as verified, and lists any of your Forever characters you haven’t registered yet.",
       "tier": "member",
@@ -768,7 +807,7 @@
     },
     {
       "name": "armory-battlenet-get",
-      "description": "Your Battle.net sign-in, if you’ve connected one: the Forever characters it confirmed as of your last sign-in. Null if you’ve never connected one.",
+      "description": "Your Battle.net sign-in, if you’ve connected one: the Forever characters it confirmed as of your last sign-in, each with its class and talent spec when Blizzard gave them, the registered character it is (characterId, or null), and for one that isn’t registered, a first-name-only character of yours it would link to (linkTo). Null if you’ve never connected one.",
       "tier": "member",
       "mutation": false,
       "destructive": false,
@@ -831,6 +870,28 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 200
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "className": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 48
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "activeSpec": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 48
                             },
                             {
                               "type": "null"
@@ -3925,7 +3986,7 @@
     },
     {
       "name": "raid-list",
-      "description": "Raids in a time window, soonest first, with signup counts, your own answer (and the character and late minutes), whether an absence of yours covers it, and when the roster is due (locksAt). Defaults to open and locked raids in the next 14 days. Friends see open raids only.",
+      "description": "Raids in a time window, soonest first, with signup counts, your own answer (and the character and late minutes), whether an absence of yours covers it, when the roster is due (locksAt), and whether its signup is posted on Discord (posted, postsAt: a recurring raid leadDays before it starts, a one-off at once with postsAt null). Defaults to open and locked raids in the next 14 days. Friends see open raids only.",
       "tier": "friend",
       "mutation": false,
       "destructive": false,
@@ -4310,7 +4371,7 @@
     },
     {
       "name": "raid-update",
-      "description": "Update a raid after it exists: rename it, move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and seats are kept. Moving a raid with an approved roster opens it for signups and clears the approval, so a leader approves it again.",
+      "description": "Update a raid after it exists: rename it, move its start time (a recurring raid rescheduled to another day still holds its original night, so the schedule won’t make a new raid there), change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and seats are kept. Moving a raid with an approved roster opens it for signups and clears the approval, so a leader approves it again.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5945,7 +6006,7 @@
     },
     {
       "name": "schedule-delete",
-      "description": "Delete a recurring schedule. Shows a preview first; confirm to delete. Cancels its upcoming open or locked raids (signups stay for history), and removes the ones not yet posted to Discord that have no signups and no edits; past raids stay on the calendar, and schedule-materialize stops creating new ones. Set deletePastRaids to also delete the past raids themselves (and their signups) instead of keeping them for history. Use schedule-update with active: false or an endDate instead to stop it without losing the schedule.",
+      "description": "Delete a recurring schedule. Shows a preview first; confirm to delete. Cancels its upcoming open or locked raids (signups stay for history), and removes the ones not yet posted to Discord that have no signups and no edits; past raids stay on the calendar, and schedule-materialize stops creating new ones. Set deletePastRaids to also delete the past raids themselves (and their signups) instead of keeping them for history. Use schedule-update with an endDate instead to stop it without losing the schedule.",
       "tier": "leader",
       "mutation": true,
       "destructive": true,
@@ -5969,24 +6030,19 @@
     },
     {
       "name": "schedule-list",
-      "description": "List raid schedules (active ones unless includeInactive), each with its nextStartsAt occurrence.",
+      "description": "List raid schedules, each with its nextStartsAt occurrence (null once its endDate has passed).",
       "tier": "member",
       "mutation": false,
       "destructive": false,
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
-        "properties": {
-          "includeInactive": {
-            "default": false,
-            "type": "boolean"
-          }
-        }
+        "properties": {}
       }
     },
     {
       "name": "schedule-materialize",
-      "description": "Create the raid events each active schedule needs over the next 90 days, so they show on the calendar; the coordinator posts each to Discord only leadDays before it starts. Safe to run repeatedly: a night that already has one of the schedule’s raids, even a cancelled or moved one, is skipped.",
+      "description": "Create the raid events each schedule needs over the next 90 days, so they show on the calendar; the coordinator posts each to Discord only leadDays before it starts. Safe to run repeatedly: a night that already has one of the schedule’s raids, even a cancelled or rescheduled one, is passed over.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -6003,7 +6059,7 @@
     },
     {
       "name": "schedule-update",
-      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it with active: false. raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts sets several raids each night instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids not yet posted to Discord (more than the old leadDays ahead) are made again from the new schedule, unless they have signups or a leader edited them; raids already posted keep their time, size, comp, and notes; use raid-update for those.",
+      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts sets several raids each night instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids not yet posted to Discord (more than the old leadDays ahead) are made again from the new schedule, unless they have signups or a leader edited them; raids already posted keep their time, size, comp, and notes; use raid-update for those. A new startDate or endDate that leaves open or locked raids outside the dates (posted, signed up for, or edited) is refused with RAIDS_OUTSIDE_DATES naming them, unless cancelOutside is true, which cancels them (signups stay for history).",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -6245,7 +6301,7 @@
               ]
             }
           },
-          "active": {
+          "cancelOutside": {
             "type": "boolean"
           }
         },

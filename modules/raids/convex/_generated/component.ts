@@ -309,6 +309,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       >;
     };
     schedules: {
+      endPaused: FunctionReference<
+        "mutation",
+        "internal",
+        { guildId: string; now: number },
+        any,
+        Name
+      >;
       get: FunctionReference<
         "query",
         "internal",
@@ -321,7 +328,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "internal",
         {
           access?: "guild" | "open";
-          active: boolean;
+          active?: boolean;
           configVersion: number;
           durationMinutes: number;
           guildId: string;
@@ -365,7 +372,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       list: FunctionReference<
         "query",
         "internal",
-        { active?: boolean; guildId: string },
+        { guildId: string },
         any,
         Name
       >;

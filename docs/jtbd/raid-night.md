@@ -139,11 +139,11 @@ addon import string, **so I can** form the raid in game without opening Discord 
   flow; `raid-night.jtbd.test.ts` covers the command and decoded import end to end.)
 
 ### J24 · Keep the calendar right from the quarters
-**When** plans change, **I (raid leader) want** to add, move, pause, and close out raids on the
+**When** plans change, **I (raid leader) want** to add, move, and close out raids on the
 site, **so I can** keep the calendar true without commands (the quarters' Calendar tab).
 - [ ] Rook adds a one-off raid; a raider answers it; Rook moves it an hour later and the answer
   comes along.
-- [ ] Rook pauses the schedule: creating raids now makes none. Resumed, its next nights appear.
+- [ ] A week on, the schedule's next two nights are on the calendar.
 - [ ] Rook deletes a schedule for good: a confirm names how many upcoming raids it will cancel;
   past raids and the other schedule are untouched unless he checks "Also delete its past raids".
 - [ ] Once a raid has started, Rook marks it done; it moves under Earlier.
@@ -214,8 +214,14 @@ keep my characters right and sign up with a new one without going to the site.
   nothing is saved.
 - [ ] With no characters at all, the signup button opens the same form straight away; for Late or
   Tentative it asks for the note too.
-- [ ] On the site, `/characters` has **Edit** for each character (name, class, spec, role, main).
-  (`character-form.test.ts` and `member-pages.test.ts` cover it.)
+- [ ] On the site, each card on `/characters` has **Edit details**, which opens the folded
+  "Add one by hand" form on that character (name, class, spec, role, main), and **Remove**, which
+  asks first. (`raid-setup.test.ts`, `character-form.test.ts`, and `characters-armory.test.ts`
+  cover it.)
+- [ ] Each character's card on `/characters` has its raid setup, saved as it changes: **This is
+  my main**, **Raid spec** (with "In game: Fury. Signups use the raid spec." when the armory's
+  talents differ), **Role** (guessed from the spec, or picked), and **Also plays**.
+  (`raid-setup.test.ts` and `characters-armory.test.ts` cover it.)
 - [ ] A Discord-only Friend gets "needs the Member rank"; someone the bot doesn't know is told to
   wait for the role sync.
 
@@ -563,10 +569,9 @@ re-seat before approval and never unseat anyone after approval.
 
 ### J73 · Two raid nights from Discord
 **When** the guild runs recurring raids on separate nights, **I (leader) want** to create, list,
-edit, pause, resume, and delete schedules right from Discord.
+edit, and delete schedules right from Discord.
 - [x] `/vintage schedule create` creates each schedule via the 2-stage modal + preview form and
-  posts this week's raids right away; `/vintage schedule list` shows both with their next raid;
-  pausing one stops new raids for it while leaving the other active.
+  posts this week's raids right away; `/vintage schedule list` shows both with their next raid.
 - [x] `/vintage schedule delete` previews how many upcoming raids it would cancel, then a Yes,
   delete it / Keep it confirm removes the schedule for good; materializing again makes nothing
   for it, and the other schedule is untouched.

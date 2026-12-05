@@ -123,6 +123,7 @@ export {
   type RaidRosterSignup,
   VintageRaidRoster,
 } from './elements/raid-roster';
+export { type RaidSetupCharacter, VintageRaidSetup } from './elements/raid-setup';
 export {
   type RaidTypeOption,
   type RaidTypePicked,

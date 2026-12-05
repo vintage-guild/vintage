@@ -10,7 +10,7 @@ directly. Maturity: **core**.
 |---|---|
 | `src/contract.ts` | Public types (`Schedule`, `RaidEvent`, `Signup`), command names, events. The only import other modules may use |
 | `src/domain/recurrence.ts` | Pure: a weekly recurrence in an IANA zone → start times (DST-safe) |
-| `src/domain/clock.ts` | Pure: `resolveGuildClock` (first active schedule's zone and start time, else first schedule's, else Chicago / 20:00) |
+| `src/domain/clock.ts` | Pure: `resolveGuildClock` (the first schedule with no end date's zone and start time, else the first schedule's, else Chicago / 20:00) |
 | `src/domain/comp.ts` | Pure: `RANK_PRIORITY`, `solveEventComp` (shared by `comp-suggest`, `roster-approve`, coordinator cards/lock, and Discord signup replies), `draftRoster` and `draftEventGroups` (Generate groups with needs, #421), and `hasRosterDecision` (true once a leader/officer decision applies, so capacity alone never sits anyone before that) |
 | `src/domain/absence.ts` | Pure: `absenceCovers`, `resolveAbsenceCoverage` (`away` beats `late`), `excusedAtLock`, calendar date validation |
 | `src/domain/raid-types.ts` | Pure: the built-in launch raid types (from progress's `LAUNCH_RAIDS`), `mergeRaidTypes`, `findRaidType`, `raidTypeKey` (#418) |
@@ -41,27 +41,37 @@ directly. Maturity: **core**.
 - **Times are UTC epoch ms**, computed from the schedule's local time and zone. Never store
   local times on events; Discord and the website render them per viewer.
 - **Materializing is idempotent.** `schedule-materialize` skips any night (the schedule's local
-  date) that already has one of its raids, including a cancelled or moved one, so cancelling or
-  moving a night sticks. Keep it that way: the coordinator runs it on a cron.
+  date) that already has one of its raids, including a cancelled one, and any date in
+  `Recurrence.skipDates`, so cancelling a night or rescheduling its raid sticks. A raid holds
+  only the date it currently starts on, so when `raid-update` reschedules a recurring raid to
+  another day, it adds the original date to `skipDates`. The raid still exists, on its new day;
+  call it rescheduled, never skipped. Keep it that way: the coordinator runs it on a cron.
 - **Raids are made 90 days ahead; Discord sees them at `leadDays`** (TJ, 2026-12-04).
-  `schedule-materialize` creates each active schedule's raids `SCHEDULE_AHEAD_DAYS` (90,
+  `schedule-materialize` creates each schedule's raids `SCHEDULE_AHEAD_DAYS` (90,
   comp-solver) ahead so the calendar shows them. Discord must not change: `onDiscord` (contract)
   is true for a one-off, and for a recurring event's raid only from its `leadDays` before it
   starts. apps/api's tick source (and the web fixture's) and Discord's **My signups** reply filter
   by it, so the coordinator posts, reminds, and lists exactly what it did when raids were made
   `leadDays` ahead. A raid nobody has seen yet (after `leadDays`, no signups, no `updatedAt`) is
-  made again from the schedule by `schedule-update` (removed when paused), and removed outright
+  made again from the schedule by `schedule-update`, and removed outright
   by `schedule-delete`, which cancels only the rest.
+- **No pausing** (TJ, 2026-12-05): a schedule is stopped with an `endDate` or deleted, and one
+  night with `raid-cancel`. The component's `active` field is legacy and optional: the
+  coordinator's `materialize` runs `schedules.endPaused` first, which ends a schedule still paused
+  the day before (clamping `startDate` so the range stays valid) and clears the flag on every row.
+  Remove both once production has no row with `active`.
 - **A recurrence can have a start and end date** (like a calendar event): `Recurrence.startDate`/
   `endDate` are guild-clock `YYYY-MM-DD`, inclusive; `occurrences()` skips any day outside them.
   Both are optional (absent or null reads as unbounded, for rows from before this existed).
   `schedule-create` defaults `startDate` to today in the schedule's own zone and `endDate` to
-  `null`; `schedule-update` can change either, and `endDate: null` reopens an ended series. Only
-  materializing looks at the bounds — raids already made keep their status either way.
+  `null`; `schedule-update` can change either, and `endDate: null` reopens an ended series. Raids
+  nobody has seen yet outside new dates are removed with the rest of the unseen ones. A raid
+  people can see (posted, signed up for, or edited) is never left running outside them:
+  `schedule-update` refuses new dates that would (`RAIDS_OUTSIDE_DATES`, naming them) unless
+  `cancelOutside: true`, which cancels them with signups kept, and the calendar asks first.
 - **Deleting a schedule vs. one raid** (leader, destructive): `raid-cancel` deletes a single
   occurrence (cancels it; signups stay for history; `schedule-materialize` never recreates it).
-  `schedule-delete` deletes the recurring schedule itself, which `active: false` and `endDate`
-  only pause or taper: it cancels every one of the schedule's own open or locked raids
+  `schedule-delete` deletes the recurring schedule itself, which `endDate` only tapers: it cancels every one of the schedule's own open or locked raids
   (`isLive`), then removes the schedule row (`deps.raids.deleteSchedule`). By default, raids
   already completed or cancelled, and their records, stay for history and keep the now-gone
   `scheduleId` (same as a one-off raid's `scheduleId: null`, which every reader already
@@ -131,6 +141,9 @@ directly. Maturity: **core**.
   `lockHours`, or `DEFAULT_TIMINGS` for a one-off. The coordinator stops reminders then and
   tells the leads once if the raid isn't approved. `raid-list` rows and `raid-get` carry it;
   the field keeps its old name.
+  `raid-list` rows also carry `postsAt` (`domain/timings.ts`: `leadDays` before a recurring
+  raid, null for a one-off) and `posted` (`onDiscord`), so the website lists the same raids the
+  bot has posted.
 - **Short site links** (`domain/short-code.ts`): every new raid gets a 6-character lowercase
   `shortCode` from the unambiguous alphabet `23456789abcdefghjkmnpqrstuvwxyz` (no `0/o/1/l/i`),
   unique per guild with collision retry on insert (`by_guild_short_code` index; optional in Convex

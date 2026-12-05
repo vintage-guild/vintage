@@ -1,4 +1,5 @@
-import { commandsFor } from '@vintage/guild-kit';
+import { type Caller, commandsFor } from '@vintage/guild-kit';
+import type { Role, WowClass } from '@vintage/wow-data';
 import type {
   ArmoryLink,
   BattleNetLink,
@@ -57,6 +58,28 @@ export interface ArmoryMember {
   displayName: string;
   rank: string | null;
   inServer: boolean;
+}
+
+/** What `armory-battlenet-add` asks identity to register: `character-add`'s input. */
+export interface ArmoryNewCharacter {
+  name: string;
+  class: WowClass;
+  spec: string;
+  role?: Role;
+  isMain: boolean;
+}
+
+export type ArmoryAddResult =
+  | { ok: true; character: ArmoryCharacter }
+  | { ok: false; code: string; message: string; suggestion?: string };
+
+/**
+ * Registers a character through identity's own `character-add`, run as the caller, so identity
+ * keeps its checks (name taken, one main, role from spec). apps/api wires it to the registry,
+ * like raids reaching progress through `kill-record`; armory never writes identity's tables.
+ */
+export interface ArmoryCharacterAdd {
+  add(caller: Caller, character: ArmoryNewCharacter): Promise<ArmoryAddResult>;
 }
 
 /** Read-only member port adapted by apps/api from identity for `roster-rank-audit`. */
@@ -143,6 +166,8 @@ export interface CatalogEffects {
 export interface ArmoryDeps {
   armory: ArmoryStore;
   armoryCharacters: ArmoryCharacters;
+  /** Optional: hosts supporting `armory-battlenet-add` wire identity's `character-add`. */
+  armoryCharacterAdd?: ArmoryCharacterAdd;
   /** Optional: hosts supporting `roster-rank-audit` wire identity's synced members (#353). */
   armoryMembers?: ArmoryMembers;
   armoryEffects: ArmoryEffects;

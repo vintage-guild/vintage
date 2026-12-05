@@ -303,6 +303,35 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           alsoRoles: c.alsoRoles,
         })),
     },
+    // Like apps/api: Battle.net add registers through identity's own character-add.
+    armoryCharacterAdd: {
+      add: async (caller, character) => {
+        const result = (await registry.execute(
+          { name: 'character-add', input: character, caller },
+          deps,
+        )) as CommandResult<Character>;
+        if (result.success && result.data) {
+          const c = result.data;
+          return {
+            ok: true,
+            character: {
+              id: c.id,
+              memberId: c.memberId,
+              name: c.name,
+              class: c.class,
+              role: c.role,
+              alsoRoles: c.alsoRoles,
+            },
+          };
+        }
+        return {
+          ok: false,
+          code: result.error?.code ?? 'CHARACTER_ADD_FAILED',
+          message: result.error?.message ?? 'character-add failed',
+          ...(result.error?.suggestion ? { suggestion: result.error.suggestion } : {}),
+        };
+      },
+    },
     armoryMembers: {
       listMembers: async (g) =>
         (await identity.listMembers(g)).map(({ id, discordId, displayName, rank, inServer }) => ({
@@ -794,7 +823,10 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           events: (window) => deps.raids.listEvents(GUILD, window),
           timeZone: async () => {
             const schedules = await deps.raids.listSchedules(GUILD);
-            return (schedules.find((s) => s.active) ?? schedules[0])?.recurrence.timeZone ?? 'UTC';
+            return (
+              (schedules.find((s) => !s.recurrence.endDate) ?? schedules[0])?.recurrence.timeZone ??
+              'UTC'
+            );
           },
           now: clock.now,
         },

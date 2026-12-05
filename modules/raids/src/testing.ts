@@ -70,12 +70,9 @@ export function createMemoryRaidsStore(): RaidsStore & {
     attendance,
     absences,
     raidTypes,
-    async listSchedules(guildId, filter = {}) {
+    async listSchedules(guildId) {
       return [...schedules.values()]
-        .filter(
-          (s) =>
-            s.guildId === guildId && (filter.active === undefined || s.active === filter.active),
-        )
+        .filter((s) => s.guildId === guildId)
         .sort((a, b) => a.name.localeCompare(b.name));
     },
     async getSchedule(guildId, scheduleId) {

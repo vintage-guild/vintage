@@ -29,9 +29,11 @@ pnpm --filter @vintage/web build   # dist/
   in the text color, section links, the section context and its action, the member menu, and
   the scroll-progress line), `<fast-router>`, and the footer with the build date. Vite inlines
   `assets/brand/vintage-logo.svg` at build time.
-- **Section links.** The nav and the hero buttons point at the home page's sections, which live
+- **Section links.** The nav, the hero buttons, and the header's section action point at the home page's sections, which live
   inside its shadow root, so a fragment alone would find nothing and the router would read
-  `/#raids` as a route. Links carry `data-section-link="<section id>"`; `src/site-context.ts`
+  `/#raids` as a route. Links carry `data-section-link="<section id>"` (the header's action gets
+  it from its `action-section`, set when the section's action is a fragment);
+  `src/site-context.ts`
   takes the click before the router, scrolls on the home page, and from another page navigates
   home and scrolls once it mounts. The same module puts the section in view on the header and
   marks its nav link, and keeps the progress line in step with scroll.

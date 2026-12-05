@@ -35,7 +35,12 @@ const template = html<VintageLogoHeader>`
       ${when(
         (x) => Boolean(x.actionLabel),
         html<VintageLogoHeader>`
-          <a class="action" part="action" href="${(x) => x.actionHref || '#'}">${(x) => x.actionLabel}</a>
+          <a
+            class="action"
+            part="action"
+            href="${(x) => x.actionHref || '#'}"
+            data-section-link="${(x) => x.actionSection || null}"
+          >${(x) => x.actionLabel}</a>
         `,
       )}
       <div class="member" part="member"><slot name="member"></slot></div>
@@ -290,6 +295,11 @@ export class VintageLogoHeader extends FASTElement {
   @attr({ attribute: 'action-label' }) actionLabel = '';
   /** Where the section's action goes. */
   @attr({ attribute: 'action-href' }) actionHref = '';
+  /**
+   * The page section the action points at, carried on the link as `data-section-link` so the
+   * app can scroll to a section inside a shadow root, where a plain fragment finds nothing.
+   */
+  @attr({ attribute: 'action-section' }) actionSection = '';
   /** How far down the page the reader is, 0–100. */
   @attr({ converter: nullableNumberConverter }) progress: number | null = 0;
 

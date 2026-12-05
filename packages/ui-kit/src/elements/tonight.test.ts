@@ -61,7 +61,16 @@ async function tonight(): Promise<VintageTonight> {
     signup('Nimue', { role: 'ranged', class: 'mage', spec: 'frost', status: 'declined' }),
   ];
   el.targets = { tank: 3, healer: 5, melee: 6, ranged: 6 };
-  el.waiting = ['Brannoch', 'Elowen'];
+  el.waiting = [
+    {
+      memberId: 'm-brannoch',
+      displayName: 'Brannoch',
+      characterId: 'c-brannoch',
+      class: 'warrior',
+      role: 'tank',
+    },
+    { memberId: 'm-elowen', displayName: 'Elowen', characterId: null, class: null, role: null },
+  ];
   await settle();
   return el;
 }
@@ -77,7 +86,18 @@ describe('vintage-tonight', () => {
     expect(text(el, 'comp')).toMatch(
       /^Comp · 1 \/ 20 seated Tanks 1\/3 none waiting Healers 0\/5 \+2 waiting/,
     );
-    expect(text(el, 'waiting')).toBe('Waiting on 2 Brannoch, Elowen');
+    expect(text(el, 'waiting')).toBe('Waiting on 2 Brannoch Remind Elowen Remind');
+    const waitingChips = [...el.shadowRoot!.querySelectorAll('.waiting-chip')];
+    expect(waitingChips.map((c) => c.querySelector('.who b')?.textContent)).toEqual([
+      'Brannoch',
+      'Elowen',
+    ]);
+    // Brannoch has a character on file and a role, so a tank role icon and class color apply.
+    expect(waitingChips[0]!.classList.contains('tank')).toBe(true);
+    expect(waitingChips[0]!.getAttribute('style')).toContain('--color-class-warrior');
+    // Elowen has no character on file: no role icon, unknown styling, can't be dragged to seat.
+    expect(waitingChips[1]!.classList.contains('unknown')).toBe(true);
+    expect(waitingChips[1]!.querySelector('.role-icon')).toBeNull();
     expect(
       [...el.shadowRoot!.querySelectorAll('h3')].map((h) =>
         h.textContent?.replace(/\s+/g, ' ').trim(),
@@ -91,13 +111,13 @@ describe('vintage-tonight', () => {
       'Standby 0',
     ]);
     // Place labels only say something the lane doesn't: queued or over size, in Unassigned.
-    const chips = [...el.shadowRoot!.querySelectorAll('.chip')].map((r) =>
+    const chips = [...el.shadowRoot!.querySelectorAll('.chip:not(.waiting-chip)')].map((r) =>
       r.querySelector('.place')?.textContent?.trim(),
     );
     expect(chips).toEqual([undefined, 'queued', undefined]);
     // A plain "going" isn't repeated on every chip; late and queued are.
     expect(
-      [...el.shadowRoot!.querySelectorAll('.chip')].map((r) =>
+      [...el.shadowRoot!.querySelectorAll('.chip:not(.waiting-chip)')].map((r) =>
         r.querySelector('.answer')?.textContent?.trim(),
       ),
     ).toEqual(['late', 'going · queued', undefined]);
@@ -127,7 +147,7 @@ describe('vintage-tonight', () => {
     const laneAt = vi.spyOn(el as unknown as { laneAt: () => string | null }, 'laneAt');
     laneAt.mockReturnValue('group3');
     const chipOf = (name: string) =>
-      [...el.shadowRoot!.querySelectorAll<HTMLElement>('.chip')].find(
+      [...el.shadowRoot!.querySelectorAll<HTMLElement>('.chip:not(.waiting-chip)')].find(
         (c) => c.querySelector('.who b')?.textContent === name,
       )!;
     const press = (target: Element, type: string, x: number) =>
@@ -188,6 +208,61 @@ describe('vintage-tonight', () => {
     await el.dropOn(lane('Unassigned'), 'Garrick'); // already unassigned
     await el.dropOn(lane('Group 1'), 'Bloodfen Il'); // already there
     expect(client.run).not.toHaveBeenCalled();
+  });
+
+  it('seats a waiting chip dropped on a group by signing them up then moving them', async () => {
+    const client = useClient((name) =>
+      name === 'signup-set'
+        ? { success: true, data: { id: 'Brannoch' } }
+        : { success: true, data: {} },
+    );
+    const el = await tonight();
+    const lane = (label: string) => el.boardLanes.find((l) => l.label === label)!;
+
+    await el.dropOn(lane('Group 2'), 'waiting:m-brannoch');
+    expect(client.run).toHaveBeenNthCalledWith(1, 'signup-set', {
+      eventId: 'e1',
+      characterId: 'c-brannoch',
+      status: 'accepted',
+    });
+    expect(client.run).toHaveBeenNthCalledWith(2, 'roster-move', {
+      signupId: 'Brannoch',
+      group: 2,
+    });
+    expect(el.statusText).toBe('Brannoch signed up and placed in group 2');
+
+    // Elowen has no character on file: nothing to sign up with, so no command runs.
+    vi.mocked(client.run).mockClear();
+    const result = await el.dropOn(lane('Group 2'), 'waiting:m-elowen');
+    expect(result?.success).toBe(false);
+    expect(client.run).not.toHaveBeenCalled();
+
+    // Dropping a waiting chip outside a group (Standby, Unassigned) does nothing.
+    vi.mocked(client.run).mockClear();
+    await el.dropOn(lane('Standby'), 'waiting:m-brannoch');
+    expect(client.run).not.toHaveBeenCalled();
+  });
+
+  it('sends a manual reminder and holds it in a 10-minute cooldown', async () => {
+    const client = useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+
+    expect(el.reminderCooling('m-brannoch')).toBe(false);
+    await el.remindNow('m-brannoch', 'Brannoch');
+    expect(client.run).toHaveBeenCalledWith('coordinator-remind-now', {
+      eventId: 'e1',
+      memberId: 'm-brannoch',
+    });
+    expect(el.statusText).toBe('Reminder sent to Brannoch');
+    expect(el.reminderCooling('m-brannoch')).toBe(true);
+
+    // A second attempt within the cooldown doesn't call the command again.
+    vi.mocked(client.run).mockClear();
+    await el.remindNow('m-brannoch', 'Brannoch');
+    expect(client.run).not.toHaveBeenCalled();
+
+    // The cooldown is per person.
+    expect(el.reminderCooling('m-elowen')).toBe(false);
   });
 
   it('generates groups with roster-draft and says what it did', async () => {
@@ -349,7 +424,7 @@ describe('vintage-tonight', () => {
       signup('Zappy', { role: 'ranged', class: 'mage', spec: 'fire' }),
     ];
     await settle();
-    const icons = [...el.shadowRoot!.querySelectorAll('.chip .role-icon')];
+    const icons = [...el.shadowRoot!.querySelectorAll('.chip:not(.waiting-chip) .role-icon')];
     expect(icons.map((i) => (i.classList.contains('dps') ? 'dps' : i.classList[1]))).toEqual([
       'tank',
       'healer',
@@ -381,7 +456,7 @@ describe('vintage-tonight', () => {
       }),
     ];
     await settle();
-    const chip = el.shadowRoot!.querySelector('.chip')!;
+    const chip = el.shadowRoot!.querySelector('.chip:not(.waiting-chip)')!;
     const toggle = chip.querySelector<HTMLButtonElement>('button.role-icon')!;
     expect(toggle.classList.contains('dps')).toBe(true);
     toggle.click();
@@ -429,7 +504,7 @@ describe('vintage-tonight', () => {
       }),
     ];
     await settle();
-    const chip = el.shadowRoot!.querySelector('.chip')!;
+    const chip = el.shadowRoot!.querySelector('.chip:not(.waiting-chip)')!;
     expect(chip.querySelector('button.role-icon')!.classList.contains('healer')).toBe(true);
     expect(chip.querySelector('.who')!.textContent).toContain('Restoration');
     expect(chip.querySelector('.changed')!.textContent).toContain('🔄 signed up Enhancement');
@@ -442,7 +517,7 @@ describe('vintage-tonight', () => {
   it('takes a player off the roster from the chip menu without deleting their signup', async () => {
     const client = useClient(() => ({ success: true, data: {} }));
     const el = await tonight();
-    const chip = [...el.shadowRoot!.querySelectorAll('.chip')].find((c) =>
+    const chip = [...el.shadowRoot!.querySelectorAll('.chip:not(.waiting-chip)')].find((c) =>
       c.textContent?.includes('Bloodfen Il'),
     )!;
     chip.querySelector<HTMLButtonElement>('.chip-menu')!.click();
@@ -751,7 +826,7 @@ describe('vintage-tonight', () => {
   it('keeps group, bench, and remove behind a chip menu', async () => {
     useClient(() => ({ success: true, data: {} }));
     const el = await tonight();
-    const chip = el.shadowRoot!.querySelector('.chip')!;
+    const chip = el.shadowRoot!.querySelector('.chip:not(.waiting-chip)')!;
     expect(chip.querySelector('.controls')).toBeNull();
     chip.querySelector<HTMLButtonElement>('.chip-menu')!.click();
     await settle();

@@ -59,7 +59,7 @@ export type {
   TickState,
   TickUsuallyLate,
 } from '../store';
-export { runTick, sendTestDms, type TickReport } from '../tick';
+export { runTick, sendReminderNow, sendTestDms, type TickReport } from '../tick';
 
 /** A Discord snowflake id (channel, user, role). */
 const snowflake = z.string().regex(/^\d{17,20}$/, 'a Discord id: 17–20 digits');
@@ -245,6 +245,69 @@ export const coordinatorTestDm = command({
   },
 });
 
+/** How long a manual reminder (`coordinator-remind-now`) holds off a repeat to the same member. */
+const REMIND_NOW_COOLDOWN_MS = 10 * 60 * 1000;
+
+export const coordinatorRemindNow = command({
+  name: 'coordinator-remind-now',
+  description:
+    'DM one non-responder the reminder to answer an upcoming raid, outside the schedule. Refused ' +
+    "if they've already answered, or if they were reminded this way in the last 10 minutes.",
+  tier: 'leader',
+  mutation: true,
+  input: z.object({ eventId: z.string().min(1), memberId: z.string().min(1) }),
+  handler: async ({ eventId, memberId }, { guildId, deps, now }) => {
+    const at = now();
+    const state = await deps.tickSource.load(guildId, at);
+    const tick = state.events.find((t) => t.event.id === eventId);
+    if (!tick) {
+      return error('RAID_NOT_UPCOMING', `No upcoming open or locked raid ${eventId}`, {
+        suggestion: 'Pick a raid from raid-list that has not started, been completed, or cancelled',
+        retryable: false,
+      });
+    }
+    const member = state.members.find((m) => m.memberId === memberId);
+    if (!member) {
+      return error('MEMBER_NOT_FOUND', 'No such guild member', {
+        suggestion: 'Check the member id against coordinator-status',
+        retryable: false,
+      });
+    }
+    if (!nonResponders(state, tick).some((m) => m.memberId === memberId)) {
+      return error(
+        'ALREADY_ANSWERED',
+        `${member.displayName} has already answered ${tick.event.name}`,
+        {
+          suggestion: 'coordinator-status lists who is still waiting',
+          retryable: false,
+        },
+      );
+    }
+    const recent = (await deps.coordinator.listActions(guildId, { eventIds: [eventId] })).find(
+      (a) =>
+        a.rule === 'remind-now' &&
+        a.target.startsWith(`${memberId}:`) &&
+        a.status === 'sent' &&
+        at - a.claimedAt < REMIND_NOW_COOLDOWN_MS,
+    );
+    if (recent) {
+      return error(
+        'REMINDER_COOLING',
+        `${member.displayName} was reminded in the last 10 minutes`,
+        {
+          suggestion: 'Wait for the cooldown to pass before reminding them again',
+          retryable: true,
+        },
+      );
+    }
+    await deps.scheduler.sendReminderNow(guildId, eventId, memberId);
+    return success(
+      { eventId, memberId, to: member.displayName },
+      { reasoning: `Reminder for ${tick.event.name} is on its way to ${member.displayName}` },
+    );
+  },
+});
+
 export const coordinatorRepost = command({
   name: 'coordinator-repost',
   description:
@@ -332,6 +395,7 @@ export const coordinatorCommands = [
   coordinatorLog,
   coordinatorRepost,
   coordinatorTestDm,
+  coordinatorRemindNow,
   raidNightPoll,
   addonImportGet,
 ] as const;

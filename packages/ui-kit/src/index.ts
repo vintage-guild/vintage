@@ -174,6 +174,7 @@ export {
   type TonightRecentRaid,
   type TonightSignup,
   type TonightTargets,
+  type TonightWaiting,
   VintageTonight,
 } from './elements/tonight';
 export {

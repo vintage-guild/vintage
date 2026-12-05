@@ -6,6 +6,7 @@ import {
   type CoordinatorDiscord,
   renderStepFailure,
   runTick,
+  sendReminderNow,
   sendTestDms,
   type TickPorts,
   type TickReport,
@@ -423,6 +424,19 @@ export const testDm = internalAction({
       return [];
     }
     return sendTestDms(tickPorts(ctx, token), GUILD_ID, memberId, Date.now());
+  },
+});
+
+/** A leader's manual, one-off reminder DM (coordinator-remind-now), outside the schedule. */
+export const reminderNow = internalAction({
+  args: { eventId: v.string(), memberId: v.string() },
+  handler: async (ctx, { eventId, memberId }) => {
+    const token = process.env.DISCORD_BOT_TOKEN;
+    if (!token) {
+      console.error('Reminder: DISCORD_BOT_TOKEN is not set');
+      return;
+    }
+    return sendReminderNow(tickPorts(ctx, token), GUILD_ID, eventId, memberId, Date.now());
   },
 });
 

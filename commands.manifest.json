@@ -2151,6 +2151,31 @@
       }
     },
     {
+      "name": "coordinator-remind-now",
+      "description": "DM one non-responder the reminder to answer an upcoming raid, outside the schedule. Refused if they've already answered, or if they were reminded this way in the last 10 minutes.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "memberId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "eventId",
+          "memberId"
+        ]
+      }
+    },
+    {
       "name": "coordinator-repost",
       "description": "Replace a raid's signup post with a fresh one (the old message is deleted). Use it after the post was deleted or its layout changed.",
       "tier": "leader",

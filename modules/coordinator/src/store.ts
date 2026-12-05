@@ -179,6 +179,8 @@ export interface TickScheduler {
   runTickNow(guildId: string): Promise<void>;
   /** Send a member the Bot tab's test DMs (`sendTestDms`). */
   sendTestDms(guildId: string, memberId: string): Promise<void>;
+  /** A leader's manual, one-off reminder DM for one raid and member (`sendReminderNow`). */
+  sendReminderNow(guildId: string, eventId: string, memberId: string): Promise<void>;
 }
 
 /**

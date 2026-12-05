@@ -72,6 +72,16 @@ export interface TonightSignup {
   lateMinutes?: number | null;
 }
 
+/** One member among the expected ranks who hasn't answered yet, from `coordinator-status`. */
+export interface TonightWaiting {
+  memberId: string;
+  displayName: string;
+  /** Their main character, for the class/role badge and to drag-seat them; null with none on file. */
+  characterId: string | null;
+  class: string | null;
+  role: string | null;
+}
+
 /** Tank, healer, or DPS: the icon a chip shows. Melee and ranged share one; the spec says which. */
 const roleKind = (role: string): 'tank' | 'healer' | 'dps' =>
   role === 'tank' || role === 'healer' ? role : 'dps';
@@ -146,6 +156,13 @@ const laneKey = (l: Pick<GroupLane, 'kind' | 'group'>) => `${l.kind}${l.group ??
 
 /** Pixels a press must move before it's a drag, so a click on a chip stays a click. */
 const DRAG_THRESHOLD = 5;
+
+/** Marks a dragged id as a waiting (non-responder) chip rather than a signup's. */
+const WAITING_PREFIX = 'waiting:';
+const waitingDragId = (w: TonightWaiting) => `${WAITING_PREFIX}${w.memberId}`;
+
+/** A leader can't re-send a manual reminder to the same person within this window. */
+const REMINDER_COOLDOWN_MS = 10 * 60 * 1000;
 
 /** A raid's role targets: split into melee and ranged, or one DPS count from before the split. */
 export interface TonightTargets {
@@ -966,7 +983,44 @@ const template = html<VintageTonight>`
           (x) => !x.loading && x.waiting.length === 0,
           html`<p class="ok">Everyone expected has answered.</p>`,
         )}
-        <p class="names">${(x) => x.waiting.join(', ')}</p>
+        <ul class="waiting-grid">
+          ${repeat(
+            (x) => x.waiting,
+            html<TonightWaiting, VintageTonight>`
+              <li
+                class="chip waiting-chip ${(w) => (w.role ? roleKind(w.role) : 'unknown')} ${(w, c) => (c.parent.draggingId === waitingDragId(w) ? 'dragging' : '')}"
+                style="border-inline-start-color: var(--color-class-${(w) => w.class ?? 'unknown'})"
+                title="${(w) => (w.characterId ? `Drag to a group to sign up and seat ${w.displayName}` : `${w.displayName} has no character on file`)}"
+                @pointerdown="${(w, c) => c.parent.onChipPointerDown(waitingDragId(w), c.event as PointerEvent)}"
+                @pointermove="${(_, c) => c.parent.onChipPointerMove(c.event as PointerEvent)}"
+                @pointerup="${(_, c) => c.parent.onChipPointerUp(c.event as PointerEvent)}"
+                @pointercancel="${(_, c) => c.parent.onChipPointerUp(c.event as PointerEvent, true)}"
+              >
+                <span class="chip-top">
+                  ${when(
+                    (w) => Boolean(w.role),
+                    html<TonightWaiting>`<span
+                      class="role-icon ${(w) => roleKind(w.role ?? 'dps')}"
+                      role="img"
+                      title="${(w) => roleLabel(w.role ?? '')}"
+                      aria-label="${(w) => roleLabel(w.role ?? '')}"
+                    >${(w) => ROLE_ICONS[roleKind(w.role ?? 'dps')]}</span>`,
+                  )}
+                  <span class="who">
+                    <b style="color: var(--color-class-${(w) => w.class ?? 'unknown'})">${(w) => w.displayName}</b>
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  class="btn small remind"
+                  ?disabled="${(w, c) => !c.parent.canAct || c.parent.reminderCooling(w.memberId)}"
+                  title="${(w, c) => c.parent.remindTitle(w.memberId)}"
+                  @click="${(w, c) => c.parent.remindNow(w.memberId, w.displayName)}"
+                >${(w, c) => (c.parent.reminderCooling(w.memberId) ? 'Reminded' : 'Remind')}</button>
+              </li>
+            `,
+          )}
+        </ul>
       </div>
       <div class="card" part="buffs">
         <span class="eyebrow">Buffs</span>
@@ -1508,6 +1562,42 @@ const styles = css`
     display: none;
   }
 
+  .waiting-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem;
+    margin: var(--space-xs) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .waiting-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    background: var(--color-surface-raised);
+  }
+
+  .waiting-chip.unknown {
+    cursor: default;
+  }
+
+  .waiting-chip .chip-top {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .waiting-chip .remind {
+    flex-shrink: 0;
+  }
+
+  @media (width < 32rem) {
+    .waiting-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
   .buff-group + .buff-group {
     margin-block-start: var(--space-sm);
   }
@@ -2011,13 +2101,16 @@ const styles = css`
  * `roster-bench`. Generate groups, approve and post, remove a signup (preview and confirm), copy
  * the addon import string, or check a raid export from the addon. Feed it `raid-list` /
  * `raid-get`, `signup-list`, the raid's `targets`, comp-solver's `BUFFS`, each character's
- * `professions` from the guild roster, `coordinator-status` waiting, and `recentRaids` (the last
- * week's raids, for the export check); it emits `tonight-changed` after every change so the page
- * re-reads.
+ * `professions` from the guild roster, `coordinator-status` waiting (each with their main
+ * character's class and role, as a two-column card of draggable chips), and `recentRaids` (the
+ * last week's raids, for the export check); it emits `tonight-changed` after every change so the
+ * page re-reads. Dragging a waiting chip into a group signs them up and seats them in one step
+ * (`signup-set` then `roster-move`); its **Remind** button sends a one-off reminder DM
+ * (`coordinator-remind-now`), disabled for 10 minutes per person after it's sent.
  *
  * @tagname vintage-tonight
  * @summary The raid-night view for leaders: a drag-and-drop roster board, comp, buffs, and actions.
- * @fires tonight-changed - After a move, bench, draft, approval, removal, or export record succeeds.
+ * @fires tonight-changed - After a move, bench, draft, approval, removal, export record, or waiting-chip seat succeeds.
  * @csspart tonight - The whole view.
  * @csspart header - Raid, counts, and the raid-wide actions.
  * @csspart actions - Generate groups, approve and post, and copy the import.
@@ -2045,7 +2138,9 @@ export class VintageTonight extends FASTElement {
   /** comp-solver's `BUFFS`, checked against who's seated; empty for a non-raid event. */
   @observable buffs: TonightBuff[] = [];
   /** Who among the expected ranks hasn't answered, from `coordinator-status`. */
-  @observable waiting: string[] = [];
+  @observable waiting: TonightWaiting[] = [];
+  /** When a manual reminder (`coordinator-remind-now`) was last sent to each memberId this session. */
+  @observable reminderSentAt: Record<string, number> = {};
   /** The signup being dragged, for the `.dragging` style; null once it's dropped or cancelled. */
   @observable draggingId: string | null = null;
   /** The press being tracked on a chip, from pointerdown until it's released. */
@@ -2537,6 +2632,9 @@ export class VintageTonight extends FASTElement {
    * them out of their group or Standby. Dropping back where they already are does nothing.
    */
   async dropOn(lane: GroupLane, signupId: string): Promise<ElementResult<unknown> | null> {
+    if (signupId.startsWith(WAITING_PREFIX)) {
+      return this.seatWaiting(signupId.slice(WAITING_PREFIX.length), lane);
+    }
     const s = this.signups.find((x) => x.id === signupId);
     if (!s) return null;
     if (lane.kind === 'group' && lane.group !== null) {
@@ -2546,6 +2644,87 @@ export class VintageTonight extends FASTElement {
     if (lane.kind === 'standby') return s.roster === 'benched' ? null : this.bench(signupId);
     const placed = s.roster === 'benched' || (s.group !== null && s.group <= this.maxGroup);
     return placed ? this.move(signupId, null) : null;
+  }
+
+  /**
+   * Dragging a non-responder into a group signs them up (their main character, Going) and seats
+   * them there in one step, so a leader can fill a gap without the member having answered first.
+   * Dropping on Unassigned or Standby does nothing: there's no signup yet to move or bench.
+   */
+  async seatWaiting(memberId: string, lane: GroupLane): Promise<ElementResult<unknown> | null> {
+    const w = this.waiting.find((x) => x.memberId === memberId);
+    if (!w || lane.kind !== 'group' || lane.group === null) return null;
+    if (!w.characterId) {
+      this.say('error', `${w.displayName} has no character on file to sign up with`);
+      return failure({ code: 'NO_CHARACTER', message: 'No character to seat' });
+    }
+    if (!this.canAct) return failure({ code: 'COMMAND_DISABLED', message: 'Busy, or no raid' });
+    this.busy = true;
+    try {
+      const signed = toElementResult(
+        await getCommandClient().run<{ id: string }>('signup-set', {
+          eventId: this.raid?.id,
+          characterId: w.characterId,
+          status: 'accepted',
+        }),
+      );
+      if (!signed.success) {
+        this.say('error', describeError(signed));
+        return signed;
+      }
+      const moved = toElementResult(
+        await getCommandClient().run('roster-move', {
+          signupId: signed.data?.id,
+          group: lane.group,
+        }),
+      );
+      this.say(
+        moved.success ? 'success' : 'error',
+        moved.success
+          ? `${w.displayName} signed up and placed in group ${lane.group}`
+          : describeError(moved),
+      );
+      if (moved.success) this.$emit('tonight-changed');
+      return moved;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Whether a manual reminder to this member is still in its 10-minute cooldown. */
+  reminderCooling(memberId: string): boolean {
+    const at = this.reminderSentAt[memberId];
+    return at !== undefined && Date.now() - at < REMINDER_COOLDOWN_MS;
+  }
+
+  /** The Remind button's title: what it does, or why it's disabled. */
+  remindTitle(memberId: string): string {
+    return this.reminderCooling(memberId)
+      ? 'Already reminded in the last 10 minutes'
+      : 'DM a reminder to answer this raid';
+  }
+
+  /** A leader's manual, one-off reminder DM (`coordinator-remind-now`), outside the schedule. */
+  async remindNow(memberId: string, displayName: string): Promise<ElementResult<unknown> | null> {
+    if (!this.canAct || this.reminderCooling(memberId)) return null;
+    this.busy = true;
+    try {
+      const result = toElementResult(
+        await getCommandClient().run('coordinator-remind-now', {
+          eventId: this.raid?.id,
+          memberId,
+        }),
+      );
+      if (!result.success) {
+        this.say('error', describeError(result));
+        return result;
+      }
+      this.reminderSentAt = { ...this.reminderSentAt, [memberId]: Date.now() };
+      this.say('success', `Reminder sent to ${displayName}`);
+      return result;
+    } finally {
+      this.busy = false;
+    }
   }
 
   /** Opens or closes a chip's group/bench/remove menu; only one menu is open at a time. */

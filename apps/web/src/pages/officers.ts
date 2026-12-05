@@ -40,6 +40,7 @@ import {
   type TonightRecentRaid,
   type TonightSignup,
   type TonightTargets,
+  type TonightWaiting,
   type Unsubscribe,
   watchCommand,
 } from '@vintage/ui-kit';
@@ -192,13 +193,22 @@ export function coordinatorEntry(
 
 /** The slice of `coordinator-status` Tonight reads. */
 interface StatusData {
-  upcoming: { eventId: string; waiting: { displayName: string }[] }[];
+  upcoming: { eventId: string; waiting: { memberId: string; displayName: string }[] }[];
 }
 
 /** The slice of an `armory-guild-roster` entry the Comp card reads: whose professions are whose. */
 interface RosterProfessions {
   characterId: string | null;
   professions: { name: string }[];
+}
+
+/** The slice of a `character-list` entry the waiting card reads: each member's main character. */
+interface CharacterRow {
+  id: string;
+  memberId: string;
+  class: string;
+  role: string | null;
+  isMain: boolean;
 }
 
 /**
@@ -443,7 +453,7 @@ const template = html<Page>`
               :targets="${(x) => x.targets}"
               :buffs="${(x) => x.buffs}"
               :professions="${(x) => x.professions}"
-              :waiting="${(x) => x.waiting}"
+              :waiting="${(x) => x.waitingRows}"
               :recentRaids="${(x) => x.recentRaids}"
               ?loading="${(x) => !x.loaded}"
               @tonight-changed="${(x) => x.onTonightChanged()}"
@@ -652,10 +662,16 @@ export class Page extends FASTElement {
   @observable raids: RaidRow[] = [];
   @observable selectedId = '';
   @observable signups: TonightSignup[] = [];
-  @observable waiting: string[] = [];
+  @observable waiting: { memberId: string; displayName: string }[] = [];
   /** Each registered character's professions, by character id, from the guild roster. */
   @observable professions: Record<string, string[]> = {};
   private professionsRead = false;
+  /** Each member's main character (class, role), by member id, for the waiting card's chips. */
+  @observable mainCharacters: Record<
+    string,
+    { characterId: string; class: string; role: string | null }
+  > = {};
+  private mainCharactersRead = false;
   /** Raids an export can be checked against (Tonight's export panel). */
   @observable recentRaids: TonightRecentRaid[] = [];
   @observable loadError = '';
@@ -787,6 +803,40 @@ export class Page extends FASTElement {
       if (entry.characterId) byCharacter[entry.characterId] = entry.professions.map((p) => p.name);
     }
     this.professions = byCharacter;
+  }
+
+  /** Reads every member's main character once, for the waiting card's class and role chips. */
+  private async loadMainCharacters(): Promise<void> {
+    if (this.mainCharactersRead) return;
+    this.mainCharactersRead = true;
+    const result = await getCommandClient().read<CharacterRow[]>('character-list', {
+      allGuild: true,
+    });
+    if (!result.success) {
+      this.mainCharactersRead = false;
+      return;
+    }
+    const byMember: Record<string, { characterId: string; class: string; role: string | null }> =
+      {};
+    for (const c of result.data ?? []) {
+      if (c.isMain) byMember[c.memberId] = { characterId: c.id, class: c.class, role: c.role };
+    }
+    this.mainCharacters = byMember;
+  }
+
+  /** Who hasn't answered, joined with their main character's class and role for the waiting card. */
+  @volatile
+  get waitingRows(): TonightWaiting[] {
+    return this.waiting.map((w) => {
+      const main = this.mainCharacters[w.memberId];
+      return {
+        memberId: w.memberId,
+        displayName: w.displayName,
+        characterId: main?.characterId ?? null,
+        class: main?.class ?? null,
+        role: main?.role ?? null,
+      };
+    });
   }
 
   /** What the panel sends with a question: this tab, and the raid picked on Tonight. */
@@ -1115,9 +1165,7 @@ export class Page extends FASTElement {
         (status) => {
           if (this.watchedTonightId !== eventId) return;
           this.waiting = status.success
-            ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? []).map(
-                (w) => w.displayName,
-              )
+            ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? [])
             : [];
         },
         () => {
@@ -1132,6 +1180,7 @@ export class Page extends FASTElement {
   private watchTonight(): void {
     this.stopWatchingTonight();
     void this.loadProfessions();
+    void this.loadMainCharacters();
     const client = getCommandClient();
     const now = Date.now();
     this.tonightSubs = [
@@ -1236,12 +1285,11 @@ export class Page extends FASTElement {
       client.read<Signup[]>('signup-list', { eventId }),
       client.read<StatusData>('coordinator-status', {}),
       this.loadProfessions(),
+      this.loadMainCharacters(),
     ]);
     this.signups = signups.success ? (signups.data ?? []).map(asTonightSignup) : [];
     this.waiting = status.success
-      ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? []).map(
-          (w) => w.displayName,
-        )
+      ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? [])
       : [];
   }
 }

@@ -428,6 +428,51 @@ export async function sendTestDms(
   return outcomes;
 }
 
+/**
+ * A leader's manual, one-off reminder DM (`coordinator-remind-now`): the real reminder DM,
+ * outside the schedule, for one non-responder. The command handler checks they haven't answered
+ * and aren't in the 10-minute cooldown before calling this; here it's just the send, logged under
+ * its own `remind-now` rule so it never collides with a scheduled `dm-<h>h`.
+ */
+export async function sendReminderNow(
+  ports: TickPorts,
+  guildId: string,
+  eventId: string,
+  memberId: string,
+  now: number,
+): Promise<TickOutcome> {
+  const state = await ports.source.load(guildId, now);
+  const tick = state.events.find((t) => t.event.id === eventId);
+  const member = state.members.find((m) => m.memberId === memberId);
+  const key = { guildId, eventId, rule: 'remind-now', target: `${memberId}:${now}` };
+  if (!tick || !member)
+    return { ...key, status: 'failed', detail: 'raid or member no longer exists' };
+  const post = state.actions.find(
+    (a) => a.eventId === eventId && a.rule === 'post' && a.status === 'sent',
+  );
+  const link = post ? await postLink(ports, post) : null;
+  const claimed = await ports.store.claimAction(key, now, CLAIM_STALE_MS);
+  if (!claimed) return { ...key, status: 'busy' };
+  let done: Omit<Performed, 'status'> & { status: Performed['status'] | 'failed' };
+  try {
+    done = await dmMember(
+      ports,
+      member,
+      renderDm(tick, member, link),
+      dmDetail(member, !!link?.startsWith(DISCORD_MESSAGE_LINK)),
+    );
+  } catch (err) {
+    done = { status: 'failed', detail: describe(err) };
+  }
+  await ports.store.completeAction(
+    guildId,
+    claimed.action.id,
+    { status: done.status, discordMessageId: done.messageId ?? null, detail: done.detail ?? null },
+    now,
+  );
+  return { ...key, status: done.status, ...(done.detail ? { detail: done.detail } : {}) };
+}
+
 /** Edit the signup post in place; failures are retried next tick and never logged as actions. */
 function refresh(
   action: Extract<PlannedAction, { kind: 'refresh' }>,

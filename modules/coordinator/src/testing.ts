@@ -370,14 +370,17 @@ export function createMemoryCoordinatorDeps(
   coordinatorPolls: ReturnType<typeof createFakePolls>;
   ticks: string[];
   testDms: { guildId: string; memberId: string }[];
+  reminders: { guildId: string; eventId: string; memberId: string }[];
 } {
   const coordinator = createMemoryCoordinatorStore();
   const ticks: string[] = [];
   const testDms: { guildId: string; memberId: string }[] = [];
+  const reminders: { guildId: string; eventId: string; memberId: string }[] = [];
   return {
     coordinator,
     ticks,
     testDms,
+    reminders,
     tickSource: createStateSource(state, coordinator),
     coordinatorPolls: createFakePolls(),
     scheduler: {
@@ -386,6 +389,9 @@ export function createMemoryCoordinatorDeps(
       },
       sendTestDms: async (guildId, memberId) => {
         testDms.push({ guildId, memberId });
+      },
+      sendReminderNow: async (guildId, eventId, memberId) => {
+        reminders.push({ guildId, eventId, memberId });
       },
     },
   };

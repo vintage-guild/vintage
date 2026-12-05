@@ -17,6 +17,7 @@ import {
   type CoordinatorDeps,
   coordinatorCommands,
   runTick,
+  sendReminderNow,
   sendTestDms,
   type TickPorts,
   type TickSource,
@@ -422,6 +423,15 @@ export function createFixtureHost(
       // On the demo's clock, like the command that asked, so it finds the same next raid.
       sendTestDms: async (g, memberId) => {
         await sendTestDms(tickPorts, g, memberId, (options.now ?? (() => FIXTURE_NOW))());
+      },
+      sendReminderNow: async (g, eventId, memberId) => {
+        await sendReminderNow(
+          tickPorts,
+          g,
+          eventId,
+          memberId,
+          (options.now ?? (() => FIXTURE_NOW))(),
+        );
       },
     },
   };

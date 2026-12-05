@@ -278,15 +278,14 @@ const styles = css`
     border: var(--border-width-thin) solid transparent;
     border-radius: 0.25rem;
     background: transparent;
-    color: var(--color-text-secondary);
+    color: var(--color-accent-secondary);
     font: var(--font-weight-medium) var(--font-size-md) / 1 var(--font-family-sans);
     cursor: pointer;
   }
 
   .add:hover {
-    border-color: var(--color-border-strong);
+    border-color: var(--color-accent-secondary);
     background: var(--color-surface-raised);
-    color: var(--color-accent-secondary);
   }
 
   .add:focus-visible {

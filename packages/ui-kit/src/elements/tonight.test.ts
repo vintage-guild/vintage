@@ -86,12 +86,16 @@ describe('vintage-tonight', () => {
     expect(text(el, 'comp')).toMatch(
       /^Comp · 1 \/ 20 seated Tanks 1\/3 none waiting Healers 0\/5 \+2 waiting/,
     );
-    expect(text(el, 'waiting')).toBe('Waiting on 2 Brannoch Remind Elowen Remind');
+    expect(text(el, 'waiting')).toBe('Waiting on 2 Brannoch Elowen');
     const waitingChips = [...el.shadowRoot!.querySelectorAll('.waiting-chip')];
     expect(waitingChips.map((c) => c.querySelector('.who b')?.textContent)).toEqual([
       'Brannoch',
       'Elowen',
     ]);
+    // The Remind button is an icon with no visible label, so its tooltip carries the meaning.
+    expect(waitingChips[0]!.querySelector('.icon-btn.remind')?.getAttribute('aria-label')).toBe(
+      'DM a reminder to answer this raid',
+    );
     // Brannoch has a character on file and a role, so a tank role icon and class color apply.
     expect(waitingChips[0]!.classList.contains('tank')).toBe(true);
     expect(waitingChips[0]!.getAttribute('style')).toContain('--color-class-warrior');

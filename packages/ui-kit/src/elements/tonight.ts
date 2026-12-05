@@ -116,6 +116,9 @@ const ROLE_ICONS = {
   dps: html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2h4v4l-9 9-4-4zM5 11.5 6.5 10l7.5 7.5-1.5 1.5zM7.5 15 9 16.5l-4 4 .5.5L4 22.5l-2-2L3.5 19l.5.5z"/></svg>`,
 };
 
+/** A bell, for the waiting card's Remind button: a compact stand-in for its text label. */
+const REMIND_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>`;
+
 /** Seats in a party group; a leader may go past it mid-swap, but approving waits (#410). */
 const PARTY_SEATS = 5;
 
@@ -1012,11 +1015,12 @@ const template = html<VintageTonight>`
                 </span>
                 <button
                   type="button"
-                  class="btn small remind"
+                  class="icon-btn remind"
                   ?disabled="${(w, c) => !c.parent.canAct || c.parent.reminderCooling(w.memberId)}"
                   title="${(w, c) => c.parent.remindTitle(w.memberId)}"
+                  aria-label="${(w, c) => c.parent.remindTitle(w.memberId)}"
                   @click="${(w, c) => c.parent.remindNow(w.memberId, w.displayName)}"
-                >${(w, c) => (c.parent.reminderCooling(w.memberId) ? 'Reminded' : 'Remind')}</button>
+                >${REMIND_ICON}</button>
               </li>
             `,
           )}
@@ -1305,12 +1309,14 @@ const styles = css`
   }
 
   .btn:disabled,
+  .icon-btn:disabled,
   select:disabled {
     opacity: 0.45;
     cursor: not-allowed;
   }
 
   .btn:focus-visible,
+  .icon-btn:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
     outline: var(--border-width-thin) solid var(--color-focus-ring);
@@ -1571,7 +1577,7 @@ const styles = css`
     list-style: none;
   }
 
-  .waiting-chip {
+  .chip.waiting-chip {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1588,8 +1594,30 @@ const styles = css`
     min-inline-size: 0;
   }
 
-  .waiting-chip .remind {
-    flex-shrink: 0;
+  .icon-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1.6rem;
+    block-size: 1.6rem;
+    padding: 0;
+    border: var(--border-width-thin) solid var(--color-border-strong);
+    border-radius: 0.3rem;
+    background: var(--color-surface-raised);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+  }
+
+  .icon-btn svg {
+    inline-size: 0.95rem;
+    block-size: 0.95rem;
+    fill: currentColor;
+  }
+
+  .icon-btn:hover:not(:disabled) {
+    color: var(--color-text-primary);
+    border-color: var(--color-border-default);
   }
 
   @media (width < 32rem) {

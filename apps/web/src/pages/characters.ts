@@ -180,14 +180,20 @@ export class Page extends FASTElement {
     );
   }
 
-  /** Your registered characters' slugs, for the connect card to find Battle.net alts you haven't added. */
+  /**
+   * Your registered characters' slugs, for the connect card to find Battle.net alts you haven't
+   * added. A character's armory link carries its surname even when the registered name is just
+   * the first name ("Bladefen", linked as `bladefen-il`), so the link's slug counts too.
+   */
   get registeredSlugs(): string[] {
-    return this.characters
-      .map((c) => {
-        const [first, last] = c.name.trim().split(/\s+/);
-        return first && last ? `${first}-${last}`.toLocaleLowerCase('en-US') : null;
-      })
-      .filter((slug): slug is string => slug !== null);
+    const slugs = new Set<string>();
+    for (const c of this.characters) {
+      const [first, last] = c.name.trim().split(/\s+/);
+      if (first && last) slugs.add(`${first}-${last}`.toLocaleLowerCase('en-US'));
+      const linked = this.armory[c.id]?.slug;
+      if (linked) slugs.add(linked);
+    }
+    return [...slugs];
   }
 
   /**

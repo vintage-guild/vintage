@@ -19,7 +19,6 @@ const schedule = (over: Partial<Schedule> = {}): Schedule => ({
   roleTargets: null,
   lootMethodId: null,
   notes: null,
-  active: true,
   configVersion: 1,
   ...over,
 });
@@ -40,7 +39,7 @@ describe('describeNights', () => {
     );
   });
 
-  it('keeps different start times apart, and skips inactive schedules', () => {
+  it('keeps different start times apart, and skips schedules that have ended', () => {
     const late = schedule({
       id: 's2',
       name: 'Sunday Onyxia',
@@ -48,8 +47,7 @@ describe('describeNights', () => {
     });
     const off = schedule({
       id: 's3',
-      active: false,
-      recurrence: { ...schedule().recurrence, weekdays: ['mon'] },
+      recurrence: { ...schedule().recurrence, weekdays: ['mon'], endDate: '2026-01-01' },
     });
     expect(describeNights([schedule(), late, off], NOW, 'America/New_York')).toBe(
       'Raid nights are Wednesday and Thursday at 8:00 PM EST and Sunday at 9:30 PM EST.',
@@ -60,7 +58,7 @@ describe('describeNights', () => {
 
 describe('describeTimings', () => {
   it('says the shared timings once', () => {
-    expect(describeTimings([schedule(), schedule({ id: 's2', name: 'Sunday' })])).toBe(
+    expect(describeTimings([schedule(), schedule({ id: 's2', name: 'Sunday' })], NOW)).toBe(
       'Signups post 7 days ahead and lock 2 hours before the pull; anyone who hasn’t answered is reminded at 72h and 24h.',
     );
   });
@@ -71,14 +69,14 @@ describe('describeTimings', () => {
       name: 'Sunday Onyxia',
       timings: { leadDays: 3, reminderHours: [24], digestHours: 24, lockHours: 1 },
     });
-    expect(describeTimings([schedule(), quick])).toBe(
+    expect(describeTimings([schedule(), quick], NOW)).toBe(
       'For Raid night, signups post 7 days ahead and lock 2 hours before the pull; anyone who hasn’t answered is reminded at 72h and 24h. ' +
         'For Sunday Onyxia, signups post 3 days ahead and lock 1 hour before the pull; anyone who hasn’t answered is reminded at 24h.',
     );
   });
 
   it('falls back to the one-off raid timings with no schedule', () => {
-    expect(describeTimings([])).toContain('Signups post 7 days ahead');
+    expect(describeTimings([], NOW)).toContain('Signups post 7 days ahead');
   });
 });
 

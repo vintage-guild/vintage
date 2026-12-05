@@ -21,7 +21,7 @@ import type {
  */
 export interface RaidsStore {
   /** Sorted by name. */
-  listSchedules(guildId: string, filter?: { active?: boolean }): Promise<Schedule[]>;
+  listSchedules(guildId: string): Promise<Schedule[]>;
   getSchedule(guildId: string, scheduleId: string): Promise<Schedule | null>;
   insertSchedule(schedule: Omit<Schedule, 'id'>): Promise<Schedule>;
   updateSchedule(

@@ -1322,7 +1322,7 @@ export class Page extends FASTElement {
   }
 
   get timingsText(): string {
-    return describeTimings(this.schedules);
+    return describeTimings(this.schedules, Date.now());
   }
 
   /** The hero's facts and intro and the Discord invite. */

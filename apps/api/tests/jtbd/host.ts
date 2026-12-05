@@ -797,7 +797,10 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           events: (window) => deps.raids.listEvents(GUILD, window),
           timeZone: async () => {
             const schedules = await deps.raids.listSchedules(GUILD);
-            return (schedules.find((s) => s.active) ?? schedules[0])?.recurrence.timeZone ?? 'UTC';
+            return (
+              (schedules.find((s) => !s.recurrence.endDate) ?? schedules[0])?.recurrence.timeZone ??
+              'UTC'
+            );
           },
           now: clock.now,
         },

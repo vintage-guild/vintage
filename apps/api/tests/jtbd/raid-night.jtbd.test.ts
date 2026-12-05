@@ -1696,7 +1696,7 @@ describe('JTBD: raid night', () => {
     expect(text).toContain('**Comp** no gaps');
   });
 
-  it('J24 · a raid leader keeps the calendar right from the quarters: one-offs, moves, pauses, done', async () => {
+  it('J24 · a raid leader keeps the calendar right from the quarters: one-offs, moves, done', async () => {
     const { wed } = await scheduleRaidNights(g);
     const schedules = await g.host.ok<{ id: string }[]>(g.rook, 'schedule-list', {});
     const scheduleId = schedules[0]!.id;
@@ -1744,17 +1744,13 @@ describe('JTBD: raid night', () => {
     expect(serverEvent('Alt run')!.status).toBe(ScheduledEventStatus.CANCELED);
     expect(g.host.discord.eventCalls.filter((c) => c.data.status)).toHaveLength(1);
 
-    // A week on, a paused schedule creates nothing; resumed, its next two nights appear.
+    // A week on, the schedule's next two nights are on the calendar.
     g.host.clock.advance(7 * DAY);
-    await g.host.ok(g.rook, 'schedule-update', { scheduleId, active: false });
-    const paused = await g.host.ok<{ created: RaidEvent[] }>(g.rook, 'schedule-materialize', {});
-    expect(paused.created).toHaveLength(0);
-    await g.host.ok(g.rook, 'schedule-update', { scheduleId, active: true });
-    const resumed = await g.host.ok<{ event: RaidEvent }[]>(g.rook, 'raid-list', {
+    const upcoming = await g.host.ok<{ event: RaidEvent }[]>(g.rook, 'raid-list', {
       scheduleId,
       to: g.host.clock.now() + 90 * DAY,
     });
-    expect(resumed.slice(0, 2).map((r) => r.event.startsAt)).toEqual([
+    expect(upcoming.slice(0, 2).map((r) => r.event.startsAt)).toEqual([
       WED + 7 * DAY + HOUR,
       WED + 8 * DAY + HOUR,
     ]);
@@ -1867,12 +1863,12 @@ describe('JTBD: raid night', () => {
       {},
     );
     expect(created).toEqual([]);
-    const [paused] = await g.host.ok<{ nextStartsAt: number | null }[]>(
+    const [finished] = await g.host.ok<{ nextStartsAt: number | null }[]>(
       g.aeryn,
       'schedule-list',
       {},
     );
-    expect(paused?.nextStartsAt).toBeNull();
+    expect(finished?.nextStartsAt).toBeNull();
 
     // Reopening it (clearing the end date) brings next week's raids back.
     await g.host.ok(g.rook, 'schedule-update', { scheduleId: schedule!.id, endDate: null });
@@ -1944,7 +1940,7 @@ describe('JTBD: raid night', () => {
     expect(rows.filter((s) => s.roster === 'rostered')).toHaveLength(3);
   });
 
-  it('J73 · two raid nights from Discord: create, list, pause one, delete the other for good', async () => {
+  it('J73 · two raid nights from Discord: create, list, delete one for good', async () => {
     await g.host.configureCoordinator();
     const createViaForm = async (name: string, where: string, day: string) => {
       const opened = await g.host.scheduleUi.slash(g.rook.discordId!, 'create');
@@ -1999,21 +1995,11 @@ describe('JTBD: raid night', () => {
     expect(listed.data.content).toContain('**Monday MC**');
     expect(listed.data.content).toContain('**Wednesday BWL**');
 
-    // Pause Wednesday BWL -> next week materializes Monday MC only.
-    const paused = (await g.host.scheduleUi.slash(g.rook.discordId!, 'pause', {
-      schedule: 'Wednesday BWL',
-    })) as { data: { content?: string } };
-    expect(paused.data.content).toBe('Paused **Wednesday BWL**. No new raids until you resume it.');
-
     g.host.clock.advance(7 * DAY);
-    const nextWeek = await g.host.ok<{ created: RaidEvent[] }>(g.rook, 'schedule-materialize', {});
-    expect(nextWeek.created.map((e) => e.name)).toEqual(['Monday MC']);
 
     // Delete Monday MC for good: the ask previews the raid it will cancel, confirm removes the
     // schedule, and it's gone from the list; materializing again makes nothing for it.
-    const schedules = await g.host.ok<Schedule[]>(g.rook, 'schedule-list', {
-      includeInactive: true,
-    });
+    const schedules = await g.host.ok<Schedule[]>(g.rook, 'schedule-list', {});
     const mondayMC = schedules.find((s) => s.name === 'Monday MC')!;
     const asked = (await g.host.scheduleUi.slash(g.rook.discordId!, 'delete', {
       schedule: mondayMC.id,
@@ -2027,16 +2013,14 @@ describe('JTBD: raid night', () => {
     })) as { data: { content?: string } };
     expect(confirmed.data.content).toBe('Deleted **Monday MC**.');
 
-    const afterDelete = await g.host.ok<Schedule[]>(g.rook, 'schedule-list', {
-      includeInactive: true,
-    });
-    expect(afterDelete.some((s) => s.name === 'Monday MC')).toBe(false);
+    const afterDelete = await g.host.ok<Schedule[]>(g.rook, 'schedule-list', {});
+    expect(afterDelete.map((s) => s.name)).toEqual(['Wednesday BWL']);
     const afterMaterialize = await g.host.ok<{ created: RaidEvent[] }>(
       g.rook,
       'schedule-materialize',
       {},
     );
-    expect(afterMaterialize.created).toEqual([]);
+    expect(afterMaterialize.created.map((e) => e.scheduleId)).not.toContain(mondayMC.id);
   });
 
   it('J74 · sign up on the site from the Discord post short link', async () => {

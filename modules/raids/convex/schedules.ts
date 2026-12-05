@@ -5,7 +5,7 @@ import { mutation, query } from './_generated/server';
 import { scheduleFields } from './schema';
 
 const toSchedule = (doc: Doc<'schedules'>) => {
-  const { _id, _creationTime, kind, access, notes, timings, ...rest } = doc;
+  const { _id, _creationTime, kind, access, notes, timings, active: _legacy, ...rest } = doc;
   return {
     id: _id as string,
     ...rest,
@@ -20,16 +20,64 @@ const { guildId: _guildId, ...patchable } = scheduleFields;
 const schedulePatch = v.object(patchable).partial();
 
 export const list = query({
-  args: { guildId: v.string(), active: v.optional(v.boolean()) },
-  handler: async (ctx, { guildId, active }) => {
+  args: { guildId: v.string() },
+  handler: async (ctx, { guildId }) => {
     const docs = await ctx.db
       .query('schedules')
       .withIndex('by_guild', (q) => q.eq('guildId', guildId))
       .collect();
-    return docs
-      .filter((d) => active === undefined || d.active === active)
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map(toSchedule);
+    return docs.sort((a, b) => a.name.localeCompare(b.name)).map(toSchedule);
+  },
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** `YYYY-MM-DD` of an instant in an IANA zone. */
+const dateIn = (instant: number, timeZone: string) =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(instant);
+
+/**
+ * Pausing a schedule was removed (2026-12-05). A schedule still paused ends the day before `now`
+ * in its own zone instead, so it makes no new raids, and every row loses the old flag. The
+ * coordinator runs this before it materializes; once no row has `active`, remove this and the
+ * schema field. Returns how many paused schedules it ended.
+ */
+export const endPaused = mutation({
+  args: { guildId: v.string(), now: v.number() },
+  handler: async (ctx, { guildId, now }) => {
+    const docs = await ctx.db
+      .query('schedules')
+      .withIndex('by_guild', (q) => q.eq('guildId', guildId))
+      .collect();
+    let ended = 0;
+    for (const doc of docs) {
+      if (doc.active === undefined) continue;
+      if (doc.active) {
+        await ctx.db.patch(doc._id, { active: undefined });
+        continue;
+      }
+      const yesterday = dateIn(now - DAY_MS, doc.recurrence.timeZone);
+      const endDate =
+        doc.recurrence.endDate && doc.recurrence.endDate < yesterday
+          ? doc.recurrence.endDate
+          : yesterday;
+      const startDate =
+        doc.recurrence.startDate && doc.recurrence.startDate > endDate
+          ? endDate
+          : doc.recurrence.startDate;
+      await ctx.db.patch(doc._id, {
+        active: undefined,
+        recurrence: { ...doc.recurrence, startDate, endDate },
+        configVersion: doc.configVersion + 1,
+      });
+      ended += 1;
+    }
+    return ended;
   },
 });
 

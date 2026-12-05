@@ -273,7 +273,7 @@ describe('discord schedules (/vintage schedule)', () => {
     expect(dataOf(empty).content).toBe(NO_SCHEDULES);
 
     // Raider cannot create, edit, pause, resume, or delete.
-    for (const sub of ['create', 'edit', 'pause', 'resume', 'delete']) {
+    for (const sub of ['create', 'edit', 'delete']) {
       const denied = await handleScheduleInteraction(
         slash('aeryn', sub, sub === 'create' ? {} : { schedule: 's1' }),
         ports,
@@ -294,7 +294,6 @@ describe('discord schedules (/vintage schedule)', () => {
       roleTargets: null,
       lootMethodId: null,
       notes: 'Bring fire resist.',
-      active: true,
       configVersion: 1,
     });
     const s2 = await deps.raids.insertSchedule({
@@ -310,7 +309,6 @@ describe('discord schedules (/vintage schedule)', () => {
       roleTargets: null,
       lootMethodId: null,
       notes: null,
-      active: false,
       configVersion: 1,
     });
 
@@ -318,29 +316,19 @@ describe('discord schedules (/vintage schedule)', () => {
     const content = dataOf(listed).content ?? '';
     expect(content).toContain('**MC Night**');
     expect(content).toContain('Mondays at 8:00 PM (New York) · next <t:');
-    expect(content).toContain('**BWL Night** *(paused)*');
+    expect(content).toContain('**BWL Night** (Blackwing Lair');
 
-    // Autocomplete leads with active on pause, paused on resume, and returns [] for raiders.
+    // Autocomplete lists schedules by name, and returns [] for raiders.
     const autoPorts = {
       discordGuildId: DISCORD_GUILD,
       guildId: GUILD,
       memberByDiscordId: ports.memberByDiscordId,
       schedules: () => deps.raids.listSchedules(GUILD),
     };
-    const pauseAuto = await handleScheduleAutocomplete(
-      autocomplete('rook', 'pause', ''),
-      autoPorts,
-    );
-    expect((pauseAuto as { data: { choices: { value: string }[] } }).data.choices[0]?.value).toBe(
-      s1.id,
-    );
-    const resumeAuto = await handleScheduleAutocomplete(
-      autocomplete('rook', 'resume', ''),
-      autoPorts,
-    );
-    expect((resumeAuto as { data: { choices: { value: string }[] } }).data.choices[0]?.value).toBe(
-      s2.id,
-    );
+    const editAuto = await handleScheduleAutocomplete(autocomplete('rook', 'edit', ''), autoPorts);
+    expect(
+      (editAuto as { data: { choices: { value: string }[] } }).data.choices.map((c) => c.value),
+    ).toEqual([s2.id, s1.id]);
     const raiderAuto = await handleScheduleAutocomplete(
       autocomplete('aeryn', 'edit', ''),
       autoPorts,
@@ -348,7 +336,7 @@ describe('discord schedules (/vintage schedule)', () => {
     expect((raiderAuto as { data: { choices: unknown[] } }).data.choices).toEqual([]);
   });
 
-  it('opens schedule edit directly at preview step 2, preserves unshown fields, and supports pause/resume/cancel', async () => {
+  it('opens schedule edit directly at preview step 2, preserves unshown fields, and supports cancel', async () => {
     const existing = await deps.raids.insertSchedule({
       guildId: GUILD,
       name: 'MC Night',
@@ -362,7 +350,6 @@ describe('discord schedules (/vintage schedule)', () => {
       roleTargets: null,
       lootMethodId: 'loot-1',
       notes: 'Bring fire resist.',
-      active: true,
       configVersion: 1,
     });
 
@@ -401,23 +388,6 @@ describe('discord schedules (/vintage schedule)', () => {
       ports,
     );
     expect(dataOf(cancelled).content).toBe(SCHEDULE_CANCELLED);
-
-    // Pause and resume.
-    const paused = await handleScheduleInteraction(
-      slash('rook', 'pause', { schedule: existing.id }),
-      ports,
-    );
-    expect(dataOf(paused).content).toBe('Paused **MC Night**. No new raids until you resume it.');
-    expect(deps.raids.schedules.get(existing.id)?.active).toBe(false);
-
-    const beforeTicks = ticks;
-    const resumed = await handleScheduleInteraction(
-      slash('rook', 'resume', { schedule: existing.id }),
-      ports,
-    );
-    expect(dataOf(resumed).content).toBe('Resumed **MC Night**. Its next raids post shortly.');
-    expect(deps.raids.schedules.get(existing.id)?.active).toBe(true);
-    expect(ticks).toBe(beforeTicks + 1);
   });
 
   it('deletes a schedule by Discord ask/confirm, cancelling its upcoming raids', async () => {
@@ -434,7 +404,6 @@ describe('discord schedules (/vintage schedule)', () => {
       roleTargets: null,
       lootMethodId: null,
       notes: null,
-      active: true,
       configVersion: 1,
     });
     const { created } = (
@@ -479,7 +448,6 @@ describe('discord schedules (/vintage schedule)', () => {
       roleTargets: null,
       lootMethodId: null,
       notes: null,
-      active: true,
       configVersion: 1,
     });
     const past = await deps.raids.insertEvent({

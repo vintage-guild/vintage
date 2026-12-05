@@ -108,6 +108,31 @@ export interface BattleNetCharacter {
   /** `{name}-{surname}`, lowercased: matches `ArmoryLink.slug` and `RosterEntry.slug`. */
   slug: string;
   level: number | null;
+  /**
+   * Blizzard's class name ("Warrior") and talent spec ("Fury"), read at sign-in so adding the
+   * character needs no Blizzard call. Null when the read failed (or a low level has no talents);
+   * absent on sign-ins from before they were read.
+   */
+  className?: string | null;
+  activeSpec?: string | null;
+}
+
+/** A confirmed character as `armory-battlenet-get` answers it, matched to the member's own. */
+export interface BattleNetCharacterView extends BattleNetCharacter {
+  /** The member's registered character this is (linked, or registered by full name), or null. */
+  characterId: string | null;
+  /**
+   * When not registered: the member's character with the same first name, no last name, and no
+   * armory link ("Bloodfen"), which `armory-battlenet-add` links instead of registering another.
+   */
+  linkTo: { characterId: string; name: string } | null;
+  /** `className` as Vintage's class id (`warrior`), or null when Blizzard didn't say. */
+  suggestedClass: string | null;
+  /**
+   * `activeSpec` as that class's spec id (`fury`): what adding registers as the raid spec
+   * unless the member picks another. From talents, so often an off-spec; null when unknown.
+   */
+  suggestedSpec: string | null;
 }
 
 /**

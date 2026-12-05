@@ -21,7 +21,7 @@ Three asks from TJ (guild master) on 2026-11-22:
 | Edit a raid after it exists | raids `raid-reschedule` (leader), the quarters' raid form | ✅ time and notes only (`TICK_TRIGGERS` fixed for `raid-reschedule` and `schedule-materialize` in #325) |
 | Comp targets and size | `raid-create`, `schedule-create`, `schedule-update` | ✅ at creation and on schedules in commands; quarters form (`calendar-forms.ts`) and Discord event form still expose single `dps` only and no `access` toggle (#323) |
 | A schedule's targets reaching its raids | `schedule-materialize` | ✅ copied when each raid is made; raids already made keep theirs |
-| Several schedules at once | `schedule-create`, `schedule-list`, `schedule-materialize` (every active schedule), the quarters' Calendar tab (**Recurring Events** section, **New**, an Edit per schedule) | ✅ |
+| Several schedules at once | `schedule-create`, `schedule-list`, `schedule-materialize` (every schedule), the quarters' Calendar tab (**Recurring Events** section, **New**, an Edit per schedule) | ✅ |
 | Schedules from Discord | `/vintage event` has `create`, `pick-night`, `check-export` | ❌ none |
 | Split targets and roster approval | comp-solver `roleTargetsSchema` (melee and ranged, or the older single DPS), raids `rosterApprovedAt` | 🚧 schema and commands ready; lock open-seat suggestions, pre-approval comp Standby, and persisting approved seats are tracked in #324 |
 | A link from the signup post to the site | coordinator `card.ts`: a **Raid page** link button to `<site>/raids/<id>`, where the raid's signup card is | 🚧 `tick.ts` now passes `siteUrl` (#325) and `/raids/<id>` lets signed-in Friends and Members view/answer open raids (#325); link is still a long 32-char id button only, and `vintage-signup-card` v2 controls remain in #322 |
@@ -107,9 +107,8 @@ Every reply is private.
 | Subcommand | Runs | Notes |
 |---|---|---|
 | `schedule create` | `schedule-create` | Form-only (row 16), reusing `discord-event-form.ts` pieces. **Stage 1 modal (5/5):** Name, Kind, Where, Nights (weekday `stringSelect`, `max_values: 7`), Time (half hours in the guild clock). **Preview (2 of 5 action rows):** Row 1 has primary action, Edit details, Edit size and comp (after stage 2), **Open to pugs** toggle, and Cancel; Row 2 has a **Length** `stringSelect` (0.5h–8h in half-hour steps, 16 options, default 3h; row 15). **Stage 2 modal (5/5 for raid/other, 4/5 for dungeon/BG):** Size (omitted for dungeon), Tanks (omitted for BG), Healers, Melee, Ranged (TJ, 2026-11-22, row 14) |
-| `schedule list` | `schedule-list` | Every schedule, paused ones marked, with its nights, time and next raid. `schedule-list` (or a raids contract helper) provides `nextStartsAt` so Discord stays thin |
+| `schedule list` | `schedule-list` | Every schedule, with its nights, time and next raid. `schedule-list` (or a raids contract helper) provides `nextStartsAt` so Discord stays thin |
 | `schedule edit [schedule]` | `schedule-update` | Autocomplete from the guild's schedules; opens straight to the filled-in preview (at `step: 2` with **Save schedule**, Edit details, Edit size and comp, Open to pugs, Cancel, and Length select) so quick tweaks don't force both modals. Sends only changed fields so unshown schedule settings (`timeZone`, `timings`, `notes`, `lootMethodId`) are preserved (Bloodfen, 2026-11-22). Changes reach raids made from now on; raids already made keep theirs |
-| `schedule pause [schedule]` and `schedule resume [schedule]` | `schedule-update` with `active` | Paused schedules make no new raids; resumed ones trigger `afterChange()` so upcoming raids materialize and post shortly |
 | `schedule delete [schedule] [delete_past_raids]` | `schedule-delete` | Previews how many upcoming open/locked raids it will cancel and how many past raids it has, then a **Yes, delete it** / **Keep it** confirm, like the Manage button's Cancel event. `delete_past_raids` (optional, off by default) also deletes those past raids and their signups instead of keeping them for history; `schedule-materialize` makes nothing for a deleted schedule either way |
 
 - **A raid per night:** a schedule can hold several weekdays, and a guild can run several
@@ -118,14 +117,14 @@ Every reply is private.
 - **After Create schedule**, the bot runs `schedule-materialize` (scoped to `{ scheduleId }`)
   and `afterChange()` straight away, so the week's signup posts go up within seconds, as
   `/vintage event create` does for one raid (`schedule-materialize` is already in `TICK_TRIGGERS`
-  since #325, so the tick follows). The site's Calendar tab does the same on save and resume
+  since #325, so the tick follows). The site's Calendar tab does the same on save
   (`calendar-desk`'s `openRaids`); before that, a recurring event added on the site waited for
   the coordinator's next tick, and never appeared while the coordinator was paused or had no
   signup channel.
-- **Tiers:** create, edit, pause, resume and delete need raid leader, as their commands do; list
+- **Tiers:** create, edit, and delete need raid leader, as their commands do; list
   is open to members. Anyone below gets "needs the Raid Leader rank".
-- **Delete vs. pause/end date:** `raid-cancel` already removes a single occurrence; `active:
-  false` and `endDate` only pause or taper a schedule. `schedule-delete` removes the schedule
+- **Delete vs. end date:** `raid-cancel` already removes a single occurrence; `endDate` only
+  tapers a schedule (pausing was removed, row 31). `schedule-delete` removes the schedule
   itself for good, cancelling its own upcoming open/locked raids first (signups stay for
   history) — the website's Calendar tab gets the same Delete button and confirm.
 - **Keeping past raids, by default:** deleting a schedule only ever cancels its upcoming raids;
@@ -142,8 +141,6 @@ Copy (UI copy mode):
   PM. This week's raids are posting now."
 - Edited: "Saved **Raid night**. Raids already posted keep their old details; change those one
   at a time on the site."
-- Paused: "Paused **Raid night**. No new raids until you resume it."
-- Resumed: "Resumed **Raid night**. Its next raids post shortly."
 - No schedules: "No schedules yet. Use `/vintage schedule create` to add one."
 - Deleted: "Deleted **Raid night**." / "Deleted **Raid night** and 3 past raids."
 
@@ -221,8 +218,8 @@ Added to [raid-night.md](../../../jtbd/raid-night.md) when the work lands.
   group shows for leaders to move.
 - **J73 · Two raid nights from Discord.** Rook runs `/vintage schedule create` for Monday's
   Molten Core and again for Wednesday's Blackwing Lair. Both weeks' signup posts go up within
-  seconds. `/vintage schedule list` shows both; pausing Wednesday's stops new Wednesday raids
-  and leaves Monday's running.
+  seconds. `/vintage schedule list` shows both; deleting Monday's cancels its upcoming raids and
+  leaves Wednesday's running.
 - **J74 · Sign up on the site from the Discord post.** Wednesday's signup post ends its subtext
   line with `vintageguild.gg/r/k3m9qz`. Aeryn clicks it, lands on the raid's page and answers
   on the signup card; the Discord post shows her answer within a tick. The Raid page button and
@@ -269,6 +266,9 @@ TJ decides how it behaves; Bloodfen makes the technical calls. Dated rows are de
 | 27 | Each day in the Calendar tab's month view, from today on, has a + in its top right for leaders and officers; it opens the one-off event form with that date filled in (`vintage-raid-month` `add-from`, `day-add`) | Adding an event starts from the day it's on | TJ, 2026-12-04 |
 | 28 | A cancelled raid has a red trash button in the Calendar tab's month view (and Delete on its card) for leaders and officers. `raid-delete` removes it and its signups for good; a recurring night goes in its schedule's `skipDates` so it isn't made again. Not in the 10 minutes after the cancel (`RAID_JUST_CANCELLED`, from `cancelledAt`), while the coordinator redraws the Discord card | Officers clear cancelled nights off the calendar; the coordinator can't redraw a card for a raid that's gone | TJ, 2026-12-05 |
 | 29 | A raid's name can be changed from its edit form (`raid-update` `name`, 1 to 60 characters, trimmed). The signup card and server event pick it up on the next check, since they redraw when what they show changes | A name set at creation was otherwise fixed | TJ, 2026-12-05 |
+| 30 | A recurring raid rescheduled to another day is still the same raid. Its original date goes in the schedule's `skipDates`, so the schedule doesn't make a second raid on that night. Call it rescheduled, never skipped | Rescheduled raids' original nights came back within 5 minutes, and deleting a rescheduled raid held its new date instead | TJ, 2026-12-05 |
+| 31 | Pausing a recurring event is removed everywhere: `schedule-update`'s `active`, `schedule-list`'s `includeInactive`, `/vintage schedule pause` and `resume`, and the Calendar tab's Pause/Resume. A schedule already paused ends the day before the first tick after the change (`raids` `schedules.endPaused`, run before materializing), so it makes no new raids; `active` stays an optional legacy field until no row has it | Recurring events can each be deleted, ended with an end date, or have single nights cancelled, so pausing only added a second way to stop one | TJ, 2026-12-05 |
+| 32 | New start or end dates never leave a raid people can see running outside them. `schedule-update` names those raids (`RAIDS_OUTSIDE_DATES`) and cancels them only with `cancelOutside: true`; the calendar asks "Cancel the raids outside the new dates?" first. Signups stay for history | Ending a series left raids with signups open, and the bot kept posting and chasing them (calendar bug hunt, bug 2) | TJ, 2026-12-05 |
 
 ## Open questions
 
@@ -294,11 +294,11 @@ approved seats).
   `announcedState` diff for the leads feed line, quarters raid Edit form fields, manifest. Jobs
   J78 and J72.
 - [x] **Schedules from Discord** (gateway, apps/api, raids): `/vintage schedule` group (`create`,
-  `list`, `edit`, `pause`, `resume`, `help`), `FORWARDED_GROUPS` / `AUTOCOMPLETED_GROUPS` /
+  `list`, `edit`, `delete`, `help`; `pause` and `resume` were removed with pausing, row 31), `FORWARDED_GROUPS` / `AUTOCOMPLETED_GROUPS` /
   `help-topics.ts`, New schedule form (Stage 1 weekday multi-select; Preview `Open to pugs`
   toggle + `Length` select; Stage 2 Size, Tanks, Healers, Melee, Ranged; `schedule edit` opens
   to preview and preserves unshown fields), schedule autocomplete, `nextStartsAt` on
-  `schedule-list`, immediate `schedule-materialize` + `afterChange()` on create/resume. Job J73.
+  `schedule-list`, immediate `schedule-materialize` + `afterChange()` on create. Job J73.
 - [x] **Short site links** (raids, web, coordinator): `shortCode` on raids with
   `by_guild_short_code` index, collision retry, and backfill (`coordinator:backfillRaidShortCodes`);
   `raid-get` accepting `shortCode`; `/r/<code>` route with post-sign-in return; masked link on the

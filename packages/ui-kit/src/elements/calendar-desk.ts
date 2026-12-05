@@ -106,7 +106,9 @@ type Pending =
       raids: number;
       pastRaids: number;
       deletePastRaids: boolean;
-    };
+    }
+  /** A `schedule-update` whose new dates would leave raids behind (`RAIDS_OUTSIDE_DATES`). */
+  | { kind: 'dates'; submit: CalendarFormSubmit; summary: string };
 
 /** The schedule-delete confirm dialog's detail text; reacts to the past-raids checkbox. */
 function scheduleDeleteDetail(pending: Pending | null): string {
@@ -125,15 +127,17 @@ function scheduleDeleteDetail(pending: Pending | null): string {
 /** The confirm dialog's question: "Cancel Raid night?", "Delete Raid night?". */
 function confirmTitle(pending: Pending | null): string {
   if (!pending) return '';
+  if (pending.kind === 'dates') return 'Cancel the raids outside the new dates?';
   if (pending.kind === 'schedule') return `Delete ${pending.schedule.name}?`;
   return `${pending.action === 'delete' ? 'Delete' : 'Cancel'} ${pending.raid.name}?`;
 }
 
 /** The confirm dialog's danger button: "Cancel the raid", "Delete the dungeon". */
 function confirmLabel(pending: Pending | null): string {
+  if (pending?.kind === 'dates') return 'Cancel them and save';
   if (pending?.kind === 'schedule') return 'Delete the recurring event';
-  const noun = kindNoun(pending?.raid.kind ?? 'raid');
-  return `${pending?.action === 'delete' ? 'Delete' : 'Cancel'} the ${noun}`;
+  const noun = kindNoun(pending?.kind === 'raid' ? pending.raid.kind : 'raid');
+  return `${pending?.kind === 'raid' && pending.action === 'delete' ? 'Delete' : 'Cancel'} the ${noun}`;
 }
 
 /** In an agenda row (a repeat inside a day's repeat), the desk itself. */
@@ -238,10 +242,9 @@ const agendaDays = (days: (x: VintageCalendarDesk) => AgendaDay[]) => html<Vinta
 `;
 
 const scheduleCard = html<CalendarSchedule, VintageCalendarDesk>`
-  <li class="${(s) => `schedule ${s.active ? '' : 'paused'}`}">
+  <li class="schedule">
     <div>
       <strong>${(s) => s.name}</strong>
-      ${when((s) => !s.active, html`<span class="badge cancelled">Paused</span>`)}
       <p class="meta">${(s) => describeRecurrence(s)} · ${(s) => describeWhat(s)} · ${(s) => formatDuration(s.durationMinutes)}</p>
       <p class="meta">${(s) => describeScheduleTimings(s)}.</p>
     </div>
@@ -250,7 +253,6 @@ const scheduleCard = html<CalendarSchedule, VintageCalendarDesk>`
       html<CalendarSchedule, VintageCalendarDesk>`
         <p class="actions">
           <button type="button" ?disabled="${(_, c) => c.parent.busy}" @click="${(s, c) => c.parent.openSchedule(s)}">Edit</button>
-          <button type="button" ?disabled="${(_, c) => c.parent.busy}" @click="${(s, c) => c.parent.setActive(s.id, !s.active)}">${(s) => (s.active ? 'Pause' : 'Resume')}</button>
           <button type="button" class="danger-outline" ?disabled="${(_, c) => c.parent.busy}" @click="${(s, c) => c.parent.deleteSchedule(s.id)}">Delete</button>
         </p>
       `,
@@ -271,7 +273,7 @@ const template = html<VintageCalendarDesk>`
         html<VintageCalendarDesk>`
           <p class="actions">
             <button type="button" class="primary" ?disabled="${(x) => x.busy}" @click="${(x) => x.openRaid(null)}">Add a one-off event</button>
-            <button type="button" ?disabled="${(x) => x.busy || !x.hasActiveSchedule}" @click="${(x) => x.materialize()}">Create raids now</button>
+            <button type="button" ?disabled="${(x) => x.busy || x.schedules.length === 0}" @click="${(x) => x.materialize()}">Create raids now</button>
           </p>
         `,
       )}
@@ -523,8 +525,7 @@ const styles = css`
   }
 
   .raid.cancelled,
-  .raid.completed,
-  .schedule.paused {
+  .raid.completed {
     border-inline-start-color: var(--color-border-strong);
   }
 
@@ -670,7 +671,7 @@ const DAY_MS = 86_400_000;
  * weeks folded away), and the schedules that create them. Choosing a raid in the month opens its
  * own card above the table, with the same details and buttons as its agenda row. Leaders and officers add a
  * one-off raid, move or cancel one (cancel previews first, then confirms), mark one done once it
- * has started, add or edit a schedule, pause or resume one, and create its raids now. Each change
+ * has started, add, edit, or delete a schedule, and create its raids now. Each change
  * raises `calendar-changed` so the page reads the calendar again.
  *
  * Feed it `coordinator-status` → `upcoming` as `bot` and each of those raids shows what Vintage,
@@ -716,16 +717,11 @@ export class VintageCalendarDesk extends FASTElement {
     return this.viewerZone.replaceAll('_', ' ');
   }
 
-  /** The guild's clock: the first active schedule's zone, else the first one's, else Chicago. */
+  /** The guild's clock: the first schedule with no end date's zone, else the first one's, else Chicago. */
   @volatile
   get guildZone(): string {
-    const s = this.schedules.find((x) => x.active) ?? this.schedules[0];
+    const s = this.schedules.find((x) => !x.recurrence.endDate) ?? this.schedules[0];
     return s?.recurrence.timeZone ?? GUILD_ZONE;
-  }
-
-  @volatile
-  get hasActiveSchedule(): boolean {
-    return this.schedules.some((s) => s.active);
   }
 
   @volatile
@@ -772,8 +768,6 @@ export class VintageCalendarDesk extends FASTElement {
     if (this.schedules.length === 0) {
       return 'Nothing on the calendar. Add a recurring event below, or a one-off raid.';
     }
-    if (!this.hasActiveSchedule)
-      return 'Every recurring event is paused. Resume one, or add a one-off raid.';
     return `No raids in the next ${SCHEDULE_AHEAD_DAYS} days.`;
   }
 
@@ -936,6 +930,18 @@ export class VintageCalendarDesk extends FASTElement {
         : undefined,
     );
     if (result.success) this.editing = null;
+    else if (submit.command === 'schedule-update' && result.error.code === 'RAIDS_OUTSIDE_DATES') {
+      // Ask before cancelling raids people can see; the form stays open behind the question.
+      this.pending = {
+        kind: 'dates',
+        submit,
+        summary: `${result.error.message}. Their signups stay for history.`,
+      };
+      this.say('idle', '');
+      Updates.enqueue(() =>
+        this.shadowRoot?.querySelector<HTMLButtonElement>('.confirm button.danger')?.focus(),
+      );
+    }
     return result;
   }
 
@@ -1127,6 +1133,11 @@ export class VintageCalendarDesk extends FASTElement {
   async confirm(): Promise<ElementResult<unknown>> {
     const pending = this.pending;
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'Nothing waiting' });
+    if (pending.kind === 'dates') {
+      this.pending = null;
+      const { submit } = pending;
+      return this.save({ ...submit, input: { ...submit.input, cancelOutside: true } });
+    }
     this.busy = true;
     try {
       if (pending.kind === 'schedule') return await this.confirmScheduleDelete(pending);
@@ -1195,6 +1206,10 @@ export class VintageCalendarDesk extends FASTElement {
     const pending = this.pending;
     this.pending = null;
     if (!pending) return;
+    if (pending.kind === 'dates') {
+      this.say('idle', 'Nothing saved. Those raids are still on');
+      return;
+    }
     if (pending.kind === 'schedule') {
       this.say('idle', `Kept ${pending.schedule.name}`);
       return;
@@ -1237,32 +1252,6 @@ export class VintageCalendarDesk extends FASTElement {
     } finally {
       this.busy = false;
     }
-  }
-
-  @command('vintage.schedule-active', {
-    label: 'Pause or resume a recurring event',
-    description: 'Pause a recurring event (it creates no new raids) or resume it.',
-    category: 'Officers',
-    parameters: {
-      type: 'object',
-      properties: { scheduleId: { type: 'string' }, active: { type: 'boolean' } },
-      required: ['scheduleId', 'active'],
-    },
-  })
-  async setActive(scheduleId: unknown, active: unknown): Promise<ElementResult<unknown>> {
-    if (typeof scheduleId !== 'string' || typeof active !== 'boolean') {
-      return failure({
-        code: 'INVALID_PARAMETERS',
-        message: 'Give a recurring event and on or off',
-      });
-    }
-    const name = this.schedules.find((s) => s.id === scheduleId)?.name ?? 'The recurring event';
-    return this.change(
-      'schedule-update',
-      { scheduleId, active },
-      active ? `${name} resumed` : `${name} paused; raids already created stay`,
-      active ? () => this.openRaids(scheduleId, `${name} resumed`) : undefined,
-    );
   }
 
   @command('vintage.schedule-delete', {
@@ -1372,9 +1361,9 @@ export class VintageCalendarDesk extends FASTElement {
   }
 
   /**
-   * Creates the raids a schedule's signup window already covers, as Discord's create and resume
-   * do, so they show without waiting for the coordinator. Undefined (keep the usual message) when
-   * there were none to create.
+   * Creates the raids a schedule's signup window already covers, as Discord's create does, so
+   * they show without waiting for the coordinator. Undefined (keep the usual message) when there
+   * were none to create.
    */
   private async openRaids(scheduleId: string | undefined, lead: string) {
     if (!scheduleId) return undefined;

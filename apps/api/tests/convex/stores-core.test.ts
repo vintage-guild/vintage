@@ -154,7 +154,6 @@ parity('raidsStore', createMemoryRaidsStore, raidsStore, (setup) => {
         timings: { leadDays: 7, reminderHours: [72, 30], digestHours: 24, lockHours: 2 },
         lootMethodId: null,
         notes: null,
-        active: true,
         configVersion: 1,
       });
       await s.insertSchedule({
@@ -170,13 +169,14 @@ parity('raidsStore', createMemoryRaidsStore, raidsStore, (setup) => {
         timings: { leadDays: 7, reminderHours: [72, 30], digestHours: 24, lockHours: 2 },
         lootMethodId: null,
         notes: null,
-        active: false,
         configVersion: 1,
       });
 
       expect((await s.listSchedules(GUILD_A)).map((x) => x.id)).toEqual([schedA.id]);
       expect(await s.getSchedule(GUILD_B, schedA.id)).toBeNull();
-      await expect(s.updateSchedule(GUILD_B, schedA.id, { active: false })).rejects.toThrow();
+      await expect(
+        s.updateSchedule(GUILD_B, schedA.id, { notes: 'Other guild' }),
+      ).rejects.toThrow();
 
       // Events & shortCode lookup
       const evA = await s.insertEvent({

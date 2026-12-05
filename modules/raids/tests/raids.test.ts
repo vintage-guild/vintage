@@ -106,8 +106,8 @@ describe('raids commands', () => {
 
     it('creates a schedule with default timings', async () => {
       const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      expect(schedule).not.toHaveProperty('active');
       expect(schedule).toMatchObject({
-        active: true,
         access: 'guild',
         configVersion: 1,
         durationMinutes: 180,
@@ -300,25 +300,87 @@ describe('raids commands', () => {
       expect(next?.notes).toBeNull();
     });
 
-    it('skips paused schedules and bumps the config version on update', async () => {
+    it('makes no raids once ended, lists it with no next raid, and bumps the config version', async () => {
       const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      // Ends today, Wed 4 Nov in New York: no Tuesday or Thursday left.
       const updated = await ok<Schedule>(
         'schedule-update',
-        { scheduleId: schedule.id, active: false, time: '19:30' },
+        { scheduleId: schedule.id, endDate: '2026-11-04', time: '19:30' },
         leader,
       );
       expect(updated).toMatchObject({
-        active: false,
         configVersion: 2,
-        recurrence: { time: '19:30', weekdays: ['tue', 'thu'] },
+        recurrence: { time: '19:30', weekdays: ['tue', 'thu'], endDate: '2026-11-04' },
       });
       expect(
         (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
       ).toEqual([]);
-      expect(await ok<Schedule[]>('schedule-list', {}, as('aeryn', 'member'))).toEqual([]);
-      expect(
-        await ok<Schedule[]>('schedule-list', { includeInactive: true }, as('aeryn', 'member')),
-      ).toHaveLength(1);
+      const listed = await ok<(Schedule & { nextStartsAt: number | null })[]>(
+        'schedule-list',
+        {},
+        as('aeryn', 'member'),
+      );
+      expect(listed.map((s) => [s.id, s.nextStartsAt])).toEqual([[schedule.id, null]]);
+    });
+
+    it('asks before an end date leaves posted or signed-up raids behind, then cancels them', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      await ok('schedule-materialize', {}, leader);
+      const raids = await deps.raids.listEvents(G, { scheduleId: schedule.id });
+      const night = (e: RaidEvent) => localDateOf(e.startsAt, 'America/New_York');
+      // Tue 10 Nov is inside lead days (posted); Tue 24 Nov gets a signup; Thu 26 Nov is unseen.
+      const posted = raids.find((e) => night(e) === '2026-11-10')!;
+      const signedUp = raids.find((e) => night(e) === '2026-11-24')!;
+      const unseen = raids.find((e) => night(e) === '2026-11-26')!;
+      await ok(
+        'signup-set',
+        { eventId: signedUp.id, characterId: 'aeryn', status: 'accepted' },
+        as('aeryn'),
+      );
+
+      const refused = await run(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: '2026-11-05' },
+        leader,
+      );
+      expect(refused.success).toBe(false);
+      expect(refused.error?.code).toBe('RAIDS_OUTSIDE_DATES');
+      expect(refused.error?.message).toContain('2 raids');
+      expect(refused.error?.message).toContain('MC nights on 2026-11-10');
+      expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.endDate).toBeNull();
+
+      const saved = await ok<Schedule & { cancelled: number }>(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: '2026-11-05', cancelOutside: true },
+        leader,
+      );
+      expect(saved.cancelled).toBe(2);
+      expect((await deps.raids.getEvent(G, posted.id))?.status).toBe('cancelled');
+      expect((await deps.raids.getEvent(G, signedUp.id))?.status).toBe('cancelled');
+      expect(await deps.raids.listSignups(G, signedUp.id)).toHaveLength(1);
+      expect(await deps.raids.getEvent(G, unseen.id)).toBeNull();
+    });
+
+    it('lets dates change without asking when no raid people can see falls outside them', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      await ok('schedule-materialize', {}, leader);
+      // Ends after the posted raids; every raid it leaves out is still unseen.
+      const saved = await ok<Schedule & { cancelled: number }>(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: '2026-11-12' },
+        leader,
+      );
+      expect(saved.cancelled).toBe(0);
+    });
+
+    it('ignores the old active input on schedule-update', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      await ok('schedule-update', { scheduleId: schedule.id, active: false, notes: 'x' }, leader);
+      expect(await deps.raids.getSchedule(G, schedule.id)).not.toHaveProperty('active');
+      // Still making raids: the update made them from the schedule as usual.
+      expect((await deps.raids.listEvents(G, { scheduleId: schedule.id })).length).toBeGreaterThan(
+        0,
+      );
     });
 
     it('schedule-update makes raids nobody has seen again, and keeps the rest', async () => {
@@ -354,19 +416,6 @@ describe('raids commands', () => {
       );
     });
 
-    it('pausing removes raids nobody has seen; resuming makes them again', async () => {
-      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
-      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
-      await ok('schedule-update', { scheduleId: schedule.id, active: false }, leader);
-      const paused = await deps.raids.listEvents(G, { scheduleId: schedule.id });
-      // Only the two inside its 7 days, already on Discord, stay.
-      expect(paused.map((e) => e.id)).toEqual(created.slice(0, 2).map((e) => e.id));
-      await ok('schedule-update', { scheduleId: schedule.id, active: true }, leader);
-      expect(await deps.raids.listEvents(G, { scheduleId: schedule.id })).toHaveLength(
-        created.length,
-      );
-    });
-
     it('a raid moved to another time keeps its night: no second raid that day', async () => {
       await ok<Schedule>('schedule-create', tueThu, leader);
       const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
@@ -379,6 +428,52 @@ describe('raids commands', () => {
       expect(
         (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
       ).toEqual([]);
+    });
+
+    it('a raid rescheduled to another day holds its original night: the schedule never makes it again', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      const thursday = created[2]!;
+      const night = localDateOf(thursday.startsAt, 'America/New_York');
+      await ok(
+        'raid-update',
+        { eventId: thursday.id, startsAt: thursday.startsAt + 2 * DAY },
+        leader,
+      );
+
+      expect(
+        (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
+      ).toEqual([]);
+      expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.skipDates).toEqual([night]);
+    });
+
+    it('deleting a rescheduled raid keeps its original night from coming back', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      const thursday = created[2]!;
+      const night = localDateOf(thursday.startsAt, 'America/New_York');
+      await ok(
+        'raid-update',
+        { eventId: thursday.id, startsAt: thursday.startsAt + 2 * DAY },
+        leader,
+      );
+      await previewAndConfirm(
+        registry,
+        { name: 'raid-cancel', input: { eventId: thursday.id }, caller: leader },
+        deps,
+      );
+      clock.advance(11 * 60 * 1000);
+      const { result } = await previewAndConfirm(
+        registry,
+        { name: 'raid-delete', input: { eventId: thursday.id }, caller: leader },
+        deps,
+      );
+      expect(result.success).toBe(true);
+
+      expect(
+        (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
+      ).toEqual([]);
+      expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.skipDates).toContain(night);
     });
 
     describe('schedule-delete', () => {
@@ -397,7 +492,7 @@ describe('raids commands', () => {
         expect(preview).toMatchObject({ data: { preview: { raids: 2 } } });
         expect(result).toMatchObject({ success: true, data: { cancelled: 2 } });
 
-        const list = await ok<Schedule[]>('schedule-list', { includeInactive: true }, leader);
+        const list = await ok<Schedule[]>('schedule-list', {}, leader);
         expect(list.find((s) => s.id === schedule.id)).toBeUndefined();
         for (const event of posted) {
           expect(

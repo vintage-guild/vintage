@@ -87,10 +87,17 @@ export const config = internalQuery({
   handler: (ctx, { guildId }) => coordinatorStore(ctx).getConfig(guildId),
 });
 
-/** Raids work runs as raids commands with the system caller, through the same registry. */
+/**
+ * Raids work runs as raids commands with the system caller, through the same registry. A
+ * schedule paused before pausing was removed ends first, so it never makes raids again.
+ */
 export const materialize = internalMutation({
   args: {},
   handler: async (ctx) => {
+    await ctx.runMutation(components.raids.schedules.endPaused, {
+      guildId: GUILD_ID,
+      now: Date.now(),
+    });
     const result = await runSystemCommand(ctx, 'schedule-materialize', {});
     if (!result.success) throw new Error(`schedule-materialize failed: ${result.error?.message}`);
   },

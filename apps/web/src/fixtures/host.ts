@@ -31,7 +31,7 @@ import {
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import { createGuildRegistry, systemCaller } from '@vintage/guild-kit';
 import { type IdentityDeps, identityCommands } from '@vintage/identity/commands';
-import type { GuildRank, Member, RoleRankMap } from '@vintage/identity/contract';
+import type { Character, GuildRank, Member, RoleRankMap } from '@vintage/identity/contract';
 import { createMemoryIdentityDeps } from '@vintage/identity/testing';
 import { type LootDeps, lootCommands } from '@vintage/loot/commands';
 import { createMemoryLootStore } from '@vintage/loot/testing';
@@ -229,18 +229,34 @@ export function createFixtureHost(
     armoryCatalogEffects: { sync: async () => {} },
     armoryBattleNet: createPersistedBattleNetStore(),
     // No Blizzard redirect in dev: "Connect Battle.net" records every registered character on
-    // the signed-in member at once and sends the page straight back, like a round trip that
-    // always succeeds.
+    // the signed-in member at once, plus two alts nobody has registered (one too new for
+    // talents), and sends the page straight back, like a round trip that always succeeds.
     armoryBattleNetAuth: {
       authorizeUrl: async (g, memberId) => {
-        const characters = (await identity.listCharacters(g, { memberId }))
+        const title = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+        const registered = (await identity.listCharacters(g, { memberId }))
           .map((c) => {
             const [name, surname] = c.name.split(' ');
             return surname
-              ? { name, surname, slug: `${name}-${surname}`.toLowerCase(), level: 42 }
+              ? {
+                  name,
+                  surname,
+                  slug: `${name}-${surname}`.toLowerCase(),
+                  level: 42,
+                  className: title(c.class),
+                  activeSpec: title(c.spec),
+                }
               : null;
           })
           .filter((c): c is NonNullable<typeof c> => c !== null);
+        const taken = new Set((await identity.listCharacters(g)).map((c) => c.name));
+        const alts = [
+          { name: 'Ashfen', surname: 'Il', level: 24, className: 'Warrior', activeSpec: 'Fury' },
+          { name: 'Newfen', surname: 'Il', level: 1, className: 'Rogue', activeSpec: null },
+        ]
+          .filter((a) => !taken.has(`${a.name} ${a.surname}`))
+          .map((a) => ({ ...a, slug: `${a.name}-${a.surname}`.toLowerCase() }));
+        const characters = [...registered, ...alts];
         await registry.execute(
           {
             name: 'armory-battlenet-record',
@@ -282,6 +298,35 @@ export function createFixtureHost(
           role: c.role,
           alsoRoles: c.alsoRoles,
         })),
+    },
+    // Like apps/api: Battle.net add registers through identity's own character-add.
+    armoryCharacterAdd: {
+      add: async (caller, character) => {
+        const result = (await registry.execute(
+          { name: 'character-add', input: character, caller },
+          deps,
+        )) as CommandResult<Character>;
+        if (result.success && result.data) {
+          const c = result.data;
+          return {
+            ok: true,
+            character: {
+              id: c.id,
+              memberId: c.memberId,
+              name: c.name,
+              class: c.class,
+              role: c.role,
+              alsoRoles: c.alsoRoles,
+            },
+          };
+        }
+        return {
+          ok: false,
+          code: result.error?.code ?? 'CHARACTER_ADD_FAILED',
+          message: result.error?.message ?? 'character-add failed',
+          ...(result.error?.suggestion ? { suggestion: result.error.suggestion } : {}),
+        };
+      },
     },
     armoryMembers: {
       listMembers: async (g) =>

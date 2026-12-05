@@ -37,6 +37,8 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         {
           bnetAccountId: number;
           characters: Array<{
+            activeSpec?: string | null;
+            className?: string | null;
             level: number | null;
             name: string;
             slug: string;

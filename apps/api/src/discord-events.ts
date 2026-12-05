@@ -119,8 +119,8 @@ const unreadable = (text: string, zone: string) =>
   );
 
 /**
- * The guild's clock, chosen as the site's calendar does: the first active schedule's zone, else
- * the first schedule's (all paused), else the fallback.
+ * The guild's clock, chosen as the site's calendar does: the first schedule with no end date's
+ * zone, else the first schedule's, else the fallback.
  */
 export async function guildTimeZone(ports: EventPorts, caller: Caller): Promise<string> {
   return (await guildClock(ports, caller)).zone;
@@ -128,10 +128,10 @@ export async function guildTimeZone(ports: EventPorts, caller: Caller): Promise<
 
 /**
  * The guild's clock and usual raid time, resolved by raids' `resolveGuildClock`: the first
- * active schedule, else the first one, else the fallbacks (Chicago, 20:00).
+ * schedule with no end date, else the first one, else the fallbacks (Chicago, 20:00).
  */
 export async function guildClock(ports: EventPorts, caller: Caller): Promise<GuildClock> {
-  const result = await ports.run(caller, 'schedule-list', { includeInactive: true });
+  const result = await ports.run(caller, 'schedule-list', {});
   const schedules = result.success ? ((result.data as Schedule[] | undefined) ?? []) : [];
   return resolveGuildClock(schedules);
 }

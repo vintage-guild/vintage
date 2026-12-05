@@ -255,7 +255,7 @@ describe('vintage-coordinator-desk', () => {
     const client = useClient();
     const el = await desk();
     const box = $$(el, 'label.check')
-      .find((l) => text(l).startsWith('Keep a post of this week'))
+      .find((l) => text(l).startsWith('Keep a post of upcoming raids'))
       ?.querySelector('input') as HTMLInputElement;
     expect(box.checked).toBe(false);
     box.checked = true;

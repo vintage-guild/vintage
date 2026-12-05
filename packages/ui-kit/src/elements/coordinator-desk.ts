@@ -199,7 +199,7 @@ const template = html<VintageCoordinatorDesk>`
                 ?checked="${(x) => x.weekPost}"
                 @change="${(x, c) => x.edit('weekPost', (c.event.target as HTMLInputElement).checked)}"
               />
-              Keep a post of this week’s raids in the signup channel
+              Keep a post of upcoming raids in the signup channel
             </label>
             <small>Its My signups button shows each member their own answers.</small>
           </fieldset>

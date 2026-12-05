@@ -40,7 +40,8 @@ export {
   type MySignupRow,
   renderMySignups,
   renderWeekPost,
-  weekWindow,
+  upcomingWindow,
+  withCards,
 } from '../domain/week-post';
 export type {
   CoordinatorDeps,
@@ -167,8 +168,9 @@ export const coordinatorConfigSet = command({
     'and recruitment check (weeklyAssessment), whether each posted raid also gets a ' +
     'Discord server event (serverEvents; the bot needs the Create Events permission), ' +
     'whether Tentative signups get a DM asking if they can make it once the leads get the ' +
-    'party draft (tentativeCheck), and whether the signup channel keeps a "This week’s raids" ' +
-    'post with a My signups button (weekPost).',
+    'party draft (tentativeCheck), and whether the signup channel keeps an "Upcoming raids" ' +
+    'post (every raid whose signup card is up and that has not started, cancelled ones left ' +
+    'out) with a My signups button (weekPost).',
   tier: 'officer',
   mutation: true,
   input: z.object({

@@ -2152,7 +2152,7 @@ describe('JTBD: raid night', () => {
   it('J84 · see the week in one post and check my own signups privately', async () => {
     const { wed, thu } = await scheduleRaidNights(g);
     const weekPosts = () =>
-      g.host.discord.sent.filter((m) => m.message.embeds?.[0]?.title === 'This week’s raids');
+      g.host.discord.sent.filter((m) => m.message.embeds?.[0]?.title === 'Upcoming raids');
     await g.host.tick();
     expect(weekPosts()).toEqual([]); // off until an officer turns it on
 
@@ -2185,7 +2185,7 @@ describe('JTBD: raid night', () => {
       return (r.data?.content ?? '').split('\n');
     };
     const aeryn = await reply(g.aeryn);
-    expect(aeryn[0]).toBe('**Your signups for the next 7 days**');
+    expect(aeryn[0]).toBe('**Your upcoming signups**');
     expect(aeryn[1]).toMatch(/Molten Core · Going · \S+$/);
     expect(aeryn[2]).toMatch(/Molten Core · \[Not answered\]\(https:\/\/discord\.com\/channels\//);
     const cade = await reply(g.cade);

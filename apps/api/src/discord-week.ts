@@ -1,13 +1,15 @@
-// The week post's My signups button (coordinator `weekPost`):
-//   button  my-signups  → a private reply listing each raid in the next WEEK_POST_DAYS days and the
-//                         clicker's answer to it, with a link to the card where they haven't answered
+// The upcoming raids post's My signups button (coordinator `weekPost`):
+//   button  my-signups  → a private reply listing each raid the post lists (signup card up, not
+//                         started, not cancelled) and the clicker's answer to it, with a link to the
+//                         card where they haven't answered
 // It runs `raid-list` as the clicker, so they see what the website shows them, and changes nothing.
 // Pure over ports, so Convex (convex/discord.ts) and tests run the same flow.
 import {
   cardLink,
   type MySignupRow,
   renderMySignups,
-  weekWindow,
+  upcomingWindow,
+  withCards,
 } from '@vintage/coordinator/commands';
 import { type CoordinatorAction, MY_SIGNUPS_ID } from '@vintage/coordinator/contract';
 import { type Interaction, type InteractionResponse, InteractionType } from '@vintage/discord-kit';
@@ -49,17 +51,16 @@ export async function handleWeekInteraction(
   }
   const resolved = await discordCaller(interaction, ports, 'raids');
   if ('refusal' in resolved) return resolved.refusal;
-  const { from, to } = weekWindow(ports.now());
+  const { from, to } = upcomingWindow(ports.now());
+  // Open and locked only (raid-list's default), so cancelled raids stay out, as on the post.
   const result = await ports.run(resolved.caller, 'raid-list', { from, to });
   if (!result.success) return ephemeral(failureText(result, NOT_FOUND));
   const listed = result.data as ListedRaid[];
   const actions = listed.length ? await ports.actions(listed.map((r) => r.event.id)) : [];
-  // A recurring event's raid is created months ahead for the calendar; Discord lists it once
-  // its signup card is posted, as before.
-  const posted = new Set(
-    actions.filter((a) => a.rule === 'post' && a.status === 'sent').map((a) => a.eventId),
-  );
-  const raids = listed.filter((r) => !r.event.scheduleId || posted.has(r.event.id));
+  // The same raids as the post: those whose signup card is up. A recurring event's raid is
+  // created months ahead for the calendar, and only gets a card at its leadDays.
+  const carded = withCards(actions);
+  const raids = listed.filter((r) => carded.has(r.event.id));
   const rows: MySignupRow[] = raids.map((r) => ({
     event: r.event,
     status: r.myStatus,

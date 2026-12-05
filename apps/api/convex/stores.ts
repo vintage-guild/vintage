@@ -409,10 +409,17 @@ export function catalogStore(ctx: Ctx): CatalogStore {
 export function battleNetStore(ctx: Ctx): BattleNetStore {
   return {
     getLink: (guildId, memberId) => ctx.runQuery(armory.battlenet.get, { guildId, memberId }),
+    listLinksByAccount: (guildId, bnetAccountId) =>
+      ctx.runQuery(armory.battlenet.byAccount, { guildId, bnetAccountId }),
     putLink: (link) => writable(ctx).runMutation(armory.battlenet.put, link),
     deleteLink: async (guildId, memberId) => {
       await writable(ctx).runMutation(armory.battlenet.remove, { guildId, memberId });
     },
+    holdPending: async (pending, now) => {
+      await writable(ctx).runMutation(armory.battlenet.hold, { pending, now });
+    },
+    takePending: (guildId, claimId) =>
+      writable(ctx).runMutation(armory.battlenet.take, { guildId, claimId }),
   };
 }
 

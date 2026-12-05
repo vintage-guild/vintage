@@ -782,6 +782,28 @@
       }
     },
     {
+      "name": "armory-battlenet-claim",
+      "description": "Finish a Battle.net sign-in: the site calls this with the claim id Blizzard’s redirect brought back. Only the member who started the sign-in can claim it, once, within 10 minutes; anyone else’s claim throws it away, so a connect link someone sends you can’t put your characters on their sign-in.",
+      "tier": "member",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "claimId": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "claimId"
+        ]
+      }
+    },
+    {
       "name": "armory-battlenet-connect-start",
       "description": "Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, and approve access. Vintage then marks any of your linked characters that match as verified, and lists any of your Forever characters you haven’t registered yet.",
       "tier": "member",
@@ -818,8 +840,104 @@
       }
     },
     {
+      "name": "armory-battlenet-hold",
+      "description": "Hold what one Battle.net sign-in found until the member who started it claims it from the signed-in site (armory-battlenet-claim), for 10 minutes. Run by the OAuth callback, which can’t see who is signed in, so it never records a sign-in itself (#454).",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "systemOnly": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "claimId": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "bnetAccountId": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "characters": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 48
+                },
+                "surname": {
+                  "type": "string",
+                  "maxLength": 48
+                },
+                "slug": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "level": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 200
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "className": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 48
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "activeSpec": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 48
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "surname",
+                "slug",
+                "level"
+              ]
+            }
+          }
+        },
+        "required": [
+          "memberId",
+          "claimId",
+          "bnetAccountId",
+          "characters"
+        ]
+      }
+    },
+    {
       "name": "armory-battlenet-record",
-      "description": "Record what one Battle.net sign-in found for a member. Run by the OAuth callback. linked replaces the member’s whole character list; error leaves any existing sign-in alone.",
+      "description": "Record a member’s Battle.net sign-in directly (system only: seeding and repair; the OAuth callback holds its result for the member to claim instead). linked replaces the member’s whole character list, unless the account is already another member’s; error leaves any existing sign-in alone.",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -937,6 +1055,26 @@
         "required": [
           "memberId",
           "result"
+        ]
+      }
+    },
+    {
+      "name": "armory-battlenet-release",
+      "description": "Forget another member’s Battle.net sign-in (officer), so its account can verify someone else: one Battle.net account verifies one member. Their characters stay registered and linked; they just stop showing as verified.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "memberId"
         ]
       }
     },

@@ -13,7 +13,7 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
 | `src/domain/fetch.ts` | `fetchArmory`: one character's profile, equipment, and media through `@vintage/forever-api`, mapped to a result; never throws |
 | `src/domain/roster.ts` | `fetchRosterEntry`: one guild-roster character's class, race, spec, professions, known recipes, portrait, and armory page; never throws |
 | `src/store.ts` | `ArmoryStore` and `RosterStore` ports, `ArmoryCharacters` and `ArmoryMembers` (identity's characters and members, adapted by apps/api), `ArmoryEffects` (the fetch) and `RosterEffects` (the roster sync), both scheduled by apps/api, `command` |
-| `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`, `armory-guild-roster`, `roster-rank-audit` (officer, read-only), `armory-recipe-search`, `armory-profession-list`, `armory-profession-get`, `armory-recipe-get`, `armory-character-recipes`, `armory-battlenet-connect-start`, `armory-battlenet-get`, `armory-battlenet-add`, `armory-battlenet-disconnect` (destructive); system only: `armory-sweep`, `armory-record`, `armory-guild-roster-sync`, `armory-guild-roster-record`, `armory-catalog-sync`, `armory-catalog-record`, `armory-recipe-detail-record`, `armory-battlenet-record` |
+| `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`, `armory-guild-roster`, `roster-rank-audit` (officer, read-only), `armory-recipe-search`, `armory-profession-list`, `armory-profession-get`, `armory-recipe-get`, `armory-character-recipes`, `armory-battlenet-connect-start`, `armory-battlenet-get`, `armory-battlenet-add`, `armory-battlenet-claim`, `armory-battlenet-disconnect` (destructive), `armory-battlenet-release` (officer, destructive); system only: `armory-sweep`, `armory-record`, `armory-guild-roster-sync`, `armory-guild-roster-record`, `armory-catalog-sync`, `armory-catalog-record`, `armory-recipe-detail-record`, `armory-battlenet-hold`, `armory-battlenet-record` |
 | `src/testing.ts` | Memory stores and deps; deps record the fetches and roster syncs asked for |
 | `src/domain/catalog.ts`, `src/domain/recipe.ts` | `fetchCatalog` (one profession's categories and recipes); `fetchRecipeDetail` (a recipe and its crafted item, as tooltip lines and reagents; throws when a request fails) |
 | `convex/` | The `armory` Convex component: the `links`, `rosterEntries`, `rosterRecipes`, `professionCatalog`, `recipeDetails`, and `battleNetLinks` tables |
@@ -68,12 +68,24 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
 Confirms which Forever characters a member actually owns, instead of the member just claiming a
 surname ([feature doc](../../docs/features/active/armory/armory.plan.md)).
 
-- **One sign-in per member, replaced outright.** `armory-battlenet-record` (system only) is the
-  only writer; Blizzard gives no refresh token, so a later sign-in overwrites the whole character
-  list rather than merging it, and a fetch that errors leaves the existing link alone.
+- **One sign-in per member, replaced outright.** Blizzard gives no refresh token, so a later
+  sign-in overwrites the whole character list rather than merging it.
+- **The member who started a sign-in finishes it (#454).** The OAuth callback can't see who's
+  signed in to the site (the session is a bearer token in the site's storage, not a cookie on
+  the API's domain), so it never records a sign-in. It holds what it found
+  (`armory-battlenet-hold`, system only) under a random, single-use claim id for
+  `BNET_CLAIM_TTL_MS` (10 min) and redirects to `/characters?bnet=<claimId>`; the signed-in page
+  calls `armory-battlenet-claim`, which saves it only when the caller started it. Anyone else's
+  claim throws it away (`ARMORY_BNET_CLAIM_NOT_YOURS`): a connect link someone sends you can't
+  put your characters on their sign-in. `armory-battlenet-record` (system only) still writes
+  directly, for seeding and repair.
+- **One Battle.net account per member.** Saving a sign-in whose account is already another
+  member's is refused (`ARMORY_BNET_ACCOUNT_TAKEN`, without naming them), never moved: a shared
+  or second account can't verify two people. An officer frees it with
+  `armory-battlenet-release` (destructive); the member's characters stay linked, just unverified.
 - **No command talks to Blizzard.** `armory-battlenet-connect-start` only returns the auth port's
   URL. The OAuth exchange and `/profile/user/wow` read happen in `apps/api`'s callback
-  (`convex/battlenet.ts`), which then calls `armory-battlenet-record` with what it found.
+  (`convex/battlenet.ts`), which then holds what it found for the claim.
 - **`verified` is computed at read time**, the same principle as `ArmoryEntry.memberId`:
   `armory-get` / `armory-list` check the link's slug against the caller's `BattleNetLink`, so
   connecting or disconnecting Battle.net needs no backfill of stored links.
@@ -100,8 +112,10 @@ surname ([feature doc](../../docs/features/active/armory/armory.plan.md)).
   `armory-battlenet-disconnect` is destructive (preview, then confirm) and only forgets the
   sign-in: the member's links and registered characters are untouched, they just stop verifying.
   Errors: `ARMORY_BNET_NO_MEMBER`, `ARMORY_BNET_NOT_CONFIGURED` (no Blizzard client set up),
-  `ARMORY_BNET_NOT_LINKED`; adding: `ARMORY_BNET_NOT_CONFIRMED`, `ARMORY_BNET_DETAILS_NEEDED`,
-  `ARMORY_BNET_CLASS_UNKNOWN`, `ARMORY_ALREADY_LINKED`, `ARMORY_BNET_ADD_UNAVAILABLE`, and
+  `ARMORY_BNET_NOT_LINKED`; claiming: `ARMORY_BNET_CLAIM_EXPIRED` (expired, used, or no such
+  id), `ARMORY_BNET_CLAIM_NOT_YOURS`, `ARMORY_BNET_ACCOUNT_TAKEN`; adding:
+  `ARMORY_BNET_NOT_CONFIRMED`, `ARMORY_BNET_DETAILS_NEEDED`, `ARMORY_BNET_CLASS_UNKNOWN`,
+  `ARMORY_ALREADY_LINKED`, `ARMORY_BNET_ADD_UNAVAILABLE`, and
   identity's own `character-add` errors passed through.
 
 ## Guild roster

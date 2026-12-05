@@ -82,7 +82,16 @@ async function loadComponents(): Promise<LoadedComponent[]> {
 }
 
 const apiConvexDir = join(dirname(require.resolve('../../package.json')), 'convex');
-const apiModules = collectConvexModules(apiConvexDir);
+/**
+ * convex-test finds the functions root from the first path containing `_generated`, so the
+ * root's own `_generated` must come first: readdir order would otherwise let a nested one
+ * (`betterAuth/_generated`) win, and `t.fetch` couldn't find `http`.
+ */
+const apiModules = Object.fromEntries(
+  Object.entries(collectConvexModules(apiConvexDir)).sort(
+    ([a], [b]) => Number(!a.startsWith('./_generated/')) - Number(!b.startsWith('./_generated/')),
+  ),
+);
 
 /** Create a fresh convex-test backend with apps/api schema and all 11 module components registered. */
 export async function createConvexBackend() {

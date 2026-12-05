@@ -20,7 +20,7 @@ type Page = HTMLElement & {
   load(): Promise<void>;
   loadArmory(): Promise<void>;
   loadBattleNet(): Promise<void>;
-  consumeBattleNetRedirect(): void;
+  consumeBattleNetRedirect(): Promise<void>;
   characters: Character[];
   armory: Record<string, ArmoryCardEntry>;
   armoryError: string;
@@ -115,12 +115,28 @@ describe('the characters page’s armory', () => {
   });
 });
 
+type Host = Awaited<ReturnType<typeof pageAs>>['host'];
+type Caller = Awaited<ReturnType<typeof pageAs>>['caller'];
+
+/** Connect as `starter`, and land back on the page Blizzard redirects to, signed in. */
+async function connectBack(host: Host, starter: Caller, page: Page): Promise<void> {
+  const started = await host.execute(starter, 'armory-battlenet-connect-start', {});
+  if (!started.success) throw new Error('connect-start failed');
+  history.pushState(null, '', (started.data as { authorizeUrl: string }).authorizeUrl);
+  setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+  try {
+    await page.consumeBattleNetRedirect();
+  } finally {
+    setSession(null);
+  }
+  await page.loadBattleNet();
+}
+
 describe('the characters page’s Battle.net sign-in', () => {
   it('adds an unregistered Battle.net character, and re-reads it as registered and linked', async () => {
     sessionStorage.clear();
     const { host, page, caller } = await pageAs('Bloodfen');
-    await host.execute(caller, 'armory-battlenet-connect-start', {});
-    await page.loadBattleNet();
+    await connectBack(host, caller, page);
     const bySlug = () =>
       Object.fromEntries((page.battleNet?.characters ?? []).map((c) => [c.slug, c]));
     expect(bySlug()['bloodfen-il']?.characterId).toBeTruthy();
@@ -149,32 +165,43 @@ describe('the characters page’s Battle.net sign-in', () => {
     await page.loadBattleNet();
     expect(page.battleNet).toBeNull();
 
-    const started = await host.execute(caller, 'armory-battlenet-connect-start', {});
-    expect(started.success).toBe(true);
-    await page.loadBattleNet();
+    await connectBack(host, caller, page);
+    expect(page.battleNetBanner).toBe('Battle.net confirmed your characters.');
     expect(page.battleNet?.characters.map((c) => c.slug)).toContain('bloodfen-il');
+    expect(location.search).toBe('');
   });
 
-  it('shows a one-time banner from ?bnet=ok or ?bnet=error, then drops it from the address', async () => {
-    const { page } = await pageAs('Bloodfen');
-
-    history.pushState(null, '', '/characters?bnet=ok');
-    page.consumeBattleNetRedirect();
-    expect(page.battleNetBannerKind).toBe('ok');
-    expect(page.battleNetBanner).not.toBe('');
-    expect(location.search).toBe('');
-
-    history.pushState(null, '', '/characters?bnet=error');
-    page.consumeBattleNetRedirect();
+  it('saves nothing when you finish a sign-in someone else started (#454)', async () => {
+    sessionStorage.clear();
+    const { host, page } = await pageAs('Bloodfen');
+    const other = await host.member('Gwendolyn');
+    // Gwendolyn sends Bloodfen her connect link; Bloodfen finishes it, signed in as Bloodfen.
+    await connectBack(host, host.callerFor(other!), page);
     expect(page.battleNetBannerKind).toBe('error');
-    expect(location.search).toBe('');
+    expect(page.battleNetBanner).toContain('someone else’s link');
+    expect(page.battleNet).toBeNull();
+    // And Gwendolyn can't pick it up afterwards either: the claim was used up.
+    const gwen = await host.execute(host.callerFor(other!), 'armory-battlenet-get', {});
+    expect((gwen as { data: { link: unknown } }).data.link).toBeNull();
+  });
+
+  it('shows ?bnet=error, or a claim id that isn’t one, as an error, then drops it from the address', async () => {
+    const { page } = await pageAs('Bloodfen');
+    for (const bnet of ['error', 'ok', 'not a claim']) {
+      history.pushState(null, '', `/characters?bnet=${encodeURIComponent(bnet)}`);
+      page.battleNetBanner = '';
+      await page.consumeBattleNetRedirect();
+      expect(page.battleNetBannerKind).toBe('error');
+      expect(page.battleNetBanner).not.toBe('');
+      expect(location.search).toBe('');
+    }
   });
 
   it('ignores an address with no ?bnet= at all', async () => {
     const { page } = await pageAs('Bloodfen');
     history.pushState(null, '', '/characters');
     page.battleNetBanner = 'untouched';
-    page.consumeBattleNetRedirect();
+    await page.consumeBattleNetRedirect();
     expect(page.battleNetBanner).toBe('untouched');
   });
 });

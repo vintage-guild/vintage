@@ -351,6 +351,115 @@ describe('armory-battlenet-record', () => {
   });
 });
 
+const CLAIM = 'c0ffee00c0ffee00c0ffee00c0ffee00';
+const hold = (memberId: string, claimId = CLAIM, bnetAccountId = 50254467) =>
+  ok(
+    'armory-battlenet-hold',
+    { memberId, claimId, bnetAccountId, characters: linked.characters },
+    system,
+  );
+const linkOf = async (caller: Caller) =>
+  (await ok<{ link: BattleNetLink | null }>('armory-battlenet-get', {}, caller)).link;
+
+describe('armory-battlenet-hold and armory-battlenet-claim (#454)', () => {
+  it('holds a sign-in without recording it; the member who started it claims it', async () => {
+    await hold('m-alice');
+    expect(await linkOf(alice)).toBeNull();
+    await ok('armory-battlenet-claim', { claimId: CLAIM }, alice);
+    expect(await linkOf(alice)).toMatchObject({ memberId: 'm-alice', bnetAccountId: 50254467 });
+  });
+
+  it('refuses a claim by anyone else, and throws the sign-in away', async () => {
+    // Alice sends Bob her connect link; Bob signs in at Blizzard and lands back, signed in as Bob.
+    await hold('m-alice');
+    const bobs = await run('armory-battlenet-claim', { claimId: CLAIM }, bob);
+    expect(bobs).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_CLAIM_NOT_YOURS' } });
+    expect(await linkOf(bob)).toBeNull();
+    // Alice can't pick it up afterwards: it's gone.
+    const alices = await run('armory-battlenet-claim', { claimId: CLAIM }, alice);
+    expect(alices).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_CLAIM_EXPIRED' } });
+    expect(await linkOf(alice)).toBeNull();
+  });
+
+  it('is single-use, and expires', async () => {
+    await hold('m-alice');
+    await ok('armory-battlenet-claim', { claimId: CLAIM }, alice);
+    const again = await run('armory-battlenet-claim', { claimId: CLAIM }, alice);
+    expect(again).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_CLAIM_EXPIRED' } });
+
+    const late = 'feedface00feedface00feedface0000';
+    await hold('m-alice', late);
+    deps.armoryBattleNet.pending.get(`${GUILD}:${late}`)!.expiresAt = NOW;
+    const expired = await run('armory-battlenet-claim', { claimId: late }, alice);
+    expect(expired).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_CLAIM_EXPIRED' } });
+  });
+
+  it('takes only a claim id shaped like one', async () => {
+    const result = await run('armory-battlenet-claim', { claimId: '../x' }, alice);
+    expect(result).toMatchObject({ success: false, error: { code: 'VALIDATION_ERROR' } });
+  });
+});
+
+describe('one Battle.net account per member', () => {
+  it('refuses an account already on another member, and an officer can release it', async () => {
+    await hold('m-alice');
+    await ok('armory-battlenet-claim', { claimId: CLAIM }, alice);
+
+    // Bob signs in with the same Battle.net account.
+    const bobClaim = 'b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0';
+    await hold('m-bob', bobClaim);
+    const taken = await run('armory-battlenet-claim', { claimId: bobClaim }, bob);
+    expect(taken).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_ACCOUNT_TAKEN' } });
+    expect(JSON.stringify(taken)).not.toContain('m-alice');
+    expect(await linkOf(alice)).toMatchObject({ memberId: 'm-alice' });
+
+    const { result } = await previewAndConfirm(
+      registry,
+      {
+        name: 'armory-battlenet-release',
+        input: { memberId: 'm-alice' },
+        caller: { ...officer, guildId: GUILD },
+      },
+      deps,
+    );
+    expect(result).toMatchObject({ success: true, data: { released: { memberId: 'm-alice' } } });
+    expect(await linkOf(alice)).toBeNull();
+
+    await hold('m-bob', bobClaim);
+    await ok('armory-battlenet-claim', { claimId: bobClaim }, bob);
+    expect(await linkOf(bob)).toMatchObject({ memberId: 'm-bob', bnetAccountId: 50254467 });
+  });
+
+  it('refuses when any other member has the account, even in older data with two', async () => {
+    for (const memberId of ['m-alice', 'm-bob']) {
+      await deps.armoryBattleNet.putLink({
+        guildId: GUILD,
+        memberId,
+        bnetAccountId: 50254467,
+        characters: [],
+        linkedAt: NOW,
+      });
+    }
+    await hold('m-alice');
+    const result = await run('armory-battlenet-claim', { claimId: CLAIM }, alice);
+    expect(result).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_ACCOUNT_TAKEN' } });
+  });
+
+  it('lets a member sign in again with their own account', async () => {
+    await hold('m-alice');
+    await ok('armory-battlenet-claim', { claimId: CLAIM }, alice);
+    const again = 'a11ce0a11ce0a11ce0a11ce0a11ce0aa';
+    await hold('m-alice', again);
+    await ok('armory-battlenet-claim', { claimId: again }, alice);
+    expect(await linkOf(alice)).toMatchObject({ memberId: 'm-alice' });
+  });
+
+  it('is officer-only to release someone’s sign-in', async () => {
+    const result = await run('armory-battlenet-release', { memberId: 'm-alice' }, bob);
+    expect(result.success).toBe(false);
+  });
+});
+
 describe('armory-battlenet-disconnect', () => {
   it('errors when there’s nothing to forget', async () => {
     const result = await run('armory-battlenet-disconnect', {}, alice);

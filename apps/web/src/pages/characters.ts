@@ -1,7 +1,15 @@
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import type { Character } from '@vintage/identity/contract';
 import type { ArmoryCardEntry, BattleNetConnectLink } from '@vintage/ui-kit';
-import { ARMORY_POLL_MS, ARMORY_POLL_TRIES, inFlight, readArmory, readBattleNet } from '../armory';
+import {
+  ARMORY_POLL_MS,
+  ARMORY_POLL_TRIES,
+  CLAIM_ID,
+  claimBattleNet,
+  inFlight,
+  readArmory,
+  readBattleNet,
+} from '../armory';
 import { readMember } from '../member-data';
 import { canSignIn, currentSession } from '../session';
 import { pageStyles } from './page-styles';
@@ -207,10 +215,11 @@ export class Page extends FASTElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    this.consumeBattleNetRedirect();
+    const claiming = this.consumeBattleNetRedirect();
     if (currentSession()) {
       void this.load();
-      void this.loadBattleNet();
+      // Read the sign-in once the claim (if any) has landed, so it shows what came back.
+      void claiming.then(() => this.loadBattleNet());
     }
   }
 
@@ -268,18 +277,31 @@ export class Page extends FASTElement {
   }
 
   /**
-   * `?bnet=ok|error` is the one-time word back from `/armory/battlenet/callback`'s redirect;
-   * show it once, then drop it from the address so a reload or a share doesn't repeat it.
+   * `?bnet=<claimId>|error` is the one-time word back from `/armory/battlenet/callback`'s
+   * redirect. A claim id is finished here, signed in, through `armory-battlenet-claim`: the
+   * callback can't tell who's signed in, so the server checks the claimant started it (#454).
+   * Dropped from the address first, so a reload or a share can't repeat it.
    */
-  consumeBattleNetRedirect(): void {
-    const status = new URLSearchParams(location.search).get('bnet');
-    if (status !== 'ok' && status !== 'error') return;
-    this.battleNetBannerKind = status;
-    this.battleNetBanner =
-      status === 'ok'
-        ? 'Battle.net confirmed your characters.'
-        : 'Battle.net sign-in didn’t go through. Try again.';
+  async consumeBattleNetRedirect(): Promise<void> {
+    const bnet = new URLSearchParams(location.search).get('bnet');
+    if (bnet === null) return;
     history.replaceState(history.state, '', location.pathname);
+    if (bnet === 'error' || !CLAIM_ID.test(bnet)) {
+      this.showBattleNetBanner('error', 'Battle.net sign-in didn’t go through. Try again.');
+      return;
+    }
+    if (!currentSession()) {
+      this.showBattleNetBanner('error', 'Sign in first, then connect Battle.net again.');
+      return;
+    }
+    const claimed = await claimBattleNet(bnet);
+    if (claimed.ok) this.showBattleNetBanner('ok', 'Battle.net confirmed your characters.');
+    else this.showBattleNetBanner('error', claimed.message);
+  }
+
+  private showBattleNetBanner(kind: 'ok' | 'error', text: string): void {
+    this.battleNetBannerKind = kind;
+    this.battleNetBanner = text;
   }
 
   /** Open a character in the form and bring the form into view. */

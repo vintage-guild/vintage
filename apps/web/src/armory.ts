@@ -39,6 +39,21 @@ export type BattleNetRead =
   | { ok: true; link: BattleNetConnectLink | null }
   | { ok: false; message: string };
 
+/** A claim id from the callback's redirect (`?bnet=<claimId>`), as the server accepts it. */
+export const CLAIM_ID = /^[A-Za-z0-9_-]{16,64}$/;
+
+/**
+ * Finish a Battle.net sign-in from `?bnet=<claimId>` (`armory-battlenet-claim`): the server only
+ * saves it for the member who started it (#454). Answers the message to show.
+ */
+export async function claimBattleNet(
+  claimId: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const result = await getCommandClient().run('armory-battlenet-claim', { claimId });
+  if (result.success) return { ok: true };
+  return { ok: false, message: result.error?.message ?? 'Battle.net sign-in didn’t go through' };
+}
+
 /** Your Battle.net sign-in (`armory-battlenet-get`), null until you connect one. */
 export async function readBattleNet(): Promise<BattleNetRead> {
   const result = await getCommandClient().read<{ link: BattleNetConnectLink | null }>(

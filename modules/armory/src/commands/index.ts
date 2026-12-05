@@ -1,10 +1,13 @@
 import { rosterRankAudit } from './audit';
 import {
   armoryBattleNetAdd,
+  armoryBattleNetClaim,
   armoryBattleNetConnectStart,
   armoryBattleNetDisconnect,
   armoryBattleNetGet,
+  armoryBattleNetHold,
   armoryBattleNetRecord,
+  armoryBattleNetRelease,
 } from './battlenet';
 import {
   armoryCatalogRecord,
@@ -88,6 +91,9 @@ export const armoryCommands = [
   armoryBattleNetGet,
   armoryBattleNetDisconnect,
   armoryBattleNetRecord,
+  armoryBattleNetHold,
+  armoryBattleNetClaim,
+  armoryBattleNetRelease,
   armoryBattleNetAdd,
   armoryGuildRoster,
   armoryGuildRosterSync,

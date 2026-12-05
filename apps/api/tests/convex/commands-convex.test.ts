@@ -166,24 +166,35 @@ describe('commands over convex-test adapters', () => {
     expect(killsB).toMatchObject({ success: true, data: { kills: [] } });
 
     // Battle.net add (armory) registers through identity's own character-add, as the member.
-    const recorded = await exec(sysA, 'armory-battlenet-record', {
+    // The OAuth callback holds the sign-in; only the member who started it claims it (#454).
+    const claimId = '0123456789abcdef0123456789abcdef';
+    const held = await exec(sysA, 'armory-battlenet-hold', {
       memberId: officerA.memberId,
-      result: {
-        status: 'linked',
-        bnetAccountId: 1,
-        characters: [
-          {
-            name: 'Mendfen',
-            surname: 'Il',
-            slug: 'mendfen-il',
-            level: 40,
-            className: 'Priest',
-            activeSpec: 'Holy',
-          },
-        ],
-      },
+      claimId,
+      bnetAccountId: 1,
+      characters: [
+        {
+          name: 'Mendfen',
+          surname: 'Il',
+          slug: 'mendfen-il',
+          level: 40,
+          className: 'Priest',
+          activeSpec: 'Holy',
+        },
+      ],
     });
-    expect(recorded.success).toBe(true);
+    expect(held.success).toBe(true);
+    // Another guild can't reach it by its id.
+    expect(await exec(officerB, 'armory-battlenet-claim', { claimId })).toMatchObject({
+      success: false,
+      error: { code: 'ARMORY_BNET_CLAIM_EXPIRED' },
+    });
+    expect((await exec(officerA, 'armory-battlenet-claim', { claimId })).success).toBe(true);
+    // Single-use.
+    expect(await exec(officerA, 'armory-battlenet-claim', { claimId })).toMatchObject({
+      success: false,
+      error: { code: 'ARMORY_BNET_CLAIM_EXPIRED' },
+    });
     const addedA = await exec<{ action: string; characterId: string }>(
       officerA,
       'armory-battlenet-add',

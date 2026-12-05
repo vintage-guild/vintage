@@ -9,8 +9,9 @@ tested in happy-dom and the dev fixtures; not checked in a visible browser). No 
 
 Battle.net sign-in (verifying a link, not just claiming it) is also built and tested: a "Battle.net
 sign-in" section on the characters page, the OAuth round trip through `apps/api`, and the
-`Verified` badge on a matching armory card. Not deployed: needs `VINTAGE_BNET_STATE_SECRET` in the
-production Convex env and the callback registered as a redirect URI on the Blizzard client.
+`Verified` badge on a matching armory card. Merged (#407) but not working in production yet: it
+needs the callback registered as a redirect URI on the Blizzard client, then
+`VINTAGE_BNET_STATE_SECRET` in the production Convex env ([#423](https://github.com/vintage-guild/vintage/issues/423)).
 
 ## Why
 
@@ -50,8 +51,9 @@ client's redirect URI; without it, connecting answers that sign-in isn't configu
 ## Not in this slice (follow-ups)
 
 - **Production:** set `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET`, and `BLIZZARD_REGION=us`
-  in the production Convex env (the Vintage Guild client on develop.battle.net). Names with
-  accents work: the lowercased slug, URL-encoded (checked live 2026-11-19).
+  in the production Convex env (the Vintage Guild client on develop.battle.net), if not already
+  set: unverified. "Connect Battle.net" names every missing setting, so it answers this (#423).
+  Names with accents work: the lowercased slug, URL-encoded (checked live 2026-11-19).
 - **Website:** item level on rosters and the raid roster. Discord: an `/random character armory`
   view.
 - **Surname in identity:** the reconcile branch's live check covers first/last names from the

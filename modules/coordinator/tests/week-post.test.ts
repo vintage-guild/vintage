@@ -222,11 +222,48 @@ describe('renderMySignups', () => {
     ]);
     expect(data.embeds?.[0]?.title).toBe('Your upcoming signups');
     expect(description(data).split('\n\n')).toEqual([
-      `${icon('status_late')} **Late 15 min** · [Raid night · Molten Core](https://discord.com/m) · Bloodfen\n${at(WED)}`,
-      `${icon('status_queued')} **Not answered** · [Raid night · Blackwing Lair](https://discord.com/x)\n${at(WED + DAY)}`,
-      `${icon('status_out')} **Absent** · Raid night · Zul’Gurub\n${at(WED + 2 * DAY)}`,
+      `${icon('status_late')} **Late 15 min** · [Molten Core](https://discord.com/m) · Bloodfen\n${at(WED)} · Raid night`,
+      `${icon('status_queued')} **Not answered** · [Blackwing Lair](https://discord.com/x)\n${at(WED + DAY)} · Raid night`,
+      `${icon('status_out')} **Absent** · Zul’Gurub\n${at(WED + 2 * DAY)} · Raid night`,
     ]);
     expect(renderMySignups([]).content).toBe('No upcoming raids.');
+  });
+
+  it('keeps the event kind with the time, and puts an event with no instance on top', () => {
+    const rows = [
+      {
+        event: {
+          name: 'Cathedral run',
+          instance: 'Scarlet Monastery',
+          size: 5,
+          startsAt: WED,
+          kind: 'dungeon' as const,
+        },
+        status: 'accepted' as const,
+        characterName: 'Bloodfen',
+        lateMinutes: null,
+        away: false,
+        link: 'https://discord.com/d',
+      },
+      {
+        event: {
+          name: 'Westfall levelling',
+          instance: '',
+          size: 0,
+          startsAt: WED + DAY,
+          kind: 'other' as const,
+        },
+        status: null,
+        characterName: null,
+        lateMinutes: null,
+        away: false,
+        link: 'https://discord.com/o',
+      },
+    ];
+    expect(description(renderMySignups(rows)).split('\n\n')).toEqual([
+      `${icon('status_going')} **Going** · [Scarlet Monastery](https://discord.com/d) · Bloodfen\n${at(WED)} · Dungeon · Cathedral run`,
+      `${icon('status_queued')} **Not answered** · [Event · Westfall levelling](https://discord.com/o)\n${at(WED + DAY)}`,
+    ]);
   });
 
   it('gives every answer its own icon', () => {
@@ -246,10 +283,10 @@ describe('renderMySignups', () => {
       .split('\n\n')
       .map((b) => b.split('\n')[0]);
     expect(lines).toEqual([
-      `${icon('status_going')} **Going** · Raid night · Molten Core`,
-      `${icon('status_tentative')} **Tentative** · Raid night · Molten Core`,
-      `${icon('status_standby')} **Standby** · Raid night · Molten Core`,
-      `${icon('status_out')} **Absent** · Raid night · Molten Core`,
+      `${icon('status_going')} **Going** · Molten Core`,
+      `${icon('status_tentative')} **Tentative** · Molten Core`,
+      `${icon('status_standby')} **Standby** · Molten Core`,
+      `${icon('status_out')} **Absent** · Molten Core`,
     ]);
   });
 

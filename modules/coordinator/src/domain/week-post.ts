@@ -17,7 +17,7 @@ import type { CoordinatorAction } from '../contract';
 import { MY_SIGNUPS_ID, UPCOMING_POST_DAYS } from '../contract';
 import type { TickEvent, TickMember, TickState } from '../store';
 import { emoji } from './card';
-import { cardTitle, countOf } from './kind-words';
+import { cardTitle, countOf, eventTitle } from './kind-words';
 import { visibleRoster } from './render';
 import { type ServerEventLinks, signupLink } from './server-event';
 
@@ -154,17 +154,20 @@ function answer(row: MySignupRow): string {
 }
 
 /**
- * One raid in the reply: the answer, the raid linked to its card, and their character on top
- * ("<icon> **Going** · [Raid night · Molten Core](card) · Bloodfen"), then when.
+ * One raid in the reply: the answer, the instance linked to its card, and their character on top
+ * ("<icon> **Going** · [Molten Core](card) · Bloodfen"), then when and the event's own title
+ * ("<t:…> · Raid night"). An event with no instance puts its title on top instead.
  */
 function signupBlock(row: MySignupRow): string {
-  const title = cardTitle(row.event);
+  const title = eventTitle(row.event);
+  const place = row.event.instance || title;
   const top = [
     answer(row),
-    row.link ? `[${title}](${row.link})` : title,
+    row.link ? `[${place}](${row.link})` : place,
     ...(row.status && row.characterName ? [row.characterName] : []),
   ];
-  return [top.join(' · '), when(row.event.startsAt)].join('\n');
+  const below = [when(row.event.startsAt), ...(row.event.instance ? [title] : [])];
+  return [top.join(' · '), below.join(' · ')].join('\n');
 }
 
 /** Whole blocks up to the embed's limit, then how many more didn't fit. */

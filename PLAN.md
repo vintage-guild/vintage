@@ -152,9 +152,10 @@ Every capability is an AFD command. A command definition carries:
 | `item` | `upsert` (from addon exports), `get`, `search` | loot |
 | `wishlist` | `set`, `get`, `list` | wishlist |
 | `site` | `page.publish`, `news.post` | site |
-| `agent` | `ask`, `pause`, `resume` | agent |
-| `application` | `submit`, `get`, `withdraw`, `list`, `review`, `decline`, `config.get`, `config.set` | applications |
-| `run` / `insights` | `run.import`; `insights.runs`, `insights.get`, `insights.optin.set`, `insights.send` | insights |
+| `agent` | `ask`, `run-get`, `runs`, `cancel`, `confirm`, `decline`; officers: `status`, `pause`, `resume`, `config-set` | agent |
+| `application` | `check`, `submit`, `get`, `withdraw`, `list`, `review`, `decline`, `onboard` (system), `config-get`, `config-set` | applications |
+| `run` / `insights` | `run-import`, `run-delete`; `insights-runs`, `insights-get`, `insights-optin-set`, `insights-send` | insights |
+| `recruiting` | `get` (public), `set` (officer) | site |
 
 Destructive: `raid.cancel`, `roster.remove`, `loot.award`, `character.remove`, `site.page.publish`.
 
@@ -171,7 +172,7 @@ Destructive: `raid.cancel`, `roster.remove`, `loot.award`, `character.remove`, `
   | `@Flex Raider` | flex-raider | raider | same permissions as Raider; pulled in by availability and comp needs |
   | `@Recruit` | recruit | recruit | sign up, wishlist; under evaluation (~2 weeks) |
   | `@Member` | member | member | profile, characters, member pages; no raiding intent |
-  | `@Friend` (Discord only) | friend | public | public pages only; not in the guild |
+  | `@Friend` (Discord only) | friend | friend | add characters and sign up for raids open to them; not in the guild |
   | no rank role, or not in the server | — | public | public pages only |
 
   Rank and tier are separate: rank is guild standing (used for coordinator priority), tier is permission. Being in the Discord server alone grants nothing.
@@ -327,10 +328,12 @@ The agent is a member-facing assistant, not an autonomous actor. It runs where t
 
 - **Runtime:** the OpenAI **Agents API** holds the loop and a durable session per conversation (`environment: none`, no sandbox). `agent-ask` queues a run in the `agent` module and schedules a Convex action (`apps/api/convex/agent.ts`) that starts or resumes the session, answers each function call, and records the answer; `packages/agent-runtime` is the client, the turn loop, and the registry tools. It polls instead of using webhooks (one tool call answers in 9–12 s, #128). No separate service.
 - **Tools:** three function tools, `afd-discover`, `afd-detail`, `afd-call`, run against the registry in a Convex mutation as the **asking member** (surface `agent`), so the agent can never do more than that member could. The agent never sees or calls `agent-*` commands.
-- **Entry points:** Discord `/ask` (acknowledge within 3 seconds, then follow up when the answer is ready), chat on the website, and coordinator copywriting (the agent drafts the friendly wording; a deterministic template is the fallback if the call fails or the budget is exhausted).
+- **Entry points:** Discord `/vintage ask` (acknowledge within 3 seconds, then follow up when the answer is ready), the officers' assistant panel in the quarters (page context, thread history, live progress, `agent-cancel`), and coordinator copywriting (`apps/api/convex/wording.ts`, a `wording` run: the agent drafts the friendly wording, and a deterministic template is the fallback if the call fails, the agent is paused, or the budget is exhausted).
 - **Models:** `gpt-6.1-terra` at medium effort by default (`agent-config-set` changes it); Terra at low for short wording; `gpt-6-luna` only behind the Decisions API. Routing follows `docs/operations/model-routing.md`.
 - **Guardrails:** the agent never runs a command that changes data. `afd-call` turns every mutation into a pending confirmation (destructive ones carry their real dryRun preview and token, never shown to the model), and only the member who asked can run it with `agent-confirm` (5 minutes for destructive, 30 otherwise). Every run, tool call, and confirmation is in the agent ledger (`agent-runs`). Caps count questions, not dollars, because the API reports no token usage: per member per day, per guild per month, plus a monthly Decisions cap. `agent-pause` is the officers' kill switch for the agent and Decisions alike.
-- **Decisions:** `packages/decisions` asks bounded questions (predicate, choice, score) from Convex actions; consumers act only above a threshold picked from labeled examples and fall back to their non-AI behavior otherwise. Every call is a `decision` run in the same ledger.
+- **Decisions:** `packages/decisions` asks bounded questions (predicate, choice, score) from Convex actions; consumers act only above a threshold picked from labeled examples and fall back to their non-AI behavior otherwise. Every call is a `decision` run in the same ledger. Today's consumers: the `/vintage ask` router, application labels, signup-note triage in the digest, and the insights DM gate.
+- **Recruitment access:** every officer sees and acts on applications and the recruiting lines (`application-*` officer side, `recruiting-set`). A recruitment-only role is deferred (#136, Bloodfen 2026-10-27): if the GM wants the split, it becomes a **Recruiting** Discord role that narrows officer access (officer plus Recruiting together), mapped through `guild-roles-set`, not a new tier.
+- **Raid insights** read Farsight Crawler's run summaries (`run-import`); per-raider findings are DM'd only to raiders who opted in, behind the Decisions gate. Crawler's raid support and `crawler-publish` are upstream (#138, Falkicon/Farsight#22).
 
 ### 3.11 Core entities
 
@@ -342,7 +345,10 @@ The agent is a member-facing assistant, not an autonomous actor. It runs where t
 | loot | `Item` (itemId, name, quality, slot, source, discovered); `Drop` (eventId, itemId, boss, lootedBy); `Award` (dropId, characterId, methodId, methodVersion, configVersion, reason, awardedBy); `MethodState` (scope, methodId, state) |
 | wishlist | `WishlistEntry` (characterId, itemId, rank, note) |
 | site | `Page`, `Post` |
-| core (`apps/api`) | `Event` (type, payload, emittedAt, processedAt) — the cross-module bus; `AgentRun` (memberId, prompt, toolCalls, cost) |
+| agent | `AgentRun` (kind: ask, decision, wording; memberId, surface, prompt, tool calls, progress); sessions; confirmations; config (caps, model, paused) |
+| applications | `Application` (discordId, characterName, spec, role, answers, labels, status, review post); config (channel, onboarding text, rolling limit) |
+| insights | `Run` (imported Farsight summary); per-raider findings; opt-ins |
+| core (`apps/api`) | `Event` (type, payload, emittedAt, processedAt) — the cross-module bus |
 
 Every record carries `guildId`.
 
@@ -367,7 +373,11 @@ vintage/
 │  ├─ loot/                 item DB, drops, awards, history; hosts loot methods
 │  │  └─ methods/           softres · council · prio · dkp · epgp · roll
 │  ├─ wishlist/             per-character wishlists / BiS lists
-│  ├─ site/                 officer-editable pages, news, recruitment, progress
+│  ├─ site/                 officer-editable pages, news, recruiting lines
+│  ├─ agent/                hosted guild agent: runs ledger, caps, sessions, confirmations (§3.10)
+│  ├─ applications/         guild applications, Decisions labels, Discord review and onboarding
+│  ├─ insights/             Farsight run imports, per-raider findings, opted-in DMs
+│  ├─ armory/  polls/  progress/
 │  └─ labs/<name>/          incubator; feature-flagged off in production
 ├─ libs/                    pure TS, platform-free, extractable
 │  ├─ loot-core/            LootMethod contract + shared loot math
@@ -718,7 +728,7 @@ Phase 0 has about ten days and one maintainer, so it is cut to the minimum that 
 - [x] `libs/discord-kit`: signature verification, embeds, components, timestamps Landed early in Phase 0 (#43).
 - [x] `libs/comp-solver`: selected roster, bench, and gaps with reasons (part of #15; `comp-suggest` lands with `raids`)
 - [x] Member prefs (DM opt-out, default character, timezone); live roster board on the website (#17)
-- [ ] Hosted agent v0 (§3.10): `/ask` in Discord + site chat, read commands + own signups, spend caps, `agent.pause`. The runtime, the `agent` module, caps, the ledger, and confirmations are built and checked live on the local backend (#129); Discord `/random ask` with Confirm buttons and the Decisions router are built and tested (#18, #133); site chat is left
+- [x] Hosted agent v0 (§3.10): `/vintage ask` in Discord + site chat, read commands + own signups, spend caps, `agent-pause`. The runtime, the `agent` module, caps, the ledger, and confirmations (#129); Discord `/vintage ask` with Confirm buttons and the Decisions router (#18, #133); the officers' assistant panel as site chat (#167, #168), checked live on production (J33, 2026-10-27); signups with a character, spec and role (#240). Left outside the epic (#126): the recruitment sub-role (#136, deferred) and Farsight raid support (#138, upstream)
 - [ ] First reskin pass once the GM answers Q12: guild colors, class/quality/role/status tokens, display font. Started with the home page (2026-10-25): plum, verdigris, and rose tokens, Bitter display, Plex body ([home page plan](docs/features/completed/home-page/home-page.plan.md))
 - [x] Triage + fleet loops live (`do-triage`, `do-run-fleet`); `vintage-discord` skill (#20)
 - [ ] **Addon spike at launch (Nov 4–6):** scaffold `addon/Vintage` from the Weekly layout; on the live Forever client confirm `C_PartyInfo.InviteUnit`, `SetRaidSubgroup`, `LOOT_OPENED`/`CHAT_MSG_LOOT`, and the `GiveMasterLoot` handout (Q6, Q7); check Mechanic sandbox stubs against the 1.60.1 changes. The scaffold is done (2026-10-27, tested on a fake client); the live checks remain

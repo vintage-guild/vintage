@@ -145,6 +145,8 @@ const template = html<VintageArmoryCard>`
       </p>`,
     )}
 
+    <slot name="raid"></slot>
+
     ${when(
       (x) => x.state === 'found' && (x.entry?.equipment.length ?? 0) > 0,
       html<VintageArmoryCard>`<details part="gear">
@@ -463,7 +465,8 @@ const styles = css`
  * Unlink (`armory-unlink`: the server's preview, then confirm). Unlinked, it offers to find the
  * character (`armory-link`), asking for a surname only when the registered name has none. Feed
  * it the character and its `armory-list` entry; it emits `armory-changed` after a change so the
- * page re-reads (a fetch lands a few seconds later).
+ * page re-reads (a fetch lands a few seconds later). The `raid` slot takes the character's
+ * raid setup (`vintage-raid-setup`), so one card holds what the armory says and how they raid.
  *
  * @tagname vintage-armory-card
  * @summary A character's armory card: level, item level, gear, and link controls.
@@ -479,6 +482,7 @@ const styles = css`
  * @csspart controls - Refresh and Unlink.
  * @csspart confirm - An unlink waiting for confirmation.
  * @csspart status - What just happened.
+ * @slot raid - The character's raid setup: main, raid spec, role, and other roles.
  */
 export class VintageArmoryCard extends FASTElement {
   @observable character: ArmoryCardCharacter | null = null;

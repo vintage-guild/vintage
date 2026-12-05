@@ -74,7 +74,14 @@ const template = html<Page>`
                     :entry="${(c, ctx) => ctx.parent.armory[c.id] ?? null}"
                     :now="${(_, ctx) => ctx.parent.now}"
                     @armory-changed="${(_, ctx) => ctx.parent.armoryEdited()}"
-                  ></vintage-armory-card>`,
+                  >
+                    <vintage-raid-setup
+                      slot="raid"
+                      :character="${(c) => c}"
+                      :activeSpec="${(c, ctx) => ctx.parent.armory[c.id]?.profile?.activeSpec ?? null}"
+                      @characters-changed="${(_, ctx) => ctx.parent.load()}"
+                    ></vintage-raid-setup>
+                  </vintage-armory-card>`,
                 )}
               </div>
               ${when(
@@ -122,6 +129,11 @@ const styles = css`
 
   vintage-battlenet-connect {
     margin-block-end: var(--space-md);
+  }
+
+  vintage-raid-setup {
+    padding-block-start: var(--space-sm);
+    border-block-start: var(--border-width-thin) solid var(--color-border-default);
   }
 
   .cards {

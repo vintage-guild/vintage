@@ -12,6 +12,7 @@ import { inFlight } from './armory';
 import { FIXTURE_NOW } from './fixtures/data';
 import { createFixtureHost, createHostClient } from './fixtures/host';
 import { seedFixtures } from './fixtures/seed';
+import { setSession } from './session';
 
 await import('./pages/characters');
 
@@ -175,6 +176,33 @@ describe('the characters page’s Battle.net sign-in', () => {
     page.battleNetBanner = 'untouched';
     page.consumeBattleNetRedirect();
     expect(page.battleNetBanner).toBe('untouched');
+  });
+});
+
+describe('the characters page’s raid setup', () => {
+  it('puts a raid setup on each character’s card, and saves a raid spec change', async () => {
+    const { page } = await pageAs('Bloodfen');
+    setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+    document.body.append(page);
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      const setups = [
+        ...(page.shadowRoot?.querySelectorAll('vintage-raid-setup') ?? []),
+      ] as (HTMLElement & {
+        character: Character | null;
+        setSpec(spec: string): Promise<unknown>;
+      })[];
+      expect(setups).toHaveLength(page.characters.length);
+      const bloodfen = setups.find((s) => s.character?.name === 'Bloodfen Il');
+      expect(bloodfen?.character?.class).toBe('warrior');
+      const next = bloodfen!.character!.spec === 'fury' ? 'arms' : 'fury';
+      await bloodfen!.setSpec(next);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.characters.find((c) => c.name === 'Bloodfen Il')?.spec).toBe(next);
+    } finally {
+      page.remove();
+      setSession(null);
+    }
   });
 });
 

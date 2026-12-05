@@ -66,9 +66,10 @@ client's redirect URI; without it, connecting answers that sign-in isn't configu
   view.
 - **Surname in identity:** the reconcile branch's live check covers first/last names from the
   game client; once identity stores a surname, `armory-link` can default to it.
-- **Battle.net first (the epic's next phases):** "This is my main", raid spec, and role on each
-  character card; then "Add a character" becomes a small by-hand fallback, with hand-added
-  characters shown as unverified.
+- **Battle.net first (the epic's last phase):** "Add a character" becomes a small by-hand
+  fallback, the "Yours" list folds into the cards, and hand-added characters show as unverified.
+  Each card already has its raid setup (main, raid spec, role, other roles; `vintage-raid-setup`
+  in the card's `raid` slot).
 - **Guild roster from the API** (`guildRoster`, already in the client): compare with the addon's
   export in reconciliation.
 - **Raid encounters** (`/encounters/raids`) to cross-check the progress ledger, and **item

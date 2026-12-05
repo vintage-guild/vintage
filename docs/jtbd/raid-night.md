@@ -214,6 +214,10 @@ keep my characters right and sign up with a new one without going to the site.
   Tentative it asks for the note too.
 - [ ] On the site, `/characters` has **Edit** for each character (name, class, spec, role, main).
   (`character-form.test.ts` and `member-pages.test.ts` cover it.)
+- [ ] Each character's card on `/characters` has its raid setup, saved as it changes: **This is
+  my main**, **Raid spec** (with "In game: Fury. Signups use the raid spec." when the armory's
+  talents differ), **Role** (guessed from the spec, or picked), and **Also plays**.
+  (`raid-setup.test.ts` and `characters-armory.test.ts` cover it.)
 - [ ] A Discord-only Friend gets "needs the Member rank"; someone the bot doesn't know is told to
   wait for the role sync.
 

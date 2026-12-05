@@ -771,7 +771,7 @@ const scheduleTemplate = html<VintageScheduleForm>`
             @input="${(x, c) => x.set('leadDays', Number((c.event.target as HTMLInputElement).value))}" />
         </div>
         <div class="field">
-          <label for="lock">Lock hours before</label>
+          <label for="lock">Roster due hours before</label>
           <input id="lock" type="number" min="0" max="72" required :value="${(x) => String(x.lockHours)}"
             @input="${(x, c) => x.set('lockHours', Number((c.event.target as HTMLInputElement).value))}" />
         </div>
@@ -908,14 +908,14 @@ export class VintageScheduleForm extends KindedForm {
       return 'Post signups between 1 and 28 days ahead.';
     }
     if (!Number.isInteger(this.lockHours) || this.lockHours < 0 || this.lockHours > 72) {
-      return 'Lock signups between 0 and 72 hours before.';
+      return 'Set the roster due between 0 and 72 hours before.';
     }
     if (!this.reminderHours()) return 'List up to five reminder hours, like 48, 24.';
     if (!Number.isInteger(this.digestHours) || this.digestHours < 0 || this.digestHours > 336) {
       return 'Send the roster to leads between 0 and 336 hours before.';
     }
     if (this.digestHours < this.lockHours) {
-      return 'Send the roster to leads at or before signups lock.';
+      return 'Send the roster to leads at or before it’s due.';
     }
     return '';
   }

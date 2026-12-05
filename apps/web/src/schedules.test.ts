@@ -61,7 +61,7 @@ describe('describeNights', () => {
 describe('describeTimings', () => {
   it('says the shared timings once', () => {
     expect(describeTimings([schedule(), schedule({ id: 's2', name: 'Sunday' })])).toBe(
-      'Signups post 7 days ahead and lock 2 hours before the pull; anyone who hasn’t answered is reminded at 72h and 24h.',
+      'Signups post 7 days ahead and stay open until leaders set the roster; anyone who hasn’t answered is reminded at 72h and 24h.',
     );
   });
 
@@ -72,8 +72,8 @@ describe('describeTimings', () => {
       timings: { leadDays: 3, reminderHours: [24], digestHours: 24, lockHours: 1 },
     });
     expect(describeTimings([schedule(), quick])).toBe(
-      'For Raid night, signups post 7 days ahead and lock 2 hours before the pull; anyone who hasn’t answered is reminded at 72h and 24h. ' +
-        'For Sunday Onyxia, signups post 3 days ahead and lock 1 hour before the pull; anyone who hasn’t answered is reminded at 24h.',
+      'For Raid night, signups post 7 days ahead and stay open until leaders set the roster; anyone who hasn’t answered is reminded at 72h and 24h. ' +
+        'For Sunday Onyxia, signups post 3 days ahead and stay open until leaders set the roster; anyone who hasn’t answered is reminded at 24h.',
     );
   });
 
@@ -84,11 +84,11 @@ describe('describeTimings', () => {
 
 describe('lockLabel', () => {
   const locks = Date.UTC(2026, 10, 7, 23); // Sat 7 Nov, 6:00 PM EST
-  it('says when signups lock, in the viewer’s zone', () => {
-    expect(lockLabel('open', locks, NOW, 'America/New_York')).toBe('signups lock Sat 6:00 PM EST');
+  it('says when to sign up by, in the viewer’s zone', () => {
+    expect(lockLabel('open', locks, NOW, 'America/New_York')).toBe('sign up by Sat 6:00 PM EST');
   });
-  it('says they close any minute once the time has passed, and locked after', () => {
-    expect(lockLabel('open', locks, locks + 1, 'UTC')).toBe('signups close any minute');
+  it('says nothing once the roster is due, and locked once approved', () => {
+    expect(lockLabel('open', locks, locks + 1, 'UTC')).toBe('');
     expect(lockLabel('locked', locks, locks + 1, 'UTC')).toBe('locked · roster posted');
   });
   it('says nothing without a lock time', () => {

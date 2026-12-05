@@ -420,7 +420,7 @@ export function recommendedSitsFromBench(
 }
 
 /**
- * Leads-channel notice at lock when an unapproved event has more Going signups than seats:
+ * Leads-channel notice at the roster due time when an unapproved event has more Going than seats:
  * the public final roster is held until an officer reviews and approves the recommendation.
  */
 export function renderOvercapApprovalNotice(tick: TickEvent, members: TickMember[]): MessageData {
@@ -515,7 +515,7 @@ export function renderRaidTypeChangeNotice(tick: TickEvent): MessageData {
 }
 
 /**
- * Leads-channel notice at lock when explicitly seated players exceed `event.size`:
+ * Leads-channel notice at the roster due time when seated players exceed `event.size`:
  * the public final roster is held until seated count fits the cap.
  */
 export function renderOvercommittedNotice(tick: TickEvent, members: TickMember[]): MessageData {

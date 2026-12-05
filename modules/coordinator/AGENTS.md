@@ -1,7 +1,7 @@
 # coordinator module
 
 The autonomous raid coordinator (PLAN §6, #16): on a 5-minute Convex cron it creates upcoming
-raids, posts signup messages, reminds non-responders, sends the officer digest, locks signups,
+raids, posts signup messages, reminds non-responders, sends the officer digest,
 and posts the final roster and addon import string. Maturity: **core**.
 
 ## Shape
@@ -32,20 +32,20 @@ and posts the final roster and addon import string. Maturity: **core**.
 | `post` | as soon as the raid reaches the tick source: a one-off at once, a recurring event's raid `leadDays` before it starts (raids' `onDiscord`; they're created 90 days ahead for the calendar) | signup channel (or `openSignupChannelId` for open raids), with answer buttons |
 | refresh | whenever the post's content changed (not logged) | edits the post |
 | cancelled card | the raid was cancelled after its post went up (not logged; its hash keeps it to one edit) | edits the post to **Cancelled · …** with no buttons |
-| `remind-<h>h` | each reminder offset, before lock (guild raids only); only the latest due one is sent | signup channel, as a reply to the signup post; pings each non-responder by name. Logged with who and where |
-| `tidy-reminder` | a sent reminder once a newer one is out, and the last one once signups close (locked, or past `lockHours`); target the reminder's message id | deletes the reminder, so the signup channel keeps only the posts. Logged with which one and why; one already deleted in Discord is skipped |
+| `remind-<h>h` | each reminder offset, before the roster is due (guild raids only); only the latest due one is sent | signup channel, as a reply to the signup post; pings each non-responder by name. Logged with who and where |
+| `tidy-reminder` | a sent reminder once a newer one is out, and the last one once the roster is due (`lockHours`) or the raid locks; target the reminder's message id | deletes the reminder, so the signup channel keeps only the posts. Logged with which one and why; one already deleted in Discord is skipped |
 | `dm-<h>h` | the last reminder offset (guild raids only), if `dmReminders`; skips members who opted out and, when `dmRanks` is set, ranks not in it | DM linking the signup post (the server from `DISCORD_GUILD_ID`, else the post's channel). Logged with who got it and whether it linked |
 | `digest`, `party-draft` | `digestHours` (default 12h) before start (or at lock if over-cap/overcommitted and unapproved) | leads channel (`leadsChannelId`, else `opsChannelId`); seeds `announcedState` for the post-digest change feed; shows **Recommended to sit** when Going signups exceed `event.size`. Before posting the draft, runs `roster-draft` as the system (`CoordinatorRaids.draft`) so the website's Tonight board starts from these groups (`rosterDrafted` seats, not a leader's decision, #416). Buttons: **Approve and post** and **Edit on the website**; no Redraft |
-| `tentative-check` | if `tentativeCheck` (off by default), the tick after the party draft is sent and before lock; once per member | DM to each member who was Tentative when the draft went out (skips DM opt-outs and, when set, ranks outside `dmRanks`), with **I can make it** / **I can't make it** / **Still don't know** buttons (`tentative-check:<eventId>:yes|no|unsure`, `apps/api/src/discord-tentative.ts`): Going (note cleared), Absent (note kept), or no change. Each answer is logged as a `tentative-answer` action (target the member, detail what they chose) so the Bot tab's log shows it |
+| `tentative-check` | if `tentativeCheck` (off by default), the tick after the party draft is sent, while signups are open and before the roster is due; once per member | DM to each member who was Tentative when the draft went out (skips DM opt-outs and, when set, ranks outside `dmRanks`), with **I can make it** / **I can't make it** / **Still don't know** buttons (`tentative-check:<eventId>:yes|no|unsure`, `apps/api/src/discord-tentative.ts`): Going (note cleared), Absent (note kept), or no change. Each answer is logged as a `tentative-answer` action (target the member, detail what they chose) so the Bot tab's log shows it |
 | `test-dm`, `test-tentative-check` | a leader presses **Send me test DMs** on the Bot tab (`coordinator-test-dm`); target `<memberId>:<time>`, so each press is new | DM to that leader only: the next raid's reminder DM (linking its signup post) and Tentative check, under a "Test from the Bot tab" line with the buttons off. Sent even while paused or with DMs turned off. Logged on that raid; `coordinator-log` shows `test-*` rows to leaders only, and `coordinator-status` leaves them out of a raid's progress |
 | `remind-now` | a leader clicks **Remind** for one non-responder on the Tonight board's waiting card (`coordinator-remind-now`); target `<memberId>:<time>`, so each press is new | DM to that member: the real reminder DM (the same one `dm-<h>h` would send, linking the signup post). Refused by the command, before any send, if they've already answered or were reminded this way in the last 10 minutes (checked against this rule's own `sent` log entries, not `claimAction`'s dedup, since the target is unique per press). Logged on that raid like any other rule |
 | `dropout-*`, `changes-*` | after digest (including while locked and awaiting officer approval), when signups or absences change (group-only moves ignored) | leads channel (seated dropouts name Standby and seated flex who could fill, and point to the website's Tonight tab to seat them, #416) |
-| `party-post` | once a leader approves the roster (`roster-approve`) and `seated <= event.size` | signup channel; edited in place on moves and promoted into Final Roster at lock (never posted or promoted while overcommitted or while a group holds more than five, #410) |
-| `lock` | `lockHours` before start; for a raid, only once a leader approved the roster (`rosterApprovedAt`) | runs `roster-lock`. An unapproved raid stays open past its lock time instead (raid-scheduling decision 17) |
+| `party-post` | once a leader approves the roster (`roster-approve`) and `seated <= event.size` | signup channel; titled Final Roster, since approving locks the raid, and edited in place on moves (never posted or promoted while overcommitted or while a group holds more than five, #410) |
+| (no lock) | never | The coordinator never locks anything. A raid locks when a leader approves its roster (`roster-approve`); other kinds never lock (raid-scheduling decision 33). `lockHours` is the roster due time |
 | `spec-unseat-<signupId>-<at>` | a seated player's own spec change took them off the roster (raids' `specUnseat`, #412); once per change | ops channel: who, from and to which spec, the group they left, and that they're back in Unassigned. Nothing without an ops channel |
 | `raid-type-changed-<eventId>-<at>` | a raid's type changed, converted, or split (raids' `raidTypeChange`, #418); once per change, only once its signup post exists | signup channel: what the raid is now ("now Barrow Deeps, 10-player", or for a split "split into 2 × Barrow Deeps, 10-player"), no pings |
-| `approval-hold` | a raid at its lock time with no approved roster; once | leads channel: signups stay open and nothing final goes out until a raid leader or officer clicks **Approve and post**, with the recommended sits or the over-size count |
-| `final-roster`, `overcap-approval`, `overcommitted-notice`, `lock-open-seats`, `import-string` | after lock | signup channel (auto-posts at/under cap including voluntary Standby; **held** when unapproved and Going > `event.size` or when `seated > event.size`), leads channel (overcap approval prompt or overcommitted notice when held, for non-raids; open-seat suggestions naming Standby, and addon import string once ready — a split raid gets one `import-string` per sub-raid, each its own rule `import-string-<n>` so none dedupes another away, #418) |
+| `approval-hold` | a raid at its roster due time (`lockHours`) with no approved roster; once | leads channel: signups stay open and nothing final goes out until a raid leader or officer clicks **Approve and post**, with the recommended sits or the over-size count |
+| `final-roster`, `overcap-approval`, `overcommitted-notice`, `lock-open-seats`, `import-string` | at the roster due time (`lockHours`); for a raid, once approved | signup channel (auto-posts at/under cap including voluntary Standby; **held** when unapproved and Going > `event.size` or when `seated > event.size`), leads channel (overcap approval prompt or overcommitted notice when held, for non-raids; open-seat suggestions naming Standby, and addon import string once ready — a split raid gets one `import-string` per sub-raid, each its own rule `import-string-<n>` so none dedupes another away, #418) |
 | `raid-night` | a raid-night poll has closed (keyed by the poll id) | runs `raid-create`, or tells the ops channel why not |
 | `server-event` | if `serverEvents`, the tick after the post is up | a Discord server event (Events list); edited in place when the raid moves or is renamed (not logged) |
 | `server-event-cancel` | if `serverEvents`, the raid was cancelled before it started | sets the server event to CANCELED |
@@ -56,7 +56,7 @@ and posts the final roster and addon import string. Maturity: **core**.
   touches Discord, keyed by (guild, raid, rule, target). Re-running a tick, or two ticks at once,
   never sends anything twice. Keep new rules on this path.
 - **A rescheduled raid gets its timed steps again.** Reminders, reminder DMs, the digest, and
-  the lock steps (`lock`, `approval-hold`, the after-lock posts) go through `timedRule`: a
+  the roster-due steps (`approval-hold`, the roster and import posts) go through `timedRule`: a
   record claimed before the step's due time was for an earlier start, so a raid moved later
   gets the step again, claimed as `<rule>@<startsAt>` (`remind-24h@1793833200000`). A raid
   moved earlier keeps what went out. Anything that parses rule names allows the suffix
@@ -96,7 +96,7 @@ and posts the final roster and addon import string. Maturity: **core**.
   exists, `visibleRoster` matches `finalRoster` exactly, which the leads-only party draft
   (`renderPartyDraft`), digest (`recommendedSitsFromBench`), and dropout/lock tooling keep using
   throughout, since that draft is how a leader reviews a proposed roster before approving it. The
-  description is the time, the lock and size as `-#`
+  description is the time, whether signups are open or locked and the size as `-#`
   subtext, the raid's notes quoted (`> `, a block per paragraph; none when it has none), then
   the status counts spaced with em spaces. The render hash is over the whole message, so a notes
   edit refreshes the post on the next tick. Each field uses line-safe character-budget packing

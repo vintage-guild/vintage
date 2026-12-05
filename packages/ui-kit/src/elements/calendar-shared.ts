@@ -173,14 +173,14 @@ export function describeRecurrence(s: CalendarSchedule): string {
   return endDate ? `${base}, through ${formatCalendarDate(endDate)}` : base;
 }
 
-/** "Signups post 7 days ahead and lock 2h before; reminders at 72h and 24h; roster to leads at 12h". */
+/** "Signups post 7 days ahead; reminders at 72h and 24h; roster to leads at 12h, due at 2h". */
 export function describeScheduleTimings(s: CalendarSchedule): string {
   const t = s.timings;
   const reminders = t.reminderHours.length
     ? `; reminders at ${list(t.reminderHours.map((h) => `${h}h`))}`
     : '; no reminders';
-  const roster = `; roster to leads at ${t.digestHours ?? DEFAULT_ROSTER_HOURS}h`;
-  return `Signups post ${t.leadDays} day${t.leadDays === 1 ? '' : 's'} ahead and lock ${t.lockHours}h before${reminders}${roster}`;
+  const roster = `; roster to leads at ${t.digestHours ?? DEFAULT_ROSTER_HOURS}h, due at ${t.lockHours}h`;
+  return `Signups post ${t.leadDays} day${t.leadDays === 1 ? '' : 's'} ahead${reminders}${roster}`;
 }
 
 /**

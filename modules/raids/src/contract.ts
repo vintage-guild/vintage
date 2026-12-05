@@ -181,7 +181,7 @@ export interface ScheduleTimings {
   reminderHours: number[];
   /** Officer/leads digest and party draft offset before start, in hours (default 12). */
   digestHours: number;
-  /** Signups lock this many hours before start. */
+  /** The roster is due this many hours before start (`locksAt`); approving it locks a raid. */
   lockHours: number;
 }
 

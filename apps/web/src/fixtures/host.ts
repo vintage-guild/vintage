@@ -199,9 +199,6 @@ export function createFixtureHost(
       materialize: async () => {
         await run(system, 'schedule-materialize', {});
       },
-      lock: async (_g, eventId) => {
-        await run(system, 'roster-lock', { eventId });
-      },
       draft: async (_g, eventId) => {
         await run(system, 'roster-draft', { eventId });
       },

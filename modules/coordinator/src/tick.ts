@@ -247,9 +247,6 @@ async function perform(
       return send(renderOvercommittedNotice(tick, state.members));
     case 'open-seats':
       return send(renderLockOpenSeats(tick, state.members, { reason: action.reason }));
-    case 'lock':
-      await ports.raids.lock(state.guildId, tick.event.id);
-      return { status: 'sent' };
     case 'final-roster':
       return send(renderFinalRoster(tick, state.members, cardOptions(ports)));
     case 'import-string':
@@ -861,7 +858,7 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
       hashMessage(renderPartyPost(tick, state.members, { locked, ...cardOptions(ports) })),
     (tick) => hashMessage(renderCancelledPost(tick.event)),
   );
-  // In order: a raid's post goes out before its reminders, the lock before the final roster.
+  // In order: a raid's post goes out before its reminders, and before its final roster.
   for (const action of plan) {
     outcomes.push(await runPlannedAction(action, state, ports, now));
   }

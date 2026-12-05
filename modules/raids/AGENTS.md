@@ -89,8 +89,7 @@ directly. Maturity: **core**.
   by comp requirements, role targets, and rank priority (`RANK_PRIORITY`: raiders/leaders/officers
   > recruits > flex raiders > members > friends), and the draft's overflow is what leaders review
   (the T-24h party draft, digest recommended sits) — it never sits a member on Standby by itself.
-  `hasRosterDecision` is false until a leader or officer actually decides (rosters, approves, or
-  the raid locks with no approval step to wait for); until then, a sign-up has no cap, so the
+  `hasRosterDecision` is false until a leader or officer actually decides (rosters or approves); until then, a sign-up has no cap, so the
   signup card and private reply show everyone going as going, and Standby is only self-selected
   (`status: 'bench'`) or an explicit leader bench (2026-11-27, row 48). A signup's own answer is
   never overridden to Standby either way: Flex Raiders answer and compete for seats like anyone
@@ -126,9 +125,12 @@ directly. Maturity: **core**.
   no going provider. Never a leader's bench (`roster: 'benched'`), tentative, or declined, and
   never for standing raid buffs. Approval and `comp-suggest` don't pull. Their own answer stays
   `bench`; only `roster` and `group` change.
-- **When signups lock** (`domain/timings.ts`): `locksAt` = start minus the schedule's
-  `lockHours`, or `DEFAULT_TIMINGS` for a one-off, the same rule the coordinator's tick source
-  uses. `raid-list` rows and `raid-get` carry it.
+- **Locking and the roster due time** (raid-scheduling decision 33, TJ 2026-12-05): nothing
+  locks on a timer. `roster-approve` locks a raid (`status: 'locked'`); other kinds never lock.
+  `locksAt` (`domain/timings.ts`) is when the roster is due: start minus the schedule's
+  `lockHours`, or `DEFAULT_TIMINGS` for a one-off. The coordinator stops reminders then and
+  tells the leads once if the raid isn't approved. `raid-list` rows and `raid-get` carry it;
+  the field keeps its old name.
 - **Short site links** (`domain/short-code.ts`): every new raid gets a 6-character lowercase
   `shortCode` from the unambiguous alphabet `23456789abcdefghjkmnpqrstuvwxyz` (no `0/o/1/l/i`),
   unique per guild with collision retry on insert (`by_guild_short_code` index; optional in Convex
@@ -139,8 +141,8 @@ directly. Maturity: **core**.
   (`notesSchema`). Set by `raid-create`, changed by `raid-update` (`name`, `startsAt`, `notes`, `instance`,
   `size`, `roleTargets`; at least one; allowed open or locked, including after start; only
   completed or cancelled raids refuse; records `updatedAt`/`updatedBy`, which also keeps the raid
-  as it is when its schedule changes; moving a locked raid opens it again right away (TJ,
-  2026-12-05), keeping an approved roster, and the coordinator locks it at the new lock time),
+  as it is when its schedule changes; moving a raid opens it and clears its approval (TJ,
+  2026-12-05), keeping seats and groups, so a leader approves it again, which locks it),
   and a schedule's `notes`
   are the default `schedule-materialize` copies to each new raid. `instance` empty is refused
   unless the kind allows it (`instanceForKind`, same rule as create); omitting it leaves the raid's

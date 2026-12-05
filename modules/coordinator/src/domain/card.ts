@@ -7,7 +7,7 @@
 // - Tentative names without public reasons (reasons stay leader-only in the digest and quarters);
 //   Missing going-only + subtext if tentative or standby would change it; Absent names below Missing.
 // - T-24h party draft in #leads (Approve and post / Edit on the website) and approved party
-//   post that promotes in place into the Final Roster at lock.
+//   post, which is the Final Roster once approving locks the raid.
 // Pure: data in, MessageData out.
 import {
   type CompGap,
@@ -403,7 +403,7 @@ export function renderSignupPost(
   members: TickMember[],
   options: CardOptions = {},
 ): MessageData {
-  const { event, signups, timings } = tick;
+  const { event, signups } = tick;
   const locked = event.status === 'locked';
   const targets = targetsOf(event);
   const ranks = rankMap(members);
@@ -411,7 +411,7 @@ export function renderSignupPost(
 
   const lock = locked
     ? `${emoji('info_locked')} Signups locked`
-    : `${emoji('info_open')} Signups open · lock ${timings.lockHours}h before`;
+    : `${emoji('info_open')} Signups open`;
 
   const { fields, hidden: columnHidden } = buildRoleColumns(going, targets, ranks, event);
   let hidden = columnHidden;
@@ -854,8 +854,8 @@ export function renderPartyDraft(
 }
 
 /**
- * Approved party post in the signup channel; edited in place when leaders move people or at lock
- * (where `locked: true` turns it into the Final Roster with Standby mentions).
+ * Approved party post in the signup channel; edited in place when leaders move people. A locked
+ * raid (`locked: true`, which approving does) gets the Final Roster with Standby mentions.
  */
 export function renderPartyPost(
   tick: TickEvent,
@@ -905,8 +905,8 @@ export function renderPartyPost(
 }
 
 /**
- * Fallback Final Roster at lock when nobody approved the party draft (or for non-raid events):
- * 4 role columns, Standby, and Standby mentions.
+ * A non-raid event's Final Roster at its roster due time: 4 role columns, Standby, and Standby
+ * mentions. Its signups stay open, since only raids lock.
  */
 export function renderFinalRoster(
   tick: TickEvent,
@@ -945,7 +945,7 @@ export function renderFinalRoster(
     embeds: [
       embed({
         title: `Final roster · ${eventTitle(tick.event)}`,
-        description: `${emoji('info_calendar')} ${when(tick.event.startsAt)}  ${emoji('info_locked')} Signups locked · ${countOf(going.length, tick.event)}${openSuffix}${linkSuffix}`,
+        description: `${emoji('info_calendar')} ${when(tick.event.startsAt)} · ${countOf(going.length, tick.event)}${openSuffix}${linkSuffix}`,
         color: discordColor('color.border.strong'),
         fields,
       }),

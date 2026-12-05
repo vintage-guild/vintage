@@ -8,6 +8,7 @@ import {
   draftRoster,
   type GroupDraftResult,
   kindNoun,
+  kindOf,
   MAX_EVENT_SIZE,
   type Need,
   needsFor,
@@ -151,9 +152,9 @@ async function materializeApprovedRoster(
 export const rosterApprove = command({
   name: 'roster-approve',
   description:
-    'Approve and post the drafted party groups for a raid. Refuses if more players are seated ' +
-    'than the raid holds or a group has more than 5. After approval, only leaders change seats ' +
-    'and new signups land on Standby.',
+    'Approve and post the drafted party groups for a raid, which locks a raid (other kinds never ' +
+    'lock). Refuses if more players are seated than the raid holds or a group has more than 5. ' +
+    'After approval, only leaders change seats and new signups land on Standby.',
   tier: 'leader',
   mutation: true,
   input: z.object({ eventId: z.string().min(1) }),
@@ -191,9 +192,11 @@ export const rosterApprove = command({
     await materializeApprovedRoster(deps, guildId, event, signups);
     const actor = caller.memberId ?? caller.discordId ?? 'system';
     const at = now();
+    // Approving a raid's roster is what locks it; other kinds never lock (TJ, 2026-12-05).
     const updated = await deps.raids.updateEvent(guildId, eventId, {
       rosterApprovedAt: at,
       rosterApprovedBy: actor,
+      ...(kindOf(event) === 'raid' ? { status: 'locked' as const } : {}),
     });
     await deps.events.emit(guildId, 'roster-approved', {
       eventId: event.id,

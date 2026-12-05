@@ -1,7 +1,7 @@
 # Raid night
 
-The GM's MVP (PLAN §6): raid nights get posted, people get reminded, and signups lock without an
-officer touching anything. Automated in `apps/api/tests/jtbd/raid-night.jtbd.test.ts`.
+The GM's MVP (PLAN §6): raid nights get posted and people get reminded without an officer touching
+anything. A raid locks when a leader approves its roster. Automated in `apps/api/tests/jtbd/raid-night.jtbd.test.ts`.
 
 **Cast** (live runs use matching roles in the Discord test server): Ana (Officer), Rook (Raid
 Leader), Aeryn (Raider), Bram (Flex Raider), Cade (Raider, DMs off), Dara (Recruit), Pip (Member).
@@ -62,10 +62,11 @@ recruit for the night.
 ### J07 · Lock, post the final roster, hand officers the addon string
 **When** the raid is two hours out, **I (raid leader) want** signups frozen and a roster I can
 import, **so I can** form the raid quickly.
-- [ ] At T-2h, if no raid leader or officer has approved the roster, the raid stays open, nothing
-  final is posted, and the leads channel is asked to approve (raid-scheduling decision 17).
-- [ ] Once a leader clicks **Approve and post**, the next check locks the raid, the post's buttons
-  grey out, `#raid-signups` gets the final roster, and `#vintage-ops` gets an import string that
+- [ ] At T-2h (the roster due time), if no raid leader or officer has approved the roster, the
+  raid stays open, nothing final is posted, and the leads channel is asked to approve
+  (raid-scheduling decisions 17 and 33).
+- [ ] Once a leader clicks **Approve and post**, the raid locks, the next check greys out the
+  post's buttons, `#raid-signups` gets the final roster, and `#vintage-ops` gets an import string that
   decodes to the roster and groups.
 - [ ] After lock a raider's `signup-set` is refused; a raid leader's works.
 
@@ -110,12 +111,13 @@ that** people who committed first stay ahead of me.
 - [ ] Accepted → tentative → accepted puts me behind people who accepted after my first answer.
   Changing character, or switching between accepted and late, keeps my place.
 
-### J19 · On raid day, the site's first screen says whether I'm in and when signups lock
+### J19 · On raid day, the site's first screen says whether I'm in and when to sign up by
 **When** it's raid day, **I (raider) want** the first screen of the site to say whether I'm in,
-when we pull, and when signups lock, **so I can** get ready without hunting through Discord.
+when we pull, and when to sign up by, **so I can** get ready without hunting through Discord.
 - [ ] Signed in, the home page's **Your next raid** card shows the raid's time in my zone,
-  "signups lock Wed 6:00 PM EDT" (the schedule's lock hours before the start; two hours for a
-  one-off), and my answer pressed. After the lock it says "locked · roster posted".
+  "sign up by Wed 6:00 PM EDT" (when the roster is due: the schedule's lock hours before the
+  start, two hours for a one-off), and my answer pressed. Once a leader approves the roster it
+  says "locked · roster posted".
 - [ ] In a full raid, the card says where I am in line: "You're next in line", or "in line with
   N ahead of you", and that Random tells me when a spot opens (J13).
 - [ ] What to bring: Rook writes the raid's notes on the quarters' Calendar tab (Edit on the
@@ -361,7 +363,7 @@ dungeon's comp, **so I can** fill five spots without a raid's rules getting in t
 - [ ] **Missing** lists only roles (1 healer · 3 dps): no Mark of the Wild, Fortitude, or
   Intellect line, since buffs only count for raids.
 - [ ] The sixth person to answer also shows as going on the card (**6** going, **0** standby): a
-  sign-up has no cap, and a dungeon gets no approval step, so only lock decides who's actually
+  sign-up has no cap, and a dungeon never locks, so only a leader's roster decides who's actually
   seated.
 
 ### J32 · Open a levelling group anyone can join
@@ -454,10 +456,10 @@ alert naming Standby and seated flex players who could fill, and I seat one on t
   (#416); the old `[Seat X]` buttons now reply that changes are made on the website.
 
 ### J62 · Lock with open seats
-**When** a raid locks with open seats, **I (leader) want** the approved party post to become the
-final roster in place without auto-seating tentative players.
-- [x] Approved party post edits in place into Final Roster at lock, mentioning Standby once and
-  showing open seats.
+**When** a raid is approved with open seats, **I (leader) want** the party post to be the final
+roster without auto-seating tentative players.
+- [x] Approving locks the raid, so the party post goes up as the Final Roster, mentioning Standby
+  once and showing open seats.
 
 ### J63 · A druid who can also heal
 **When** I save other roles I can play, **I (raider) want** leaders to see them in the digest and
@@ -469,7 +471,7 @@ dropout alerts without volunteering me on the public card.
 **When** the T-12h party draft posts in `#leads`, **I (leader) want** manual group moves to update
 the draft live without spamming the change feed, and **Approve and post** to publish the parties.
 - [x] Group-only moves update the `#leads` draft in place with no change-feed alert; approving
-  posts the party post in the signup channel and promotes it in place at lock.
+  locks the raid and posts the final roster in the signup channel.
 
 ### J65 · Targets are suggestions
 **When** more melee sign up than the melee target while seats remain, **I (raider) want** everyone

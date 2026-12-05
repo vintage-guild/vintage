@@ -89,7 +89,7 @@ const digestBeforeLock = (digestHours: number, lockHours: number) =>
         'INVALID_TIMINGS',
         `digestHours (${digestHours}) must be at least lockHours (${lockHours})`,
         {
-          suggestion: 'Send the digest at or before signups lock',
+          suggestion: 'Send the digest at or before the roster is due',
           retryable: false,
         },
       )

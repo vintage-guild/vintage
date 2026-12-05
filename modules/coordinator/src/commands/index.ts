@@ -347,7 +347,7 @@ export const addonImportGet = command({
     'The addon import string for an upcoming raid, or one sub-raid of a split raid (#418; a ' +
     'night of several raids that runs one with everyone also takes no subRaid): who ' +
     'goes by the comp, with their groups, ready to paste into the Vintage addon. The same ' +
-    'string the coordinator posts to the officer channel after lock.',
+    'string the coordinator posts to the officer channel when the roster is due.',
   tier: 'leader',
   input: z.object({ eventId: z.string().min(1), subRaid: z.number().int().min(1).optional() }),
   handler: async ({ eventId, subRaid }, { guildId, deps, now }) => {

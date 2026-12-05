@@ -378,9 +378,6 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           materialize: async () => {
             await ok(system, 'schedule-materialize');
           },
-          lock: async (_g, eventId) => {
-            await ok(system, 'roster-lock', { eventId });
-          },
           draft: async (_g, eventId) => {
             await ok(system, 'roster-draft', { eventId });
           },

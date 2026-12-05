@@ -168,7 +168,7 @@
     },
     {
       "name": "addon-import-get",
-      "description": "The addon import string for an upcoming raid, or one sub-raid of a split raid (#418; a night of several raids that runs one with everyone also takes no subRaid): who goes by the comp, with their groups, ready to paste into the Vintage addon. The same string the coordinator posts to the officer channel after lock.",
+      "description": "The addon import string for an upcoming raid, or one sub-raid of a split raid (#418; a night of several raids that runs one with everyone also takes no subRaid): who goes by the comp, with their groups, ready to paste into the Vintage addon. The same string the coordinator posts to the officer channel when the roster is due.",
       "tier": "leader",
       "mutation": false,
       "destructive": false,
@@ -3904,7 +3904,7 @@
     },
     {
       "name": "raid-get",
-      "description": "One raid (by eventId or case-insensitive shortCode) with signup counts, when signups lock, and your own signup. Recruits and up see the full signup list; Friends see open raids only.",
+      "description": "One raid (by eventId or case-insensitive shortCode) with signup counts, when the roster is due (locksAt), and your own signup. Recruits and up see the full signup list; Friends see open raids only.",
       "tier": "friend",
       "mutation": false,
       "destructive": false,
@@ -3925,7 +3925,7 @@
     },
     {
       "name": "raid-list",
-      "description": "Raids in a time window, soonest first, with signup counts, your own answer (and the character and late minutes), whether an absence of yours covers it, and when signups lock. Defaults to open and locked raids in the next 14 days. Friends see open raids only.",
+      "description": "Raids in a time window, soonest first, with signup counts, your own answer (and the character and late minutes), whether an absence of yours covers it, and when the roster is due (locksAt). Defaults to open and locked raids in the next 14 days. Friends see open raids only.",
       "tier": "friend",
       "mutation": false,
       "destructive": false,
@@ -4310,7 +4310,7 @@
     },
     {
       "name": "raid-update",
-      "description": "Update a raid after it exists: rename it, move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept. Moving a locked raid opens it for signups again.",
+      "description": "Update a raid after it exists: rename it, move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and seats are kept. Moving a raid with an approved roster opens it for signups and clears the approval, so a leader approves it again.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4624,7 +4624,7 @@
     },
     {
       "name": "roster-approve",
-      "description": "Approve and post the drafted party groups for a raid. Refuses if more players are seated than the raid holds or a group has more than 5. After approval, only leaders change seats and new signups land on Standby.",
+      "description": "Approve and post the drafted party groups for a raid, which locks a raid (other kinds never lock). Refuses if more players are seated than the raid holds or a group has more than 5. After approval, only leaders change seats and new signups land on Standby.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,

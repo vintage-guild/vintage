@@ -518,10 +518,16 @@ describe('raids commands', () => {
       });
     });
 
-    it('opens a locked raid when it moves, keeping an approved roster', async () => {
+    it('locks a raid when its roster is approved, and moving it needs approving again', async () => {
       const raid = await createRaid({ startsAt: clock.now() + 3 * HOUR });
-      await ok('roster-approve', { eventId: raid.id }, leader);
-      await ok('roster-lock', { eventId: raid.id }, leader);
+      await ok(
+        'signup-set',
+        { eventId: raid.id, characterId: 'cade', status: 'accepted' },
+        as('cade'),
+      );
+      expect(await ok<RaidEvent>('roster-approve', { eventId: raid.id }, leader)).toMatchObject({
+        status: 'locked',
+      });
       expect(
         await run(
           'signup-set',
@@ -535,20 +541,35 @@ describe('raids commands', () => {
         await run('raid-update', { eventId: raid.id, startsAt: raid.startsAt }, leader),
       ).toMatchObject({ success: true, data: { status: 'locked' } });
 
-      // Moved, even inside the 2-hour lock window: it opens right away.
+      // Moved, even inside the 2-hour roster due window: it opens and needs approving again.
       const result = await run(
         'raid-update',
         { eventId: raid.id, startsAt: clock.now() + HOUR },
         leader,
       );
-      expect(result).toMatchObject({ success: true, data: { status: 'open' } });
-      expect(result.success && result.reasoning).toMatch(/signups open again/);
-      expect(result).toMatchObject({ data: { rosterApprovedAt: clock.now() } });
+      expect(result).toMatchObject({
+        success: true,
+        data: { status: 'open', rosterApprovedAt: null, rosterApprovedBy: null },
+      });
+      expect(result.success && result.reasoning).toMatch(/needs approving again/);
       await ok(
         'signup-set',
         { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
         as('aeryn'),
       );
+      // Seats stay as the starting point.
+      const signups = await ok<Signup[]>('signup-list', { eventId: raid.id }, leader);
+      expect(signups.find((s) => s.memberId === 'cade')?.roster).toBe('rostered');
+      expect(await ok<RaidEvent>('roster-approve', { eventId: raid.id }, leader)).toMatchObject({
+        status: 'locked',
+      });
+    });
+
+    it('never locks a dungeon when its roster is approved', async () => {
+      const run5 = await createRaid({ kind: 'dungeon', size: 5, instance: 'Deadmines' });
+      expect(await ok<RaidEvent>('roster-approve', { eventId: run5.id }, leader)).toMatchObject({
+        status: 'open',
+      });
     });
 
     it('renames a raid, trimmed, and refuses a blank or too-long name', async () => {
@@ -1953,11 +1974,13 @@ describe('raids commands', () => {
         group: 1,
       });
 
-      // New answers after approval stay pending until a leader seats or benches them.
+      // Approving locks the raid, so a late answer comes through a leader, and stays pending
+      // until a leader seats or benches it.
+      expect(approved.status).toBe('locked');
       const lateComer = await ok<Signup>(
         'signup-set',
         { eventId: openRaid.id, characterId: 'aeryn', status: 'accepted' },
-        as('aeryn'),
+        leader,
       );
       expect(lateComer.roster).toBe('pending');
 

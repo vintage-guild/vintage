@@ -193,14 +193,6 @@ export const createFeedbackSurvey = internalMutation({
   },
 });
 
-export const lock = internalMutation({
-  args: { eventId: v.string() },
-  handler: async (ctx, { eventId }) => {
-    const result = await runSystemCommand(ctx, 'roster-lock', { eventId });
-    if (!result.success) throw new Error(`roster-lock failed: ${result.error?.message}`);
-  },
-});
-
 /** Save the party draft's seats and groups for the Tonight board (#416). */
 export const draft = internalMutation({
   args: { eventId: v.string() },
@@ -362,9 +354,6 @@ function tickPorts(ctx: ActionCtx, token: string): TickPorts {
     raids: {
       materialize: async () => {
         await ctx.runMutation(internal.coordinator.materialize, {});
-      },
-      lock: async (_guildId, eventId) => {
-        await ctx.runMutation(internal.coordinator.lock, { eventId });
       },
       draft: async (_guildId, eventId) => {
         await ctx.runMutation(internal.coordinator.draft, { eventId });

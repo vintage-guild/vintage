@@ -244,10 +244,7 @@ export function createFakeDiscord(): CoordinatorDiscord & {
  */
 type RaidNightRequest = Parameters<CoordinatorRaids['createForRaidNight']>[2];
 
-export function createFakeRaids(
-  onLock?: (eventId: string) => void,
-  store?: CoordinatorStore,
-): CoordinatorRaids & {
+export function createFakeRaids(store?: CoordinatorStore): CoordinatorRaids & {
   calls: string[];
   created: { id: string; name: string; startsAt: number }[];
   /** Everything each create asked raids for: kind, size, role targets, and the rest. */
@@ -274,10 +271,6 @@ export function createFakeRaids(
     },
     async materialize() {
       calls.push('materialize');
-    },
-    async lock(_guildId, eventId) {
-      calls.push(`lock:${eventId}`);
-      onLock?.(eventId);
     },
     async draft(_guildId, eventId) {
       calls.push(`draft:${eventId}`);

@@ -121,7 +121,7 @@ describe('the home signup card', () => {
 });
 
 describe('the home signup card on raid day', () => {
-  it('says when signups lock and hands the card my place in line', async () => {
+  it('says when to sign up by and hands the card my place in line', async () => {
     const locksAt = event.startsAt - 2 * 3_600_000;
     client((name) => {
       if (name === 'raid-list') {
@@ -145,7 +145,7 @@ describe('the home signup card on raid day', () => {
     try {
       await page.loadRaids();
       await new Promise((r) => setTimeout(r, 50));
-      expect(page.lockLabel).toMatch(/^signups lock \w{3} \d{1,2}:\d{2}\s?[AP]M UTC$/);
+      expect(page.lockLabel).toMatch(/^sign up by \w{3} \d{1,2}:\d{2}\s?[AP]M UTC$/);
       const card = page.shadowRoot?.querySelector('vintage-signup-card');
       expect(card?.getAttribute('queue-position')).toBe('2');
       expect(card?.getAttribute('lock-label')).toBe(page.lockLabel);

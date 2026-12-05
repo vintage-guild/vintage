@@ -784,7 +784,7 @@ describe('vintage-schedule-form', () => {
 
   it('says when the roster goes to the leads in the schedule summary', () => {
     expect(describeScheduleTimings(SCHEDULE)).toBe(
-      'Signups post 7 days ahead and lock 2h before; reminders at 72h and 24h; roster to leads at 12h',
+      'Signups post 7 days ahead; reminders at 72h and 24h; roster to leads at 12h, due at 2h',
     );
     expect(
       describeScheduleTimings({ ...SCHEDULE, timings: { ...SCHEDULE.timings, digestHours: 6 } }),
@@ -802,7 +802,7 @@ describe('vintage-schedule-form', () => {
     });
   });
 
-  it('asks for the roster to go to the leads before signups lock', async () => {
+  it('asks for the roster to go to the leads before it’s due', async () => {
     const { f, submitted } = await form(SCHEDULE);
     f.lockHours = 6;
     f.digestHours = 4;
@@ -810,7 +810,7 @@ describe('vintage-schedule-form', () => {
     await settle();
     expect(submitted).not.toHaveBeenCalled();
     expect(text(f.shadowRoot?.querySelector('.status') as Element)).toBe(
-      'Send the roster to leads at or before signups lock.',
+      'Send the roster to leads at or before it’s due.',
     );
   });
 

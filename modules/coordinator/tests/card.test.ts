@@ -635,7 +635,9 @@ describe('event kinds on the card', () => {
     expect(messageText(message)).toContain('**Comp** no gaps');
     expect(messageText(message)).not.toMatch(/null|undefined/);
     const final = renderFinalRoster(tick, []).embeds![0] as Embed;
-    expect(final.description).toMatch(/Signups locked · 3$/);
+    // Only raids lock, so a non-raid's final roster doesn't say so.
+    expect(final.description).toMatch(/ · 3$/);
+    expect(final.description).not.toContain('locked');
   });
 
   it('an "other" event with role targets keeps the columns', () => {

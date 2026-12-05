@@ -86,7 +86,10 @@ surname ([feature doc](../../docs/features/active/armory/armory.plan.md)).
   optional `armoryCharacterAdd` port, which apps/api wires to the registry as the caller (like
   raids' `kill-record`), so identity's checks hold; armory never writes identity's tables. A
   first-name-only, unlinked character with the same first name is linked instead of adding a
-  duplicate. Blizzard's class can't be overridden.
+  duplicate. The class is Blizzard's or nothing: the command takes none, and one Blizzard gave
+  no class for (under about level 10, when the armory doesn't list it yet, or a sign-in from
+  before classes were read) is refused with `ARMORY_BNET_CLASS_UNKNOWN`. Adding by hand
+  (`character-add`) still takes a class.
 - **The talents' spec is only a seed for the raid spec.** It's what `armory-battlenet-get` offers
   as `suggestedSpec` and what adding uses when no `spec` is given; after that the registered
   spec is the member's, and armory fetches never change it (`activeSpec` stays display only).
@@ -98,7 +101,7 @@ surname ([feature doc](../../docs/features/active/armory/armory.plan.md)).
   sign-in: the member's links and registered characters are untouched, they just stop verifying.
   Errors: `ARMORY_BNET_NO_MEMBER`, `ARMORY_BNET_NOT_CONFIGURED` (no Blizzard client set up),
   `ARMORY_BNET_NOT_LINKED`; adding: `ARMORY_BNET_NOT_CONFIRMED`, `ARMORY_BNET_DETAILS_NEEDED`,
-  `ARMORY_BNET_CLASS_MISMATCH`, `ARMORY_ALREADY_LINKED`, `ARMORY_BNET_ADD_UNAVAILABLE`, and
+  `ARMORY_BNET_CLASS_UNKNOWN`, `ARMORY_ALREADY_LINKED`, `ARMORY_BNET_ADD_UNAVAILABLE`, and
   identity's own `character-add` errors passed through.
 
 ## Guild roster

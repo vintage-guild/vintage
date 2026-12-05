@@ -282,14 +282,13 @@ describe('JTBD: armory', () => {
         error: { code: 'ARMORY_BNET_DETAILS_NEEDED' },
       },
     );
-    expect(
-      await host.run(pip, 'armory-battlenet-add', {
-        slug: 'newpip-thornbury',
-        class: 'mage',
-        spec: 'frost',
-      }),
-    ).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_CLASS_MISMATCH' } });
+    // The class is Blizzard's: Pip only picks the spec.
     await host.ok(pip, 'armory-battlenet-add', { slug: 'newpip-thornbury', spec: 'combat' });
+    expect(
+      (await host.ok<Character[]>(pip, 'character-list', {})).find(
+        (c) => c.name === 'Newpip Thornbury',
+      ),
+    ).toMatchObject({ class: 'rogue', spec: 'combat' });
 
     // Pipsy is linked, not registered twice; adding again says so.
     const linkedPipsy = await host.ok<{ action: string; characterId: string }>(

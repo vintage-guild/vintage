@@ -744,7 +744,7 @@
     },
     {
       "name": "armory-battlenet-add",
-      "description": "Add one of the Forever characters your Battle.net sign-in confirmed (by its slug from armory-battlenet-get): registers it under its full name and links its armory in one step. If you already have it under its first name only, with no armory link, that character is linked instead of adding another. class and spec default to what Blizzard said at sign-in (the spec from your talents); give spec when you raid as another one, and role for a role other than the spec’s. Blizzard’s class can’t be overridden.",
+      "description": "Add one of the Forever characters your Battle.net sign-in confirmed (by its slug from armory-battlenet-get): registers it under its full name and links its armory in one step. If you already have it under its first name only, with no armory link, that character is linked instead of adding another. The class is Blizzard’s, read at sign-in: one it hasn’t given (an older sign-in, or a character under about level 10) can’t be added this way. spec defaults to your talents’; give spec when you raid as another one, and role for a role other than the spec’s.",
       "tier": "member",
       "mutation": true,
       "destructive": false,
@@ -756,20 +756,6 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
-          },
-          "class": {
-            "type": "string",
-            "enum": [
-              "warrior",
-              "paladin",
-              "hunter",
-              "rogue",
-              "priest",
-              "shaman",
-              "mage",
-              "warlock",
-              "druid"
-            ]
           },
           "spec": {
             "type": "string",

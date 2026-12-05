@@ -66,6 +66,7 @@ const LINK: BattleNetConnectLink = {
       level: 1,
       characterId: null,
       linkTo: null,
+      className: null,
       suggestedClass: null,
       suggestedSpec: null,
     },
@@ -157,24 +158,27 @@ describe('vintage-battlenet-connect', () => {
     expect(el.adding).toBeNull();
   });
 
-  it('asks for class and spec when Blizzard gave neither, and sends both', async () => {
+  it('never asks for a class: says why one can’t be added from Battle.net yet', async () => {
     const client = useClient({ run: () => ({ success: true, data: { action: 'added' } }) });
-    const el = await card(LINK);
-    await el.choose(LINK.characters[3]!);
-    await settle();
-    expect(el.addClass).toBe('');
-    expect(button(el, 'Add character')!.disabled).toBe(true);
-    el.setAddClass('rogue');
-    el.setAddSpec('combat');
-    await settle();
-    expect(button(el, 'Add character')!.disabled).toBe(false);
-    button(el, 'Add character')!.click();
-    await settle();
-    expect(client.run).toHaveBeenCalledWith('armory-battlenet-add', {
-      slug: 'newfen-il',
-      spec: 'combat',
-      class: 'rogue',
+    const el = await card({
+      ...LINK,
+      characters: [
+        ...LINK.characters,
+        // A sign-in from before class was read: no className at all.
+        { name: 'Oldfen', surname: 'Il', slug: 'oldfen-il', level: 30, characterId: null },
+      ],
     });
+    const row = (name: string) =>
+      [...el.shadowRoot!.querySelectorAll('li')].find((li) => li.textContent?.includes(name))!;
+    expect(row('Newfen').querySelector('button')).toBeNull();
+    expect(row('Newfen').textContent).toContain('Add at level 10');
+    expect(row('Oldfen').querySelector('button')).toBeNull();
+    expect(row('Oldfen').textContent).toContain('Sign in again to add');
+    await el.choose(LINK.characters[3]!);
+    expect(el.adding).toBeNull();
+    expect(client.run).not.toHaveBeenCalled();
+    expect(el.shadowRoot!.querySelector('violet-select[name="class"]')).toBeNull();
+    expect(button(el, 'Sign in again')).toBeDefined();
   });
 
   it('keeps the form open and says why when the server refuses', async () => {

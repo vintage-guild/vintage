@@ -52,7 +52,9 @@ the guild sees its level, item level, and gear.
    and spec to suggest. On the characters page, "Not registered yet" shows Link or Add per
    character; `armory-battlenet-add` links, or registers through identity's `character-add` and
    links, in one step ([J86](../../../jtbd/armory.md)). The talents' spec only seeds the raid
-   spec: Add shows it picked, with a hint to change it, and nothing updates it after.
+   spec: Add shows it picked, with a hint to change it, and nothing updates it after. Add never
+   asks for the class: a character Blizzard gave none for (under about level 10, or a sign-in
+   from before classes were read) shows why instead, and "Sign in again" re-reads the account.
 
 Config (Convex env): `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET`, `BLIZZARD_REGION` (default
 `us`). Without credentials, links save and each fetch records an error saying so. Battle.net
@@ -90,5 +92,6 @@ client's redirect URI; without it, connecting answers that sign-in isn't configu
 | 2026-12-05 | Adding from Battle.net registers through identity's own `character-add`, run as the member through a port apps/api wires to the registry (like raids → `kill-record`), so identity keeps its checks and armory never writes its tables. |
 | 2026-12-05 | Class and talent spec are read in the OAuth callback and stored on the sign-in, not at add time, so `armory-battlenet-add` stays a mutation with no Blizzard call. |
 | 2026-12-05 | Adding by hand stays, folded under "Add one by hand", rather than going away: members who won't connect Battle.net, a Blizzard outage, and a new alt before signing in again still need it. Hand-added characters show Unverified until a sign-in confirms them. |
+| 2026-12-05 | Adding from Battle.net takes no class from the member: Blizzard's or nothing. A character Blizzard can't say the class of (its armory starts at about level 10) waits, or is added by hand; a raid guild doesn't need level 1s added from Battle.net. |
 | 2026-12-05 | The talents' spec only seeds the registered (raid) spec; members often play an off-spec outside raids, so armory fetches never change it. |
 | 2026-11-30 | `verified` is computed at read time against `BattleNetLink`, not stored on `ArmoryLink`, matching "owners come from identity at read time": connecting or disconnecting Battle.net needs no backfill. |

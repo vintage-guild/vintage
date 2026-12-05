@@ -210,29 +210,40 @@ describe('armory-battlenet-add', () => {
     expect(deps.added[0]).toMatchObject({ name: 'Bladefen Il', class: 'rogue', spec: 'combat' });
   });
 
-  it('won’t take another class than Blizzard’s', async () => {
-    const result = await run(
-      'armory-battlenet-add',
-      { slug: 'mendfen-il', class: 'mage', spec: 'frost' },
-      alice,
-    );
-    expect(result).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_CLASS_MISMATCH' } });
-    expect(deps.added).toEqual([]);
+  it('takes no class from the member: the class is Blizzard’s', async () => {
+    await run('armory-battlenet-add', { slug: 'mendfen-il', class: 'mage', spec: 'holy' }, alice);
+    expect(deps.added.map((c) => c.class)).not.toContain('mage');
   });
 
-  it('needs class and spec from the member when Blizzard gave neither', async () => {
-    const result = await run('armory-battlenet-add', { slug: 'strattaca-windfury' }, alice);
-    expect(result).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_DETAILS_NEEDED' } });
-    await ok(
-      'armory-battlenet-add',
-      { slug: 'strattaca-windfury', class: 'shaman', spec: 'restoration' },
-      alice,
+  it('won’t add one Blizzard gave no class for, and says why', async () => {
+    // Read but unknown: the armory doesn't list it yet (under about level 10).
+    await run(
+      'armory-battlenet-record',
+      {
+        memberId: 'm-alice',
+        result: {
+          ...withBloodfen,
+          characters: [
+            { name: 'Newfen', surname: 'Il', slug: 'newfen-il', level: 1, className: null },
+          ],
+        },
+      },
+      system,
     );
-    expect(deps.added[0]).toMatchObject({
-      name: 'Strattaca Windfury',
-      class: 'shaman',
-      spec: 'restoration',
+    const unknown = await run('armory-battlenet-add', { slug: 'newfen-il', spec: 'fire' }, alice);
+    expect(unknown).toMatchObject({
+      success: false,
+      error: { code: 'ARMORY_BNET_CLASS_UNKNOWN', suggestion: expect.stringContaining('level 10') },
     });
+
+    // Never read: a sign-in from before class was read.
+    await run('armory-battlenet-record', { memberId: 'm-alice', result: linked }, system);
+    const old = await run('armory-battlenet-add', { slug: 'strattaca-windfury' }, alice);
+    expect(old).toMatchObject({
+      success: false,
+      error: { code: 'ARMORY_BNET_CLASS_UNKNOWN', suggestion: expect.stringContaining('again') },
+    });
+    expect(deps.added).toEqual([]);
   });
 
   it('links a first-name-only character instead of registering a duplicate', async () => {

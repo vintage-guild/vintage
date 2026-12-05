@@ -1,6 +1,6 @@
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
-import { CLASS_NAMES, CLASSES, type WowClass } from '@vintage/wow-data';
+import { CLASSES, type WowClass } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
 import { isWowClass, titleCase } from '../labels';
 import '../primitives';
@@ -16,6 +16,11 @@ export interface BattleNetConnectCharacter {
   characterId?: string | null;
   /** A first-name-only character of the member's that adding links instead. */
   linkTo?: { characterId: string; name: string } | null;
+  /**
+   * Blizzard's class name as read at sign-in: null when it couldn't say (the armory lists a
+   * character from about level 10), absent on a sign-in from before class was read.
+   */
+  className?: string | null;
   /** Vintage's class id from Blizzard, or null when Blizzard didn't say. */
   suggestedClass?: string | null;
   /** The spec id from the character's talents (often an off-spec), or null. */
@@ -23,6 +28,23 @@ export interface BattleNetConnectCharacter {
 }
 
 const fullName = (c: { name: string; surname: string }) => `${c.name} ${c.surname}`;
+
+/** The level Blizzard's armory starts listing a character at (after a logout). */
+const ARMORY_LEVEL = 10;
+
+/**
+ * Why Battle.net can't add this character yet, or '' when it can. Adding from Battle.net never
+ * asks for the class: it's Blizzard's or nothing (adding by hand still asks).
+ */
+export function addBlockedReason(c: BattleNetConnectCharacter): string {
+  if (c.linkTo || (c.suggestedClass && isWowClass(c.suggestedClass))) return '';
+  if (c.className === undefined) return 'Sign in again to add';
+  if ((c.level ?? 0) < ARMORY_LEVEL) return `Add at level ${ARMORY_LEVEL}`;
+  return 'Not on the armory yet';
+}
+
+const BLOCKED_HINT =
+  'Blizzard’s armory lists a character from about level 10, after you log out. Add it by hand below if you need it sooner.';
 
 type FieldElement = HTMLElement & { value: string };
 const fieldValue = (event: Event) => (event.currentTarget as FieldElement).value;
@@ -66,14 +88,21 @@ const template = html<VintageBattlenetConnect>`
                 (x) => x.newCharacters,
                 html<BattleNetConnectCharacter, VintageBattlenetConnect>`<li>
                   <span class="chip">${(c) => fullName(c)}${(c) => (c.level ? ` · ${c.level}` : '')}</span>
-                  <button
-                    type="button"
-                    class="btn small"
-                    ?disabled="${(_c, ctx) => ctx.parent.busy}"
-                    @click="${(c, ctx) => ctx.parent.choose(c)}"
-                  >
-                    ${(c) => (c.linkTo ? `Link to ${c.linkTo.name}` : 'Add')}
-                  </button>
+                  ${when(
+                    (c) => !addBlockedReason(c),
+                    html<BattleNetConnectCharacter, VintageBattlenetConnect>`<button
+                      type="button"
+                      class="btn small"
+                      ?disabled="${(_c, ctx) => ctx.parent.busy}"
+                      @click="${(c, ctx) => ctx.parent.choose(c)}"
+                    >
+                      ${(c) => (c.linkTo ? `Link to ${c.linkTo.name}` : 'Add')}
+                    </button>`,
+                    html<BattleNetConnectCharacter>`<span class="why" part="why" title="${(c) =>
+                      c.className === undefined
+                        ? 'This sign-in is from before Vintage read classes. Sign in again to read it.'
+                        : BLOCKED_HINT}">${(c) => addBlockedReason(c)}</span>`,
+                  )}
                 </li>`,
               )}
             </ul>
@@ -88,32 +117,11 @@ const template = html<VintageBattlenetConnect>`
             aria-label="${(x) => `Add ${fullName(x.adding!)}`}"
           >
             <p class="add-title">Add ${(x) => fullName(x.adding!)}</p>
-            ${when(
-              (x) => x.knownClass,
-              html<VintageBattlenetConnect>`<p class="note">
-                ${(x) => titleCase(x.addClass)}, from Battle.net
-              </p>`,
-            )}
-            ${when(
-              (x) => !x.knownClass,
-              html<VintageBattlenetConnect>`<violet-select
-                label="Class"
-                name="class"
-                placeholder="Choose a class"
-                :value="${(x) => x.addClass}"
-                @change="${(x, c) => x.setAddClass(fieldValue(c.event))}"
-              >
-                ${repeat(
-                  () => CLASS_NAMES,
-                  html<WowClass>`<violet-option value="${(c) => c}">${(c) => titleCase(c)}</violet-option>`,
-                )}
-              </violet-select>`,
-            )}
+            <p class="note">${(x) => titleCase(x.addClass)}, from Battle.net</p>
             <violet-select
               label="Raid spec"
               name="spec"
-              placeholder="${(x) => (x.addClass ? 'Choose a spec' : 'Choose a class first')}"
-              ?disabled="${(x) => !x.addClass}"
+              placeholder="Choose a spec"
               :value="${(x) => x.addSpec}"
               supporting-text="${(x) => x.specHint}"
               @change="${(x, c) => x.setAddSpec(fieldValue(c.event))}"
@@ -138,14 +146,25 @@ const template = html<VintageBattlenetConnect>`
         )}
         ${when(
           (x) => !x.pendingDisconnect,
-          html<VintageBattlenetConnect>`<button
-            type="button"
-            class="btn"
-            ?disabled="${(x) => x.busy}"
-            @click="${(x) => x.disconnect()}"
-          >
-            Disconnect
-          </button>`,
+          html<VintageBattlenetConnect>`<div class="actions">
+            <button
+              type="button"
+              class="btn"
+              ?disabled="${(x) => x.busy}"
+              title="Read your characters again: a new alt, or a class Blizzard has since listed"
+              @click="${(x) => x.connect()}"
+            >
+              Sign in again
+            </button>
+            <button
+              type="button"
+              class="btn"
+              ?disabled="${(x) => x.busy}"
+              @click="${(x) => x.disconnect()}"
+            >
+              Disconnect
+            </button>
+          </div>`,
         )}
         ${when(
           (x) => x.pendingDisconnect,
@@ -216,6 +235,12 @@ const styles = css`
     display: inline-flex;
     align-items: center;
     gap: var(--space-xs);
+  }
+
+  .why {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-secondary);
+    cursor: help;
   }
 
   .btn.small {
@@ -312,7 +337,9 @@ const styles = css`
  * confirm). Feed it `armory-battlenet-get`'s `link`: the server has already matched each
  * confirmed character to the member's own. One not registered yet gets Link (a first-name-only
  * character to link, one click) or Add (a small form: Blizzard's class, and the raid spec picked
- * from talents for the member to confirm), both `armory-battlenet-add`; then it emits
+ * from talents for the member to confirm), both `armory-battlenet-add`. One Blizzard gave no
+ * class for says why instead ("Add at level 10", "Sign in again to add"): adding from Battle.net
+ * never asks for the class. Sign in again re-reads the account. Either way it emits
  * `characters-changed` for the page to re-read. The page re-reads after the member returns from
  * Battle.net (a full navigation, so there's nothing to poll here).
  *
@@ -321,6 +348,7 @@ const styles = css`
  * @csspart card - The whole card.
  * @csspart note - What's connected, or why to connect.
  * @csspart new - Confirmed characters not yet registered.
+ * @csspart why - Why one can't be added from Battle.net yet.
  * @csspart add - The add form for one confirmed character.
  * @csspart confirm - A disconnect waiting for confirmation.
  * @csspart status - What just happened.
@@ -341,11 +369,6 @@ export class VintageBattlenetConnect extends FASTElement {
     return (this.link?.characters ?? []).filter((c) => !c.characterId);
   }
 
-  /** Blizzard gave the class, so the form shows it rather than asking. */
-  get knownClass(): boolean {
-    return Boolean(this.adding?.suggestedClass && isWowClass(this.adding.suggestedClass));
-  }
-
   get addSpecs(): string[] {
     return this.addClass ? Object.keys(CLASSES[this.addClass]) : [];
   }
@@ -356,17 +379,13 @@ export class VintageBattlenetConnect extends FASTElement {
       : 'The spec you raid as; signups start from it.';
   }
 
-  setAddClass(value: string): void {
-    this.addClass = isWowClass(value) ? value : '';
-    this.addSpec = '';
-  }
-
   setAddSpec(value: string): void {
     this.addSpec = value;
   }
 
   /** A chip's button: Link runs right away; Add opens the form, seeded from Blizzard. */
   async choose(character: BattleNetConnectCharacter): Promise<void> {
+    if (addBlockedReason(character)) return;
     if (character.linkTo) {
       await this.add({ slug: character.slug });
       return;
@@ -381,13 +400,9 @@ export class VintageBattlenetConnect extends FASTElement {
   async confirmAdd(): Promise<ElementResult<unknown>> {
     const adding = this.adding;
     if (!adding || !this.addClass || !this.addSpec) {
-      return failure({ code: 'COMMAND_DISABLED', message: 'Pick a class and spec first' });
+      return failure({ code: 'COMMAND_DISABLED', message: 'Pick a spec first' });
     }
-    return this.add({
-      slug: adding.slug,
-      spec: this.addSpec,
-      ...(this.knownClass ? {} : { class: this.addClass }),
-    });
+    return this.add({ slug: adding.slug, spec: this.addSpec });
   }
 
   cancelAdd(): void {
@@ -402,11 +417,7 @@ export class VintageBattlenetConnect extends FASTElement {
       'Register a character Battle.net confirmed and link its armory (armory-battlenet-add).',
     category: 'Characters',
   })
-  async add(input: {
-    slug: string;
-    class?: string;
-    spec?: string;
-  }): Promise<ElementResult<unknown>> {
+  async add(input: { slug: string; spec?: string }): Promise<ElementResult<unknown>> {
     if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     this.busy = true;
     try {

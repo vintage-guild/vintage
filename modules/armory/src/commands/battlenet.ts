@@ -3,7 +3,7 @@
 // own sign-in link; the member leaves the site, signs in, and Blizzard redirects to apps/api's
 // OAuth callback, which records the result here. No command ever talks to Blizzard directly.
 import { type Caller, error, success } from '@vintage/guild-kit';
-import { classSchema, roleSchema } from '@vintage/wow-data';
+import { roleSchema } from '@vintage/wow-data';
 import { z } from 'zod';
 import type { BattleNetCharacter, BattleNetCharacterView, BattleNetLink } from '../contract';
 import { classFromArmory, matchBattleNetCharacters, specFromArmory } from '../domain/battlenet';
@@ -75,16 +75,28 @@ async function withMatches(
   return { ...link, characters: matchBattleNetCharacters(link.characters, mine, links) };
 }
 
-const detailsNeeded = (what: string, fullName: string) =>
-  error('ARMORY_BNET_DETAILS_NEEDED', `Pick ${what} for ${fullName}`, {
+const specNeeded = (fullName: string) =>
+  error('ARMORY_BNET_DETAILS_NEEDED', `Pick a spec for ${fullName}`, {
+    suggestion: 'Give spec (the spec you raid as); its talents didn’t say',
+    retryable: false,
+  });
+
+/**
+ * No class from Blizzard: a sign-in from before class was read, or a character the armory
+ * doesn't list yet (it starts at about level 10, after a logout). Adding from Battle.net never
+ * guesses a class; adding by hand (character-add) still can.
+ */
+const classUnknown = (confirmed: BattleNetCharacter, fullName: string) =>
+  error('ARMORY_BNET_CLASS_UNKNOWN', `Battle.net hasn’t said what class ${fullName} is`, {
     suggestion:
-      'Give class and spec (the spec you raid as); Blizzard didn’t say, often for a new low-level character',
+      confirmed.className === undefined
+        ? 'Connect Battle.net again (armory-battlenet-connect-start) so its class is read'
+        : 'Blizzard’s armory lists a character from about level 10, after a logout: add it then, or add it by hand (character-add)',
     retryable: false,
   });
 
 const addInput = z.object({
   slug: z.string().min(1).max(100),
-  class: classSchema.optional(),
   spec: z.string().min(1).max(48).optional(),
   role: roleSchema.optional(),
   isMain: z.boolean().default(false),
@@ -143,23 +155,12 @@ async function linkExisting(ctx: AddContext) {
   );
 }
 
-/** Blizzard's class (never overridden), and the given spec, else the talents'. */
+/** Blizzard's class (never given or guessed), and the given spec, else the talents'. */
 function classAndSpec(input: AddInput, confirmed: BattleNetCharacter, fullName: string) {
-  const blizzardClass = classFromArmory(confirmed.className);
-  if (blizzardClass && input.class && input.class !== blizzardClass) {
-    return error(
-      'ARMORY_BNET_CLASS_MISMATCH',
-      `Battle.net says ${fullName} is a ${blizzardClass}`,
-      {
-        suggestion: 'Leave out class; it comes from Blizzard',
-        retryable: false,
-      },
-    );
-  }
-  const wowClass = blizzardClass ?? input.class;
-  if (!wowClass) return detailsNeeded('a class and spec', fullName);
+  const wowClass = classFromArmory(confirmed.className);
+  if (!wowClass) return classUnknown(confirmed, fullName);
   const spec = input.spec ?? specFromArmory(wowClass, confirmed.activeSpec);
-  if (!spec) return detailsNeeded('a spec', fullName);
+  if (!spec) return specNeeded(fullName);
   return { wowClass, spec };
 }
 
@@ -212,9 +213,10 @@ export const armoryBattleNetAdd = command({
     'Add one of the Forever characters your Battle.net sign-in confirmed (by its slug from ' +
     'armory-battlenet-get): registers it under its full name and links its armory in one step. ' +
     'If you already have it under its first name only, with no armory link, that character is ' +
-    'linked instead of adding another. class and spec default to what Blizzard said at sign-in ' +
-    '(the spec from your talents); give spec when you raid as another one, and role for a role ' +
-    'other than the spec’s. Blizzard’s class can’t be overridden.',
+    'linked instead of adding another. The class is Blizzard’s, read at sign-in: one it hasn’t ' +
+    'given (an older sign-in, or a character under about level 10) can’t be added this way. ' +
+    'spec defaults to your talents’; give spec when you raid as another one, and role for a ' +
+    'role other than the spec’s.',
   tier: 'member',
   mutation: true,
   input: addInput,

@@ -12,6 +12,7 @@ import type * as agent from "../agent.js";
 import type * as applications from "../applications.js";
 import type * as armory from "../armory.js";
 import type * as auth from "../auth.js";
+import type * as battlenet from "../battlenet.js";
 import type * as commands from "../commands.js";
 import type * as coordinator from "../coordinator.js";
 import type * as crons from "../crons.js";
@@ -20,6 +21,7 @@ import type * as discord from "../discord.js";
 import type * as http from "../http.js";
 import type * as insights from "../insights.js";
 import type * as mcp from "../mcp.js";
+import type * as opsAlerts from "../opsAlerts.js";
 import type * as pollPosts from "../pollPosts.js";
 import type * as polls from "../polls.js";
 import type * as roleSync from "../roleSync.js";
@@ -37,6 +39,7 @@ declare const fullApi: ApiFromModules<{
   applications: typeof applications;
   armory: typeof armory;
   auth: typeof auth;
+  battlenet: typeof battlenet;
   commands: typeof commands;
   coordinator: typeof coordinator;
   crons: typeof crons;
@@ -45,6 +48,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   insights: typeof insights;
   mcp: typeof mcp;
+  opsAlerts: typeof opsAlerts;
   pollPosts: typeof pollPosts;
   polls: typeof polls;
   roleSync: typeof roleSync;
@@ -91,4 +95,5 @@ export declare const components: {
   insights: import("@vintage/insights/_generated/component.js").ComponentApi<"insights">;
   loot: import("@vintage/loot/_generated/component.js").ComponentApi<"loot">;
   armory: import("@vintage/armory/_generated/component.js").ComponentApi<"armory">;
+  wishlist: import("@vintage/wishlist/_generated/component.js").ComponentApi<"wishlist">;
 };

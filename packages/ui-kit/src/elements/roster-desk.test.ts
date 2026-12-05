@@ -2,7 +2,14 @@ import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
 import { cleanup, mount, settle, shadowText } from '../test-helpers';
-import { describeRoleDiff, type RosterDeskMember, type VintageRosterDesk } from './roster-desk';
+import {
+  describeRoleDiff,
+  isTrialDue,
+  type RosterDeskMember,
+  SYNC_REREAD_MS,
+  TRIAL_LENGTH_DAYS,
+  type VintageRosterDesk,
+} from './roster-desk';
 import './roster-desk';
 
 let restore: CommandClient | undefined;
@@ -80,6 +87,47 @@ describe('vintage-roster-desk', () => {
       'Pip on trial 3 days (since Nov 17) no character yet',
       'Old on trial since before tracking began',
     ]);
+    expect($$(el, '[part="trial"] .due')).toHaveLength(0);
+    expect(text($(el, '[part="trial"] .note'))).toContain(`Trials run ${TRIAL_LENGTH_DAYS} days`);
+  });
+
+  it('flags recruits at or past the two-week trial length as due for review, oldest first (#244)', async () => {
+    const el = await desk({
+      members: [
+        member({ displayName: 'Aeryn', rank: 'officer', tier: 'officer' }),
+        member({
+          displayName: 'Wren',
+          rank: 'recruit',
+          tier: 'recruit',
+          rankSince: NOW - 12 * DAY,
+        }),
+        member({
+          displayName: 'Tamsin',
+          rank: 'recruit',
+          tier: 'recruit',
+          rankSince: NOW - 14 * DAY,
+        }),
+        member({
+          displayName: 'Bram',
+          rank: 'recruit',
+          tier: 'recruit',
+          rankSince: NOW - 21 * DAY,
+          main: null,
+        }),
+        member({ displayName: 'Old', rank: 'recruit', tier: 'recruit', rankSince: null }),
+      ],
+    });
+    const trials = $$(el, '[part="trial"] li').map(text);
+    expect(trials).toEqual([
+      'Bram on trial 21 days (since Oct 30) due for review no character yet',
+      'Tamsin on trial 14 days (since Nov 6) due for review',
+      'Wren on trial 12 days (since Nov 8)',
+      'Old on trial since before tracking began',
+    ]);
+    expect($$(el, '[part="trial"] .due')).toHaveLength(2);
+    expect(isTrialDue(NOW - 14 * DAY, NOW)).toBe(true);
+    expect(isTrialDue(NOW - 14 * DAY + 1, NOW)).toBe(false);
+    expect(isTrialDue(null, NOW)).toBe(false);
   });
 
   it('names who has no character, and lists everyone by rank with the date they got it', async () => {
@@ -89,6 +137,20 @@ describe('vintage-roster-desk', () => {
     expect(rows[0]).toBe('Aeryn Aeryn · Druid · Ranged DPS Officer before tracking');
     expect(rows[1]).toBe('Borin Borin · Druid · Ranged DPS Raider Oct 11');
     expect(rows.at(-1)).toContain('Wren');
+  });
+
+  it('with roles-only shows just the last sync and the role map, for the Discord roles tab', async () => {
+    const el = await desk();
+    el.rolesOnly = true;
+    await settle();
+    // The form's own heading names it; no count of members above it.
+    expect($(el, '.head h2')).toBeNull();
+    expect(text($(el, '.head .meta'))).toContain('It runs every 15 minutes.');
+    expect($(el, '[part="trial"]')).toBeNull();
+    expect($(el, '[part="no-character"]')).toBeNull();
+    expect($(el, '[part="members"]')).toBeNull();
+    expect($(el, '[part="roles"]')).toBeTruthy();
+    expect($$(el, '[part="roles"] li.role')).toHaveLength(2);
   });
 
   it('says when Discord last synced, and that the sync stopped when it is an hour old', async () => {
@@ -188,9 +250,49 @@ describe('vintage-roster-desk', () => {
     expect($<HTMLFieldSetElement>(el, '.roles fieldset').disabled).toBe(true);
     expect(button(el, 'Review changes')).toBeUndefined();
     expect(button(el, 'Remove')).toBeUndefined();
+    expect(button(el, 'Sync now')).toBeUndefined();
     expect(shadowText(el)).toContain('Officers change the role map.');
     expect((await el.review()).success).toBe(false);
+    expect((await el.syncNow()).success).toBe(false);
     expect(client.run).not.toHaveBeenCalled();
+  });
+
+  it('Sync now schedules a role sync and re-reads the roster once it finishes (#243)', async () => {
+    vi.useFakeTimers();
+    try {
+      const client = useClient(() => ({ success: true, data: { status: 'scheduled' } }));
+      const el = await desk();
+      const changed = vi.fn();
+      el.addEventListener('roster-changed', changed);
+
+      button(el, 'Sync now')?.click();
+      await Promise.resolve();
+      await settle();
+      expect(client.run).toHaveBeenCalledWith('member-sync-request', {});
+      expect(shadowText(el)).toContain('Syncing from Discord');
+      expect(changed).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(SYNC_REREAD_MS);
+      expect(changed).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Sync now shows the refusal when a sync is already running (#243)', async () => {
+    useClient(() => ({
+      success: false,
+      error: {
+        code: 'SYNC_ALREADY_PENDING',
+        message: 'A Discord role sync is already running',
+        suggestion: 'Wait a few seconds for it to finish',
+      },
+    }));
+    const el = await desk();
+    expect((await el.syncNow()).success).toBe(false);
+    await settle();
+    expect(shadowText(el)).toContain('A Discord role sync is already running');
+    expect(el.syncing).toBe(false);
   });
 
   it('words a role diff', () => {

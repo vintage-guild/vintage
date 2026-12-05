@@ -10,10 +10,13 @@ import { createMemoryApplicationsStore } from '@vintage/applications/testing';
 import { type ArmoryClient, fetchArmory } from '@vintage/armory/commands';
 import {
   createMemoryArmoryStore,
+  createMemoryBattleNetAuth,
+  createMemoryBattleNetStore,
   createMemoryCatalogStore,
   createMemoryRosterStore,
 } from '@vintage/armory/testing';
 import { runTick } from '@vintage/coordinator/commands';
+import { TENTATIVE_ANSWER_RULE } from '@vintage/coordinator/contract';
 import { createFakeDiscord, createMemoryCoordinatorStore } from '@vintage/coordinator/testing';
 import type { DecisionsPort } from '@vintage/decisions';
 import {
@@ -30,8 +33,14 @@ import type { Character } from '@vintage/identity/contract';
 import { createMemoryIdentityDeps } from '@vintage/identity/testing';
 import { createMemoryInsightsStore } from '@vintage/insights/testing';
 import { createMemoryLootStore } from '@vintage/loot/testing';
-import { buildPollCard, renderPollPost } from '@vintage/polls/commands';
-import type { Poll } from '@vintage/polls/contract';
+import {
+  buildPollCard,
+  buildSurveyCard,
+  renderPollPost,
+  renderSurveyInvite,
+  surveyRenderKey,
+} from '@vintage/polls/commands';
+import type { Poll, Survey } from '@vintage/polls/contract';
 import {
   createMemoryPollsStore,
   createRecordingEventSink as createPollEventSink,
@@ -43,6 +52,7 @@ import { createMemoryRaidsStore, createRecordingEventSink } from '@vintage/raids
 import { STARTER_RECRUITING } from '@vintage/site/contract';
 import { createMemorySiteStore } from '@vintage/site/testing';
 import { fixedClock, testRegistry } from '@vintage/testing';
+import { createMemoryWishlistStore, createWishlistReader } from '@vintage/wishlist/testing';
 import { handleAgentInteraction } from '../../src/discord-agent';
 import { handleApplicationInteraction } from '../../src/discord-applications';
 import {
@@ -56,8 +66,13 @@ import {
   handleEventInteraction,
 } from '../../src/discord-events';
 import { handleHelpInteraction } from '../../src/discord-help';
+import { handleManageInteraction } from '../../src/discord-manage';
 import { handlePollInteraction } from '../../src/discord-polls';
+import { handleScheduleAutocomplete, handleScheduleInteraction } from '../../src/discord-schedules';
 import { handleSignupInteraction } from '../../src/discord-signups';
+import { handleTentativeInteraction } from '../../src/discord-tentative';
+import { handleWeekInteraction } from '../../src/discord-week';
+import { createLootRaidReader } from '../../src/loot-raids';
 import { callFor, toolsFor } from '../../src/mcp-gateway';
 import { onboardAfterSync, onboardIfPromoted } from '../../src/onboarding';
 import { commands, type VintageDeps } from '../../src/registry';
@@ -81,6 +96,7 @@ export const DISCORD_GUILD = '600000000000000001';
 export const SIGNUP_CHANNEL = '400000000000000001';
 export const OPS_CHANNEL = '400000000000000002';
 export const POLL_CHANNEL = '400000000000000003';
+export const LEADS_CHANNEL = '400000000000000004';
 export const SITE_URL = 'https://vintageguild.gg';
 
 export const HOUR = 60 * 60 * 1000;
@@ -131,6 +147,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
   const armoryRosterStore = createMemoryRosterStore();
   /** Guild ids the guild-roster sync was asked for. */
   const rosterSyncs: string[] = [];
+  const wishlist = createMemoryWishlistStore();
   const deps: VintageDeps = {
     identity,
     memberRefresh: { request: async (_g, discordId) => void memberRefreshes.push(discordId) },
@@ -151,20 +168,49 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
         )) as CommandResult<KillRecorded>,
     },
     loot,
+    lootRaids: createLootRaidReader({ raids, identity }),
+    lootWishlist: createWishlistReader(wishlist),
+    wishlist,
+    wishlistCharacters: {
+      getCharacter: async (g, id) => {
+        const c = await identity.getCharacter(g, id);
+        return c && { id: c.id, memberId: c.memberId, name: c.name };
+      },
+      listCharacters: async (g, filter) =>
+        (await identity.listCharacters(g, filter)).map(({ id, memberId, name }) => ({
+          id,
+          memberId,
+          name,
+        })),
+    },
     coordinator,
     tickSource,
-    scheduler: { runTickNow: async (g) => void ticksRequested.push(g) },
+    scheduler: {
+      runTickNow: async (g) => void ticksRequested.push(g),
+      sendTestDms: async () => {},
+      sendReminderNow: async () => {},
+    },
     polls,
     pollMembers: {
       getMember: (g, id) => identity.getMember(g, id),
       listMembers: (g) => identity.listMembers(g),
     },
     pollEvents,
+    pollChannels: {
+      getRestrictedChannels: async (g) => {
+        const { opsChannelId, leadsChannelId } = await coordinator.getConfig(g);
+        return { opsChannelId, leadsChannelId };
+      },
+    },
     coordinatorPolls: {
       // Like apps/api coordinatorPolls: poll-create as the leader, then the post goes up.
       create: async (caller, input, channelId) => {
         const result = (await registry.execute(
-          { name: 'poll-create', input, caller },
+          {
+            name: 'poll-create',
+            input: { ...input, ...(channelId ? { channelId } : {}) },
+            caller,
+          },
           deps,
         )) as CommandResult<Poll>;
         if (result.success && channelId) await postPoll(result.data!.id, channelId);
@@ -253,11 +299,23 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           alsoRoles: c.alsoRoles,
         })),
     },
+    armoryMembers: {
+      listMembers: async (g) =>
+        (await identity.listMembers(g)).map(({ id, discordId, displayName, rank, inServer }) => ({
+          id,
+          discordId,
+          displayName,
+          rank,
+          inServer,
+        })),
+    },
     armoryEffects: { fetch: async (_g, ids) => void armoryQueue.push(...ids) },
     armoryRoster: armoryRosterStore,
     armoryRosterEffects: { sync: async (g) => void rosterSyncs.push(g) },
     armoryCatalog: createMemoryCatalogStore(),
     armoryCatalogEffects: { sync: async () => {} },
+    armoryBattleNet: createMemoryBattleNetStore(),
+    armoryBattleNetAuth: createMemoryBattleNetAuth(),
   };
   const registry = testRegistry<VintageDeps>(commands, clock);
   const discord = createFakeDiscord();
@@ -307,7 +365,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
   }
 
   /** One coordinator tick, wired like convex/coordinator.ts but against memory and fake Discord. */
-  function tick() {
+  function tick(options: { siteUrl?: string | null } = {}) {
     return runTick(
       {
         store: coordinator,
@@ -318,6 +376,9 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           },
           lock: async (_g, eventId) => {
             await ok(system, 'roster-lock', { eventId });
+          },
+          draft: async (_g, eventId) => {
+            await ok(system, 'roster-draft', { eventId });
           },
           createForRaidNight: async (g, raidNightId, raid, detail) => {
             const created = await ok<{ id: string }>(system, 'raid-create', raid);
@@ -331,8 +392,40 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
         },
         discord,
         polls: { get: (g, id) => polls.getPoll(g, id) },
+        surveys: {
+          createFeedback: async (g, input, channelId) => {
+            const created = await ok<Survey>(system, 'survey-create', input);
+            if (channelId) {
+              const members = await identity.listMembers(g);
+              const url = options.siteUrl
+                ? `${options.siteUrl.replace(/\/$/, '')}/surveys/${created.id}`
+                : null;
+              const card = buildSurveyCard(created, [], members, url);
+              const sent = await discord.post(channelId, renderSurveyInvite(card));
+              await polls.insertSurveyPost({
+                guildId: g,
+                surveyId: created.id,
+                channelId,
+                messageId: sent.id,
+                renderedKey: surveyRenderKey(card),
+              });
+            }
+            return { id: created.id };
+          },
+          listOpen: async (g) => {
+            const list = await polls.listSurveys(g, { statuses: ['open'] });
+            return Promise.all(
+              list.map(async (survey) => ({
+                survey,
+                respondedMemberIds: (await polls.listSurveyResponses(g, survey.id)).map(
+                  (r) => r.memberId,
+                ),
+              })),
+            );
+          },
+        },
         decisions,
-        links: { discordGuildId: DISCORD_GUILD, siteUrl: null },
+        links: { discordGuildId: DISCORD_GUILD, siteUrl: options.siteUrl ?? null },
         recruiting: {
           needs: async (g) => (await siteStore.getRecruiting(g))?.needs ?? STARTER_RECRUITING.needs,
         },
@@ -573,10 +666,95 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     discordGuildId: DISCORD_GUILD,
     guildId: GUILD,
     memberByDiscordId,
-    run: (caller, name, input) => registry.execute({ name, input, caller }, deps),
+    run: (caller, name, input, confirmToken) =>
+      registry.execute({ name, input, caller, confirmToken }, deps),
     afterChange: () => deps.scheduler.runTickNow(GUILD),
     now: clock.now,
   };
+
+  /** The signup card's Manage button and its private steps, run through src/discord-manage.ts. */
+  const manageUi = (discordId: string, interaction: Partial<Interaction>) =>
+    handleManageInteraction(
+      {
+        id: 'i',
+        application_id: 'app',
+        token: 'token',
+        type: InteractionType.MESSAGE_COMPONENT,
+        guild_id: DISCORD_GUILD,
+        channel_id: SIGNUP_CHANNEL,
+        member: { user: { id: discordId, username: discordId }, roles: [] },
+        ...interaction,
+      } as Interaction,
+      {
+        ...eventPorts,
+        run: (caller, name, input, confirmToken) =>
+          registry.execute({ name, input, caller, confirmToken }, deps),
+      },
+    );
+
+  /** A button on the tentative-check DM: from a DM, so no guild id (src/discord-tentative.ts). */
+  const tentativeUi = (discordId: string, customId: string) =>
+    handleTentativeInteraction(
+      {
+        id: 'i',
+        application_id: 'app',
+        token: 'token',
+        type: InteractionType.MESSAGE_COMPONENT,
+        user: { id: discordId, username: discordId },
+        data: { custom_id: customId, component_type: 2 },
+      } as Interaction,
+      {
+        discordGuildId: DISCORD_GUILD,
+        guildId: GUILD,
+        memberByDiscordId,
+        event: (eventId) => raids.getEvent(GUILD, eventId),
+        signup: (eventId, memberId) => raids.getSignupByMember(GUILD, eventId, memberId),
+        signupSet: (caller, input) =>
+          registry.execute({ name: 'signup-set', input, caller }, deps) as Promise<
+            CommandResult<Signup>
+          >,
+        afterChange: () => deps.scheduler.runTickNow(GUILD),
+        logAnswer: async (eventId, memberId, detail) => {
+          const at = clock.now();
+          const claim = await deps.coordinator.claimAction(
+            { guildId: GUILD, eventId, rule: TENTATIVE_ANSWER_RULE, target: memberId },
+            at,
+            0,
+          );
+          if (claim)
+            await deps.coordinator.completeAction(
+              GUILD,
+              claim.action.id,
+              { status: 'sent', detail },
+              at,
+            );
+        },
+      },
+    );
+
+  /** The week post's My signups button, run through src/discord-week.ts. */
+  const weekUi = (discordId: string) =>
+    handleWeekInteraction(
+      {
+        id: 'i',
+        application_id: 'app',
+        token: 'token',
+        type: InteractionType.MESSAGE_COMPONENT,
+        guild_id: DISCORD_GUILD,
+        channel_id: SIGNUP_CHANNEL,
+        member: { user: { id: discordId, username: discordId }, roles: [] },
+        data: { custom_id: 'my-signups', component_type: 2 },
+      } as Interaction,
+      {
+        discordGuildId: DISCORD_GUILD,
+        guildId: GUILD,
+        memberByDiscordId,
+        run: (caller, name, input) => registry.execute({ name, input, caller }, deps),
+        actions: (eventIds) => deps.coordinator.listActions(GUILD, { eventIds }),
+        links: { discordGuildId: DISCORD_GUILD, siteUrl: null },
+        now: clock.now,
+      },
+    );
 
   /** `/vintage event create` and `/vintage event pick-night`, run through src/discord-events.ts. */
   const eventUi = {
@@ -677,6 +855,91 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
         handleEventInteraction(full, eventPorts)
       );
     },
+  };
+
+  /** `/vintage schedule …` slash commands, form steps, and autocomplete. */
+  const scheduleUi = {
+    slash: (discordId: string, sub: string, options: Record<string, string> = {}) =>
+      handleScheduleInteraction(
+        {
+          id: 'i',
+          application_id: 'app',
+          token: 'token',
+          type: InteractionType.APPLICATION_COMMAND,
+          guild_id: DISCORD_GUILD,
+          channel_id: SIGNUP_CHANNEL,
+          member: { user: { id: discordId, username: discordId }, roles: [] },
+          data: {
+            name: 'vintage',
+            options: [
+              {
+                name: 'schedule',
+                type: 2,
+                options: [
+                  {
+                    name: sub,
+                    type: 1,
+                    options: Object.entries(options).map(([name, value]) => ({
+                      name,
+                      type: 3,
+                      value,
+                    })),
+                  },
+                ],
+              },
+            ],
+          },
+        } as Interaction,
+        eventPorts,
+      ),
+    form: (discordId: string, interaction: Partial<Interaction>) =>
+      handleScheduleInteraction(
+        {
+          id: 'i',
+          application_id: 'app',
+          token: 'token',
+          type: InteractionType.MESSAGE_COMPONENT,
+          guild_id: DISCORD_GUILD,
+          channel_id: SIGNUP_CHANNEL,
+          member: { user: { id: discordId, username: discordId }, roles: [] },
+          ...interaction,
+        } as Interaction,
+        eventPorts,
+      ),
+    autocomplete: (discordId: string, sub: string, value: string) =>
+      handleScheduleAutocomplete(
+        {
+          id: 'i',
+          application_id: 'app',
+          token: 'token',
+          type: InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE,
+          guild_id: DISCORD_GUILD,
+          channel_id: SIGNUP_CHANNEL,
+          member: { user: { id: discordId, username: discordId }, roles: [] },
+          data: {
+            name: 'vintage',
+            options: [
+              {
+                name: 'schedule',
+                type: 2,
+                options: [
+                  {
+                    name: sub,
+                    type: 1,
+                    options: [{ name: 'schedule', type: 3, value, focused: true }],
+                  },
+                ],
+              },
+            ],
+          },
+        } as Interaction,
+        {
+          discordGuildId: DISCORD_GUILD,
+          guildId: GUILD,
+          memberByDiscordId,
+          schedules: () => raids.listSchedules(GUILD),
+        },
+      ),
   };
 
   /** A `/vintage character …` interaction from a member, as convex/discord.ts builds it. */
@@ -960,8 +1223,13 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
   };
 
   const pollUi = {
-    create: (discordId: string, options: Record<string, string | number | boolean>) =>
+    create: (
+      discordId: string,
+      options: Record<string, string | number | boolean>,
+      channelId = POLL_CHANNEL,
+    ) =>
       pollInteract(discordId, {
+        channel_id: channelId,
         type: InteractionType.APPLICATION_COMMAND,
         data: {
           name: 'vintage',
@@ -1035,6 +1303,10 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     discordUi,
     characterUi,
     eventUi,
+    scheduleUi,
+    manageUi,
+    tentativeUi,
+    weekUi,
     pollUi,
     clock,
     deps,

@@ -10,6 +10,7 @@ import type {
   RaidRecord,
   RaidStatus,
   RaidsEvents,
+  RaidTypeRecord,
   Schedule,
   Signup,
 } from './contract';
@@ -28,6 +29,7 @@ export interface RaidsStore {
     scheduleId: string,
     patch: Partial<Omit<Schedule, 'id' | 'guildId'>>,
   ): Promise<Schedule>;
+  deleteSchedule(guildId: string, scheduleId: string): Promise<void>;
 
   /** Sorted by start time. `from` is inclusive, `to` exclusive. */
   listEvents(
@@ -35,12 +37,14 @@ export interface RaidsStore {
     filter?: { from?: number; to?: number; scheduleId?: string; statuses?: RaidStatus[] },
   ): Promise<RaidEvent[]>;
   getEvent(guildId: string, eventId: string): Promise<RaidEvent | null>;
+  getEventByShortCode(guildId: string, shortCode: string): Promise<RaidEvent | null>;
   insertEvent(event: Omit<RaidEvent, 'id'>): Promise<RaidEvent>;
   updateEvent(
     guildId: string,
     eventId: string,
     patch: Partial<Omit<RaidEvent, 'id' | 'guildId'>>,
   ): Promise<RaidEvent>;
+  deleteEvent(guildId: string, eventId: string): Promise<void>;
 
   /** Sorted by first signup time. */
   listSignups(guildId: string, eventId: string): Promise<Signup[]>;
@@ -56,11 +60,25 @@ export interface RaidsStore {
   ): Promise<Signup>;
   deleteSignup(guildId: string, signupId: string): Promise<void>;
 
-  /** The export recorded for a raid, if any. */
-  getRecord(guildId: string, eventId: string): Promise<RaidRecord | null>;
-  /** A raid's recorded attendance, sorted by name. */
+  /**
+   * The export recorded for a raid, if any. `subRaid` (#418) picks one sub-raid's record once
+   * the raid is split; omitted or null is the whole (unsplit) raid's record.
+   */
+  getRecord(guildId: string, eventId: string, subRaid?: number | null): Promise<RaidRecord | null>;
+  /** Every record for a raid: one, or one per recorded sub-raid (#418) once it's split. */
+  listRecords(guildId: string, eventId: string): Promise<RaidRecord[]>;
+  /** A raid's recorded attendance across every sub-raid, sorted by name. */
   listAttendance(guildId: string, eventId: string): Promise<RaidAttendance[]>;
-  /** Records an export for a raid, replacing any earlier record and its attendance. */
+  /** One member's recorded attendance across raids, latest `lastSeenAt` first, at most `limit`. */
+  listAttendanceByMember(
+    guildId: string,
+    memberId: string,
+    limit: number,
+  ): Promise<RaidAttendance[]>;
+  /**
+   * Records an export for a raid (or one sub-raid, #418: `record.subRaid`), replacing only the
+   * earlier record and attendance for that same raid or sub-raid.
+   */
   putRecord(record: Omit<RaidRecord, 'id'>, attendance: RaidAttendanceInput[]): Promise<RaidRecord>;
 
   /** Absences for the guild or one member; `activeOnly` (default true) filters `endedAt === null`. */
@@ -72,6 +90,10 @@ export interface RaidsStore {
   insertAbsence(absence: Omit<Absence, 'id'>): Promise<Absence>;
   /** Soft-close an absence by setting `endedAt`. */
   endAbsence(guildId: string, absenceId: string, endedAt: number): Promise<Absence>;
+
+  /** Raid types the guild added (#418), sorted by name. The built-in launch raids aren't stored. */
+  listRaidTypes(guildId: string): Promise<RaidTypeRecord[]>;
+  insertRaidType(raidType: Omit<RaidTypeRecord, 'id'>): Promise<RaidTypeRecord>;
 }
 
 /**
@@ -115,12 +137,28 @@ export interface RaidsProgress {
   ): Promise<CommandResult<KillRecorded>>;
 }
 
+/**
+ * Where raids reads characters' professions, for needs a profession covers (#421). apps/api
+ * runs the armory module's armory-guild-roster through the registry as the same caller: the
+ * roster the site already keeps, synced in the background, never a Blizzard call. Raids never
+ * touches armory's tables (invariant 3).
+ */
+export interface RaidsArmory {
+  /**
+   * Professions by registered character id, as need ids ("Engineering" is `engineering`). A
+   * character the roster can't match is left out.
+   */
+  professionsByCharacter(caller: Caller): Promise<Map<string, string[]>>;
+}
+
 export interface RaidsDeps {
   raids: RaidsStore;
   members: RaidsMembers;
   events: RaidsEventSink;
   raidLoot: RaidsLoot;
   raidProgress: RaidsProgress;
+  /** Optional: without it, profession needs find nobody. */
+  raidArmory?: RaidsArmory;
 }
 
 export const command = commandsFor<RaidsDeps>();

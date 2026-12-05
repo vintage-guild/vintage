@@ -13,13 +13,15 @@ import {
   createStateSource,
   messageText,
 } from '../src/testing';
-import { runTick } from '../src/tick';
+import { runTick, sendTestDms } from '../src/tick';
 
 const HOUR = 3600 * 1000;
 const G = 'guild-test';
 const SIGNUPS = '100000000000000001';
 const OPS = '100000000000000002';
 const START = Date.UTC(2026, 10, 12, 1); // Wed 11 Nov 2026 20:00 EST
+/** A schedule with two reminders, so the overtake and tidy rules have something to work on. */
+const TWO_REMINDERS = { ...DEFAULT_TIMINGS, reminderHours: [72, 24] };
 
 const member = (id: string, rank: TickMember['rank'], dmOptOut = false): TickMember => ({
   memberId: id,
@@ -80,6 +82,7 @@ describe('runTick', () => {
   let discord: ReturnType<typeof createFakeDiscord>;
   let raids: ReturnType<typeof createFakeRaids>;
   let ports: TickPorts;
+  let timings: TickEvent['timings'];
 
   const tick = (at: number) => runTick(ports, G, at);
   const sentKinds = () => discord.sent.map((s) => `${s.kind}:${s.to}`);
@@ -109,12 +112,13 @@ describe('runTick', () => {
       configVersion: 1,
     };
     signups = [signup('aeryn')];
+    timings = TWO_REMINDERS;
     store = createMemoryCoordinatorStore();
     discord = createFakeDiscord();
     raids = createFakeRaids(() => {
       event = { ...event, status: 'locked' };
     });
-    const events = (): TickEvent[] => [{ event, timings: DEFAULT_TIMINGS, signups }];
+    const events = (): TickEvent[] => [{ event, timings, signups }];
     ports = {
       store,
       raids,
@@ -147,7 +151,8 @@ describe('runTick', () => {
       'signup:raid-1:tentative',
       'signup:raid-1:bench',
       'signup:raid-1:declined',
-    ]); // no Roster: an empty card hides no one
+      'manage:raid-1',
+    ]); // no Roster: an empty card hides no one; Manage is always there
   });
 
   it('edits the post only when signups change', async () => {
@@ -163,6 +168,90 @@ describe('runTick', () => {
     expect(discord.sent.filter((s) => s.kind === 'edit')).toHaveLength(1);
   });
 
+  it("tells the ops channel once when a seated player's own spec change unseats them (#412)", async () => {
+    await tick(START - 100 * HOUR); // the signup post goes up first
+    const at = START - 99 * HOUR;
+    signups = [
+      signup('aeryn', {
+        class: 'shaman',
+        spec: 'elemental',
+        role: 'ranged',
+        specUnseat: { at, from: 'enhancement', to: 'elemental', group: 2 },
+      }),
+    ];
+    await tick(START - 98 * HOUR);
+    await tick(START - 97 * HOUR);
+    const notices = discord.sent.filter((s) => s.to === OPS && s.kind === 'post');
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.message.content).toContain(
+      '**Aeryn** changed their spec from Enhancement to Elemental for **MC nights**',
+    );
+    expect(notices[0]!.message.content).toContain('is off the roster (was in Group 2)');
+    expect((await statuses())[`spec-unseat-signup-aeryn-${at}|${OPS}`]).toBe('sent');
+
+    // A later change is told again.
+    const later = START - 96 * HOUR;
+    signups = [
+      { ...signups[0]!, specUnseat: { at: later, from: 'elemental', to: 'enhancement', group: 1 } },
+    ];
+    await tick(START - 95 * HOUR);
+    expect(discord.sent.filter((s) => s.to === OPS && s.kind === 'post')).toHaveLength(2);
+  });
+
+  it('tells the signup channel once a raid is converted to another type (#418), no pings', async () => {
+    await tick(START - 100 * HOUR); // the signup post goes up first
+    const at = START - 99 * HOUR;
+    event = {
+      ...event,
+      instance: 'Barrow Deeps',
+      size: 10,
+      raidTypeId: 'barrow-deeps',
+      raidTypeChange: {
+        at,
+        by: 'm-leader',
+        raidTypeId: 'barrow-deeps',
+        name: 'Barrow Deeps',
+        size: 10,
+        raidsCount: 1,
+      },
+    };
+    await tick(START - 98 * HOUR);
+    const notices = discord.sent.filter((s) => s.to === SIGNUPS && s.kind === 'post');
+    // One notice, after the post itself (and its edit for the instance/size change).
+    const noticeMsgs = notices.filter((s) => s.message.content?.includes('is now'));
+    expect(noticeMsgs).toHaveLength(1);
+    expect(noticeMsgs[0]!.message.content).toBe('**MC nights** is now Barrow Deeps, 10-player.');
+    expect(noticeMsgs[0]!.message.allowed_mentions).toEqual({ parse: [] });
+    expect((await statuses())[`raid-type-changed-raid-1-${at}|${SIGNUPS}`]).toBe('sent');
+
+    // Running again doesn't repeat the notice.
+    await tick(START - 97 * HOUR);
+    expect(
+      discord.sent.filter((s) => s.to === SIGNUPS && s.message.content?.includes('is now')),
+    ).toHaveLength(1);
+
+    // A split is worded as a split.
+    const later = START - 96 * HOUR;
+    event = {
+      ...event,
+      raidTypeChange: {
+        at: later,
+        by: 'm-leader',
+        raidTypeId: 'barrow-deeps',
+        name: 'Barrow Deeps',
+        size: 10,
+        raidsCount: 2,
+      },
+    };
+    await tick(START - 95 * HOUR);
+    const splitNotice = discord.sent.find(
+      (s) => s.to === SIGNUPS && s.message.content?.includes('split into'),
+    );
+    expect(splitNotice?.message.content).toBe(
+      '**MC nights** is split into 2 × Barrow Deeps, 10-player.',
+    );
+  });
+
   it('edits the post when the raid notes change', async () => {
     await tick(START - 100 * HOUR);
     event = { ...event, notes: 'Fire resist and flasks.' };
@@ -171,6 +260,17 @@ describe('runTick', () => {
     expect(edits).toHaveLength(1);
     expect(edits[0]!.messageId).toBe(discord.sent[0]!.messageId);
     expect(JSON.stringify(edits[0])).toContain('> Fire resist and flasks.');
+  });
+
+  it('reminds only at 24h on the default timings', async () => {
+    timings = DEFAULT_TIMINGS;
+    const reminders = async () =>
+      Object.entries(await statuses()).filter(([key]) => key.startsWith('remind-'));
+    await tick(START - 100 * HOUR); // post
+    await tick(START - 72 * HOUR);
+    expect(await reminders()).toEqual([]);
+    await tick(START - 24 * HOUR);
+    expect(await reminders()).toEqual([[`remind-24h|${SIGNUPS}`, 'sent']]);
   });
 
   it('pings only expected non-responders at 72h, and never twice', async () => {
@@ -190,12 +290,93 @@ describe('runTick', () => {
     expect((await statuses())[`remind-72h|${SIGNUPS}`]).toBe('sent');
   });
 
-  it('at 24h also DMs non-responders who allow DMs, and posts the officer digest', async () => {
+  it('logs who a reminder pinged and in which channel', async () => {
+    discord.channelNames.set(SIGNUPS, 'raid-signups');
+    await tick(START - 100 * HOUR);
+    await tick(START - 72 * HOUR);
+    const logged = (await store.listActions(G)).find((a) => a.rule === 'remind-72h');
+    expect(logged?.detail).toBe(
+      'Pinged bram and cade in #raid-signups, as a reply to the signup post.',
+    );
+  });
+
+  it('sends the reminder as a reply to the signup post', async () => {
+    await tick(START - 100 * HOUR);
+    await tick(START - 72 * HOUR);
+    const post = discord.sent.find((s) => s.to === SIGNUPS && s.kind === 'post');
+    const [reminder] = discord.sent.filter((s) => s.message.content?.includes('Still waiting'));
+    expect(reminder?.message.message_reference).toEqual({
+      message_id: post?.messageId,
+      channel_id: SIGNUPS,
+      fail_if_not_exists: false,
+    });
+    expect(reminder?.message.allowed_mentions?.replied_user).toBe(false);
+  });
+
+  it('deletes each reminder once a newer one is out, and the last once signups close', async () => {
+    await tick(START - 100 * HOUR);
+    await tick(START - 72 * HOUR);
+    await tick(START - 24 * HOUR);
+    const [first, second] = discord.sent.filter((s) =>
+      s.message.content?.includes('Still waiting'),
+    );
+    expect(discord.sent.some((s) => s.kind === 'remove')).toBe(false); // the 24h one just went out
+    await tick(START - 23 * HOUR);
+    expect(discord.sent.filter((s) => s.kind === 'remove').map((s) => s.messageId)).toEqual([
+      first?.messageId,
+    ]);
+    await tick(START - 2 * HOUR);
+    expect(discord.sent.filter((s) => s.kind === 'remove').map((s) => s.messageId)).toEqual([
+      first?.messageId,
+      second?.messageId,
+    ]);
+    await tick(START - 1 * HOUR);
+    expect(discord.sent.filter((s) => s.kind === 'remove')).toHaveLength(2); // never twice
+    const notes = (await store.listActions(G))
+      .filter((a) => a.rule === 'tidy-reminder')
+      .map((a) => [a.status, a.detail]);
+    expect(notes).toEqual(
+      expect.arrayContaining([
+        ['sent', 'Deleted the 72h reminder because the 24h one went out.'],
+        ['sent', 'Deleted the 24h reminder because signups closed.'],
+      ]),
+    );
+  });
+
+  it('logs a reminder someone already deleted as skipped', async () => {
+    discord.remove = async () => {
+      throw new DiscordRestError('DELETE', '/channels/x/messages/y', 404, {
+        code: 10008,
+        message: 'Unknown Message',
+      });
+    };
+    await tick(START - 100 * HOUR);
+    await tick(START - 72 * HOUR);
+    await tick(START - 2 * HOUR);
+    const tidy = (await store.listActions(G)).find((a) => a.rule === 'tidy-reminder');
+    expect(tidy).toMatchObject({ status: 'skipped', detail: 'it was already deleted in Discord' });
+  });
+
+  it('logs the signup channel in words when Discord won’t name it', async () => {
+    discord.channel = async () => {
+      throw new Error('Missing Access');
+    };
+    await tick(START - 100 * HOUR);
+    await tick(START - 72 * HOUR);
+    const logged = (await store.listActions(G)).find((a) => a.rule === 'remind-72h');
+    expect(logged?.status).toBe('sent');
+    expect(logged?.detail).toBe(
+      'Pinged bram and cade in the signup channel, as a reply to the signup post.',
+    );
+  });
+
+  it('at 24h also DMs non-responders who allow DMs, and at 12h posts the officer digest', async () => {
     await tick(START - 100 * HOUR);
     await tick(START - 72 * HOUR);
     await tick(START - 24 * HOUR);
     const dms = discord.sent.filter((s) => s.kind === 'dm');
     expect(dms.map((d) => d.to)).toEqual([member('bram', 'flex-raider').discordId]); // Cade opted out
+    await tick(START - 12 * HOUR);
     const digest = discord.sent.find(
       (s) => s.to === OPS && s.message.content?.includes('confirmed'),
     );
@@ -215,16 +396,82 @@ describe('runTick', () => {
     );
   });
 
-  it('pings the configured roles instead of each non-responder', async () => {
-    const ROLE = '300000000000000001';
-    await store.setConfig(G, { reminderRoleIds: [ROLE] }, 0);
+  it('links the DM to the signup post through its channel when no server is configured', async () => {
+    const DISCORD_GUILD = '600000000000000002';
+    discord.guildId = DISCORD_GUILD;
     await tick(START - 100 * HOUR);
-    await tick(START - 72 * HOUR);
-    const [reminder] = discord.sent.filter((s) => s.message.content?.includes('Still waiting'));
-    expect(reminder?.message.content).toContain(`<@&${ROLE}>`);
-    expect(reminder?.message.content).toMatch(/Still waiting on 2: bram, cade/);
-    expect(reminder?.message.content).not.toContain('<@2');
-    expect(reminder?.message.allowed_mentions).toEqual({ parse: [], roles: [ROLE] });
+    await tick(START - 24 * HOUR);
+    const post = discord.sent.find((s) => s.to === SIGNUPS && s.kind === 'post');
+    const [dm] = discord.sent.filter((s) => s.kind === 'dm');
+    expect(dm?.message.content).toContain(
+      `https://discord.com/channels/${DISCORD_GUILD}/${SIGNUPS}/${post?.messageId}`,
+    );
+    const logged = (await store.listActions(G)).find((a) => a.rule === 'dm-24h');
+    expect(logged?.detail).toBe('Sent to bram with a link to the signup post.');
+  });
+
+  it('sends the test DMs: marked as a test, buttons off, linked, and logged on the raid', async () => {
+    discord.guildId = '600000000000000002';
+    await tick(START - 100 * HOUR);
+    // cade turned DMs off and has no signup; the test goes anyway, since they asked for it.
+    const outcomes = await sendTestDms(ports, G, 'cade', START - 90 * HOUR);
+    expect(outcomes.map((o) => [o.rule, o.status])).toEqual([
+      ['test-dm', 'sent'],
+      ['test-tentative-check', 'sent'],
+    ]);
+    const post = discord.sent.find((s) => s.to === SIGNUPS && s.kind === 'post');
+    const [reminder, check] = discord.sent.filter((s) => s.kind === 'dm');
+    expect(reminder?.to).toBe(MEMBERS[2]?.discordId);
+    expect(reminder?.message.content).toMatch(/^-# Test from the Bot tab\nHi cade, /);
+    expect(reminder?.message.content).toContain(
+      `https://discord.com/channels/600000000000000002/${SIGNUPS}/${post?.messageId}`,
+    );
+    expect(check?.message.content).toMatch(
+      /^-# Test from the Bot tab\nHi cade, you're Tentative on cade/,
+    );
+    const buttons = (check?.message.components ?? []).flatMap(
+      (row) => (row as { components: { disabled?: boolean }[] }).components,
+    );
+    expect(buttons).toHaveLength(3);
+    expect(buttons.every((b) => b.disabled)).toBe(true);
+    const logged = (await store.listActions(G))
+      .filter((a) => a.rule.startsWith('test-'))
+      .map((a) => [a.eventId, a.rule, a.status, a.detail]);
+    expect(logged).toEqual(
+      expect.arrayContaining([
+        ['raid-1', 'test-dm', 'sent', 'Sent to cade with a link to the signup post.'],
+        ['raid-1', 'test-tentative-check', 'sent', 'Sent to cade.'],
+      ]),
+    );
+    // Each press is new; and the raid's own reminders aren't touched by it.
+    await sendTestDms(ports, G, 'cade', START - 89 * HOUR);
+    expect(discord.sent.filter((s) => s.kind === 'dm')).toHaveLength(4);
+    await tick(START - 24 * HOUR);
+    expect(
+      discord.sent.filter((s) => s.kind === 'dm' && s.to === MEMBERS[1]?.discordId),
+    ).toHaveLength(1);
+  });
+
+  it('logs a test DM Discord refused, and does nothing for someone not on the rolls', async () => {
+    discord.dm = async () => {
+      throw new DiscordRestError('POST', '/channels/x/messages', 403, {
+        code: 50007,
+        message: 'Cannot send messages to this user',
+      });
+    };
+    expect(await sendTestDms(ports, G, 'nobody', START - 90 * HOUR)).toEqual([]);
+    const outcomes = await sendTestDms(ports, G, 'aeryn', START - 90 * HOUR);
+    expect(outcomes.map((o) => [o.rule, o.status, o.detail])).toEqual([
+      ['test-dm', 'skipped', 'member does not accept DMs'],
+      ['test-tentative-check', 'skipped', 'member does not accept DMs'],
+    ]);
+  });
+
+  it('logs a DM that could not link the signup post', async () => {
+    await tick(START - 100 * HOUR);
+    await tick(START - 24 * HOUR);
+    const logged = (await store.listActions(G)).find((a) => a.rule === 'dm-24h');
+    expect(logged?.detail).toBe('Sent to bram without a link to the signup post.');
   });
 
   it('DMs nobody when no non-responder has a dmRanks rank', async () => {
@@ -255,7 +502,7 @@ describe('runTick', () => {
     await tick(START - 20 * HOUR); // both 72h and 24h are due
     const s = await statuses();
     expect(s[`remind-72h|${SIGNUPS}`]).toBe('skipped');
-    expect(s[`remind-30h|${SIGNUPS}`]).toBe('sent');
+    expect(s[`remind-24h|${SIGNUPS}`]).toBe('sent');
     expect(discord.sent.filter((m) => m.message.content?.includes('Still waiting'))).toHaveLength(
       1,
     );
@@ -269,7 +516,7 @@ describe('runTick', () => {
     expect(discord.sent.filter((m) => m.message.content?.includes('Still waiting'))).toEqual([]);
   });
 
-  it('locks at T-2h, posts the final roster and the addon import string', async () => {
+  it('holds a raid at T-2h until a leader approves, then locks and posts the roster and import string', async () => {
     signups = [
       signup('aeryn', { roster: 'rostered', group: 1 }),
       signup('bram', {
@@ -283,11 +530,34 @@ describe('runTick', () => {
     ];
     await tick(START - 100 * HOUR);
     await tick(START - 2 * HOUR);
+
+    // Unapproved at lock time: signups stay open, nothing final goes out, the leads are asked once.
+    expect(raids.calls).not.toContain('lock:raid-1');
+    const finals = () =>
+      discord.sent.filter(
+        (s) => s.to === SIGNUPS && messageText(s.message).includes('Final roster'),
+      );
+    expect(finals()).toEqual([]);
+    expect(discord.sent.filter((s) => s.message.content?.includes('Addon import'))).toEqual([]);
+    const holds = () =>
+      discord.sent.filter(
+        (s) => s.to === OPS && s.message.content?.includes('without an approved roster'),
+      );
+    expect(holds()).toHaveLength(1);
+    expect(holds()[0]!.message.content).toContain('Approve and post');
+    await tick(START - 1.75 * HOUR);
+    expect(holds()).toHaveLength(1);
+    expect(raids.calls).not.toContain('lock:raid-1');
+
+    // A raid leader approves: the next tick locks and posts.
+    event = { ...event, rosterApprovedAt: START - 1.5 * HOUR, rosterApprovedBy: 'rook' };
+    await tick(START - 1.5 * HOUR);
     expect(raids.calls).toContain('lock:raid-1');
     const final = discord.sent.find(
       (s) => s.to === SIGNUPS && messageText(s.message).includes('Final roster'),
     );
     expect(messageText(final!.message)).toMatch(/Final roster · MC nights[\s\S]*2\/10/);
+    expect(finals()).toHaveLength(1);
 
     const imported = discord.sent.find(
       (s) => s.to === OPS && s.message.content?.includes('Addon import'),
@@ -305,6 +575,7 @@ describe('runTick', () => {
     // Running it again changes nothing (apart from refreshing the now-locked post).
     const before = discord.sent.filter((s) => s.kind !== 'edit').length;
     await tick(START - 1 * HOUR);
+    expect(holds()).toHaveLength(1);
     expect(discord.sent.filter((s) => s.kind !== 'edit').length).toBe(before);
     expect(raids.calls.filter((c) => c.startsWith('lock')).length).toBe(1);
   });
@@ -353,9 +624,9 @@ describe('runTick', () => {
         message: 'Cannot send messages to this user',
       });
     };
-    await tick(START - 30 * HOUR);
+    await tick(START - 24 * HOUR);
     discord.dm = original;
-    expect((await statuses())[`dm-30h|bram`]).toBe('skipped');
+    expect((await statuses())[`dm-24h|bram`]).toBe('skipped');
   });
 
   it('routes open raids to openSignupChannelId with no reminders, and routes digests to leadsChannelId at digestHours', async () => {
@@ -368,11 +639,11 @@ describe('runTick', () => {
     expect(discord.sent[0]?.to).toBe(OPEN_CH);
 
     await tick(START - 72 * HOUR); // no reminder for open raids
-    await tick(START - 30 * HOUR); // no reminder or DM for open raids
+    await tick(START - 24 * HOUR); // no reminder or DM for open raids
     expect(discord.sent.filter((s) => s.kind === 'dm')).toEqual([]);
     expect(discord.sent.filter((s) => s.message.content?.includes('Still waiting'))).toEqual([]);
 
-    await tick(START - 24 * HOUR); // digest goes to leadsChannelId at digestHours (24h)
+    await tick(START - 12 * HOUR); // digest goes to leadsChannelId at digestHours (12h)
     const digest = discord.sent.find(
       (s) => s.to === LEADS_CH && s.message.content?.includes('confirmed'),
     );
@@ -410,19 +681,26 @@ describe('runTick', () => {
     expect(text).toMatch(/\*\*Standby\*\* <:spec_mage_frost:\d+> Pip/);
     expect(text).toMatch(/\*\*Tentative\*\* <:spec_warrior_protection:\d+> Cade(?! \(maybe\))/);
     expect(text).not.toContain('(maybe)');
-    expect(buttonLabels(message)).toEqual(['Accept', 'Late', 'Tentative', 'Standby', 'Absent']);
+    expect(buttonLabels(message)).toEqual([
+      'Accept',
+      'Late',
+      'Tentative',
+      'Standby',
+      'Absent',
+      'Manage',
+    ]);
   });
 
-  it('posts T-24h party draft to leads, posts parties on approval, and promotes in place at lock', async () => {
+  it('posts T-12h party draft to leads, posts parties on approval, and promotes in place at lock', async () => {
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     const draft = discord.sent.find(
       (s) => s.to === OPS && s.message.embeds?.[0]?.title?.startsWith('Party draft'),
     );
     expect(draft).toBeDefined();
     // Leader approves the roster: party post goes to SIGNUPS.
-    event = { ...event, rosterApprovedAt: START - 20 * HOUR, rosterApprovedBy: 'rook' };
-    await tick(START - 20 * HOUR);
+    event = { ...event, rosterApprovedAt: START - 10 * HOUR, rosterApprovedBy: 'rook' };
+    await tick(START - 10 * HOUR);
     const partyPost = discord.sent.find(
       (s) => s.to === SIGNUPS && s.message.embeds?.[0]?.title?.startsWith('Parties ·'),
     );
@@ -440,6 +718,83 @@ describe('runTick', () => {
       (s) => s.kind === 'post' && s.message.embeds?.[0]?.title?.startsWith('Final roster ·'),
     );
     expect(separateFinals).toHaveLength(0);
+  });
+
+  it('posts a separate addon import string per sub-raid after lock, each naming its leader (#418)', async () => {
+    event = {
+      ...event,
+      size: 20,
+      subRaidCount: 2,
+      subRaidLeaders: [{ subRaid: 1, memberId: 'aeryn' }],
+      rosterApprovedAt: START - 10 * HOUR,
+      rosterApprovedBy: 'rook',
+    };
+    signups = Array.from({ length: 20 }, (_, i) =>
+      signup(`p${i}`, { roster: 'rostered', group: Math.floor(i / 5) + 1 }),
+    );
+    await tick(START - 100 * HOUR);
+    await tick(START - 2 * HOUR); // lock
+
+    const imports = discord.sent.filter(
+      (s) => s.to === OPS && s.message.content?.includes('Addon import'),
+    );
+    expect(imports).toHaveLength(2);
+    expect(imports.some((s) => s.message.content?.includes('Raid 1 of 2'))).toBe(true);
+    expect(imports.some((s) => s.message.content?.includes('Raid 2 of 2'))).toBe(true);
+    expect((await statuses())[`import-string-1|${OPS}`]).toBe('sent');
+    expect((await statuses())[`import-string-2|${OPS}`]).toBe('sent');
+
+    // The party post's groups are headed with each sub-raid's leader, renumbered from 1.
+    const partyPost = discord.sent.find(
+      (s) => s.to === SIGNUPS && s.message.embeds?.[0]?.title?.includes('roster'),
+    );
+    expect(messageText(partyPost!.message)).toContain('Raid 1 of 2 · Leader: aeryn');
+    expect(messageText(partyPost!.message)).toContain('Raid 2 of 2');
+
+    // Running again doesn't repeat either import string.
+    await tick(START - 1 * HOUR);
+    expect(
+      discord.sent.filter((s) => s.to === OPS && s.message.content?.includes('Addon import')),
+    ).toHaveLength(2);
+  });
+
+  it('names the split raid on a night of several raids, and imports the whole night too', async () => {
+    event = {
+      ...event,
+      instance: "Onyxia's Lair, then Barrow Deeps ×2",
+      size: 20,
+      subRaidCount: 2,
+      parts: [
+        { raidTypeId: 'onyxias-lair', name: "Onyxia's Lair", size: 40, groups: 1 },
+        { raidTypeId: 'barrow-deeps', name: 'Barrow Deeps', size: 10, groups: 2 },
+      ],
+      rosterApprovedAt: START - 10 * HOUR,
+      rosterApprovedBy: 'rook',
+    };
+    signups = Array.from({ length: 20 }, (_, i) =>
+      signup(`p${i}`, { roster: 'rostered', group: Math.floor(i / 5) + 1 }),
+    );
+    await tick(START - 100 * HOUR);
+    await tick(START - 2 * HOUR); // lock
+
+    const imports = discord.sent
+      .filter((s) => s.to === OPS && s.message.content?.includes('Addon import'))
+      .map((s) => s.message.content ?? '');
+    expect(imports).toHaveLength(3);
+    expect(imports.some((c) => c.includes('Barrow Deeps 1 of 2'))).toBe(true);
+    expect(imports.some((c) => c.includes('Barrow Deeps 2 of 2'))).toBe(true);
+    expect(imports.some((c) => c.includes('(20 characters)'))).toBe(true);
+
+    const partyPost = discord.sent.find(
+      (s) => s.to === SIGNUPS && s.message.embeds?.[0]?.title?.includes('roster'),
+    );
+    expect(messageText(partyPost!.message)).toContain('Barrow Deeps 1 of 2');
+    // The signup post's title carries the night's raids in order.
+    expect(
+      discord.sent.some((s) =>
+        s.message.embeds?.[0]?.title?.endsWith("Onyxia's Lair, then Barrow Deeps ×2"),
+      ),
+    ).toBe(true);
   });
 
   it('reposts a card deleted in Discord and removes the old message on repost', async () => {
@@ -465,7 +820,7 @@ describe('runTick', () => {
       signup('cade', { status: 'bench', note: 'happy to sit' }),
     ];
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     const digest = discord.sent.find(
       (m) => m.to === OPS && m.message.content?.includes('confirmed'),
     )!;
@@ -489,7 +844,7 @@ describe('runTick', () => {
       officer_2: { predicate: 0.05 },
     });
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     const digest = discord.sent.find(
       (m) => m.to === OPS && m.message.content?.includes('confirmed'),
     )!;
@@ -512,15 +867,17 @@ describe('runTick', () => {
     expect(assessments()).toEqual([]); // off by default
     await store.setConfig(G, { weeklyAssessment: true }, 0);
     ports.recruiting = {
-      needs: async () => [{ wowClass: 'priest', specs: 'holy', need: 'medium' }],
+      needs: async () => [{ wowClass: 'priest', role: 'healer', specs: 'holy', need: 'medium' }],
     };
     ports.wording = { write: async () => null };
     await tick(START - 99 * HOUR);
     await tick(START - 98 * HOUR);
     expect(assessments()).toHaveLength(1);
-    expect(assessments()[0]?.message.content).toMatch(/Recruiting now: Priest \(holy\) medium/);
+    expect(assessments()[0]?.message.content).toMatch(
+      /Recruiting now: Priest healer \(holy\) medium/,
+    );
     const ids = JSON.stringify(assessments()[0]?.message.components ?? []);
-    expect(ids).toContain('recruit:hi:priest');
+    expect(ids).toContain('recruit:hi:priest:healer');
     // A new week, worded this time.
     ports.wording = { write: async () => 'Healers are thin.' };
     signups = [];
@@ -536,7 +893,7 @@ describe('runTick', () => {
     fake.failNext();
     ports.decisions = fake;
     await tick(START - 100 * HOUR);
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     const digest = discord.sent.find(
       (m) => m.to === OPS && m.message.content?.includes('confirmed'),
     )!;
@@ -567,13 +924,437 @@ describe('runTick', () => {
     );
     expect(buttonLabels(post.message)).toContain('Raid page');
 
-    await tick(START - 24 * HOUR);
+    await tick(START - 12 * HOUR);
     const draft = discord.sent.find(
       (s) => s.to === OPS && s.message.embeds?.[0]?.title?.startsWith('Party draft'),
     )!;
     expect(JSON.stringify(draft.message.components)).toContain(
-      'https://vintageguild.gg/officers/roster',
+      'https://vintageguild.gg/officers/events',
     );
-    expect(buttonLabels(draft.message)).toContain('Edit in the quarters');
+    expect(buttonLabels(draft.message)).toContain('Edit on the website');
+  });
+
+  it('catches materialize failure, alerts ops, and still posts and locks existing raids (#262)', async () => {
+    const alerts: { key: string; step: string; error: string }[] = [];
+    ports.opsAlert = {
+      report: async (f) => {
+        alerts.push({ key: f.key, step: f.step, error: f.error });
+      },
+    };
+    raids.materialize = async () => {
+      throw new Error('schedule-materialize failed: bad recurrence');
+    };
+
+    const report = await tick(START - 100 * HOUR);
+    expect(report.outcomes).toContainEqual(
+      expect.objectContaining({
+        rule: 'schedule-materialize',
+        status: 'failed',
+        detail: 'schedule-materialize failed: bad recurrence',
+      }),
+    );
+    expect(alerts).toContainEqual({
+      key: 'coordinator:schedule-materialize',
+      step: 'schedule-materialize',
+      error: 'schedule-materialize failed: bad recurrence',
+    });
+    // Existing raid still posted even though materialize threw.
+    expect(discord.sent.find((s) => s.kind === 'post' && s.to === SIGNUPS)).toBeDefined();
+  });
+
+  it('alerts ops when raid-night creation, roster-lock, or post refresh fails (#262)', async () => {
+    const alerts: { key: string; step: string; subject?: string; error: string }[] = [];
+    ports.opsAlert = {
+      report: async (f) => {
+        alerts.push({ key: f.key, step: f.step, subject: f.subject, error: f.error });
+      },
+    };
+
+    // 1. raid-night creation failure (raid-create throws).
+    const fakePolls = createFakePolls();
+    ports.polls = fakePolls;
+    const poll = {
+      id: 'poll-1',
+      guildId: G,
+      question: 'When?',
+      description: null,
+      options: [{ id: 'o1', label: 'Wed', emoji: null, value: String(START) }],
+      method: 'single' as const,
+      maxChoices: null,
+      eligibleTier: 'raider' as const,
+      anonymous: false,
+      resultsVisible: 'live' as const,
+      quorum: null,
+      status: 'closed' as const,
+      opensAt: null,
+      closesAt: START - 101 * HOUR,
+      createdBy: 'm1',
+      closedBy: 'system',
+      createdAt: 0,
+      closedAt: START - 101 * HOUR,
+      tags: ['raid-night'],
+      configVersion: 1,
+      results: {
+        method: 'single' as const,
+        ballots: 5,
+        quorumMet: true,
+        options: [],
+        winners: ['o1'],
+        rounds: null,
+      },
+    };
+    fakePolls.polls.set(poll.id, poll);
+    await store.insertRaidNight({
+      guildId: G,
+      pollId: 'poll-1',
+      name: 'BWL night',
+      instance: 'Blackwing Lair',
+      kind: 'raid',
+      access: 'guild',
+      size: 40,
+      roleTargets: null,
+      durationMinutes: 180,
+      createdBy: 'm1',
+      createdAt: 0,
+      outcome: 'pending',
+      raidEventId: null,
+      detail: null,
+    });
+    raids.createForRaidNight = async () => {
+      throw new Error('raid-create failed: invalid size');
+    };
+
+    // 2. roster-lock failure (an approved raid, so the bot locks it at T-2h).
+    event = { ...event, rosterApprovedAt: START - 3 * HOUR, rosterApprovedBy: 'rook' };
+    raids.lock = async () => {
+      throw new Error('roster-lock failed: already locked');
+    };
+
+    await tick(START - 100 * HOUR); // posts raid-1, fails raid-night
+    expect(alerts).toContainEqual(
+      expect.objectContaining({
+        key: 'coordinator:raid-night:poll-1',
+        step: 'raid-night',
+        subject: '**BWL night**',
+        error: 'raid-create failed: invalid size',
+      }),
+    );
+
+    // 3. refresh failure (non-10008).
+    signups = [...signups, signup('bram', { class: 'priest', spec: 'holy', role: 'healer' })];
+    discord.edit = async () => {
+      throw new Error('Discord 502');
+    };
+    await tick(START - 2 * HOUR); // tries refresh + lock; both fail and report to opsAlert
+    expect(alerts).toContainEqual(
+      expect.objectContaining({
+        key: 'coordinator:refresh:raid-1',
+        step: 'refresh',
+        subject: 'MC nights',
+        error: 'Discord 502',
+      }),
+    );
+    expect(alerts).toContainEqual(
+      expect.objectContaining({
+        key: 'coordinator:lock:raid-1',
+        step: 'lock',
+        subject: 'MC nights',
+        error: 'roster-lock failed: already locked',
+      }),
+    );
+  });
+
+  it('catches source.load failure and reports it to ops instead of throwing (#262)', async () => {
+    const alerts: { key: string; step: string; error: string }[] = [];
+    ports.opsAlert = {
+      report: async (f) => {
+        alerts.push({ key: f.key, step: f.step, error: f.error });
+      },
+    };
+    ports.source = {
+      load: async () => {
+        throw new Error('Convex query timeout');
+      },
+    };
+
+    const report = await tick(START - 100 * HOUR);
+    expect(report.outcomes).toContainEqual(
+      expect.objectContaining({
+        rule: 'source-load',
+        status: 'failed',
+        detail: 'Convex query timeout',
+      }),
+    );
+    expect(alerts).toContainEqual({
+      key: 'coordinator:source-load',
+      step: 'source-load',
+      error: 'Convex query timeout',
+    });
+  });
+
+  it('posts an approved raid’s final roster at lock when Going is at cap with voluntary Standby (#345)', async () => {
+    const LEADS_CH = '100000000000000088';
+    await store.setConfig(G, { leadsChannelId: LEADS_CH }, 0);
+    event = {
+      ...event,
+      size: 2,
+      roleTargets: { tank: 1, healer: 1, melee: 0, ranged: 0 },
+      rosterApprovedAt: START - 3 * HOUR,
+      rosterApprovedBy: 'rook',
+    };
+    signups = [
+      signup('aeryn', { role: 'tank', status: 'accepted' }),
+      signup('cade', { class: 'priest', spec: 'holy', role: 'healer', status: 'accepted' }),
+      signup('bram', { class: 'rogue', spec: 'combat', role: 'melee', status: 'bench' }),
+    ];
+
+    await tick(START - 100 * HOUR);
+    await tick(START - 2 * HOUR);
+
+    expect(raids.calls).toContain('lock:raid-1');
+    const finalPost = discord.sent.find(
+      (s) =>
+        s.kind === 'post' && s.to === SIGNUPS && messageText(s.message).includes('Final roster'),
+    );
+    expect(finalPost).toBeDefined();
+    expect(messageText(finalPost!.message)).toContain('2/2');
+    expect(finalPost!.message.allowed_mentions?.users).toEqual([
+      member('bram', 'flex-raider').discordId,
+    ]);
+    // No over-cap hold notice sent.
+    expect(
+      discord.sent.filter(
+        (s) => s.to === LEADS_CH && s.message.content?.includes('held so no one is sat'),
+      ),
+    ).toHaveLength(0);
+  });
+
+  it('holds an over-cap raid open at T-2h, asks leads with the recommendation, and locks and posts after approval (#345)', async () => {
+    const LEADS_CH = '100000000000000088';
+    await store.setConfig(G, { leadsChannelId: LEADS_CH }, 0);
+    ports = {
+      ...ports,
+      links: { discordGuildId: '600000000000000001', siteUrl: 'https://vintageguild.gg' },
+    };
+    event = { ...event, size: 2, roleTargets: { tank: 1, healer: 1, melee: 0, ranged: 0 } };
+    // 3 accepted (over cap of 2) + 1 voluntary bench: pip (member rank) is recommended to sit.
+    signups = [
+      signup('aeryn', { role: 'tank', status: 'accepted' }),
+      signup('cade', { class: 'priest', spec: 'holy', role: 'healer', status: 'accepted' }),
+      signup('pip', { class: 'mage', spec: 'frost', role: 'ranged', status: 'accepted' }),
+      signup('bram', { class: 'rogue', spec: 'combat', role: 'melee', status: 'bench' }),
+    ];
+
+    await tick(START - 100 * HOUR);
+    await tick(START - 12 * HOUR);
+    const draft = discord.sent.find(
+      (s) =>
+        s.kind === 'post' &&
+        s.to === LEADS_CH &&
+        s.message.embeds?.[0]?.title?.startsWith('Party draft'),
+    );
+    expect(draft).toBeDefined();
+    expect(messageText(draft!.message)).toContain('Recommended to sit (1)');
+    expect(messageText(draft!.message)).toContain('Pip');
+    expect(messageText(draft!.message)).toContain('Standby (1)');
+    expect(messageText(draft!.message)).toContain('Bram');
+
+    // At T-2h: signups stay open, public final-roster is HELD, Standby is NOT pinged.
+    await tick(START - 2 * HOUR);
+    expect(raids.calls).not.toContain('lock:raid-1');
+    expect(event.status).toBe('open');
+    const publicFinalsBefore = discord.sent.filter(
+      (s) => s.to === SIGNUPS && messageText(s.message).includes('Final roster'),
+    );
+    expect(publicFinalsBefore).toHaveLength(0);
+    // Neither unapproved-notice ("posted the 4-column final roster") nor import-string went out yet.
+    expect(
+      discord.sent.filter((s) => s.message.content?.includes('4-column final roster')),
+    ).toHaveLength(0);
+    expect(discord.sent.filter((s) => s.message.content?.includes('Addon import'))).toHaveLength(0);
+
+    // The draft keeps its buttons and still says it's waiting; the leads get one approval notice.
+    expect(buttonLabels(draft!.message)).toEqual(['Approve and post', 'Edit on the website']);
+    // Posting the draft saved it as the website board's starting point, once (#416).
+    expect(raids.calls.filter((c) => c === 'draft:raid-1')).toHaveLength(1);
+    expect(
+      discord.sent.some(
+        (s) =>
+          s.kind === 'edit' &&
+          s.messageId === draft!.messageId &&
+          messageText(s.message).includes('Signups locked'),
+      ),
+    ).toBe(false);
+    const approvalNotice = discord.sent.find(
+      (s) =>
+        s.kind === 'post' &&
+        s.to === LEADS_CH &&
+        s.message.content?.includes('without an approved roster'),
+    );
+    expect(approvalNotice).toBeDefined();
+    expect(approvalNotice!.message.content).toContain('Recommended to sit: **Pip**');
+
+    // A second tick while still unapproved does not duplicate notices or post publicly.
+    const countBeforeRepeat = discord.sent.filter((s) => s.kind === 'post').length;
+    await tick(START - 1.5 * HOUR);
+    expect(discord.sent.filter((s) => s.kind === 'post')).toHaveLength(countBeforeRepeat);
+
+    // Officer approves (materializes 2 rostered, 2 benched): next tick posts locked roster immediately.
+    signups = [
+      signup('aeryn', { role: 'tank', status: 'accepted', roster: 'rostered', group: 1 }),
+      signup('cade', {
+        class: 'priest',
+        spec: 'holy',
+        role: 'healer',
+        status: 'accepted',
+        roster: 'rostered',
+        group: 1,
+      }),
+      signup('pip', {
+        class: 'mage',
+        spec: 'frost',
+        role: 'ranged',
+        status: 'accepted',
+        roster: 'benched',
+        group: null,
+      }),
+      signup('bram', {
+        class: 'rogue',
+        spec: 'combat',
+        role: 'melee',
+        status: 'bench',
+        roster: 'benched',
+        group: null,
+      }),
+    ];
+    event = { ...event, rosterApprovedAt: START - 1 * HOUR, rosterApprovedBy: 'rook' };
+    await tick(START - 1 * HOUR);
+
+    const postedFinal = discord.sent.find(
+      (s) =>
+        s.kind === 'post' &&
+        s.to === SIGNUPS &&
+        s.message.embeds?.[0]?.title?.startsWith('Final roster ·'),
+    );
+    expect(postedFinal).toBeDefined();
+    expect(postedFinal!.message.allowed_mentions?.users).toEqual([
+      member('pip', 'member').discordId,
+      member('bram', 'flex-raider').discordId,
+    ]);
+    expect(
+      discord.sent.find((s) => s.to === LEADS_CH && s.message.content?.includes('Addon import')),
+    ).toBeDefined();
+  });
+
+  it('creates an officer party draft at lock when an over-cap non-raid has no prior draft, and posts final-roster after approval (#345)', async () => {
+    const LEADS_CH = '100000000000000088';
+    await store.setConfig(G, { leadsChannelId: LEADS_CH }, 0);
+    event = {
+      ...event,
+      kind: 'other',
+      size: 2,
+      roleTargets: { tank: 1, healer: 1, dps: 0 },
+    };
+    signups = [
+      signup('aeryn', { role: 'tank', status: 'accepted' }),
+      signup('cade', { class: 'priest', spec: 'holy', role: 'healer', status: 'accepted' }),
+      signup('pip', { class: 'mage', spec: 'frost', role: 'ranged', status: 'accepted' }),
+    ];
+
+    await tick(START - 100 * HOUR);
+    await tick(START - 2 * HOUR);
+
+    expect(event.status).toBe('locked');
+    expect(
+      discord.sent.filter(
+        (s) => s.to === SIGNUPS && messageText(s.message).includes('Final roster'),
+      ),
+    ).toHaveLength(0);
+    const lockDraft = discord.sent.find(
+      (s) =>
+        s.kind === 'post' &&
+        s.to === LEADS_CH &&
+        s.message.embeds?.[0]?.title?.startsWith('Party draft'),
+    );
+    expect(lockDraft).toBeDefined();
+    expect(buttonLabels(lockDraft!.message)).toContain('Approve and post');
+
+    // Approve (2 rostered, 1 benched): next tick posts final-roster to SIGNUPS.
+    signups = [
+      { ...signups[0]!, roster: 'rostered', group: 1 },
+      { ...signups[1]!, roster: 'rostered', group: 1 },
+      { ...signups[2]!, roster: 'benched', group: null },
+    ];
+    event = { ...event, rosterApprovedAt: START - 1 * HOUR, rosterApprovedBy: 'rook' };
+    await tick(START - 1 * HOUR);
+
+    const finalPost = discord.sent.find(
+      (s) =>
+        s.kind === 'post' && s.to === SIGNUPS && messageText(s.message).includes('Final roster'),
+    );
+    expect(finalPost).toBeDefined();
+  });
+
+  it('never posts or promotes an overcommitted roster at lock, and posts once seated <= size (#345)', async () => {
+    const LEADS_CH = '100000000000000088';
+    await store.setConfig(G, { leadsChannelId: LEADS_CH }, 0);
+    // Approved raid shrunk from 10 to 2 with 3 players explicitly rostered.
+    event = {
+      ...event,
+      size: 2,
+      roleTargets: { tank: 1, healer: 1, melee: 0, ranged: 0 },
+      rosterApprovedAt: START - 20 * HOUR,
+      rosterApprovedBy: 'rook',
+    };
+    signups = [
+      signup('aeryn', { role: 'tank', roster: 'rostered', group: 1 }),
+      signup('cade', {
+        class: 'priest',
+        spec: 'holy',
+        role: 'healer',
+        roster: 'rostered',
+        group: 1,
+      }),
+      signup('pip', {
+        class: 'mage',
+        spec: 'frost',
+        role: 'ranged',
+        roster: 'rostered',
+        group: 2,
+      }),
+    ];
+
+    await tick(START - 100 * HOUR);
+    // Overcommitted even before lock: party-post is NOT posted publicly.
+    expect(
+      discord.sent.filter(
+        (s) => s.to === SIGNUPS && s.message.embeds?.[0]?.title?.startsWith('Parties ·'),
+      ),
+    ).toHaveLength(0);
+
+    // At T-2h lock: locks signups, holds public roster, alerts leads once.
+    await tick(START - 2 * HOUR);
+    expect(raids.calls).toContain('lock:raid-1');
+    expect(
+      discord.sent.filter(
+        (s) => s.to === SIGNUPS && messageText(s.message).includes('Final roster'),
+      ),
+    ).toHaveLength(0);
+    const overNotice = discord.sent.find(
+      (s) => s.to === LEADS_CH && s.message.content?.includes('3 seated** for **2 seats'),
+    );
+    expect(overNotice).toBeDefined();
+
+    // Officer benches Pip (now 2 seated <= 2): next tick posts locked Final roster immediately.
+    signups = [signups[0]!, signups[1]!, { ...signups[2]!, roster: 'benched', group: null }];
+    await tick(START - 1 * HOUR);
+    const postedFinal = discord.sent.find(
+      (s) =>
+        s.kind === 'post' &&
+        s.to === SIGNUPS &&
+        s.message.embeds?.[0]?.title?.startsWith('Final roster ·'),
+    );
+    expect(postedFinal).toBeDefined();
+    expect(messageText(postedFinal!.message)).toContain('2/2');
   });
 });

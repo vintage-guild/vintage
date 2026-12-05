@@ -1,10 +1,9 @@
-import { defaultConfig } from '@vintage/coordinator/contract';
 import { type Interaction, InteractionType } from '@vintage/discord-kit';
-import { success } from '@vintage/guild-kit';
+import { error, success } from '@vintage/guild-kit';
 import type { Member } from '@vintage/identity/contract';
-import type { RaidEvent, Signup } from '@vintage/raids/contract';
+import type { RaidEvent } from '@vintage/raids/contract';
 import { describe, expect, it } from 'vitest';
-import { handleLeadsInteraction, type LeadsPorts } from '../src/discord-leads';
+import { handleLeadsInteraction, type LeadsPorts, ON_THE_WEBSITE } from '../src/discord-leads';
 
 const LEADER: Member = {
   id: 'm_rook',
@@ -29,13 +28,6 @@ const RAIDER: Member = {
   tier: 'raider',
 };
 
-const MOONGLADE: Member = {
-  ...RAIDER,
-  id: 'm_moon',
-  discordId: 'd_moon',
-  displayName: 'Moonglade',
-};
-
 const EVENT: RaidEvent = {
   id: 'evt_mc',
   guildId: 'g1',
@@ -56,32 +48,6 @@ const EVENT: RaidEvent = {
   rosterApprovedBy: null,
 };
 
-function makeSignup(overrides: Partial<Signup> & { id: string }): Signup {
-  return {
-    guildId: 'g1',
-    eventId: 'evt_mc',
-    memberId: 'm_moon',
-    characterId: 'c_moon',
-    characterName: 'Moonglade',
-    class: 'druid',
-    spec: 'restoration',
-    role: 'healer',
-    rolePicked: false,
-    alsoRoles: ['tank'],
-    status: 'bench',
-    lateMinutes: null,
-    note: null,
-    signedUpAt: 0,
-    updatedAt: 0,
-    updatedBy: 'm_moon',
-    roster: 'pending',
-    group: null,
-    queued: false,
-    promotedAt: null,
-    ...overrides,
-  };
-}
-
 function buttonClick(customId: string, discordId: string): Interaction {
   return {
     id: 'i1',
@@ -99,38 +65,22 @@ function replyText(res: Awaited<ReturnType<typeof handleLeadsInteraction>>): str
   return res.data.content ?? '';
 }
 
-function makePorts(
-  signups: Signup[],
-  event: RaidEvent = EVENT,
-): {
+function makePorts(event: RaidEvent = EVENT): {
   ports: LeadsPorts;
   ran: { name: string; input: unknown }[];
-  mentions: { channelId: string; content: string; discordUserId: string }[];
-  cleared: string[];
   ticks: number;
 } {
   const ran: { name: string; input: unknown }[] = [];
-  const mentions: { channelId: string; content: string; discordUserId: string }[] = [];
-  const cleared: string[] = [];
   let ticks = 0;
-  const members = [LEADER, RAIDER, MOONGLADE];
+  const members = [LEADER, RAIDER];
   const ports: LeadsPorts = {
     discordGuildId: 'dg1',
     guildId: 'g1',
     memberByDiscordId: async (id) => members.find((m) => m.discordId === id) ?? null,
-    memberById: async (id) => members.find((m) => m.id === id) ?? null,
     event: async (id) => (id === event.id ? event : null),
-    signups: async () => signups,
-    config: async () => ({ ...defaultConfig('g1'), signupChannelId: 'ch_signups' }),
     run: async (_caller, name, input) => {
       ran.push({ name, input });
       return success({});
-    },
-    clearGroups: async (eventId) => {
-      cleared.push(eventId);
-    },
-    postMention: async (channelId, content, discordUserId) => {
-      mentions.push({ channelId, content, discordUserId });
     },
     afterChange: async () => {
       ticks += 1;
@@ -139,28 +89,25 @@ function makePorts(
   return {
     ports,
     ran,
-    mentions,
-    cleared,
     get ticks() {
       return ticks;
     },
   };
 }
 
-describe('discord-leads buttons (party-approve, party-redraft, seat)', () => {
+describe('discord-leads buttons (party-approve; party-redraft and seat retired, #416)', () => {
   it('refuses non-leaders with "needs the Raid Leader rank" (J61, J64)', async () => {
-    const ctx = makePorts([makeSignup({ id: 's_moon' })]);
+    const ctx = makePorts();
     const res = await handleLeadsInteraction(
-      buttonClick('seat:evt_mc:s_moon:tank:1', RAIDER.discordId),
+      buttonClick('party-approve:evt_mc', RAIDER.discordId),
       ctx.ports,
     );
     expect(replyText(res)).toContain('Raid Leader');
     expect(ctx.ran).toHaveLength(0);
-    expect(ctx.mentions).toHaveLength(0);
   });
 
   it('approves drafted parties on party-approve and triggers a tick (J64)', async () => {
-    const ctx = makePorts([]);
+    const ctx = makePorts();
     const res = await handleLeadsInteraction(
       buttonClick('party-approve:evt_mc', LEADER.discordId),
       ctx.ports,
@@ -170,62 +117,30 @@ describe('discord-leads buttons (party-approve, party-redraft, seat)', () => {
     expect(replyText(res)).toContain('Approved parties');
   });
 
-  it('clears manual groups on party-redraft', async () => {
-    const ctx = makePorts([]);
-    const res = await handleLeadsInteraction(
-      buttonClick('party-redraft:evt_mc', LEADER.discordId),
-      ctx.ports,
-    );
-    expect(ctx.cleared).toEqual(['evt_mc']);
-    expect(ctx.ticks).toBe(1);
-    expect(replyText(res)).toContain('Redrafted parties');
+  it('points Redraft and Seat buttons on older posts to the website, changing nothing', async () => {
+    for (const id of ['party-redraft:evt_mc', 'seat:evt_mc:s_moon:tank:1']) {
+      const ctx = makePorts();
+      const res = await handleLeadsInteraction(buttonClick(id, LEADER.discordId), ctx.ports);
+      expect(replyText(res)).toBe(ON_THE_WEBSITE);
+      expect(ctx.ran).toHaveLength(0);
+      expect(ctx.ticks).toBe(0);
+    }
   });
 
-  it('seats Standby via alsoRoles into dropout group, sets role, and mentions once (J61)', async () => {
-    const ctx = makePorts([makeSignup({ id: 's_moon', role: 'healer', alsoRoles: ['tank'] })]);
+  it('surfaces roster-approve rejection (e.g. ROSTER_OVERCOMMITTED) without triggering a tick (#345)', async () => {
+    const ctx = makePorts();
+    ctx.ports.run = async (_caller, name, input) => {
+      ctx.ran.push({ name, input });
+      return error('ROSTER_OVERCOMMITTED', 'Molten Core has 12 seated for 10 seats', {
+        suggestion: 'Move 2 seated players to Standby first',
+        retryable: false,
+      });
+    };
     const res = await handleLeadsInteraction(
-      buttonClick('seat:evt_mc:s_moon:tank:1', LEADER.discordId),
+      buttonClick('party-approve:evt_mc', LEADER.discordId),
       ctx.ports,
     );
-    expect(ctx.ran).toEqual([
-      {
-        name: 'signup-set',
-        input: { eventId: 'evt_mc', characterId: 'c_moon', status: 'accepted', role: 'tank' },
-      },
-      {
-        name: 'roster-move',
-        input: { signupId: 's_moon', group: 1 },
-      },
-    ]);
-    expect(ctx.mentions).toEqual([
-      {
-        channelId: 'ch_signups',
-        content: "<@d_moon> You're in for **Molten Core** as **tank**.",
-        discordUserId: 'd_moon',
-      },
-    ]);
-    expect(ctx.ticks).toBe(1);
-    expect(replyText(res)).toContain('Seated **Moonglade** as **tank** in group 1.');
-  });
-
-  it('reports who took the seat when the dropout group is already full', async () => {
-    const fullGroup = Array.from({ length: 5 }, (_, i) =>
-      makeSignup({
-        id: `s_g${i}`,
-        characterName: `Player${i}`,
-        status: 'accepted',
-        roster: 'rostered',
-        group: 1,
-        updatedAt: 100 + i,
-      }),
-    );
-    const ctx = makePorts([...fullGroup, makeSignup({ id: 's_moon' })]);
-    const res = await handleLeadsInteraction(
-      buttonClick('seat:evt_mc:s_moon:tank:1', LEADER.discordId),
-      ctx.ports,
-    );
-    expect(replyText(res)).toContain('already taken (taken by **Player4**)');
-    expect(ctx.ran).toHaveLength(0);
-    expect(ctx.mentions).toHaveLength(0);
+    expect(replyText(res)).toContain('12 seated for 10 seats');
+    expect(ctx.ticks).toBe(0);
   });
 });

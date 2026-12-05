@@ -3,11 +3,13 @@
 // PING) stays in apps/gateway.
 import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider';
 import { httpRouter } from 'convex/server';
+import { BNET_CALLBACK_PATH } from '../src/battlenet-oauth';
 import { isAutocomplete, json, refuseUnlessGateway } from '../src/gateway-auth';
 import { createMcpGatewayRoutes } from '../src/mcp-gateway';
 import { internal } from './_generated/api';
 import { httpAction } from './_generated/server';
 import { authComponent, createAuth, siteOrigins } from './auth';
+import { callback as battleNetCallback } from './battlenet';
 
 const http = httpRouter();
 
@@ -77,6 +79,16 @@ http.route({
   path: '/gateway/mcp/call',
   method: 'POST',
   handler: httpAction(async (ctx, request) => mcpRoutes(ctx).call(request)),
+});
+
+/**
+ * Battle.net's redirect back after a member signs in to "Connect Battle.net" on the characters
+ * page (src/battlenet-oauth.ts, convex/battlenet.ts). A real browser GET, not a gateway call.
+ */
+http.route({
+  path: BNET_CALLBACK_PATH,
+  method: 'GET',
+  handler: battleNetCallback,
 });
 
 export default http;

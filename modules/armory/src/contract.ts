@@ -80,6 +80,11 @@ export interface ArmoryLink {
 /** A link with the owner it has now (identity's character, read when asked). */
 export interface ArmoryEntry extends ArmoryLink {
   memberId: string;
+  /**
+   * This link's slug is one of the member's Forever characters, Battle.net sign-in confirmed
+   * (read-time, against `BattleNetLink`): a link is a claim, this says it's also proof.
+   */
+  verified: boolean;
 }
 
 /** What one fetch found, as `armory-record` takes it. */
@@ -90,6 +95,42 @@ export type ArmoryFetchResult =
 
 /** A link is refreshed by the sweep once its last check is this old. */
 export const ARMORY_STALE_MS = 12 * 60 * 60 * 1000;
+
+// Battle.net sign-in (#353 follow-up, armory.plan.md): a member proves which Forever characters
+// are theirs by signing in to Battle.net once (`wow.profile` scope) instead of just claiming a
+// surname. apps/api's OAuth callback is the only caller of `armory-battlenet-record`; the actual
+// Blizzard calls never happen in a command, same as the rest of the armory.
+
+/** One Forever character Battle.net confirmed belongs to the signed-in account. */
+export interface BattleNetCharacter {
+  name: string;
+  surname: string;
+  /** `{name}-{surname}`, lowercased: matches `ArmoryLink.slug` and `RosterEntry.slug`. */
+  slug: string;
+  level: number | null;
+}
+
+/**
+ * A member's Battle.net sign-in: the account and the Forever characters it had at the time.
+ * One per member; signing in again replaces it outright (Blizzard gives no refresh token, so a
+ * new alt only shows up once the member signs in again).
+ */
+export interface BattleNetLink {
+  id: string;
+  guildId: string;
+  memberId: string;
+  bnetAccountId: number;
+  characters: BattleNetCharacter[];
+  linkedAt: number;
+}
+
+/** What the OAuth callback found, as `armory-battlenet-record` takes it. */
+export type BattleNetFetchResult =
+  | { status: 'linked'; bnetAccountId: number; characters: BattleNetCharacter[] }
+  | { status: 'error'; error: string };
+
+/** The signed OAuth `state` a connect link carries is good for this long. */
+export const BNET_STATE_TTL_MS = 10 * 60 * 1000;
 /** A member may ask for a refresh this often per character. */
 export const ARMORY_REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
 /** Links one sweep asks to refresh, so a run stays well inside Blizzard's rate limit. */
@@ -356,3 +397,76 @@ export interface CharacterRecipes {
 export const RECIPE_DETAIL_SYNC_LIMIT = 2500;
 /** Recipe details one record call carries. */
 export const RECIPE_DETAIL_BATCH = 50;
+
+/** Blizzard's in-game guild rank indices as Vintage names them (0 = GM). */
+export const IN_GAME_RANK_NAMES: Readonly<Record<number, string>> = {
+  0: 'Guild Master',
+  1: 'Officer',
+  2: 'Officer Alt',
+  3: 'Raider',
+  4: 'Flex Raider',
+  5: 'Recruit',
+  6: 'Members & Alts',
+};
+
+export const ROSTER_AUDIT_SECTIONS = ['mismatches', 'unlinked', 'departed', 'all'] as const;
+export type RosterAuditSection = (typeof ROSTER_AUDIT_SECTIONS)[number];
+
+/** One Discord member whose Discord rank differs from their highest in-game character's rank. */
+export interface RosterAuditMismatch {
+  memberId: string;
+  discordId: string;
+  displayName: string;
+  discordRank: string | null;
+  expectedRank: string;
+  characterName: string;
+  inGameRank: number;
+  inGameRankName: string;
+}
+
+/** One active Discord member with a guild role who has no matched character on the in-game roster. */
+export interface RosterAuditMissingInGame {
+  memberId: string;
+  discordId: string;
+  displayName: string;
+  discordRank: string;
+  registeredCharacters: string[];
+}
+
+/** One in-game roster character not matched to any Discord member. */
+export interface RosterAuditUnlinkedCharacter {
+  name: string;
+  surname: string;
+  slug: string;
+  level: number;
+  inGameRank: number;
+  inGameRankName: string;
+}
+
+/** One member who left Discord (`inServer: false`) but still has character(s) in-game. */
+export interface RosterAuditLeftDiscord {
+  memberId: string;
+  discordId: string;
+  displayName: string;
+  characters: string[];
+}
+
+export interface RosterAuditSummary {
+  discordMembersChecked: number;
+  inGameCharacters: number;
+  matchedMembers: number;
+  mismatches: number;
+  discordWithoutInGame: number;
+  inGameWithoutDiscord: number;
+  leftDiscordStillInGame: number;
+}
+
+/** What `roster-rank-audit` answers (#353). */
+export interface RosterRankAudit {
+  section: RosterAuditSection;
+  summary: RosterAuditSummary;
+  mismatches: RosterAuditMismatch[];
+  discordWithoutInGame: RosterAuditMissingInGame[];
+  inGameWithoutDiscord: RosterAuditUnlinkedCharacter[];
+  leftDiscordStillInGame: RosterAuditLeftDiscord[];
+}

@@ -1,7 +1,9 @@
 // The characters page's armory reads: the member's links by character, and whether a fetch is
-// still in flight (the page polls until it lands, since the fetch runs after the command).
+// still in flight (the page polls until it lands, since the fetch runs after the command). Also
+// the member's own Battle.net sign-in (armory-battlenet-get): no polling, since connecting it
+// always comes back through a full page load, not a fetch landing seconds later.
 import type { ArmoryEntry } from '@vintage/armory/contract';
-import { type ArmoryCardEntry, getCommandClient } from '@vintage/ui-kit';
+import { type ArmoryCardEntry, type BattleNetConnectLink, getCommandClient } from '@vintage/ui-kit';
 
 /** Polls after a link or refresh: every 3 s, at most this many times (about half a minute). */
 export const ARMORY_POLL_MS = 3000;
@@ -26,3 +28,22 @@ export async function readArmory(): Promise<ArmoryRead> {
 /** A link waiting on the armory: never checked, or asked again since the last check. */
 export const inFlight = (e: Pick<ArmoryCardEntry, 'status' | 'requestedAt' | 'checkedAt'>) =>
   e.status === 'pending' || e.checkedAt === null || e.requestedAt > e.checkedAt;
+
+export type BattleNetRead =
+  | { ok: true; link: BattleNetConnectLink | null }
+  | { ok: false; message: string };
+
+/** Your Battle.net sign-in (`armory-battlenet-get`), null until you connect one. */
+export async function readBattleNet(): Promise<BattleNetRead> {
+  const result = await getCommandClient().read<{ link: BattleNetConnectLink | null }>(
+    'armory-battlenet-get',
+    {},
+  );
+  if (!result.success || !result.data) {
+    return {
+      ok: false,
+      message: result.success ? 'No Battle.net data' : (result.error?.message ?? 'Could not read'),
+    };
+  }
+  return { ok: true, link: result.data.link };
+}

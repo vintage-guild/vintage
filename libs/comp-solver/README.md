@@ -15,6 +15,71 @@ result.gaps.map((g) => g.reason); // ['need 1 healer', 'no Mark of the Wild']
 `raidSize` is any group from 1 to 40 (`groupSizeSchema`). `RaidSize` (10, 20, 40) and
 `raidSizeSchema` stay for raids.
 
+Two catalogs. `REQUIREMENTS` is what every raid template asks for (Mark of the Wild, Fortitude,
+Arcane Intellect, Tremor Totem): `solveComp` seats a provider for each and reports a gap without
+one. `BUFFS` is everything the quarters show (raid buffs, debuffs, resistance auras and totems,
+and party auras and totems), from the research the raid team checked in game on 2026-11-30. It
+includes the requirements; the rest are shown, not required. Windfury is in, Flametongue never
+is (a test holds that).
+
+Each entry has a `category` (`'buff'`, `'debuff'`, or `'utility'` for situational) and a `scope`
+(`'raid'`, or `'party'` for the provider's group of five). Both are descriptive: `solveComp`
+counts any requirement as met by a provider anywhere in the raid. The Tonight board reads them:
+raid-scope entries on its Buffs card, party-scope ones in each group's header. So a met
+`tremor-totem` requirement means a shaman is in the raid, not that every group has one.
+
+A `slot` marks entries that compete for the same provider: a Paladin runs one aura at a time, so
+every Paladin aura has `slot: 'aura'`. Surfaces read it; the Tonight board boxes a group's auras
+as "1 of 3" when it has fewer Paladins than auras. (The comp-rules plan uses the same field for
+Shaman totem elements.)
+
+`spellId` names the entry's max-rank spell in `@vintage/wow-data`'s `SPELLS`, generated from
+Wowhead's WoW: Forever tooltip API by `scripts/fetch-wowhead-spells.mjs`: the raid-wide cast
+where there is one (Gift of the Wild, not Mark), and Forever's own version where it made one.
+Surfaces use it for the in-game icon and tooltip. Adding an entry means adding its spell to that
+script and running it; a test fails until the spell is there.
+
+## Needs and party groups
+
+A `Need` (`needs.ts`, #421 and the comp-rules plan) names ranked sources and the groups that
+want it. A source is a buff in `BUFFS`, a profession, or an item; the first one a group can get
+wins, since they don't stack (fire resistance: a Paladin's aura, then a Shaman's totem). `groups`
+is `'raid'` (anyone seated covers everyone), `'every'` (each group with players needs its own),
+or roles in order (`['tank']`; `['healer', 'ranged']` is healer groups first). Profession and
+item needs are raid-wide only.
+
+`DEFAULT_PARTY_PRIORITIES` are the guild's defaults, in priority order: Mana Spring, Mana Tide,
+Vampiric Embrace, and Dark Inspiration with the healers; Retribution (else Devotion) with the
+tanks; Concentration with the healers, then ranged. Tremor, Grounding, and Blood Pact stay off
+until a boss needs them. `needsFor(bossNeeds)` puts a boss's needs ahead of the defaults.
+
+Defaults only move people between groups. A boss need with `seats: true` also seats providers:
+`needRequirements` turns it into a requirement for `solveComp` (one provider per group for
+`'every'`, else `count`), marked `fromStandby`. With `goingOnly` and `pullStandby`, a requirement
+marked `fromStandby` that nobody going covers seats someone who picked Standby, never one a
+leader benched (`benchedByLeader`). Standing raid buffs never pull.
+
+`groupDraft` places in passes:
+
+1. Leader-set groups stay, even past `groupSize` (`overSize`).
+2. Everyone else by role: tanks from Group 1, melee next, healers together from the first group
+   with no tank, melee, or leader pick, ranged in the seats left. That healer start holds for
+   the rest of the draft.
+3. For the first need, in priority order, that a wanting group lacks, a provider moves in: one
+   covering nothing first, else one whose own cover matters less. Leader picks never move. A
+   group at `groupSize` takes no one. Everyone else is seated again around the moves, and it
+   repeats until nothing changes. Role groups are ordered by how many of that role they hold,
+   so a lone spilled healer's group comes last.
+4. `coverage` lists every need per group (or raid-wide): who covers it with which source, or
+   that it's missing. A member covers their own group, and fills each slot once (one aura per
+   Paladin). Shaman totem elements have no slot yet.
+
+`libs/comp-solver/src/scenarios.test.ts` holds the cases checked against layouts a raid leader
+would build: a full 40 on defaults, a Protection Paladin covering the tanks, one and two
+Paladins, Tremor in every group, fire resistance by rank, a tank-only need, Standby pulls,
+an Engineer, fire resistance gear, leader picks, an overfilled group, and a 10 with scarce
+providers.
+
 ## Event kinds
 
 `kinds.ts` holds the rules for raids, dungeons, battlegrounds, and other events (#151), shared by

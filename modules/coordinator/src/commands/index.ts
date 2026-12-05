@@ -11,10 +11,12 @@ export {
   WORDING_INSTRUCTIONS,
 } from '../domain/assessment';
 
-import { error, success } from '@vintage/guild-kit';
+import { error, success, tierAllows } from '@vintage/guild-kit';
 import { GUILD_RANKS } from '@vintage/identity/contract';
 import { z } from 'zod';
+import { TEST_RULE_PREFIX } from '../contract';
 import { renderSignupPost } from '../domain/card';
+import { runsWhole } from '../domain/kind-words';
 import { nonResponders, planTick } from '../domain/plan';
 import { buildImportString, hashMessage } from '../domain/render';
 import { command } from '../store';
@@ -32,15 +34,25 @@ export {
   snapshotForEvent,
 } from '../domain/changes';
 export { leadsChannelFor, signupChannelFor } from '../domain/plan';
+export { renderStepFailure } from '../domain/render';
+export {
+  cardLink,
+  type MySignupRow,
+  renderMySignups,
+  renderWeekPost,
+  weekWindow,
+} from '../domain/week-post';
 export type {
   CoordinatorDeps,
   CoordinatorDiscord,
   CoordinatorPolls,
   CoordinatorRaids,
   CoordinatorStore,
+  OpsAlertPort,
   TickAway,
   TickDrop,
   TickEvent,
+  TickFailure,
   TickMember,
   TickPorts,
   TickRecorded,
@@ -48,7 +60,7 @@ export type {
   TickState,
   TickUsuallyLate,
 } from '../store';
-export { runTick, type TickReport } from '../tick';
+export { runTick, sendReminderNow, sendTestDms, type TickReport } from '../tick';
 
 /** A Discord snowflake id (channel, user, role). */
 const snowflake = z.string().regex(/^\d{17,20}$/, 'a Discord id: 17–20 digits');
@@ -69,8 +81,14 @@ export const coordinatorStatus = command({
       name: tick.event.name,
       startsAt: tick.event.startsAt,
       status: tick.event.status,
+      // The Bot tab's test DMs aren't part of a raid's progress.
       done: state.actions
-        .filter((a) => a.eventId === tick.event.id && a.status !== 'pending')
+        .filter(
+          (a) =>
+            a.eventId === tick.event.id &&
+            a.status !== 'pending' &&
+            !a.rule.startsWith(TEST_RULE_PREFIX),
+        )
         .map((a) => ({ rule: a.rule, status: a.status, at: a.finishedAt })),
       dueNow: due
         .filter((a) => a.tick.event.id === tick.event.id)
@@ -145,10 +163,12 @@ export const coordinatorConfigSet = command({
   description:
     'Set where the coordinator posts (signup and officer channels), whose answers it chases ' +
     '(expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM ' +
-    '(dmRanks; null for every rank), which Discord roles the reminder pings instead of each ' +
-    'non-responder (reminderRoleIds; empty pings people), whether it posts the weekly roster ' +
-    'and recruitment check (weeklyAssessment), and whether each posted raid also gets a ' +
-    'Discord server event (serverEvents; the bot needs the Create Events permission).',
+    '(dmRanks; null for every rank), whether it posts the weekly roster ' +
+    'and recruitment check (weeklyAssessment), whether each posted raid also gets a ' +
+    'Discord server event (serverEvents; the bot needs the Create Events permission), ' +
+    'whether Tentative signups get a DM asking if they can make it once the leads get the ' +
+    'party draft (tentativeCheck), and whether the signup channel keeps a "This week’s raids" ' +
+    'post with a My signups button (weekPost).',
   tier: 'officer',
   mutation: true,
   input: z.object({
@@ -159,9 +179,11 @@ export const coordinatorConfigSet = command({
     expectedRanks: z.array(z.enum(GUILD_RANKS)).min(1).optional(),
     dmReminders: z.boolean().optional(),
     dmRanks: z.array(z.enum(GUILD_RANKS)).min(1).nullable().optional(),
-    reminderRoleIds: z.array(snowflake).max(10).optional(),
     serverEvents: z.boolean().optional(),
     weeklyAssessment: z.boolean().optional(),
+    postRaidFeedbackSurvey: z.boolean().optional(),
+    tentativeCheck: z.boolean().optional(),
+    weekPost: z.boolean().optional(),
   }),
   handler: async (input, { guildId, deps, now }) => {
     const patch = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
@@ -179,8 +201,112 @@ export const coordinatorLog = command({
     eventId: z.string().min(1),
     limit: z.number().int().min(1).max(200).default(50),
   }),
-  handler: async ({ eventId, limit }, { guildId, deps }) =>
-    success(await deps.coordinator.listActions(guildId, { eventIds: [eventId], limit })),
+  handler: async ({ eventId, limit }, { caller, guildId, deps }) => {
+    const actions = await deps.coordinator.listActions(guildId, { eventIds: [eventId], limit });
+    // Test DMs (coordinator-test-dm) are for the leads on the Bot tab, not members' feeds.
+    return success(
+      tierAllows(caller.tier, 'leader')
+        ? actions
+        : actions.filter((a) => !a.rule.startsWith(TEST_RULE_PREFIX)),
+    );
+  },
+});
+
+export const coordinatorTestDm = command({
+  name: 'coordinator-test-dm',
+  description:
+    "DM yourself the next raid's reminder DM and Tentative check, marked as a test with the " +
+    'buttons off, to see what members get. Both show in the coordinator log on that raid.',
+  tier: 'leader',
+  mutation: true,
+  input: z.object({}),
+  handler: async (_input, { caller, guildId, deps, now }) => {
+    const state = await deps.tickSource.load(guildId, now());
+    const member = caller.memberId
+      ? state.members.find((m) => m.memberId === caller.memberId)
+      : undefined;
+    if (!member) {
+      return error('NOT_ON_DISCORD', 'Vintage has no Discord account for you', {
+        suggestion: 'Sign in to the site with Discord, then try again',
+        retryable: false,
+      });
+    }
+    const [next] = state.events;
+    if (!next) {
+      return error('NO_UPCOMING_RAID', 'There is no upcoming raid to word the DMs from', {
+        suggestion: 'Create a raid with raid-create, or wait for the schedule to make one',
+        retryable: false,
+      });
+    }
+    await deps.scheduler.sendTestDms(guildId, member.memberId);
+    return success(
+      { eventId: next.event.id, raidName: next.event.name, to: member.displayName },
+      { reasoning: `Test DMs for ${next.event.name} are on their way to ${member.displayName}` },
+    );
+  },
+});
+
+/** How long a manual reminder (`coordinator-remind-now`) holds off a repeat to the same member. */
+const REMIND_NOW_COOLDOWN_MS = 10 * 60 * 1000;
+
+export const coordinatorRemindNow = command({
+  name: 'coordinator-remind-now',
+  description:
+    'DM one non-responder the reminder to answer an upcoming raid, outside the schedule. Refused ' +
+    "if they've already answered, or if they were reminded this way in the last 10 minutes.",
+  tier: 'leader',
+  mutation: true,
+  input: z.object({ eventId: z.string().min(1), memberId: z.string().min(1) }),
+  handler: async ({ eventId, memberId }, { guildId, deps, now }) => {
+    const at = now();
+    const state = await deps.tickSource.load(guildId, at);
+    const tick = state.events.find((t) => t.event.id === eventId);
+    if (!tick) {
+      return error('RAID_NOT_UPCOMING', `No upcoming open or locked raid ${eventId}`, {
+        suggestion: 'Pick a raid from raid-list that has not started, been completed, or cancelled',
+        retryable: false,
+      });
+    }
+    const member = state.members.find((m) => m.memberId === memberId);
+    if (!member) {
+      return error('MEMBER_NOT_FOUND', 'No such guild member', {
+        suggestion: 'Check the member id against coordinator-status',
+        retryable: false,
+      });
+    }
+    if (!nonResponders(state, tick).some((m) => m.memberId === memberId)) {
+      return error(
+        'ALREADY_ANSWERED',
+        `${member.displayName} has already answered ${tick.event.name}`,
+        {
+          suggestion: 'coordinator-status lists who is still waiting',
+          retryable: false,
+        },
+      );
+    }
+    const recent = (await deps.coordinator.listActions(guildId, { eventIds: [eventId] })).find(
+      (a) =>
+        a.rule === 'remind-now' &&
+        a.target.startsWith(`${memberId}:`) &&
+        a.status === 'sent' &&
+        at - a.claimedAt < REMIND_NOW_COOLDOWN_MS,
+    );
+    if (recent) {
+      return error(
+        'REMINDER_COOLING',
+        `${member.displayName} was reminded in the last 10 minutes`,
+        {
+          suggestion: 'Wait for the cooldown to pass before reminding them again',
+          retryable: true,
+        },
+      );
+    }
+    await deps.scheduler.sendReminderNow(guildId, eventId, memberId);
+    return success(
+      { eventId, memberId, to: member.displayName },
+      { reasoning: `Reminder for ${tick.event.name} is on its way to ${member.displayName}` },
+    );
+  },
 });
 
 export const coordinatorRepost = command({
@@ -216,12 +342,13 @@ export const coordinatorRepost = command({
 export const addonImportGet = command({
   name: 'addon-import-get',
   description:
-    'The addon import string for an upcoming raid: who goes by the comp, with their groups, ' +
-    'ready to paste into the Vintage addon. The same string the coordinator posts to the ' +
-    'officer channel after lock.',
+    'The addon import string for an upcoming raid, or one sub-raid of a split raid (#418; a ' +
+    'night of several raids that runs one with everyone also takes no subRaid): who ' +
+    'goes by the comp, with their groups, ready to paste into the Vintage addon. The same ' +
+    'string the coordinator posts to the officer channel after lock.',
   tier: 'leader',
-  input: z.object({ eventId: z.string().min(1) }),
-  handler: async ({ eventId }, { guildId, deps, now }) => {
+  input: z.object({ eventId: z.string().min(1), subRaid: z.number().int().min(1).optional() }),
+  handler: async ({ eventId, subRaid }, { guildId, deps, now }) => {
     const at = now();
     const state = await deps.tickSource.load(guildId, at);
     const tick = state.events.find((t) => t.event.id === eventId);
@@ -231,7 +358,25 @@ export const addonImportGet = command({
         retryable: false,
       });
     }
-    const { characters, encoded } = buildImportString(tick, state.members, guildId, at);
+    // A night that also runs a raid with everyone together (Onyxia, then Barrow Deeps ×2) has a
+    // whole-roster import as well as one per split raid.
+    if (tick.event.subRaidCount && !subRaid && !runsWhole(tick.event)) {
+      return error('SUBRAID_REQUIRED', `${tick.event.name} is split; give which sub-raid`, {
+        suggestion: `Give a subRaid from 1 to ${tick.event.subRaidCount}`,
+        retryable: false,
+      });
+    }
+    if (subRaid && (!tick.event.subRaidCount || subRaid > tick.event.subRaidCount)) {
+      return error('SUBRAID_NOT_FOUND', `${tick.event.name} has no such sub-raid`, {
+        suggestion: tick.event.subRaidCount
+          ? `Give a subRaid from 1 to ${tick.event.subRaidCount}`
+          : "This raid isn't split",
+        retryable: false,
+      });
+    }
+    const { characters, encoded } = buildImportString(tick, state.members, guildId, at, {
+      subRaid: subRaid ?? null,
+    });
     if (!encoded.ok) {
       return error('IMPORT_BUILD_FAILED', `Could not build the import: ${encoded.error.message}`, {
         suggestion: 'Check the signups for missing characters, then try again',
@@ -253,6 +398,8 @@ export const coordinatorCommands = [
   coordinatorConfigSet,
   coordinatorLog,
   coordinatorRepost,
+  coordinatorTestDm,
+  coordinatorRemindNow,
   raidNightPoll,
   addonImportGet,
 ] as const;

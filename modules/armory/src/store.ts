@@ -1,6 +1,7 @@
 import { commandsFor } from '@vintage/guild-kit';
 import type {
   ArmoryLink,
+  BattleNetLink,
   ProfessionCatalog,
   RecipeDetail,
   RecipeItem,
@@ -49,9 +50,45 @@ export interface ArmoryCharacters {
   listCharacters(guildId: string): Promise<ArmoryCharacter[]>;
 }
 
+/** A synced Discord member, as the roster rank audit needs them (#353). */
+export interface ArmoryMember {
+  id: string;
+  discordId: string;
+  displayName: string;
+  rank: string | null;
+  inServer: boolean;
+}
+
+/** Read-only member port adapted by apps/api from identity for `roster-rank-audit`. */
+export interface ArmoryMembers {
+  listMembers(guildId: string): Promise<ArmoryMember[]>;
+}
+
 /** Fetches from Blizzard outside the transaction (apps/api), then calls `armory-record`. */
 export interface ArmoryEffects {
   fetch(guildId: string, linkIds: readonly string[]): Promise<void>;
+}
+
+/**
+ * The Battle.net sign-in port: one link per member. Production wires it to the same armory
+ * component's `battleNetLinks` table, tests use the memory store in `./testing`.
+ */
+export interface BattleNetStore {
+  getLink(guildId: string, memberId: string): Promise<BattleNetLink | null>;
+  /** Inserts or replaces the member's one row. */
+  putLink(link: Omit<BattleNetLink, 'id'>): Promise<BattleNetLink>;
+  deleteLink(guildId: string, memberId: string): Promise<void>;
+}
+
+/**
+ * Battle.net's own sign-in link for a member, with a short-lived signed `state` (apps/api owns
+ * the secret and the redirect; a command never talks to Blizzard, same as the rest of armory).
+ */
+export interface ArmoryBattleNetAuth {
+  authorizeUrl(
+    guildId: string,
+    memberId: string,
+  ): Promise<{ ok: true; url: string } | { ok: false; error: string }>;
 }
 
 /**
@@ -106,11 +143,15 @@ export interface CatalogEffects {
 export interface ArmoryDeps {
   armory: ArmoryStore;
   armoryCharacters: ArmoryCharacters;
+  /** Optional: hosts supporting `roster-rank-audit` wire identity's synced members (#353). */
+  armoryMembers?: ArmoryMembers;
   armoryEffects: ArmoryEffects;
   armoryRoster: RosterStore;
   armoryRosterEffects: RosterEffects;
   armoryCatalog: CatalogStore;
   armoryCatalogEffects: CatalogEffects;
+  armoryBattleNet: BattleNetStore;
+  armoryBattleNetAuth: ArmoryBattleNetAuth;
 }
 
 export const command = commandsFor<ArmoryDeps>();

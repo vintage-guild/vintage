@@ -15,8 +15,15 @@ import {
   type ApplicationsConfig,
   defaultApplicationsConfig,
 } from '@vintage/applications/contract';
-import type { ArmoryDeps, ArmoryStore, CatalogStore, RosterStore } from '@vintage/armory/commands';
-import type { ProfessionCatalog } from '@vintage/armory/contract';
+import type {
+  ArmoryBattleNetAuth,
+  ArmoryDeps,
+  ArmoryStore,
+  BattleNetStore,
+  CatalogStore,
+  RosterStore,
+} from '@vintage/armory/commands';
+import type { ProfessionCatalog, RosterListing } from '@vintage/armory/contract';
 import type { CoordinatorDeps, CoordinatorStore, TickSource } from '@vintage/coordinator/commands';
 import { type CoordinatorConfig, defaultConfig } from '@vintage/coordinator/contract';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
@@ -30,14 +37,18 @@ import type { Poll } from '@vintage/polls/contract';
 import type { ProgressDeps, ProgressStore } from '@vintage/progress/commands';
 import type { KillRecorded } from '@vintage/progress/contract';
 import type { RaidsDeps, RaidsEventSink, RaidsStore } from '@vintage/raids/commands';
-import type { Signup } from '@vintage/raids/contract';
+import { professionsByCharacterFrom, type Signup } from '@vintage/raids/contract';
 import type { SiteDeps, SiteStore } from '@vintage/site/commands';
+import type { WishlistDeps, WishlistStore } from '@vintage/wishlist/commands';
+import type { WishlistReader } from '@vintage/wishlist/contract';
 import type { WowClass } from '@vintage/wow-data';
 import {
   type GenericMutationCtx,
   type GenericQueryCtx,
   makeFunctionReference,
 } from 'convex/server';
+import { battleNetAuthEnv, buildAuthorizeUrl } from '../src/battlenet-oauth';
+import { createLootRaidReader } from '../src/loot-raids';
 import { createTickSource } from '../src/tick-source';
 import { components } from './_generated/api';
 import type { DataModel } from './_generated/dataModel';
@@ -121,6 +132,11 @@ const asRoleRankMap = (entries: { discordRoleId: string; rank: GuildRank }[]): R
 
 // Referenced by name to avoid a type cycle with the generated api (as applicationAction is).
 const syncSignIn = makeFunctionReference<'action', { discordId: string }>('auth:syncSignIn');
+const syncAllMembers = makeFunctionReference<'action', Record<string, never>>(
+  'roleSync:syncAllMembers',
+);
+/** Lock ceiling for a manual role sync so a crashed action never wedges future requests (#243). */
+const ROLE_SYNC_LOCK_MS = 2 * 60_000;
 
 export function identityDeps(ctx: Ctx): IdentityDeps {
   return {
@@ -129,6 +145,25 @@ export function identityDeps(ctx: Ctx): IdentityDeps {
     memberRefresh: {
       request: async (_guildId, discordId) => {
         await writable(ctx).scheduler.runAfter(0, syncSignIn, { discordId });
+      },
+    },
+    // member-sync-request: schedule roleSync.syncAllMembers once while not already in flight (#243).
+    roleSync: {
+      request: async (guildId, now) => {
+        const m = writable(ctx);
+        const existing = await m.db
+          .query('roleSyncRequests')
+          .withIndex('by_guild', (q) => q.eq('guildId', guildId))
+          .first();
+        if (existing && existing.expiresAt > now) return 'pending';
+        const expiresAt = now + ROLE_SYNC_LOCK_MS;
+        if (existing) {
+          await m.db.patch(existing._id, { requestedAt: now, expiresAt });
+        } else {
+          await m.db.insert('roleSyncRequests', { guildId, requestedAt: now, expiresAt });
+        }
+        await m.scheduler.runAfter(0, syncAllMembers, {});
+        return 'scheduled';
       },
     },
   };
@@ -151,13 +186,19 @@ export function raidsStore(ctx: Ctx): RaidsStore {
     insertSchedule: (schedule) => writable(ctx).runMutation(raids.schedules.insert, schedule),
     updateSchedule: (guildId, scheduleId, patch) =>
       writable(ctx).runMutation(raids.schedules.update, { guildId, scheduleId, patch }),
+    deleteSchedule: (guildId, scheduleId) =>
+      writable(ctx).runMutation(raids.schedules.remove, { guildId, scheduleId }),
 
     listEvents: (guildId, filter = {}) =>
       ctx.runQuery(raids.raidEvents.list, { guildId, ...filter }),
     getEvent: (guildId, eventId) => ctx.runQuery(raids.raidEvents.get, { guildId, eventId }),
+    getEventByShortCode: (guildId, shortCode) =>
+      ctx.runQuery(raids.raidEvents.byShortCode, { guildId, shortCode }),
     insertEvent: (event) => writable(ctx).runMutation(raids.raidEvents.insert, event),
     updateEvent: (guildId, eventId, patch) =>
       writable(ctx).runMutation(raids.raidEvents.update, { guildId, eventId, patch }),
+    deleteEvent: (guildId, eventId) =>
+      writable(ctx).runMutation(raids.raidEvents.remove, { guildId, eventId }),
 
     listSignups: async (guildId, eventId) =>
       (await ctx.runQuery(raids.signups.list, { guildId, eventId })).map(asSignup),
@@ -179,9 +220,13 @@ export function raidsStore(ctx: Ctx): RaidsStore {
       await writable(ctx).runMutation(raids.signups.remove, { guildId, signupId });
     },
 
-    getRecord: (guildId, eventId) => ctx.runQuery(raids.records.get, { guildId, eventId }),
+    getRecord: (guildId, eventId, subRaid = null) =>
+      ctx.runQuery(raids.records.get, { guildId, eventId, subRaid }),
+    listRecords: (guildId, eventId) => ctx.runQuery(raids.records.list, { guildId, eventId }),
     listAttendance: (guildId, eventId) =>
       ctx.runQuery(raids.records.attendance, { guildId, eventId }),
+    listAttendanceByMember: (guildId, memberId, limit) =>
+      ctx.runQuery(raids.records.attendanceByMember, { guildId, memberId, limit }),
     putRecord: (record, attendance) =>
       writable(ctx).runMutation(raids.records.put, { record, attendance }),
 
@@ -191,6 +236,9 @@ export function raidsStore(ctx: Ctx): RaidsStore {
     insertAbsence: (absence) => writable(ctx).runMutation(raids.absences.insert, absence),
     endAbsence: (guildId, absenceId, endedAt) =>
       writable(ctx).runMutation(raids.absences.end, { guildId, absenceId, endedAt }),
+
+    listRaidTypes: (guildId) => ctx.runQuery(raids.raidTypes.list, { guildId }),
+    insertRaidType: (raidType) => writable(ctx).runMutation(raids.raidTypes.insert, raidType),
   };
 }
 
@@ -225,6 +273,13 @@ export function raidsDeps(ctx: Ctx, run: RunCommand): RaidsDeps {
       recordKill: async (caller, kill) =>
         (await run(caller, 'kill-record', kill)) as CommandResult<KillRecorded>,
     },
+    // Professions from the roster the site already keeps (#421); a failed read finds nobody.
+    raidArmory: {
+      professionsByCharacter: async (caller) => {
+        const roster = await run(caller, 'armory-guild-roster', {});
+        return professionsByCharacterFrom(roster.success ? (roster.data as RosterListing[]) : []);
+      },
+    },
   };
 }
 
@@ -235,11 +290,78 @@ export function lootStore(ctx: Ctx): LootStore {
     listDrops: (guildId, eventId) => ctx.runQuery(loot.drops.list, { guildId, eventId }),
     replaceDrops: (guildId, eventId, drops) =>
       writable(ctx).runMutation(loot.drops.replace, { guildId, eventId, drops }),
+    getMethodConfig: (guildId, methodId) => ctx.runQuery(loot.configs.get, { guildId, methodId }),
+    listMethodConfigs: (guildId) => ctx.runQuery(loot.configs.list, { guildId }),
+    upsertMethodConfig: (record) => writable(ctx).runMutation(loot.configs.upsert, record),
+    listAwards: (guildId, filter = {}) => ctx.runQuery(loot.awards.list, { guildId, ...filter }),
+    insertAward: (award) => writable(ctx).runMutation(loot.awards.insert, award),
+  };
+}
+
+const wishlist = components.wishlist;
+
+export function wishlistStore(ctx: Ctx): WishlistStore {
+  return {
+    listByCharacter: (guildId, characterId) =>
+      ctx.runQuery(wishlist.entries.listByCharacter, { guildId, characterId }),
+    listByItem: (guildId, itemId) => ctx.runQuery(wishlist.entries.listByItem, { guildId, itemId }),
+    listAll: (guildId, filter = {}) =>
+      ctx.runQuery(wishlist.entries.listAll, { guildId, ...filter }),
+    replaceForCharacter: (guildId, characterId, entries) =>
+      writable(ctx).runMutation(wishlist.entries.replaceForCharacter, {
+        guildId,
+        characterId,
+        entries,
+      }),
+  };
+}
+
+export function wishlistReader(ctx: Ctx): WishlistReader {
+  const store = wishlistStore(ctx);
+  return {
+    listForItem: async (guildId, itemId) =>
+      (await store.listByItem(guildId, itemId)).map(
+        ({ characterId, memberId, itemId: id, itemName, rank, note }) => ({
+          characterId,
+          memberId,
+          itemId: id,
+          itemName,
+          rank,
+          note,
+        }),
+      ),
+    listForCharacter: (guildId, characterId) => store.listByCharacter(guildId, characterId),
+  };
+}
+
+export function wishlistDeps(ctx: Ctx): WishlistDeps {
+  const people = identityStore(ctx);
+  return {
+    wishlist: wishlistStore(ctx),
+    wishlistCharacters: {
+      getCharacter: async (guildId, characterId) => {
+        const c = await people.getCharacter(guildId, characterId);
+        return c && { id: c.id, memberId: c.memberId, name: c.name };
+      },
+      listCharacters: async (guildId, filter) =>
+        (await people.listCharacters(guildId, filter)).map(({ id, memberId, name }) => ({
+          id,
+          memberId,
+          name,
+        })),
+    },
   };
 }
 
 export function lootDeps(ctx: Ctx): LootDeps {
-  return { loot: lootStore(ctx) };
+  return {
+    loot: lootStore(ctx),
+    lootRaids: createLootRaidReader({
+      raids: raidsStore(ctx),
+      identity: identityStore(ctx),
+    }),
+    lootWishlist: wishlistReader(ctx),
+  };
 }
 
 const armory = components.armory;
@@ -285,6 +407,27 @@ export function catalogStore(ctx: Ctx): CatalogStore {
   };
 }
 
+export function battleNetStore(ctx: Ctx): BattleNetStore {
+  return {
+    getLink: (guildId, memberId) => ctx.runQuery(armory.battlenet.get, { guildId, memberId }),
+    putLink: (link) => writable(ctx).runMutation(armory.battlenet.put, link),
+    deleteLink: async (guildId, memberId) => {
+      await writable(ctx).runMutation(armory.battlenet.remove, { guildId, memberId });
+    },
+  };
+}
+
+/** Battle.net's sign-in URL for a member, with a short-lived signed state (src/battlenet-oauth.ts). */
+export function battleNetAuth(): ArmoryBattleNetAuth {
+  return {
+    async authorizeUrl(guildId, memberId) {
+      const env = battleNetAuthEnv(process.env);
+      if (typeof env === 'string') return { ok: false, error: env };
+      return { ok: true, url: await buildAuthorizeUrl(env, { memberId, guildId }, Date.now()) };
+    },
+  };
+}
+
 export function rosterStore(ctx: Ctx): RosterStore {
   return {
     listEntries: (guildId) => ctx.runQuery(armory.roster.list, { guildId }),
@@ -322,6 +465,18 @@ export function armoryDeps(ctx: Ctx): ArmoryDeps {
       listCharacters: async (guildId) =>
         (await identityStore(ctx).listCharacters(guildId)).map(asArmoryCharacter),
     },
+    armoryMembers: {
+      listMembers: async (guildId) =>
+        (await identityStore(ctx).listMembers(guildId)).map(
+          ({ id, discordId, displayName, rank, inServer }) => ({
+            id,
+            discordId,
+            displayName,
+            rank,
+            inServer,
+          }),
+        ),
+    },
     armoryEffects: {
       fetch: async (_guildId, linkIds) => {
         await writable(ctx).scheduler.runAfter(0, refreshArmory, { linkIds: [...linkIds] });
@@ -339,6 +494,8 @@ export function armoryDeps(ctx: Ctx): ArmoryDeps {
         await writable(ctx).scheduler.runAfter(0, syncCatalog, { guildId });
       },
     },
+    armoryBattleNet: battleNetStore(ctx),
+    armoryBattleNetAuth: battleNetAuth(),
   };
 }
 
@@ -367,11 +524,33 @@ export function pollsStore(ctx: Ctx): PollsStore {
     insertPost: (post) => writable(ctx).runMutation(polls.posts.insert, post),
     updatePost: (guildId, postId, patch) =>
       writable(ctx).runMutation(polls.posts.update, { guildId, postId, patch }),
+
+    listSurveys: (guildId, filter = {}) => ctx.runQuery(polls.surveys.list, { guildId, ...filter }),
+    getSurvey: (guildId, surveyId) => ctx.runQuery(polls.surveys.get, { guildId, surveyId }),
+    insertSurvey: (survey) => writable(ctx).runMutation(polls.surveys.insert, survey),
+    updateSurvey: (guildId, surveyId, patch) =>
+      writable(ctx).runMutation(polls.surveys.update, { guildId, surveyId, patch }),
+
+    listSurveyResponses: (guildId, surveyId) =>
+      ctx.runQuery(polls.surveys.listResponses, { guildId, surveyId }),
+    countSurveyResponses: (guildId, surveyId) =>
+      ctx.runQuery(polls.surveys.countResponses, { guildId, surveyId }),
+    getSurveyResponseByMember: (guildId, surveyId, memberId) =>
+      ctx.runQuery(polls.surveys.responseByMember, { guildId, surveyId, memberId }),
+    upsertSurveyResponse: (response) =>
+      writable(ctx).runMutation(polls.surveys.upsertResponse, response),
+
+    listSurveyPosts: (guildId, surveyId) =>
+      ctx.runQuery(polls.surveys.listPosts, { guildId, surveyId }),
+    insertSurveyPost: (post) => writable(ctx).runMutation(polls.surveys.insertPost, post),
+    updateSurveyPost: (guildId, postId, patch) =>
+      writable(ctx).runMutation(polls.surveys.updatePost, { guildId, postId, patch }),
   };
 }
 
 export function pollsDeps(ctx: Ctx): PollsDeps {
   const people = identityStore(ctx);
+  const coord = coordinatorStore(ctx);
   return {
     polls: pollsStore(ctx),
     pollMembers: {
@@ -379,6 +558,12 @@ export function pollsDeps(ctx: Ctx): PollsDeps {
       listMembers: (guildId) => people.listMembers(guildId),
     },
     pollEvents: eventSink(ctx),
+    pollChannels: {
+      getRestrictedChannels: async (guildId) => {
+        const { opsChannelId, leadsChannelId } = await coord.getConfig(guildId);
+        return { opsChannelId, leadsChannelId };
+      },
+    },
   };
 }
 
@@ -387,7 +572,11 @@ const progress = components.progress;
 export function progressStore(ctx: Ctx): ProgressStore {
   return {
     listKills: (guildId, filter = {}) => ctx.runQuery(progress.kills.list, { guildId, ...filter }),
+    getKill: (guildId, killId) => ctx.runQuery(progress.kills.get, { guildId, killId }),
     insertKill: (kill) => writable(ctx).runMutation(progress.kills.insert, kill),
+    deleteKill: async (guildId, killId) => {
+      await writable(ctx).runMutation(progress.kills.remove, { guildId, killId });
+    },
   };
 }
 
@@ -476,6 +665,10 @@ export function tickSource(ctx: Ctx): TickSource {
 
 // Referenced by name to avoid a type cycle between this file and the generated api.
 const tickNow = makeFunctionReference<'action', Record<string, never>>('coordinator:tick');
+const testDm = makeFunctionReference<'action', { memberId: string }>('coordinator:testDm');
+const reminderNow = makeFunctionReference<'action', { eventId: string; memberId: string }>(
+  'coordinator:reminderNow',
+);
 const postPoll = makeFunctionReference<'action', { pollId: string; channelId: string }>(
   'pollPosts:post',
 );
@@ -517,6 +710,12 @@ export function coordinatorScheduler(ctx: Ctx): CoordinatorDeps['scheduler'] {
     runTickNow: async () => {
       await writable(ctx).scheduler.runAfter(0, tickNow, {});
     },
+    sendTestDms: async (_guildId, memberId) => {
+      await writable(ctx).scheduler.runAfter(0, testDm, { memberId });
+    },
+    sendReminderNow: async (_guildId, eventId, memberId) => {
+      await writable(ctx).scheduler.runAfter(0, reminderNow, { eventId, memberId });
+    },
   };
 }
 
@@ -527,7 +726,10 @@ export function coordinatorScheduler(ctx: Ctx): CoordinatorDeps['scheduler'] {
 export function coordinatorPolls(ctx: Ctx, run: RunCommand): CoordinatorDeps['coordinatorPolls'] {
   return {
     create: async (caller, input, channelId) => {
-      const result = (await run(caller, 'poll-create', input)) as CommandResult<Poll>;
+      const result = (await run(caller, 'poll-create', {
+        ...input,
+        ...(channelId ? { channelId } : {}),
+      })) as CommandResult<Poll>;
       if (result.success && channelId) {
         await writable(ctx).scheduler.runAfter(0, postPoll, { pollId: result.data!.id, channelId });
       }
@@ -756,6 +958,11 @@ export function insightsStore(ctx: Ctx): InsightsStore {
         runId,
         at,
       }) as Promise<InsightRun>,
+    deleteRun: (guildId, runId) =>
+      writable(ctx).runMutation(insights.insights.deleteRun, {
+        guildId,
+        runId,
+      }) as Promise<{ run: InsightRun; deletedFindings: number } | null>,
     insertFindings: async (findings) => {
       await writable(ctx).runMutation(insights.insights.insertFindings, { findings });
     },

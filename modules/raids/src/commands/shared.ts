@@ -6,12 +6,23 @@ import {
   aKind,
   EVENT_KINDS,
   type EventKind,
+  findRaidTypeById,
   instanceOptional,
+  kindRules,
+  mergeRaidTypes,
+  partsInvalid,
+  partsLabel,
+  partsSeats,
+  partsSplit,
   RAID_NOTES_MAX,
+  RAID_PARTS_MAX,
   type RaidEvent,
+  type RaidPart,
+  type RaidType,
   sizeFits,
   sizesText,
 } from '../contract';
+import type { RaidsDeps } from '../store';
 
 /** The kind of event; `raid` when left out. */
 export const kindSchema = z.enum(EVENT_KINDS);
@@ -31,6 +42,169 @@ export const scheduleNotFound = () =>
 export const signupNotFound = () =>
   error('SIGNUP_NOT_FOUND', 'No such signup', {
     suggestion: 'Use signup-list for the raid to find the signup id',
+    retryable: false,
+  });
+
+export const raidTypeNotFound = () =>
+  error('RAID_TYPE_NOT_FOUND', 'No such raid type', {
+    suggestion: 'Use raid-type-list to find the raid type id',
+    retryable: false,
+  });
+
+/** The raid type (built in or the guild's) an id names, merging the guild's added types. */
+export async function lookupRaidType(
+  deps: RaidsDeps,
+  guildId: string,
+  raidTypeId: string,
+): Promise<RaidType | null> {
+  const added = await deps.raids.listRaidTypes(guildId);
+  return findRaidTypeById(mergeRaidTypes(added), raidTypeId);
+}
+
+/**
+ * The raid type an optional `raidTypeId` (#418) names: null when none was given, or
+ * `raidTypeNotFound()` when it doesn't match one. Shared by raid-create/-update and
+ * schedule-create/-update so each handler has one line to check instead of nested ifs.
+ */
+export async function resolveRaidTypeId(
+  deps: RaidsDeps,
+  guildId: string,
+  raidTypeId: string | undefined,
+): Promise<
+  { raidType: RaidType | null; error: null } | { raidType: null; error: ReturnType<typeof error> }
+> {
+  if (raidTypeId === undefined) return { raidType: null, error: null };
+  const raidType = await lookupRaidType(deps, guildId, raidTypeId);
+  return raidType ? { raidType, error: null } : { raidType: null, error: raidTypeNotFound() };
+}
+
+/** `parts` input: the raids a night runs back to back, each a raid type and its groups. */
+export const partsSchema = z
+  .array(
+    z.object({
+      raidTypeId: z.string().min(1),
+      groups: z.union([z.literal(1), z.literal(2), z.literal(4)]).default(1),
+    }),
+  )
+  .min(1)
+  .max(RAID_PARTS_MAX);
+
+/** What a night's `parts` set on the event or schedule. */
+export interface ResolvedParts {
+  /** Null when the parts are one raid in one group: that's a plain raid type. */
+  parts: RaidPart[] | null;
+  instance: string;
+  size: number;
+  raidTypeId: string;
+  subRaidCount: number | null;
+}
+
+/**
+ * The night `parts` describe, read against the guild's raid types: its stored parts, instance
+ * label, seats, first raid type, and split. Null when no parts were given; an error for an
+ * unknown raid type, a kind other than raid, or raids that can't share one night.
+ */
+export async function resolveParts(
+  deps: RaidsDeps,
+  guildId: string,
+  kind: EventKind,
+  input: z.output<typeof partsSchema> | undefined,
+): Promise<
+  { value: ResolvedParts | null; error: null } | { value: null; error: ReturnType<typeof error> }
+> {
+  if (input === undefined) return { value: null, error: null };
+  if (kind !== 'raid') {
+    return {
+      value: null,
+      error: error('PARTS_RAID_ONLY', `Only a raid runs several raids in one night`, {
+        suggestion: 'Leave out parts, or use kind "raid"',
+        retryable: false,
+      }),
+    };
+  }
+  const types = mergeRaidTypes(await deps.raids.listRaidTypes(guildId));
+  const parts: RaidPart[] = [];
+  for (const { raidTypeId, groups } of input) {
+    const type = findRaidTypeById(types, raidTypeId);
+    if (!type) return { value: null, error: raidTypeNotFound() };
+    parts.push({ raidTypeId: type.id, name: type.name, size: type.size, groups });
+  }
+  const invalid = partsInvalid(parts);
+  if (invalid) {
+    return {
+      value: null,
+      error: error('PARTS_INVALID', invalid, {
+        suggestion: 'Split raids the same way into the same seats, at most 40 players',
+        retryable: false,
+      }),
+    };
+  }
+  const one = parts.length === 1 && parts[0]!.groups === 1;
+  return {
+    value: {
+      parts: one ? null : parts,
+      instance: partsLabel(parts),
+      size: partsSeats(parts),
+      raidTypeId: parts[0]!.raidTypeId,
+      subRaidCount: partsSplit(parts),
+    },
+    error: null,
+  };
+}
+
+/** What a raid type or a night's raids pick: the type, the night, and the instance and size. */
+export interface Typed<I, S> {
+  error: null;
+  raidType: RaidType | null;
+  night: ResolvedParts | null;
+  /** The night's label, else the type's name, else what was typed. */
+  instance: string | I;
+  /** The night's seats, else the type's, else what was typed. */
+  size: number | S;
+}
+
+/**
+ * The raid type (`raidTypeId`) or the night's raids (`parts`) an input picks, read against the
+ * guild's raid types, with the instance and size they set over what was typed by hand.
+ */
+export async function resolveTyped<I, S>(
+  deps: RaidsDeps,
+  guildId: string,
+  kind: EventKind,
+  input: {
+    raidTypeId: string | undefined;
+    parts: z.output<typeof partsSchema> | undefined;
+    instance: I;
+    size: S;
+  },
+): Promise<Typed<I, S> | { error: ReturnType<typeof error> }> {
+  const resolved = await resolveRaidTypeId(deps, guildId, input.raidTypeId);
+  if (resolved.error) return { error: resolved.error };
+  const night = await resolveParts(deps, guildId, kind, input.parts);
+  if (night.error) return { error: night.error };
+  const { raidType } = resolved;
+  const picked =
+    night.value ?? (raidType ? { instance: raidType.name, size: raidType.size } : null);
+  return {
+    error: null,
+    raidType,
+    night: night.value,
+    instance: picked ? picked.instance : input.instance,
+    size: picked ? picked.size : input.size,
+  };
+}
+
+/** A night of several raids splits by its raids; raid-split can't change that on its own. */
+export const splitByParts = (event: RaidEvent) =>
+  error('SPLIT_BY_PARTS', `${event.name} splits by its raids (${event.instance})`, {
+    suggestion: 'Change its raids with raid-update parts, or pick one raid type first',
+    retryable: false,
+  });
+
+/** A raid whose party roster is already approved and posted refuses convert and split (#418). */
+export const rosterApproved = (event: RaidEvent) =>
+  error('ROSTER_APPROVED', `${event.name}'s roster is already approved and posted`, {
+    suggestion: 'Convert or split a raid only before Approve and post',
     retryable: false,
   });
 
@@ -86,8 +260,32 @@ export const notesSchema = z
 /** Instance for create inputs: free text, left out (empty) only for `other` (`kindRules`). */
 export const optionalInstanceSchema = z.string().trim().max(60).default('');
 
+/** Instance for update inputs; no `.default()`, or an omitted instance would clear it to `''`. */
+export const instanceUpdateSchema = z.string().trim().max(60).optional();
+
 /** What the kind requires on create (comp-solver's, shared with raid-night-poll). */
 export { kindRules } from '../contract';
+
+/**
+ * `kindRules`, skipped when a raid type (#418) was picked: its name and size (resolved and
+ * checked in the handler) stand in for a typed instance and size, whatever the kind.
+ */
+export function kindRulesOrRaidType(
+  input: {
+    kind: EventKind;
+    size: number | null;
+    instance: string;
+    raidTypeId?: string;
+    parts?: unknown[];
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (input.raidTypeId !== undefined && input.parts !== undefined) {
+    ctx.addIssue({ code: 'custom', message: 'Give raidTypeId or parts, not both' });
+    return;
+  }
+  if (input.raidTypeId === undefined && input.parts === undefined) kindRules(input, ctx);
+}
 
 /** A size the kind doesn't allow (a 7-player dungeon, a raid with none), or null when it fits. */
 export function sizeForKind(kind: EventKind, size: number | null) {

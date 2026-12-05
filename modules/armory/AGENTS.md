@@ -12,11 +12,11 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
 | `src/contract.ts` | `ArmoryLink`, `ArmoryEntry` (a link with its owner now), `ArmoryProfile`, `ArmoryItem`, `ArmoryFetchResult`, `RosterEntry`, `RosterMember`, `RosterFetchResult`, the timing constants. The only import other modules may use |
 | `src/domain/fetch.ts` | `fetchArmory`: one character's profile, equipment, and media through `@vintage/forever-api`, mapped to a result; never throws |
 | `src/domain/roster.ts` | `fetchRosterEntry`: one guild-roster character's class, race, spec, professions, known recipes, portrait, and armory page; never throws |
-| `src/store.ts` | `ArmoryStore` and `RosterStore` ports, `ArmoryCharacters` (identity's characters, adapted by apps/api), `ArmoryEffects` (the fetch) and `RosterEffects` (the roster sync), both scheduled by apps/api, `command` |
-| `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`, `armory-guild-roster`, `armory-recipe-search`, `armory-profession-list`, `armory-profession-get`, `armory-recipe-get`, `armory-character-recipes`; system only: `armory-sweep`, `armory-record`, `armory-guild-roster-sync`, `armory-guild-roster-record`, `armory-catalog-sync`, `armory-catalog-record`, `armory-recipe-detail-record` |
+| `src/store.ts` | `ArmoryStore` and `RosterStore` ports, `ArmoryCharacters` and `ArmoryMembers` (identity's characters and members, adapted by apps/api), `ArmoryEffects` (the fetch) and `RosterEffects` (the roster sync), both scheduled by apps/api, `command` |
+| `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`, `armory-guild-roster`, `roster-rank-audit` (officer, read-only), `armory-recipe-search`, `armory-profession-list`, `armory-profession-get`, `armory-recipe-get`, `armory-character-recipes`, `armory-battlenet-connect-start`, `armory-battlenet-get`, `armory-battlenet-disconnect` (destructive); system only: `armory-sweep`, `armory-record`, `armory-guild-roster-sync`, `armory-guild-roster-record`, `armory-catalog-sync`, `armory-catalog-record`, `armory-recipe-detail-record`, `armory-battlenet-record` |
 | `src/testing.ts` | Memory stores and deps; deps record the fetches and roster syncs asked for |
 | `src/domain/catalog.ts`, `src/domain/recipe.ts` | `fetchCatalog` (one profession's categories and recipes); `fetchRecipeDetail` (a recipe and its crafted item, as tooltip lines and reagents; throws when a request fails) |
-| `convex/` | The `armory` Convex component: the `links`, `rosterEntries`, `rosterRecipes`, `professionCatalog`, and `recipeDetails` tables |
+| `convex/` | The `armory` Convex component: the `links`, `rosterEntries`, `rosterRecipes`, `professionCatalog`, `recipeDetails`, and `battleNetLinks` tables |
 
 ## Rules
 
@@ -25,8 +25,8 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
   "First Last" (`armoryName`): a registered last name is the surname, otherwise the member gives
   one. One slug links to at most one registered character per guild.
 - **A link is a claim, not proof.** Anyone can link any armory character whose name matches a
-  character they registered. Never use a link for permissions or ownership decisions; Battle.net
-  sign-in (`/profile/user/wow`) is how ownership gets verified, later.
+  character they registered. Never use a link for permissions or ownership decisions; `verified`
+  (below) is how ownership gets confirmed, from Battle.net sign-in.
 - **Commands never call Blizzard.** They save the link and ask `ArmoryEffects.fetch`; apps/api's
   `armory:refresh` action fetches and records each result through `armory-record` (system only).
   A result for a slug the link no longer has is dropped, so a surname change mid-fetch is safe.
@@ -62,6 +62,26 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
   `ARMORY_NOT_LINKED`.
 - `classMismatch` is true when the armory's class differs from the registered one: usually the
   wrong surname.
+
+## Battle.net sign-in
+
+Confirms which Forever characters a member actually owns, instead of the member just claiming a
+surname ([feature doc](../../docs/features/active/armory/armory.plan.md)).
+
+- **One sign-in per member, replaced outright.** `armory-battlenet-record` (system only) is the
+  only writer; Blizzard gives no refresh token, so a later sign-in overwrites the whole character
+  list rather than merging it, and a fetch that errors leaves the existing link alone.
+- **No command talks to Blizzard.** `armory-battlenet-connect-start` only returns the auth port's
+  URL. The OAuth exchange and `/profile/user/wow` read happen in `apps/api`'s callback
+  (`convex/battlenet.ts`), which then calls `armory-battlenet-record` with what it found.
+- **`verified` is computed at read time**, the same principle as `ArmoryEntry.memberId`:
+  `armory-get` / `armory-list` check the link's slug against the caller's `BattleNetLink`, so
+  connecting or disconnecting Battle.net needs no backfill of stored links.
+- `armory-battlenet-get` answers `{ link }`, null until the member connects.
+  `armory-battlenet-disconnect` is destructive (preview, then confirm) and only forgets the
+  sign-in: the member's links and registered characters are untouched, they just stop verifying.
+  Errors: `ARMORY_BNET_NO_MEMBER`, `ARMORY_BNET_NOT_CONFIGURED` (no Blizzard client set up),
+  `ARMORY_BNET_NOT_LINKED`.
 
 ## Guild roster
 

@@ -22,7 +22,7 @@ Leader), Aeryn (Raider), Bram (Flex Raider), Cade (Raider, DMs off), Dara (Recru
 ### J01 · Set up raid nights once
 **When** the guild agrees on raid nights, **I (officer) want** to set them up once, **so I can**
 stop posting signups by hand.
-- [ ] `schedule-create` (Wed/Thu 20:00 America/New_York), then a tick.
+- [ ] `schedule-create` (Mon/Wed 20:00 America/Chicago), then a tick.
 - [ ] `#raid-signups` shows one post per raid in the next 7 days, each with the start time in my
   local time and Accept / Tentative / Bench / Decline buttons.
 - [ ] A second tick posts nothing new.
@@ -34,17 +34,18 @@ stop posting signups by hand.
   once the gateway is live, #10.)
 
 ### J03 · Only the people who haven't answered get pinged
-**When** a raid is three days out, **I (raider who answered) want** not to be pinged, **so I can**
+**When** a raid is a day out, **I (raider who answered) want** not to be pinged, **so I can**
 keep notifications for things that need me.
-- [ ] At T-72h, one reminder in `#raid-signups` mentions only expected ranks with no answer (not
-  recruits or members). A second tick sends nothing.
+- [ ] At T-24h, one reminder in `#raid-signups`, as a reply to the signup post, mentions only
+  expected ranks with no answer (not recruits or members). A second tick sends nothing, and
+  nothing goes out at T-72h. The reminder is deleted when signups close.
 
 ### J04 · A last nudge by DM, and a digest for officers
 **When** a raid is a day out, **I (raider who forgot) want** a DM, **so I can** answer in time;
 **I (officer) want** a digest, **so I can** fix gaps before the night.
 - [ ] At T-24h, non-responders get a DM unless they turned DMs off (`member-prefs-set`). The DM
   links straight to the signup post, so one click opens the buttons.
-- [ ] `#vintage-ops` gets "N/40 confirmed · gaps · Not answered: …".
+- [ ] At T-12h, `#vintage-ops` gets "N/40 confirmed · gaps · Not answered: …".
 
 ### J05 · Change my answer without losing my place
 **When** my plans change, **I (raider) want** to update my answer, **so I can** keep my spot.
@@ -61,8 +62,11 @@ recruit for the night.
 ### J07 · Lock, post the final roster, hand officers the addon string
 **When** the raid is two hours out, **I (raid leader) want** signups frozen and a roster I can
 import, **so I can** form the raid quickly.
-- [ ] At T-2h the raid locks, the post's buttons grey out, `#raid-signups` gets the final roster,
-  and `#vintage-ops` gets an import string that decodes to the roster and groups.
+- [ ] At T-2h, if no raid leader or officer has approved the roster, the raid stays open, nothing
+  final is posted, and the leads channel is asked to approve (raid-scheduling decision 17).
+- [ ] Once a leader clicks **Approve and post**, the next check locks the raid, the post's buttons
+  grey out, `#raid-signups` gets the final roster, and `#vintage-ops` gets an import string that
+  decodes to the roster and groups.
 - [ ] After lock a raider's `signup-set` is refused; a raid leader's works.
 
 ### J08 · Cancel one night and have it stay cancelled
@@ -73,7 +77,8 @@ chasing people for it.
 
 ### J09 · See why the bot pinged me
 **When** the bot pings me, **I (member) want** to see why, **so I can** trust it.
-- [ ] `coordinator-log` for the raid lists each reminder and DM with its rule and target.
+- [ ] `coordinator-log` for the raid lists each reminder and DM with its rule and target. A sent
+  channel reminder's `detail` names who it pinged and the channel.
 
 ### J10 · Discord roles decide who can sign up
 **When** someone's rank changes in Discord, **I (officer) want** their permissions to follow,
@@ -116,7 +121,20 @@ when we pull, and when signups lock, **so I can** get ready without hunting thro
 - [ ] What to bring: Rook writes the raid's notes on the quarters' Calendar tab (Edit on the
   agenda, or a schedule's default notes that each new raid copies). The card shows them under the
   instance, a paragraph per blank line, and the Discord signup post is edited to quote them. A
-  raider can read them but `raid-reschedule` answers `COMMAND_NOT_FOUND`.
+  raider can read them but `raid-update` answers `COMMAND_NOT_FOUND`.
+
+### J20 · Lock tonight's roster and copy the addon import from the site
+**When** tonight's roster is set, **I (raid leader) want** to lock it from the site and copy the
+addon import string, **so I can** form the raid in game without opening Discord or the CLI.
+- [ ] Signed in as Rook on `/officers` (Tonight tab), place people in groups (`roster-move`) or on
+  the bench (`roster-bench`) and press **Lock roster** (`roster-lock`): the raid status changes to
+  locked and raiders can no longer change their answers (`RAID_CLOSED`).
+- [ ] Press **Copy the addon import** (`addon-import-get`): the site fetches and copies the import
+  string, which decodes (`decodeRaidImport`) to the locked raid, its groups, and its bench.
+- [ ] Unlocking (`roster-unlock`) reopens signups. A raider calling `roster-lock` or
+  `addon-import-get` gets `COMMAND_NOT_FOUND`.
+- (`packages/ui-kit/src/elements/tonight.test.ts` covers the Tonight tab's buttons and clipboard
+  flow; `raid-night.jtbd.test.ts` covers the command and decoded import end to end.)
 
 ### J24 · Keep the calendar right from the quarters
 **When** plans change, **I (raid leader) want** to add, move, pause, and close out raids on the
@@ -124,6 +142,8 @@ site, **so I can** keep the calendar true without commands (the quarters' Calend
 - [ ] Rook adds a one-off raid; a raider answers it; Rook moves it an hour later and the answer
   comes along.
 - [ ] Rook pauses the schedule: creating raids now makes none. Resumed, its next nights appear.
+- [ ] Rook deletes a schedule for good: a confirm names how many upcoming raids it will cancel;
+  past raids and the other schedule are untouched unless he checks "Also delete its past raids".
 - [ ] Once a raid has started, Rook marks it done; it moves under Earlier.
 - [ ] Cancel previews first ("N people have signed up"), then cancels (J08).
 - [ ] With `serverEvents` on (test server first; the bot needs Create Events, SETUP.md), each
@@ -217,7 +237,7 @@ command, **so I can** open signups without going to the site.
   the time as a Discord timestamp, says what was made ("40-player raid", "looking for 4 tanks · 10
   healers · 26 DPS"), and the signup card goes up within seconds (no wait for the tick).
 - [ ] The time is read in the guild's clock (the zone the site's calendar uses: the first active
-  schedule's, else the first schedule's, else New York).
+  schedule's, else the first schedule's, else Chicago).
 - [ ] With `serverEvents` on, the new raid also shows in the server's Events list (J24).
 - [ ] `kind: battleground` with `healers: 3` makes a 10-player battleground looking for 0 tanks,
   3 healers and 7 DPS; its server event is named "Battleground · …". A 10-player dungeon is
@@ -233,7 +253,7 @@ command, **so I can** open signups without going to the site.
 remembering a slash command's options, **so I can** check the event before anyone sees it.
 - [ ] Rook runs `/random event create` with nothing typed. The **New event** form asks for Name
   (its note says "Submit to set up the event."), Kind (four radio buttons: Raid, Dungeon,
-  Battleground, Event), Where, Date, and Time named for the guild's zone, like "Time (New York)".
+  Battleground, Event), Where, Date, and Time named for the guild's zone, like "Time (Chicago)".
 - [ ] Date lists the next 25 days in the guild's clock: "Today", "Tomorrow", then "Wed, Oct 28"
   and on, with nothing picked yet. Its note says to type `start:` for a date further ahead. Time
   goes in half hours from 12:00 PM to 11:30 PM and starts on the guild's usual raid time (8:00 PM
@@ -294,20 +314,25 @@ before attendance and loot are recorded. The check records nothing.
 
 ### J46 · Record the addon's export after the raid
 **When** a raid is over and the export checks out, **I (officer) want** to record it, **so I can**
-keep who attended and what dropped, under the raid's loot method, and close the raid.
+keep who attended, who stood by, and what dropped, under the raid's loot method, and close the raid.
 - [ ] Rook (Raid Leader) can't record: `raid-export-record` isn't listed for him over `/mcp`, and
   running it says it doesn't exist. Ana (Officer) sees it.
-- [ ] Ana runs `raid-export-record` with the export and Wednesday's raid. The preview says
-  "Records Raid night: 3 attended, 2 drops; completes Raid night" and carries the same check as
-  J44 (Cadence signed up but not seen, `Doran-Stonemaul` not signed up). Nothing is stored yet:
-  `attendance-list` has no record.
-- [ ] Confirming says "Recorded Raid night: …". `attendance-list` (a raider) shows Aeryn and
-  Bramble in 3 snapshots and `Doran-Stonemaul` in 2, with no signup; `loot-list` (any member)
-  shows Arcanist Boots → Bramble and Lava Core ×2 → Doran-Stonemaul; `raid-get` says completed.
+- [ ] Ana runs `raid-export-record` with the export (including Daralis confirmed on `standby` after
+  signing up on Standby) and Wednesday's raid. The preview says "Records Raid night: 4 attended,
+  2 drops; completes Raid night" and carries the same check as J44 (Cadence signed up but not seen,
+  `Doran-Stonemaul` not signed up). Nothing is stored yet: `attendance-list` has no record.
+- [ ] Confirming says "Recorded Raid night: 4 attended, 2 drops; completes Raid night".
+  `attendance-list` (a raider) shows Aeryn and Bramble in 3 snapshots, Daralis with `stoodBy: true`
+  (0 snapshots, matched to her signup for full attendance credit), and `Doran-Stonemaul` in 2 with no
+  signup; `loot-list` (any member) shows Arcanist Boots → Bramble and Lava Core ×2 →
+  Doran-Stonemaul; `raid-get` says completed.
+- [ ] On the next tick, the summary post in `#raid-signups` lists **Stood by · 1** (Daralis) apart
+  from **Came · 3** (Aeryn, Bramble, Doran-Stonemaul).
 - [ ] Recording the same string again changes nothing and says it's already recorded. A different
   export for the raid replaces the first after its own preview.
-- The website button comes later (#29); until then, run it over `/mcp` or
-  `npx convex run commands:runAsSystem`. The summary post is J47.
+- On the website, officers see **Record export** beside **Check export** in the quarters' Tonight
+  tab (preview, then confirm), and `/raids/<id>` shows the recorded attendance, standby credit,
+  and loot once completed. Boss kills on the progress ledger are J47.
 
 ### J47 · The night's first kills land on the ledger, and Random posts the raid summary
 **When** an officer records an export that carries boss attempts (#221), **I (raider) want** the
@@ -335,7 +360,9 @@ dungeon's comp, **so I can** fill five spots without a raid's rules getting in t
   Tanks 1/1, Healers 0/1, DPS 0/3 once the tank answers.
 - [ ] **Missing** lists only roles (1 healer · 3 dps): no Mark of the Wild, Fortitude, or
   Intellect line, since buffs only count for raids.
-- [ ] The sixth person to answer is queued, and the card shows **5** going and **1** queued.
+- [ ] The sixth person to answer also shows as going on the card (**6** going, **0** standby): a
+  sign-up has no cap, and a dungeon gets no approval step, so only lock decides who's actually
+  seated.
 
 ### J32 · Open a levelling group anyone can join
 **When** people want to level together, **I (raid leader) want** a signup with no size and no
@@ -352,7 +379,7 @@ instance, **so I can** take everyone who turns up without a cap or a queue.
 absence once, **so I can** show as Absent on those raids without getting pinged or DMed.
 - [x] Cade adds Dec 3 to Dec 7 with reason `"work trip"`.
 - [x] Wednesday and Thursday guild raids count him in Absent (card count + Roster Absent names
-  only), skip him in T-72h reminders and T-30h DMs, and list `Absent (1): Cade (work trip)` in the
+  only), skip him in T-24h reminders and DMs, and list `Absent (1): Cade (work trip)` in the
   `#leads` digest.
 
 ### J51 · A night I can never make
@@ -409,18 +436,22 @@ Tentative still asks for a reason shown inline.
 - [x] Pressing Late shows 5/15/30 min buttons; the card shows the late minutes and the digest shows
   `Name 15m`. Tentative shows its reason inline after the name.
 
-### J60 · Flex raiders wait on Standby
-**When** I'm a Flex Raider answering a guild raid, **I (flex raider) want** to land on Standby with
-a private explanation until a leader seats me.
-- [x] Bram presses Accept on a guild raid with open seats: stored as Standby, private reply
-  explains why, and leaders can seat him.
+### J60 · Flex raiders answer normally; the comp decides their seat
+**When** I'm a Flex Raider answering a guild raid, **I (flex raider) want** my answer recorded as
+given, landing on Standby only once a leader or officer has actually decided there's no room for
+me (decided by rank priority, never a forced override of my answer, and never on capacity alone
+before that decision — row 48).
+- [x] Bram presses Accept on a guild raid with open seats: stored as Accepted and shows as going,
+  however many have already answered. Once the roster is already full by explicit seats or
+  approved, rank priority can still leave him on Standby with a private explanation, and leaders
+  can seat him.
 
-### J61 · A tank drops the night before
-**When** a seated tank drops out after the T-24h digest, **I (leader) want** a `#leads` dropout
-alert with Standby-only `[Seat X]` buttons and seated flex players listed as text.
-- [x] Aeryn declines at T-20h. `#leads` gets the dropout post with `[Seat Ironhide]` and
-  `[Seat Moonglade]` (can also tank) and `Thorgrim` as plain text. Pressing `[Seat Moonglade]`
-  places her in Aeryn's group as `tank` and mentions her once.
+### J61 · A tank drops the day of the raid
+**When** a seated tank drops out after the T-12h digest, **I (leader) want** a `#leads` dropout
+alert naming Standby and seated flex players who could fill, and I seat one on the website.
+- [x] Aeryn declines at T-20h. `#leads` gets the dropout post naming Ironhide and Moonglade (can
+  also tank) on Standby and Thorgrim seated, and points to the Tonight tab. Seating is done there
+  (#416); the old `[Seat X]` buttons now reply that changes are made on the website.
 
 ### J62 · Lock with open seats
 **When** a raid locks with open seats, **I (leader) want** the approved party post to become the
@@ -434,8 +465,8 @@ dropout alerts without volunteering me on the public card.
 - [x] Moonglade's `alsoRoles` shows in digest gap hints (`Can also heal: Moonglade.`) and dropout
   suggestions, never on the public card.
 
-### J64 · Approve the parties the night before
-**When** the T-24h party draft posts in `#leads`, **I (leader) want** manual group moves to update
+### J64 · Approve the parties the day of the raid
+**When** the T-12h party draft posts in `#leads`, **I (leader) want** manual group moves to update
 the draft live without spamming the change feed, and **Approve and post** to publish the parties.
 - [x] Group-only moves update the `#leads` draft in place with no change-feed alert; approving
   posts the party post in the signup channel and promotes it in place at lock.
@@ -450,11 +481,12 @@ seated and the header to read `Melee 12/10`.
 Raider > Member > Friend`) to decide seats, not signup timestamp.
 - [x] A tank answering last is seated ahead of an extra DPS who answered first.
 
-### J67 · Flex raiders on Standby in a guild raid
-**When** a Flex Raider presses Late 15m on a guild raid, **I (leader) want** them on Standby with
-their 15 minutes preserved, while Members are refused and Friends don't see guild raids.
-- [x] Bram's Late 15m lands on Standby keeping `lateMinutes: 15`; Member is refused (`Recruit`
-  required); Friend sees only open raids.
+### J67 · A Flex Raider's Late answer stays Late
+**When** a Flex Raider presses Late 15m on a guild raid, **I (leader) want** their answer recorded
+as Late with the minutes kept, not forced to Standby, while Members are refused and Friends don't
+see guild raids.
+- [x] Bram's Late 15m is stored as `status: 'late'`, `lateMinutes: 15`; Member is refused
+  (`Recruit` required); Friend sees only open raids.
 
 ### J68 · An open raid for pugs
 **When** a leader creates an open raid (`access: 'open'`), **I (leader) want** it posted in the
@@ -462,8 +494,8 @@ open-raid channel where Members, Flex Raiders, and Friends sign up in full with 
 - [x] Open raid posts to `openSignupChannelId`, allows Friends/Members/Flex Raiders to be seated in
   full, and sends no reminders, DMs, or absences.
 
-### J69 · Leads see seat and Standby changes after T-24h
-**When** signups or seats change after the T-24h digest, **I (leader) want** batched alerts in
+### J69 · Leads see seat and Standby changes after T-12h
+**When** signups or seats change after the T-12h digest, **I (leader) want** batched alerts in
 `#leads` within seconds, and nothing before the digest.
 - [x] Before digest: silent. After digest: new signups, late/tentative updates, switches, and
   leader seats batch into one `#leads` post per tick.
@@ -473,3 +505,102 @@ open-raid channel where Members, Flex Raiders, and Friends sign up in full with 
 Accept to sync me on the spot and sign me up.
 - [x] Clicking Accept on an open raid syncs an unknown Discord member from `interaction.member.roles`
   and signs them up immediately.
+
+### J78 · Add a healer to a raid that's already up
+**When** tonight's raid needs a different comp than the schedule defaulted to, **I (leader) want**
+to change this raid's role targets without changing the schedule.
+- [x] `raid-update` updates `roleTargets` on the raid while leaving the schedule untouched; the
+  signup post updates its role header within a tick; a raider calling `raid-update` gets
+  `COMMAND_NOT_FOUND`.
+
+### J83 · Swap this week's instance without touching the schedule
+**When** demand or comp means Wednesday's raid should run a different instance than usual,
+**I (leader) want** to change just that raid's instance, leaving the recurring schedule (and every
+other night it makes) alone.
+- [x] `raid-update` updates `instance` on the raid and the signup post's title follows on the
+  next tick; an empty instance is refused unless the kind allows it (`other`), and leaving
+  `instance` out of the call keeps the raid's current one. The schedule and Thursday's raid keep
+  Molten Core, and next week's raids still materialize with it; a raider gets `COMMAND_NOT_FOUND`.
+
+### J84 · See the week in one post and check my own signups
+**When** I want to know what's on this week and whether I've answered everything, **I (raider)
+want** one post in `#raid-signups` listing the week's raids, and a private list of my own answers.
+- [x] With `weekPost` on (off by default; the Bot tab's checkbox), the signup channel gets one
+  "This week's raids" post: each raid in the next 7 days, soonest first, with its going count,
+  tentative count, and a link to its signup card, and cancelled raids crossed out. It has no
+  signup buttons. It's edited in place when a signup changes, moved back below each new signup
+  card the bot posts, and posted again if someone deletes it.
+- [x] **My signups** on the post replies only to the member who pressed it. It lists each raid
+  with their answer and character, "Absent" where an absence covers the raid, and a link to the
+  card where they haven't answered. It runs `raid-list` as that member and changes nothing.
+
+### J85 · Give a recurring schedule an end date, then reopen it
+**When** a raid night should stop recurring after a known date, **I (leader) want** to give the
+schedule an end date, and clear it later to run the series again.
+- [x] `schedule-update`'s `endDate` (inclusive, guild-clock `YYYY-MM-DD`) stops `schedule-materialize`
+  making any new raid past it; `schedule-list`'s `nextStartsAt` reads null once the series has
+  ended. Raids already made keep their status untouched. Sending `endDate: null` reopens the
+  series; a raider calling `schedule-update` gets `COMMAND_NOT_FOUND`.
+- [x] `schedule-create`'s `startDate` defaults to today in the schedule's own clock, so a brand
+  new schedule needs no date fields to behave as it always has.
+
+### J72 · Grow or shrink a raid before and after approval
+**When** a raid's size changes before or after roster approval, **I (leader) want** the draft to
+re-seat before approval and never unseat anyone after approval.
+- [x] Before approval: a sign-up has no cap, so the card already shows everyone going whatever
+  the size (row 48); shrinking clears out-of-range manual groups.
+- [x] After approval: shrinking below seated count saves without unseating anyone, `#leads` warns
+  how many to move to Standby, the `#leads` draft and quarters show overflow and out-of-range
+  groups while public party-post/final-roster updates stay held until `seated <= size` (#345);
+  growing opens seats and names Standby who could fill them in `#leads`.
+
+### J73 · Two raid nights from Discord
+**When** the guild runs recurring raids on separate nights, **I (leader) want** to create, list,
+edit, pause, resume, and delete schedules right from Discord.
+- [x] `/vintage schedule create` creates each schedule via the 2-stage modal + preview form and
+  posts this week's raids right away; `/vintage schedule list` shows both with their next raid;
+  pausing one stops new raids for it while leaving the other active.
+- [x] `/vintage schedule delete` previews how many upcoming raids it would cancel, then a Yes,
+  delete it / Keep it confirm removes the schedule for good; materializing again makes nothing
+  for it, and the other schedule is untouched.
+- [ ] `/vintage schedule delete ... delete_past_raids:true` also deletes its past raids and
+  their signups instead of keeping them for history.
+
+### J74 · Sign up on the site from the Discord post
+**When** I see a raid in Discord and prefer answering on the site, **I (raider) want** a short link
+right on the signup post that opens that raid's signup card.
+- [x] The signup post's subtext line ends with `[vintageguild.gg/r/<code>](https://vintageguild.gg/r/<code>)`,
+  the **Raid page** button and Discord server event use the same short link, party posts and final
+  rosters include it too, and reminder DMs keep the Discord message link.
+- [x] Opening `/r/<code>` resolves through `raid-get({ shortCode })` (case-insensitive), answers on
+  the signup card refresh the Discord post within a tick, and a Friend probing a guild raid's code
+  gets `RAID_NOT_FOUND`.
+
+### J75 · Move or cancel from the signup card
+**When** an event was posted on the wrong day or won't happen, **I (leader) want** to fix it from
+its Discord signup card, without the website.
+- [x] **Manage** on the card gives a leader a private Move / Cancel menu; anyone below Raid Leader
+  gets a private "ask a raid leader". Move picks a day and a time in the guild's clock and keeps
+  signups; Cancel asks first. The card follows on the next tick: the new time, or a Cancelled
+  card with no buttons.
+
+### J82 · Tentative signups confirm by DM
+**When** the leads get the party draft and some signups are still Tentative, **I (raider) want** a
+DM asking if I can make it, so I can answer with one button instead of finding the signup post.
+- [x] With `tentativeCheck` on (the quarters' Bot tab), each member who was Tentative when the
+  draft went out gets one DM before lock (not members who turned DMs off). **I can make it**
+  answers Going, **I can't make it** answers Absent, **Still don't know** changes nothing; the
+  DM loses its buttons once answered.
+- [x] The Bot tab's log has each of those DMs and each answer (`tentative-answer`), with what
+  the member chose: "Can make it, now Going", "Can’t make it, now Absent", or "Still doesn’t
+  know, stays Tentative".
+
+### J80 · Rank a character's wishlist and feed loot council candidates
+**When** I want loot council to know which raid drops matter most to my character, **I (raider)
+want** to rank items on my character's wishlist so officers see my priority when an item drops.
+- [x] `wishlist-set` saves a ranked list per character (own characters for recruits/raiders, any
+  character for officers), `wishlist-get` / `wishlist-list` read it back in rank order, and `/wishlist`
+  on the site lets members add, reorder, and remove items.
+- [x] `loot-candidates` under the `council` loot method reads wishlist interest through
+  `@vintage/wishlist/contract` and ranks higher-priority wishlisted mainspec attendees ahead of
+  lower-ranked or non-wishlisted ones with the wishlist rank and note in each candidate's reason.

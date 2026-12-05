@@ -16,6 +16,12 @@ import {
   totalRoleTargets,
 } from './types';
 
+/**
+ * How many days ahead a recurring event's raids are created, so the calendar shows them. Discord
+ * sees each only its schedule's `leadDays` before it starts (raids' `onDiscord`).
+ */
+export const SCHEDULE_AHEAD_DAYS = 90;
+
 export const EVENT_KINDS = ['raid', 'dungeon', 'battleground', 'other'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 

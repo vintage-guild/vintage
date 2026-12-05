@@ -22,25 +22,29 @@ the recruiting post to the onboarding DM. Automated in
 **When** our needs change, **I (officer) want** to edit the open roles on the site, **so** the
 public recruiting band and the hero's figures change without a deploy.
 - [ ] Before anyone saves, `recruiting-get` as a visitor answers the starter band with
-  `updatedAt: null`. The home page's band eyebrow reads just "Recruiting".
-- [ ] In the quarters' Recruiting tab, Ana changes the headline, sets Hunter to Medium, and saves.
-  The tab says it saved and when; the class rows re-sort high, medium, closed.
-- [ ] The home page shows the new headline and "Recruiting · updated" with today's date. For a
-  visitor, the class table has the new rows with their icons and the hero's "roles we need most"
-  figure counts the high rows. For members, the one-line ask names the high classes.
-- [ ] Ana sets Warrior to Closed and saves. The tab and the home band list Warrior with the
+  `updatedAt: null`.
+- [ ] In the quarters' Recruiting tab, Ana changes the headline, sets Hunter to Medium, adds a
+  Druid Healer line at High and a Druid Tank line at Low, and saves. The tab says it saved and
+  when; the lines re-sort high, medium, low, closed. The Role menu offers only the roles the
+  line's class plays, plus Any.
+- [ ] The Recruitment page (`/recruitment`, in the header nav) shows the new headline under its
+  "Recruitment" title, and the table has the new lines (class with its
+  icon, role, special notes, demand). When the member count can't load, the visitor hero's "roles we need most" figure counts
+  the high rows.
+- [ ] Ana sets Warrior to Closed and saves. The tab and the Recruitment page list Warrior with the
   closed classes at the bottom: whatever order the needs are saved in, `recruiting-get` answers
-  high, medium, closed.
+  high, medium, low, closed.
 - [ ] Rook sees the tab read-only ("Officers edit the recruiting band"); `recruiting-set` as Rook
   answers `COMMAND_NOT_FOUND`.
-- [ ] `recruiting-set` with a class listed twice answers `DUPLICATE_CLASS` and changes nothing.
+- [ ] `recruiting-set` with a class and role listed twice answers `DUPLICATE_CLASS`, and a role
+  the class can't play (a Mage tank) answers `ROLE_NOT_PLAYED`. Neither changes anything.
 
 ### J23 · Set the guild's public words without a deploy
 **When** our raid nights, style, or invite change, **I (officer) want** to edit the home page's
 facts and intro, the About page, the Discord invite, and the contact email on the site, **so**
 visitors read what is true now.
 - [ ] Before anyone saves, `guild-profile-get` as a visitor answers the starter profile; "Join
-  the Discord" points at the recruiting band; Privacy and Terms say to ask an officer in Discord.
+  the Discord" points at the Recruitment page; Privacy and Terms say to ask an officer in Discord.
 - [ ] In the quarters' Guild tab, Ana changes the intro, sets the invite, adds an About section
   with two paragraphs, and saves. The tab says when it saved.
 - [ ] The home page's intro and "Join the Discord" link follow; a visitor sees the facts under the
@@ -51,7 +55,7 @@ visitors read what is true now.
 - [ ] For members, the calendar's line under "Coming up" names the raid nights and signup
   timings from `schedule-list` in their time zone; change a schedule and it follows.
 
-### J28 · Apply from Discord and hear back
+### J76 · Apply from Discord and hear back
 
 When I want to raid with Vintage, I want to apply in the guild's Discord and hear back there, so
 I don't have to find a website or an officer first.
@@ -122,6 +126,6 @@ Live checklist:
 
 - [ ] With `coordinator-config-set weeklyAssessment:true`, the first tick after Monday 16:00 UTC
       posts **Weekly roster check** to the ops channel, once.
-- [ ] A healer gap offers "Raise <class> to high" buttons; an officer's click changes the band
+- [ ] A healer gap offers "Raise <class> healer to high" buttons; an officer's click changes the band
       on the site; a raid leader's click is refused.
 - [ ] With `agent-pause`, the note is the plain facts, not reworded.

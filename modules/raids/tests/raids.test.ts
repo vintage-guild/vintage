@@ -518,6 +518,41 @@ describe('raids commands', () => {
       });
     });
 
+    it('opens a locked raid moved past its lock time, keeping an approved roster', async () => {
+      const raid = await createRaid({ startsAt: clock.now() + 3 * HOUR });
+      await ok('roster-approve', { eventId: raid.id }, leader);
+      await ok('roster-lock', { eventId: raid.id }, leader);
+      expect(
+        await run(
+          'signup-set',
+          { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
+          as('aeryn'),
+        ),
+      ).toMatchObject({ error: { code: 'RAID_CLOSED' } });
+
+      // Moved, but still inside the 2-hour lock window: it stays locked.
+      const soon = await run(
+        'raid-update',
+        { eventId: raid.id, startsAt: clock.now() + HOUR },
+        leader,
+      );
+      expect(soon).toMatchObject({ success: true, data: { status: 'locked' } });
+
+      const result = await run(
+        'raid-update',
+        { eventId: raid.id, startsAt: clock.now() + 7 * DAY },
+        leader,
+      );
+      expect(result).toMatchObject({ success: true, data: { status: 'open' } });
+      expect(result.success && result.reasoning).toMatch(/signups open again/);
+      expect(result).toMatchObject({ data: { rosterApprovedAt: clock.now() } });
+      await ok(
+        'signup-set',
+        { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
+        as('aeryn'),
+      );
+    });
+
     it('renames a raid, trimmed, and refuses a blank or too-long name', async () => {
       const raid = await createRaid();
       const renamed = await ok<RaidEvent>(

@@ -143,7 +143,7 @@ export function tidyDetail(
   reminder: { rule: string },
   replacedBy: { rule: string } | null,
 ): string {
-  const hours = (rule: string) => /^remind-(\d+)h$/.exec(rule)?.[1] ?? '?';
+  const hours = (rule: string) => /^remind-(\d+)h(?:@\d+)?$/.exec(rule)?.[1] ?? '?';
   const which = `the ${hours(reminder.rule)}h reminder`;
   return replacedBy
     ? `Deleted ${which} because the ${hours(replacedBy.rule)}h one went out.`

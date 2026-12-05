@@ -79,9 +79,10 @@ directly. Maturity: **core**.
   at once. A recurring night's guild-clock date goes in its schedule's `Recurrence.skipDates`,
   which `occurrences()` skips and `schedule-update` keeps, so materializing never makes it
   again. Records and attendance stay, as with `deletePastRaids`.
-- **One signup per member per raid.** Changing your character, or switching between accepted
-  and late, keeps `signedUpAt` as a tie-breaker record. Stepping down to tentative, bench, or
-  declined resets it to now. Swapping characters or declining drops the roster spot.
+- **One signup per member per raid.** `signedUpAt` is when the member first answered, kept as
+  a record through every later change (character, status, spec). Seating is comp-based, so it
+  only orders `signup-list` within a status. Swapping characters or declining drops the roster
+  spot.
 - **Comp-based seating and Standby** (`domain/comp.ts`): first-come auto-queuing is retired
   (`queued` stays `false`, `promotedAt` stays `null`, and `signup-list`'s legacy `queuePosition`
   is always `null`). Before approval, `solveEventComp` drafts the ideal comp from going signups
@@ -138,7 +139,9 @@ directly. Maturity: **core**.
   (`notesSchema`). Set by `raid-create`, changed by `raid-update` (`name`, `startsAt`, `notes`, `instance`,
   `size`, `roleTargets`; at least one; allowed open or locked, including after start; only
   completed or cancelled raids refuse; records `updatedAt`/`updatedBy`, which also keeps the raid
-  as it is when its schedule changes), and a schedule's `notes`
+  as it is when its schedule changes; a locked raid rescheduled so its new lock time is still
+  ahead opens again, keeping an approved roster, and the coordinator locks it at the new time),
+  and a schedule's `notes`
   are the default `schedule-materialize` copies to each new raid. `instance` empty is refused
   unless the kind allows it (`instanceForKind`, same rule as create); omitting it leaves the raid's
   instance as is (`instanceUpdateSchema` carries no `.default()`, unlike create's

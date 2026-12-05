@@ -241,6 +241,24 @@ function partsUpdatePatch(
 }
 
 /**
+ * A locked raid rescheduled so its new lock time is still ahead opens for signups again, and the
+ * coordinator locks it at the new time. An approved roster stays approved, seats and all.
+ */
+async function reopenPatch(
+  deps: RaidsDeps,
+  guildId: string,
+  event: RaidEvent,
+  startsAt: number | undefined,
+  at: number,
+): Promise<Partial<RaidEvent>> {
+  if (startsAt === undefined || event.status !== 'locked') return {};
+  const schedule = event.scheduleId
+    ? await deps.raids.getSchedule(guildId, event.scheduleId)
+    : null;
+  return locksAt({ startsAt }, timingsFor(schedule)) > at ? { status: 'open' } : {};
+}
+
+/**
  * Why raid-update can't change this raid: it's finished, the new time has passed, or new raids
  * for the night come after its roster was approved and posted.
  */
@@ -279,7 +297,8 @@ export const raidUpdate = command({
     'raid-create) changes the raids the night runs back to back, and its split; refused once the ' +
     'roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give ' +
     'at least one. Allowed while open or locked, including after start; completed and cancelled ' +
-    'raids refuse. Signups and approved seats are kept.',
+    'raids refuse. Signups and approved seats are kept. A locked raid moved so its new lock time ' +
+    'is still ahead opens for signups again.',
   tier: 'leader',
   mutation: true,
   input: z
@@ -339,8 +358,10 @@ export const raidUpdate = command({
     const at = now();
     const by = caller.memberId ?? caller.discordId ?? null;
     const handTyped = raidType !== null || input.instance !== undefined || input.size !== undefined;
+    const reopen = await reopenPatch(deps, guildId, event, startsAt, at);
     const updated = await deps.raids.updateEvent(guildId, eventId, {
       ...raidUpdatePatch({ ...input, instance, size }),
+      ...reopen,
       ...raidTypeUpdatePatch(raidType, at, by),
       ...partsUpdatePatch(event, night, handTyped, at, by),
       updatedAt: at,
@@ -356,7 +377,9 @@ export const raidUpdate = command({
     const reasoning = night
       ? `${updated.name} now runs ${night.instance} (${sizeLabel(event.kind, night.size)}); signups kept`
       : raidUpdateReasoningWithType(event, updated, raidType, input);
-    return success(updated, { reasoning });
+    return success(updated, {
+      reasoning: reopen.status ? `${reasoning}; signups open again until the new lock` : reasoning,
+    });
   },
 });
 

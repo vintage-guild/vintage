@@ -273,6 +273,57 @@ describe('runTick', () => {
     expect(await reminders()).toEqual([[`remind-24h|${SIGNUPS}`, 'sent']]);
   });
 
+  it('reminds, DMs, and tells the leads again when a raid is rescheduled later', async () => {
+    timings = DEFAULT_TIMINGS;
+    await store.setConfig(G, { dmReminders: true }, 0);
+    await tick(START - 100 * HOUR); // post
+    await tick(START - 12 * HOUR); // reminder, DM, digest
+    await tick(START - 2 * HOUR); // unapproved at lock: the leads are told
+    const NEW = START + 7 * 24 * HOUR;
+    event = { ...event, startsAt: NEW };
+    await tick(START - HOUR);
+    const keys = async () =>
+      Object.entries(await statuses())
+        .filter(([key, status]) => /^(remind|dm|digest|approval)/.test(key) && status === 'sent')
+        .map(([key]) => key)
+        .sort();
+    const before = [
+      `approval-hold|${OPS}`,
+      'dm-24h|bram',
+      `digest|${OPS}`,
+      `remind-24h|${SIGNUPS}`,
+    ].sort();
+    expect(await keys()).toEqual(before);
+
+    await tick(NEW - 12 * HOUR);
+    await tick(NEW - 2 * HOUR);
+    await tick(NEW - HOUR);
+    expect(await keys()).toEqual(
+      [
+        ...before,
+        `approval-hold@${NEW}|${OPS}`,
+        `dm-24h@${NEW}|bram`,
+        `digest@${NEW}|${OPS}`,
+        `remind-24h@${NEW}|${SIGNUPS}`,
+      ].sort(),
+    );
+    // Each date's reminder comes down at its own lock time.
+    expect(
+      (await store.listActions(G)).filter((a) => a.rule === 'tidy-reminder' && a.status === 'sent'),
+    ).toHaveLength(2);
+  });
+
+  it('keeps what went out when a raid moves earlier', async () => {
+    timings = DEFAULT_TIMINGS;
+    await tick(START - 100 * HOUR);
+    await tick(START - 20 * HOUR);
+    event = { ...event, startsAt: START - 4 * HOUR };
+    await tick(START - 19 * HOUR);
+    expect(
+      (await store.listActions(G)).filter((a) => a.rule.startsWith('remind-')).map((a) => a.rule),
+    ).toEqual(['remind-24h']);
+  });
+
   it('pings only expected non-responders at 72h, and never twice', async () => {
     await tick(START - 100 * HOUR); // post
     await tick(START - 72 * HOUR);

@@ -55,6 +55,12 @@ and posts the final roster and addon import string. Maturity: **core**.
 - **Claim before send.** Every action is claimed in the component (one transaction) before it
   touches Discord, keyed by (guild, raid, rule, target). Re-running a tick, or two ticks at once,
   never sends anything twice. Keep new rules on this path.
+- **A rescheduled raid gets its timed steps again.** Reminders, reminder DMs, the digest, and
+  the lock steps (`lock`, `approval-hold`, the after-lock posts) go through `timedRule`: a
+  record claimed before the step's due time was for an earlier start, so a raid moved later
+  gets the step again, claimed as `<rule>@<startsAt>` (`remind-24h@1793833200000`). A raid
+  moved earlier keeps what went out. Anything that parses rule names allows the suffix
+  (`REMIND_RULE`, ui-kit's `ruleHours`).
 - **A tick reads the action log from its state, never `store.listActions`.** Production's
   `tickPorts` refuses it. A rule whose rows aren't under a loaded raid (the week post's
   `WEEK_POST_EVENT_ID`) gets them added by every tick source (apps/api's, `createStateSource`,

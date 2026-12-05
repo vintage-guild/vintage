@@ -124,6 +124,76 @@ describe('vintage-raid-setup', () => {
     expect(shadowText(el)).not.toContain('Also plays');
   });
 
+  it('asks the page to open the form on Edit details', async () => {
+    const el = await setup(WARRIOR);
+    const edits: unknown[] = [];
+    el.addEventListener('character-edit', (e) => edits.push((e as CustomEvent).detail));
+    el.edit();
+    expect(edits).toEqual([WARRIOR]);
+  });
+
+  it('removes through the preview → confirm flow, and can keep it instead', async () => {
+    const client = useClient((_name, _input) => ({ success: true, data: { confirmToken: 'tok' } }));
+    const el = await setup(WARRIOR);
+    const removed: unknown[] = [];
+    el.addEventListener('character-removed', (e) => removed.push((e as CustomEvent).detail));
+    await el.remove();
+    await settle();
+    expect(shadowText(el)).toContain('Remove Bloodfen Il?');
+    expect(el.shadowRoot?.activeElement?.textContent?.trim()).toBe('Keep');
+    el.cancelRemove();
+    await settle();
+    expect(shadowText(el)).toContain('Kept Bloodfen Il');
+    expect(el.shadowRoot?.activeElement?.textContent?.trim()).toBe('Remove');
+    expect(removed).toEqual([]);
+
+    await el.remove();
+    await el.confirmRemove();
+    expect(client.run).toHaveBeenLastCalledWith(
+      'character-remove',
+      { characterId: 'c-blood' },
+      { confirmToken: 'tok' },
+    );
+    expect(removed).toEqual(['Bloodfen Il']);
+  });
+
+  it('drops the last character’s status and pending removal when given another', async () => {
+    const client = useClient(() => ({ success: true, data: { confirmToken: 'tok' } }));
+    const el = await setup(WARRIOR);
+    await el.remove();
+    el.character = { ...WARRIOR, id: 'c-other', name: 'Ashfen Il' };
+    await settle();
+    expect(el.pendingRemove).toBeNull();
+    expect(await el.confirmRemove()).toMatchObject({ success: false });
+    expect(client.run).toHaveBeenCalledTimes(1);
+
+    await el.setSpec('fury');
+    expect(el.statusText).toBe('Raid spec: Fury');
+    el.character = { ...WARRIOR, id: 'c-third', name: 'Newfen Il' };
+    expect(el.statusText).toBe('');
+  });
+
+  it('shows a refused removal on the card and keeps it', async () => {
+    let calls = 0;
+    useClient(() =>
+      ++calls === 1
+        ? { success: true, data: { confirmToken: 'tok' } }
+        : {
+            success: false,
+            error: { code: 'CONFIRM_EXPIRED', message: 'That confirmation expired' },
+          },
+    );
+    const el = await setup(WARRIOR);
+    const removed = vi.fn();
+    el.addEventListener('character-removed', removed);
+    await el.remove();
+    await el.confirmRemove();
+    await settle();
+    expect(shadowText(el)).toContain('That confirmation expired');
+    expect(removed).not.toHaveBeenCalled();
+    expect(el.pendingRemove).toBeNull();
+  });
+
   it('shows the server’s refusal and doesn’t emit', async () => {
     useClient(() => ({
       success: false,

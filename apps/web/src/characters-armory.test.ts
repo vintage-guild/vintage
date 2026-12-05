@@ -206,6 +206,75 @@ describe('the characters page’s raid setup', () => {
   });
 });
 
+describe('the characters page, Battle.net first', () => {
+  it('puts Battle.net above the cards, has no separate list, and keeps the by-hand form folded', async () => {
+    const { page } = await pageAs('Bloodfen');
+    setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+    document.body.append(page);
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      const root = page.shadowRoot!;
+      const headings = [...root.querySelectorAll('h2')].map((h) => h.id);
+      expect(headings.indexOf('battlenet')).toBeLessThan(headings.indexOf('yours'));
+      expect(headings.indexOf('yours')).toBeLessThan(headings.indexOf('add'));
+      expect(root.querySelector('vintage-character-list')).toBeNull();
+      const byHand = root.querySelector('details.by-hand') as HTMLDetailsElement;
+      expect(byHand.open).toBe(false);
+
+      // Edit details on a card opens the folded form on that character.
+      const setup = root.querySelector('vintage-raid-setup') as HTMLElement & { edit(): void };
+      setup.edit();
+      await new Promise((r) => setTimeout(r, 20));
+      const form = root.querySelector('vintage-character-form') as HTMLElement & {
+        character: Character | null;
+      };
+      expect(byHand.open).toBe(true);
+      expect(form.character?.id).toBe((setup as unknown as { character: Character }).character.id);
+      expect(root.querySelector('#add')?.textContent).toContain('Edit ');
+
+      // Cancel folds it again, back to adding.
+      (page as unknown as { cancelEdit(): void }).cancelEdit();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(byHand.open).toBe(false);
+      expect(form.character).toBeNull();
+    } finally {
+      page.remove();
+      setSession(null);
+    }
+  });
+
+  it('announces a removed card, focuses Yours, and drops an edit of it', async () => {
+    const { host, page, caller } = await pageAs('Bloodfen');
+    setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+    document.body.append(page);
+    try {
+      await host.execute(caller, 'character-add', { name: 'Ashfen', class: 'mage', spec: 'fire' });
+      await page.load();
+      await new Promise((r) => setTimeout(r, 50));
+      const root = page.shadowRoot!;
+      const setups = [...root.querySelectorAll('vintage-raid-setup')] as (HTMLElement & {
+        character: Character;
+        edit(): void;
+        remove(): Promise<unknown>;
+        confirmRemove(): Promise<unknown>;
+      })[];
+      const ashfen = setups.find((s) => s.character.name === 'Ashfen')!;
+      ashfen.edit();
+      await ashfen.remove();
+      await ashfen.confirmRemove();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.characters.some((c) => c.name === 'Ashfen')).toBe(false);
+      expect(root.querySelector('[role="status"]')?.textContent).toContain('Removed Ashfen');
+      expect(root.activeElement?.id).toBe('yours');
+      expect((page as unknown as { editing: unknown }).editing).toBeNull();
+      expect((root.querySelector('details.by-hand') as HTMLDetailsElement).open).toBe(false);
+    } finally {
+      page.remove();
+      setSession(null);
+    }
+  });
+});
+
 describe('reading the armory', () => {
   it('reads once per load, not again on every change it makes', async () => {
     const host = createFixtureHost();

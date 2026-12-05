@@ -4,10 +4,11 @@ import {
   html,
   observable,
   repeat,
+  Updates,
   volatile,
   when,
 } from '@lushly-dev/fast-element';
-import { failure } from '@lushly-dev/fast-element/command.js';
+import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { CLASSES, classRoles, ROLES, type Role, roleFor } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
 import { isRole, isWowClass, roleLabel, titleCase } from '../labels';
@@ -103,6 +104,32 @@ const template = html<VintageRaidSetup>`
       </fieldset>`,
     )}
 
+    <div class="actions" part="actions">
+      <button type="button" class="btn" ?disabled="${(x) => x.busy}" @click="${(x) => x.edit()}">
+        Edit details
+      </button>
+      <button
+        type="button"
+        class="btn danger remove"
+        ?disabled="${(x) => x.busy || Boolean(x.pendingRemove)}"
+        @click="${(x) => x.remove()}"
+      >
+        Remove
+      </button>
+    </div>
+
+    ${when(
+      (x) => x.pendingRemove,
+      html<VintageRaidSetup>`<div class="confirm" part="confirm" role="alertdialog" aria-labelledby="remove-text">
+        <p id="remove-text">
+          Remove <b>${(x) => x.pendingRemove?.name}</b>? You'd need to add it again to sign it up
+          for raids; signups it already has stay as they are.
+        </p>
+        <button type="button" class="btn danger" ?disabled="${(x) => x.busy}" @click="${(x) => x.confirmRemove()}">Remove</button>
+        <button type="button" class="btn keep" ?disabled="${(x) => x.busy}" @click="${(x) => x.cancelRemove()}">Keep</button>
+      </div>`,
+    )}
+
     <p class="status ${(x) => x.statusKind}" part="status" role="status" aria-live="polite">${(x) => x.statusText}</p>
   </div>
 `;
@@ -135,6 +162,52 @@ const styles = css`
     color: var(--color-text-secondary);
   }
 
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+
+  .btn {
+    font: var(--font-weight-medium) var(--font-size-sm) var(--font-family-sans);
+    padding: 0.3rem 0.8rem;
+    border-radius: 0.35rem;
+    border: var(--border-width-thin) solid var(--color-border-strong);
+    background: var(--color-surface-raised);
+    color: var(--color-text-primary);
+    cursor: pointer;
+  }
+
+  .btn.danger {
+    color: var(--color-text-accent);
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn:focus-visible {
+    outline: var(--border-width-thin) solid var(--color-focus-ring);
+    outline-offset: var(--border-width-thin);
+  }
+
+  .confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border: var(--border-width-thin) solid
+      color-mix(in srgb, var(--color-text-accent) 55%, transparent);
+    border-radius: 0.45rem;
+  }
+
+  .confirm p {
+    flex: 1 1 16rem;
+    margin: 0;
+  }
+
   .status {
     margin: 0;
     font-size: var(--font-size-sm);
@@ -154,21 +227,39 @@ const styles = css`
  * main", the raid spec signups start from, the role (guessed from the spec, or picked), and
  * the other roles it also plays. `activeSpec` is what the armory says it's specced now; when it
  * differs, the spec's hint says so, since an off-spec out of raids is normal and never changes
- * the raid spec. Emits `characters-changed` after each save for the page to re-read.
+ * the raid spec. Edit details asks the page to open the character's form (`character-edit`);
+ * Remove previews, then confirms (`character-remove`), moving focus into the confirmation and
+ * back. Emits `characters-changed` after each save, and `character-removed` after a removal, for
+ * the page to re-read. A new character (a page re-sorting its cards) drops any status or pending
+ * removal, which belonged to the one before.
  *
  * @tagname vintage-raid-setup
  * @summary A character's main toggle, raid spec, role, and other roles, saved on change.
  * @csspart setup - The whole control.
  * @csspart also - The other roles it plays.
+ * @csspart actions - Edit details and Remove.
+ * @csspart confirm - A removal waiting for confirmation.
  * @csspart status - What just happened.
+ * @fires character-edit - Edit details was pressed; `detail` is the character, for the page's form.
+ * @fires characters-changed - A save went through.
+ * @fires character-removed - The character was removed; `detail` is its name.
  */
 export class VintageRaidSetup extends FASTElement {
   @observable character: RaidSetupCharacter | null = null;
   /** The armory's talent spec name ("Fury"), or null when unknown. */
   @observable activeSpec: string | null = null;
   @observable busy = false;
+  /** A removal waiting for the member to confirm the server's preview, for the character it named. */
+  @observable pendingRemove: { id: string; name: string; token: string } | null = null;
   @observable statusText = '';
   @observable statusKind: 'idle' | 'error' | 'success' = 'idle';
+
+  /** A card reused for another character keeps nothing of the last one's. */
+  characterChanged(prev: RaidSetupCharacter | null, next: RaidSetupCharacter | null): void {
+    if (prev?.id === next?.id) return;
+    this.pendingRemove = null;
+    this.say('idle', '');
+  }
 
   get specs(): string[] {
     const cls = this.character?.class ?? '';
@@ -207,6 +298,15 @@ export class VintageRaidSetup extends FASTElement {
     return 'Signups start from this spec.';
   }
 
+  @command('vintage.character-main-set', {
+    label: 'Make main',
+    description: 'Make this character your main.',
+    category: 'Characters',
+  })
+  async makeMain(): Promise<ElementResult<unknown>> {
+    return this.setMain(true);
+  }
+
   async setMain(checked: boolean): Promise<ElementResult<unknown>> {
     if (!checked || this.character?.isMain) return this.noop();
     return this.save({ isMain: true }, 'Now your main');
@@ -232,6 +332,94 @@ export class VintageRaidSetup extends FASTElement {
     const next = checked ? [...new Set([...current, role])] : current.filter((r) => r !== role);
     if (next.join() === current.join()) return this.noop();
     return this.save({ alsoRoles: next }, 'Saved');
+  }
+
+  /** Ask the page to open the character in its form (name, class: what Battle.net can't say). */
+  edit(): void {
+    if (this.character) this.$emit('character-edit', this.character);
+  }
+
+  /** Remove the character: the server's preview first; `confirmRemove` finishes it. */
+  @command('vintage.character-remove', {
+    label: 'Remove a character',
+    description: 'Preview removing this character; the member confirms to remove it.',
+    category: 'Characters',
+  })
+  async remove(): Promise<ElementResult<unknown>> {
+    const c = this.character;
+    if (!c) return failure({ code: 'NO_CHARACTER', message: 'No character' });
+    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
+    this.busy = true;
+    try {
+      const raw = await getCommandClient().run<{ confirmToken?: string }>('character-remove', {
+        characterId: c.id,
+      });
+      const result = toElementResult(raw);
+      if (!result.success) {
+        this.say('error', describeError(result));
+        return result;
+      }
+      const token = raw.success ? raw.data?.confirmToken : undefined;
+      if (!token) {
+        this.removed(c.name);
+        return result;
+      }
+      this.pendingRemove = { id: c.id, name: c.name, token };
+      this.say('idle', '');
+      void this.focusAfterUpdate('.confirm .keep');
+      return result;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async confirmRemove(): Promise<ElementResult<unknown>> {
+    const pending = this.pendingRemove;
+    if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'No removal waiting' });
+    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
+    this.busy = true;
+    try {
+      const result = toElementResult(
+        await getCommandClient().run(
+          'character-remove',
+          { characterId: pending.id },
+          { confirmToken: pending.token },
+        ),
+      );
+      this.pendingRemove = null;
+      if (!result.success) {
+        this.say('error', describeError(result));
+        void this.focusAfterUpdate('.remove');
+        return result;
+      }
+      this.removed(pending.name);
+      return result;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  cancelRemove(): void {
+    if (this.pendingRemove) this.say('idle', `Kept ${this.pendingRemove.name}`);
+    this.pendingRemove = null;
+    void this.focusAfterUpdate('.remove');
+  }
+
+  /** The card goes away with the character, so the page announces it (`character-removed`). */
+  private removed(name: string): void {
+    this.say('success', `Removed ${name}`);
+    this.$emit('character-removed', name);
+  }
+
+  /** Focus a button once the template has caught up (it may have just appeared or re-enabled). */
+  private async focusAfterUpdate(selector: string): Promise<void> {
+    await Updates.next();
+    this.shadowRoot?.querySelector<HTMLElement>(selector)?.focus();
+  }
+
+  private say(kind: 'idle' | 'error' | 'success', text: string): void {
+    this.statusKind = kind;
+    this.statusText = text;
   }
 
   private noop(): ElementResult<unknown> {

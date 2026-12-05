@@ -21,7 +21,7 @@ levels. The list stays current on its own.
 
 | Piece | Where | State |
 |---|---|---|
-| Per-character armory link (opt-in, one member's own characters) | `modules/armory` | ✅ built: `armory-link/get/list`, the hourly sweep, the `/characters` page's Armory section |
+| Per-character armory link (opt-in, one member's own characters) | `modules/armory` | ✅ built: `armory-link/get/list`, the hourly sweep, a card per character on the `/characters` page |
 | `guildRoster(slug)` — the Forever guild roster endpoint | `libs/forever-api` | ✅ implemented, tested, confirmed live (2026-11-07); **unused** — [armory.plan.md](../../active/armory/armory.plan.md) flags it only as a future reconciliation check |
 | Talent spec, portrait | `modules/armory/src/domain/fetch.ts` | ✅ solved problems (`toActiveSpec`, `toAvatar`) — reused here |
 | Professions | — | ❌ not implemented anywhere; `/professions` returns 200 live ([forever-api README](../../../../libs/forever-api/README.md)) but has no schema or client method yet |

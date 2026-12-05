@@ -4,12 +4,15 @@ Status: first slice built and tested (`libs/forever-api`, `modules/armory`, the 
 cron in `apps/api`), and J49 run live on the local backend against Blizzard US
 ([run](../../../jtbd/runs/2026-11-07.md)). Production has the `BLIZZARD_*` credentials (checked
 2026-12-05); an armory fetch there is not yet checked live.
-The website's characters page has an Armory section: one card per character with the portrait,
-level, race, class, spec, guild, item level, and gear, and Find / Refresh / Unlink (built and
-tested in happy-dom and the dev fixtures; not checked in a visible browser). No Discord surface yet.
+The website's characters page is Battle.net first: "Add your characters" (Battle.net sign-in and
+one-click add) comes first, then one card per character with the portrait, level, race, class,
+spec, guild, item level, and gear, Find / Refresh / Unlink, a Verified or Unverified badge, and
+the character's raid setup (main, raid spec, roles, Edit details, Remove); "Add one by hand" is
+a folded fallback (built and tested in happy-dom and the dev fixtures; not checked in a visible
+browser). No Discord surface yet.
 
-Battle.net sign-in (verifying a link, not just claiming it) is also built and tested: a "Battle.net
-sign-in" section on the characters page, the OAuth round trip through `apps/api`, and the
+Battle.net sign-in (verifying a link, not just claiming it) is also built and tested: the "Add
+your characters" section at the top of the characters page, the OAuth round trip through `apps/api`, and the
 `Verified` badge on a matching armory card. Deployed and checked live on vintageguild.gg
 (2026-12-05, [#423](https://github.com/vintage-guild/vintage/issues/423)): a sign-in confirmed 6
 characters and listed the 4 not registered yet.
@@ -66,10 +69,8 @@ client's redirect URI; without it, connecting answers that sign-in isn't configu
   view.
 - **Surname in identity:** the reconcile branch's live check covers first/last names from the
   game client; once identity stores a surname, `armory-link` can default to it.
-- **Battle.net first (the epic's last phase):** "Add a character" becomes a small by-hand
-  fallback, the "Yours" list folds into the cards, and hand-added characters show as unverified.
-  Each card already has its raid setup (main, raid spec, role, other roles; `vintage-raid-setup`
-  in the card's `raid` slot).
+- **Require Verified where it matters:** once most members have connected, officers could ask
+  for verified characters for loot or the roster (a product decision; see #454 first).
 - **Guild roster from the API** (`guildRoster`, already in the client): compare with the addon's
   export in reconciliation.
 - **Raid encounters** (`/encounters/raids`) to cross-check the progress ledger, and **item
@@ -88,5 +89,6 @@ client's redirect URI; without it, connecting answers that sign-in isn't configu
 | 2026-11-30 | Battle.net sign-in's OAuth `state` is its own signed ticket (`VINTAGE_BNET_STATE_SECRET`), not guild-kit's confirm-token secret: different purpose (OAuth CSRF across a redirect to Blizzard, not confirming a destructive command), so a change to one never widens the other. |
 | 2026-12-05 | Adding from Battle.net registers through identity's own `character-add`, run as the member through a port apps/api wires to the registry (like raids → `kill-record`), so identity keeps its checks and armory never writes its tables. |
 | 2026-12-05 | Class and talent spec are read in the OAuth callback and stored on the sign-in, not at add time, so `armory-battlenet-add` stays a mutation with no Blizzard call. |
+| 2026-12-05 | Adding by hand stays, folded under "Add one by hand", rather than going away: members who won't connect Battle.net, a Blizzard outage, and a new alt before signing in again still need it. Hand-added characters show Unverified until a sign-in confirms them. |
 | 2026-12-05 | The talents' spec only seeds the registered (raid) spec; members often play an off-spec outside raids, so armory fetches never change it. |
 | 2026-11-30 | `verified` is computed at read time against `BattleNetLink`, not stored on `ArmoryLink`, matching "owners come from identity at read time": connecting or disconnecting Battle.net needs no backfill. |

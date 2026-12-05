@@ -124,6 +124,12 @@ const template = html<VintageArmoryCard>`
             html<VintageArmoryCard>`<span class="verified" part="verified" title="Battle.net confirmed this is yours"
               >Verified</span
             >`,
+            html<VintageArmoryCard>`<span
+              class="unverified"
+              part="unverified"
+              title="Battle.net hasn't confirmed this character is yours. Connect Battle.net to verify it."
+              >Unverified</span
+            >`,
           )}
         </h3>
         <p class="line">${(x) => x.summary}</p>
@@ -265,6 +271,18 @@ const styles = css`
     font-weight: var(--font-weight-medium);
     color: var(--color-feedback-success);
     border: var(--border-width-thin) solid var(--color-feedback-success);
+    vertical-align: middle;
+  }
+
+  .unverified {
+    margin-left: var(--space-xs);
+    padding: 0.05rem 0.4rem;
+    border-radius: 1rem;
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-secondary);
+    border: var(--border-width-thin) dashed var(--color-border-strong);
     vertical-align: middle;
   }
 
@@ -474,6 +492,7 @@ const styles = css`
  * @csspart card - The whole card.
  * @csspart avatar - The armory portrait, or the initial without one.
  * @csspart verified - The "Verified" badge, shown once Battle.net sign-in confirms the link.
+ * @csspart unverified - The "Unverified" badge: added by hand, or not confirmed by Battle.net.
  * @csspart item-level - The equipped item level figure.
  * @csspart note - What the armory said last, or what to do.
  * @csspart mismatch - The armory's class differs from the registered one.

@@ -33,7 +33,7 @@ show the guild my level, item level, and gear without typing them, and keep them
   it fetches again and `checkedAt` moves.
 - [ ] `npx convex run armory:sweep` 12 hours after a check asks again; after `character-remove`,
   the next sweep drops the link.
-- [ ] On the site, `/characters` as Pip: the Armory section has a card for Pipwick with the
+- [ ] On the site, `/characters` as Pip: "Yours" has a card for Pipwick with the
   portrait, "Level … Gnome Mage · Frost · <Vintage>", the item level, and the gear (quality
   colors). A character registered as "First Last" shows Find on the armory without a surname
   field; one without a last name asks for it. A wrong surname corrected within 10 minutes says
@@ -63,4 +63,5 @@ names, classes, or surnames.
 - [ ] On the site, `/characters`: "Not registered yet" shows Link for Pipsy and Add for the rest.
   Add opens a small form with the class from Battle.net and the raid spec picked from talents
   ("From your talents. Change it if you raid as another spec."), or asks for both when Blizzard
-  didn't say. After adding, the character appears in the list and its armory card, verified.
+  didn't say. After adding, the character appears as a card in "Yours", Verified; one added by
+  hand ("Add one by hand", folded below) shows Unverified.

@@ -2,6 +2,7 @@ import { DiscordRestError, type MessageData } from '@vintage/discord-kit';
 import { DEFAULT_TIMINGS, type RaidEvent, type Signup } from '@vintage/raids/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { WEEK_POST_EVENT_ID } from '../src/contract';
+import { EMOJI_IDS } from '../src/domain/emoji-ids';
 import { renderMySignups, renderWeekPost } from '../src/domain/week-post';
 import type { TickEvent, TickMember, TickPorts, TickState } from '../src/store';
 import {
@@ -189,41 +190,82 @@ describe('renderMySignups', () => {
     kind: 'raid' as const,
   });
 
-  it('shows each answer, an absence, and a link where they have not answered', () => {
-    expect(
-      renderMySignups([
-        {
-          event: event(WED + DAY, 'Blackwing Lair'),
-          status: null,
-          characterName: null,
-          lateMinutes: null,
-          away: false,
-          link: 'https://discord.com/x',
-        },
-        {
-          event: event(WED, 'Molten Core'),
-          status: 'late',
-          characterName: 'Bloodfen',
-          lateMinutes: 15,
-          away: false,
-          link: null,
-        },
-        {
-          event: event(WED + 2 * DAY, 'Zul’Gurub'),
-          status: null,
-          characterName: null,
-          lateMinutes: null,
-          away: true,
-          link: null,
-        },
-      ]).split('\n'),
-    ).toEqual([
-      '**Your upcoming signups**',
-      `${at(WED)} · Raid night · Molten Core · Late 15 min · Bloodfen`,
-      `${at(WED + DAY)} · Raid night · Blackwing Lair · [Not answered](https://discord.com/x)`,
-      `${at(WED + 2 * DAY)} · Raid night · Zul’Gurub · Absent`,
+  const icon = (name: string) => `<:${name}:${EMOJI_IDS[name]}>`;
+  const description = (data: MessageData) => data.embeds?.[0]?.description ?? '';
+
+  it('puts each answer on top with its status icon, and links each raid to its card', () => {
+    const data = renderMySignups([
+      {
+        event: event(WED + DAY, 'Blackwing Lair'),
+        status: null,
+        characterName: null,
+        lateMinutes: null,
+        away: false,
+        link: 'https://discord.com/x',
+      },
+      {
+        event: event(WED, 'Molten Core'),
+        status: 'late',
+        characterName: 'Bloodfen',
+        lateMinutes: 15,
+        away: false,
+        link: 'https://discord.com/m',
+      },
+      {
+        event: event(WED + 2 * DAY, 'Zul’Gurub'),
+        status: null,
+        characterName: null,
+        lateMinutes: null,
+        away: true,
+        link: null,
+      },
     ]);
-    expect(renderMySignups([])).toBe('No upcoming raids.');
+    expect(data.embeds?.[0]?.title).toBe('Your upcoming signups');
+    expect(description(data).split('\n\n')).toEqual([
+      `${icon('status_late')} **Late 15 min** · Bloodfen\n${at(WED)} · [Raid night · Molten Core](https://discord.com/m)`,
+      `${icon('status_queued')} **Not answered**\n${at(WED + DAY)} · [Raid night · Blackwing Lair](https://discord.com/x)`,
+      `${icon('status_out')} **Absent**\n${at(WED + 2 * DAY)} · Raid night · Zul’Gurub`,
+    ]);
+    expect(renderMySignups([]).content).toBe('No upcoming raids.');
+  });
+
+  it('gives every answer its own icon', () => {
+    const statuses = ['accepted', 'tentative', 'bench', 'declined'] as const;
+    const lines = description(
+      renderMySignups(
+        statuses.map((status, i) => ({
+          event: event(WED + i * DAY, 'Molten Core'),
+          status,
+          characterName: null,
+          lateMinutes: null,
+          away: false,
+          link: null,
+        })),
+      ),
+    )
+      .split('\n\n')
+      .map((b) => b.split('\n')[0]);
+    expect(lines).toEqual([
+      `${icon('status_going')} **Going**`,
+      `${icon('status_tentative')} **Tentative**`,
+      `${icon('status_standby')} **Standby**`,
+      `${icon('status_out')} **Absent**`,
+    ]);
+  });
+
+  it('stops at the embed limit and says how many more there are', () => {
+    const rows = Array.from({ length: 40 }, (_, i) => ({
+      event: event(WED + i * DAY, 'Molten Core'),
+      status: null,
+      characterName: null,
+      lateMinutes: null,
+      away: false,
+      link: `https://discord.com/channels/${'1'.repeat(18)}/${'2'.repeat(18)}/${'3'.repeat(18)}`,
+    }));
+    const text = description(renderMySignups(rows));
+    expect(text.length).toBeLessThanOrEqual(4096);
+    const blocks = text.split('\n\n');
+    expect(blocks.at(-1)).toBe(`+${40 - (blocks.length - 1)} more`);
   });
 });
 

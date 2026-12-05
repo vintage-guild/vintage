@@ -1,7 +1,7 @@
 // The upcoming raids post's My signups button (coordinator `weekPost`):
 //   button  my-signups  → a private reply listing each raid the post lists (signup card up, not
-//                         started, not cancelled) and the clicker's answer to it, with a link to the
-//                         card where they haven't answered
+//                         started, not cancelled), the clicker's answer to it with its status icon,
+//                         and a link to its signup card
 // It runs `raid-list` as the clicker, so they see what the website shows them, and changes nothing.
 // Pure over ports, so Convex (convex/discord.ts) and tests run the same flow.
 import {
@@ -12,7 +12,12 @@ import {
   withCards,
 } from '@vintage/coordinator/commands';
 import { type CoordinatorAction, MY_SIGNUPS_ID } from '@vintage/coordinator/contract';
-import { type Interaction, type InteractionResponse, InteractionType } from '@vintage/discord-kit';
+import {
+  type Interaction,
+  type InteractionResponse,
+  InteractionType,
+  reply,
+} from '@vintage/discord-kit';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { LateMinutes, RaidEvent, SignupStatus } from '@vintage/raids/contract';
 import { discordCaller, ephemeral, failureText, type MemberPorts } from './discord-common';
@@ -69,5 +74,5 @@ export async function handleWeekInteraction(
     away: r.myAway ?? false,
     link: cardLink(ports.links, r.event.id, actions),
   }));
-  return ephemeral(renderMySignups(rows));
+  return reply(renderMySignups(rows), { ephemeral: true });
 }

@@ -16,6 +16,7 @@ import type { LateMinutes, RaidEvent, SignupStatus } from '@vintage/raids/contra
 import type { CoordinatorAction } from '../contract';
 import { MY_SIGNUPS_ID, UPCOMING_POST_DAYS } from '../contract';
 import type { TickEvent, TickMember, TickState } from '../store';
+import { emoji } from './card';
 import { cardTitle, countOf } from './kind-words';
 import { visibleRoster } from './render';
 import { type ServerEventLinks, signupLink } from './server-event';
@@ -132,31 +133,65 @@ export interface MySignupRow {
   link: string | null;
 }
 
-const ANSWER: Record<SignupStatus, string> = {
-  accepted: 'Going',
-  late: 'Late',
-  tentative: 'Tentative',
-  bench: 'Standby',
-  declined: 'Absent',
+/** Each answer's word and the status icon the signup card uses for it. */
+const ANSWER: Record<SignupStatus, readonly [icon: string, word: string]> = {
+  accepted: ['status_going', 'Going'],
+  late: ['status_late', 'Late'],
+  tentative: ['status_tentative', 'Tentative'],
+  bench: ['status_standby', 'Standby'],
+  declined: ['status_out', 'Absent'],
 };
 
+/** "<icon> **Late 15 min** · Bloodfen", "<icon> **Not answered**". */
 function answer(row: MySignupRow): string {
-  if (row.status) {
-    const late = row.status === 'late' && row.lateMinutes ? ` ${row.lateMinutes} min` : '';
-    const who = row.characterName ? ` · ${row.characterName}` : '';
-    return `${ANSWER[row.status]}${late}${who}`;
-  }
-  if (row.away) return 'Absent';
-  return row.link ? `[Not answered](${row.link})` : 'Not answered';
+  const [icon, word] = row.status
+    ? ANSWER[row.status]
+    : row.away
+      ? ANSWER.declined
+      : (['status_queued', 'Not answered'] as const);
+  const late = row.status === 'late' && row.lateMinutes ? ` ${row.lateMinutes} min` : '';
+  const who = row.status && row.characterName ? ` · ${row.characterName}` : '';
+  return `${emoji(icon)} **${word}${late}**${who}`.trim();
 }
 
-/** The private reply to My signups: each upcoming raid and the caller's answer to it. */
-export function renderMySignups(rows: readonly MySignupRow[]): string {
-  if (!rows.length) return NONE;
+/** One raid in the reply: the answer on top, then when and the raid, linked to its card. */
+function signupBlock(row: MySignupRow): string {
+  const title = cardTitle(row.event);
   return [
-    '**Your upcoming signups**',
-    ...[...rows]
-      .sort((a, b) => a.event.startsAt - b.event.startsAt)
-      .map((r) => `${when(r.event.startsAt)} · ${cardTitle(r.event)} · ${answer(r)}`),
+    answer(row),
+    `${when(row.event.startsAt)} · ${row.link ? `[${title}](${row.link})` : title}`,
   ].join('\n');
+}
+
+/** Whole blocks up to the embed's limit, then how many more didn't fit. */
+function packBlocks(blocks: readonly string[]): string {
+  const kept: string[] = [];
+  let length = 0;
+  for (const [i, block] of blocks.entries()) {
+    const next = length + (kept.length ? 2 : 0) + block.length;
+    const rest = blocks.length - i - 1;
+    const room = rest ? `\n\n+${rest} more`.length : 0;
+    if (next + room > DESCRIPTION_MAX) {
+      return [...kept, `+${blocks.length - i} more`].join('\n\n');
+    }
+    kept.push(block);
+    length = next;
+  }
+  return kept.join('\n\n');
+}
+
+/** The private reply to My signups: each upcoming raid, the caller's answer, and its card. */
+export function renderMySignups(rows: readonly MySignupRow[]): MessageData {
+  if (!rows.length) return { content: NONE, allowed_mentions: { parse: [] } };
+  const blocks = [...rows].sort((a, b) => a.event.startsAt - b.event.startsAt).map(signupBlock);
+  return {
+    embeds: [
+      embed({
+        title: 'Your upcoming signups',
+        description: packBlocks(blocks),
+        color: discordColor('color.accent.secondary'),
+      }),
+    ],
+    allowed_mentions: { parse: [] },
+  };
 }

@@ -2,7 +2,8 @@
 
 Status: first slice built and tested (`libs/forever-api`, `modules/armory`, the fetch action and
 cron in `apps/api`), and J49 run live on the local backend against Blizzard US
-([run](../../../jtbd/runs/2026-11-07.md)). Not deployed: production needs the `BLIZZARD_*` env.
+([run](../../../jtbd/runs/2026-11-07.md)). Production has `BLIZZARD_CLIENT_ID` (checked
+2026-12-05: "Connect Battle.net" no longer lists it as missing); not yet checked live there.
 The website's characters page has an Armory section: one card per character with the portrait,
 level, race, class, spec, guild, item level, and gear, and Find / Refresh / Unlink (built and
 tested in happy-dom and the dev fixtures; not checked in a visible browser). No Discord surface yet.
@@ -50,10 +51,9 @@ client's redirect URI; without it, connecting answers that sign-in isn't configu
 
 ## Not in this slice (follow-ups)
 
-- **Production:** set `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET`, and `BLIZZARD_REGION=us`
-  in the production Convex env (the Vintage Guild client on develop.battle.net), if not already
-  set: unverified. "Connect Battle.net" names every missing setting, so it answers this (#423).
-  Names with accents work: the lowercased slug, URL-encoded (checked live 2026-11-19).
+- **Production:** confirm an armory fetch works live (that also proves `BLIZZARD_CLIENT_SECRET`,
+  which the connect check doesn't cover; `BLIZZARD_REGION` defaults to `us`). Names with
+  accents work: the lowercased slug, URL-encoded (checked live 2026-11-19).
 - **Website:** item level on rosters and the raid roster. Discord: an `/random character armory`
   view.
 - **Surname in identity:** the reconcile branch's live check covers first/last names from the

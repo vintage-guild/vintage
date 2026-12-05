@@ -665,7 +665,8 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     discordGuildId: DISCORD_GUILD,
     guildId: GUILD,
     memberByDiscordId,
-    run: (caller, name, input) => registry.execute({ name, input, caller }, deps),
+    run: (caller, name, input, confirmToken) =>
+      registry.execute({ name, input, caller, confirmToken }, deps),
     afterChange: () => deps.scheduler.runTickNow(GUILD),
     now: clock.now,
   };

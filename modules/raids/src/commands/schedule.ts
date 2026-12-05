@@ -8,6 +8,7 @@ import { command } from '../store';
 import {
   eventSizeSchema,
   instanceForKind,
+  isLive,
   kindRulesOrRaidType,
   kindSchema,
   notesSchema,
@@ -301,6 +302,41 @@ export const scheduleUpdate = command({
     return success(updated, {
       reasoning: `${updated.name} is now version ${updated.configVersion}`,
     });
+  },
+});
+
+export const scheduleDelete = command({
+  name: 'schedule-delete',
+  description:
+    'Delete a recurring schedule. Shows a preview first; confirm to delete. Cancels its upcoming ' +
+    'open or locked raids (signups stay for history); past raids and their records are untouched, ' +
+    'and schedule-materialize stops creating new ones. Use schedule-update with active: false or ' +
+    'an endDate instead to stop it without losing the schedule.',
+  tier: 'leader',
+  destructive: true,
+  input: z.object({ scheduleId: z.string().min(1) }),
+  handler: async ({ scheduleId }, { guildId, deps, dryRun }) => {
+    const schedule = await deps.raids.getSchedule(guildId, scheduleId);
+    if (!schedule) return scheduleNotFound();
+    const upcoming = (await deps.raids.listEvents(guildId, { scheduleId })).filter(isLive);
+    if (dryRun) {
+      return success(
+        { willDelete: schedule, raids: upcoming.length },
+        {
+          reasoning: upcoming.length
+            ? `Deletes ${schedule.name}; cancels ${upcoming.length} upcoming raid${upcoming.length === 1 ? '' : 's'}`
+            : `Deletes ${schedule.name}; it has no upcoming raids`,
+        },
+      );
+    }
+    for (const event of upcoming) {
+      await deps.raids.updateEvent(guildId, event.id, { status: 'cancelled' });
+    }
+    await deps.raids.deleteSchedule(guildId, scheduleId);
+    return success(
+      { deleted: schedule, cancelled: upcoming.length },
+      { reasoning: `${schedule.name} deleted` },
+    );
   },
 });
 

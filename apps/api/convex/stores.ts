@@ -186,6 +186,8 @@ export function raidsStore(ctx: Ctx): RaidsStore {
     insertSchedule: (schedule) => writable(ctx).runMutation(raids.schedules.insert, schedule),
     updateSchedule: (guildId, scheduleId, patch) =>
       writable(ctx).runMutation(raids.schedules.update, { guildId, scheduleId, patch }),
+    deleteSchedule: (guildId, scheduleId) =>
+      writable(ctx).runMutation(raids.schedules.remove, { guildId, scheduleId }),
 
     listEvents: (guildId, filter = {}) =>
       ctx.runQuery(raids.raidEvents.list, { guildId, ...filter }),

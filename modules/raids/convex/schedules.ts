@@ -60,3 +60,13 @@ export const update = mutation({
     return toSchedule({ ...doc, ...patch });
   },
 });
+
+export const remove = mutation({
+  args: { guildId: v.string(), scheduleId: v.string() },
+  handler: async (ctx, { guildId, scheduleId }) => {
+    const id = ctx.db.normalizeId('schedules', scheduleId);
+    const doc = id ? await ctx.db.get(id) : null;
+    if (!doc || doc.guildId !== guildId) throw new Error('schedule not found');
+    await ctx.db.delete(doc._id);
+  },
+});

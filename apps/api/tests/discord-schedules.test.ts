@@ -11,13 +11,14 @@ import type { Member } from '@vintage/identity/contract';
 import { raidsCommands } from '@vintage/raids/commands';
 import type { RaidEvent, Schedule } from '@vintage/raids/contract';
 import { createMemoryRaidsDeps } from '@vintage/raids/testing';
-import { fixedClock, testRegistry } from '@vintage/testing';
+import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   handleScheduleAutocomplete,
   handleScheduleInteraction,
   NEEDS_LEADER_SCHEDULE,
   NO_SCHEDULES,
+  NOT_FOUND,
   SCHED_FORM_IDS,
   SCHEDULE_CANCELLED,
   type SchedulePorts,
@@ -61,7 +62,8 @@ beforeEach(() => {
     discordGuildId: DISCORD_GUILD,
     guildId: GUILD,
     memberByDiscordId: async (discordId) => members.find((m) => m.discordId === discordId) ?? null,
-    run: (caller, name, input) => registry.execute({ name, input, caller }, deps),
+    run: (caller, name, input, confirmToken) =>
+      registry.execute({ name, input, caller, confirmToken }, deps),
     afterChange: async () => {
       ticks++;
     },
@@ -263,8 +265,8 @@ describe('discord schedules (/vintage schedule)', () => {
     const empty = await handleScheduleInteraction(slash('pip', 'list'), ports);
     expect(dataOf(empty).content).toBe(NO_SCHEDULES);
 
-    // Raider cannot create, edit, pause, or resume.
-    for (const sub of ['create', 'edit', 'pause', 'resume']) {
+    // Raider cannot create, edit, pause, resume, or delete.
+    for (const sub of ['create', 'edit', 'pause', 'resume', 'delete']) {
       const denied = await handleScheduleInteraction(
         slash('aeryn', sub, sub === 'create' ? {} : { schedule: 's1' }),
         ports,
@@ -409,5 +411,55 @@ describe('discord schedules (/vintage schedule)', () => {
     expect(dataOf(resumed).content).toBe('Resumed **MC Night**. Its next raids post shortly.');
     expect(deps.raids.schedules.get(existing.id)?.active).toBe(true);
     expect(ticks).toBe(beforeTicks + 1);
+  });
+
+  it('deletes a schedule by Discord ask/confirm, cancelling its upcoming raids', async () => {
+    const existing = await deps.raids.insertSchedule({
+      guildId: GUILD,
+      name: 'MC Night',
+      instance: 'Molten Core',
+      kind: 'raid',
+      access: 'guild',
+      size: 40,
+      recurrence: { weekdays: ['mon'], time: '20:00', timeZone: 'America/New_York' },
+      durationMinutes: 180,
+      timings: { leadDays: 7, reminderHours: [72, 30], digestHours: 24, lockHours: 2 },
+      roleTargets: null,
+      lootMethodId: null,
+      notes: null,
+      active: true,
+      configVersion: 1,
+    });
+    const { created } = (
+      await ports.run(makeCaller('leader'), 'schedule-materialize', { scheduleId: existing.id })
+    ).data as { created: RaidEvent[] };
+    expect(created.length).toBeGreaterThanOrEqual(1);
+
+    const asked = await handleScheduleInteraction(
+      slash('rook', 'delete', { schedule: existing.id }),
+      ports,
+    );
+    expect(dataOf(asked).content).toContain(
+      `${created.length} upcoming raid${created.length === 1 ? '' : 's'} will be cancelled`,
+    );
+
+    const confirmed = await handleScheduleInteraction(
+      click('rook', `${SCHED_FORM_IDS.deleteConfirm}:${existing.id}`, dataOf(asked)),
+      ports,
+    );
+    expect(dataOf(confirmed).content).toBe('Deleted **MC Night**.');
+    expect(deps.raids.schedules.has(existing.id)).toBe(false);
+    for (const event of created) {
+      expect(deps.raids.events.get(event.id)?.status).toBe('cancelled');
+    }
+    expect(ticks).toBe(1);
+  });
+
+  it("says a deleted schedule's gone, and keeping it on a not-found target", async () => {
+    const stranger = await handleScheduleInteraction(
+      slash('rook', 'delete', { schedule: 'missing' }),
+      ports,
+    );
+    expect(dataOf(stranger).content).toBe(NOT_FOUND);
   });
 });

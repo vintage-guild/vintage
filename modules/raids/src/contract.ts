@@ -594,6 +594,7 @@ export type AbsenceCoverage = 'away' | { type: 'late'; lateMinutes: LateMinutes 
 export const RAIDS_COMMANDS = [
   'schedule-create',
   'schedule-update',
+  'schedule-delete',
   'schedule-list',
   'schedule-materialize',
   'raid-create',

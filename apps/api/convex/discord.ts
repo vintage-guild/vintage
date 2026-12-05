@@ -225,7 +225,8 @@ export const interaction = internalMutation({
       discordGuildId,
       guildId: GUILD_ID,
       memberByDiscordId,
-      run: (caller: Caller, name: string, input: unknown) => runCommandAs(ctx, caller, name, input),
+      run: (caller: Caller, name: string, input: unknown, confirmToken?: string) =>
+        runCommandAs(ctx, caller, name, input, confirmToken),
       afterChange: () => coordinatorScheduler(ctx).runTickNow(GUILD_ID),
       now: () => Date.now(),
     };

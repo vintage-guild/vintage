@@ -15,6 +15,9 @@
 //   /vintage schedule pause <id>     → schedule-update({ scheduleId, active: false })
 //   /vintage schedule resume <id>    → schedule-update({ scheduleId, active: true }),
 //                                      schedule-materialize({ scheduleId }), afterChange()
+//   /vintage schedule delete <id>    → schedule-delete's preview (upcoming raids that will be
+//                                      cancelled), then a Yes, delete it / Keep it confirm,
+//                                      like the Manage button's Cancel event
 import {
   actionRow,
   autocompleteResult,
@@ -98,6 +101,7 @@ export const SCHED_FORM_IDS = {
   hours: `${SCHED_FORM_PREFIX}:hours`,
   save: `${SCHED_FORM_PREFIX}:save`,
   cancel: `${SCHED_FORM_PREFIX}:cancel`,
+  deleteConfirm: `${SCHED_FORM_PREFIX}:delconfirm`,
 } as const;
 
 export const NEEDS_LEADER_SCHEDULE =
@@ -661,7 +665,7 @@ function findSchedule(list: readonly ScheduleListItem[], query: string): Schedul
   );
 }
 
-const NOT_FOUND =
+export const NOT_FOUND =
   'I couldn’t find that schedule. Pick one from the suggestions, or run `/vintage schedule list`.';
 
 async function listSchedules(ports: SchedulePorts, caller: Caller): Promise<InteractionResponse> {
@@ -728,6 +732,55 @@ function diffSchedulePatch(
 
 const done = (content: string) =>
   updateMessage({ content, embeds: [], components: [], allowed_mentions: { parse: [] } });
+
+/** Delete, step one: schedule-delete's preview (upcoming raids it would cancel), with a confirm. */
+async function deleteAsk(
+  ports: SchedulePorts,
+  caller: Caller,
+  schedule: Schedule,
+): Promise<InteractionResponse> {
+  const preview = await ports.run(caller, 'schedule-delete', { scheduleId: schedule.id });
+  if (!preview.success) return ephemeral(failureText(preview, NEEDS_LEADER_SCHEDULE));
+  const raids = (preview.data as { preview?: { raids?: number } } | undefined)?.preview?.raids ?? 0;
+  const what =
+    raids === 0
+      ? 'It has no upcoming raids.'
+      : `${raids} upcoming raid${raids === 1 ? '' : 's'} will be cancelled; their signups stay for history.`;
+  return reply(
+    {
+      content: `Delete **${schedule.name}**? ${what} This can’t be undone.`,
+      components: [
+        actionRow(
+          button(
+            `${SCHED_FORM_IDS.deleteConfirm}:${schedule.id}`,
+            'Yes, delete it',
+            ButtonStyle.DANGER,
+          ),
+          button(SCHED_FORM_IDS.cancel, 'Keep it', ButtonStyle.SECONDARY),
+        ),
+      ],
+      allowed_mentions: { parse: [] },
+    },
+    { ephemeral: true },
+  );
+}
+
+/** Delete, step two: a fresh preview, confirmed at once (like Manage's Cancel event). */
+async function deleteConfirm(
+  ports: SchedulePorts,
+  caller: Caller,
+  scheduleId: string,
+): Promise<InteractionResponse> {
+  const input = { scheduleId };
+  const preview = await ports.run(caller, 'schedule-delete', input);
+  if (!preview.success) return done(failureText(preview, NEEDS_LEADER_SCHEDULE));
+  const token = (preview.data as { confirmToken?: string } | undefined)?.confirmToken;
+  const result = await ports.run(caller, 'schedule-delete', input, token);
+  if (!result.success) return done(failureText(result, NEEDS_LEADER_SCHEDULE));
+  const deleted = (result.data as { deleted: Schedule } | undefined)?.deleted;
+  await ports.afterChange();
+  return done(`Deleted **${deleted?.name ?? 'the schedule'}**.`);
+}
 
 async function saveSchedule(
   ports: SchedulePorts,
@@ -818,6 +871,11 @@ async function handleSlash(
   }
   if (sub === 'pause') return setScheduleActive(ports, caller, query, false);
   if (sub === 'resume') return setScheduleActive(ports, caller, query, true);
+  if (sub === 'delete') {
+    const target = findSchedule(await allSchedules(ports, caller), query);
+    if (!target) return ephemeral(NOT_FOUND);
+    return deleteAsk(ports, caller, target);
+  }
   return null;
 }
 
@@ -850,6 +908,9 @@ async function handleScheduleClick(
   earlier: ScheduleDraft | null,
 ): Promise<InteractionResponse | null> {
   if (id === SCHED_FORM_IDS.cancel) return done(SCHEDULE_CANCELLED);
+  if (id.startsWith(`${SCHED_FORM_IDS.deleteConfirm}:`)) {
+    return deleteConfirm(ports, caller, id.slice(`${SCHED_FORM_IDS.deleteConfirm}:`.length));
+  }
   if (!earlier) return done(EXPIRED);
   if (id === SCHED_FORM_IDS.next || id === SCHED_FORM_IDS.editKind) {
     return scheduleKindForm(earlier);
@@ -901,7 +962,7 @@ export async function handleScheduleInteraction(
     : handleComponentOrModal(interaction, ports, who.caller, user);
 }
 
-/** Autocomplete for `/vintage schedule edit|pause|resume` (`schedule:`). */
+/** Autocomplete for `/vintage schedule edit|pause|resume|delete` (`schedule:`). */
 export async function handleScheduleAutocomplete(
   interaction: Interaction,
   ports: ScheduleAutocompletePorts,

@@ -13,7 +13,7 @@ import { buttonLabels, messageText } from '@vintage/coordinator/testing';
 import { type Interaction, InteractionType, ScheduledEventStatus } from '@vintage/discord-kit';
 import type { Caller } from '@vintage/guild-kit';
 import type { Progress } from '@vintage/progress/contract';
-import type { ExportCheck, RaidEvent, Signup } from '@vintage/raids/contract';
+import type { ExportCheck, RaidEvent, Schedule, Signup } from '@vintage/raids/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   createHost,
@@ -1921,7 +1921,7 @@ describe('JTBD: raid night', () => {
     expect(rows.filter((s) => s.roster === 'rostered')).toHaveLength(3);
   });
 
-  it('J73 · two raid nights from Discord: create, list, pause one while the other stays active', async () => {
+  it('J73 · two raid nights from Discord: create, list, pause one, delete the other for good', async () => {
     await g.host.configureCoordinator();
     const createViaForm = async (name: string, where: string, day: string) => {
       const opened = await g.host.scheduleUi.slash(g.rook.discordId!, 'create');
@@ -1985,6 +1985,35 @@ describe('JTBD: raid night', () => {
     g.host.clock.advance(7 * DAY);
     const nextWeek = await g.host.ok<{ created: RaidEvent[] }>(g.rook, 'schedule-materialize', {});
     expect(nextWeek.created.map((e) => e.name)).toEqual(['Monday MC']);
+
+    // Delete Monday MC for good: the ask previews the raid it will cancel, confirm removes the
+    // schedule, and it's gone from the list; materializing again makes nothing for it.
+    const schedules = await g.host.ok<Schedule[]>(g.rook, 'schedule-list', {
+      includeInactive: true,
+    });
+    const mondayMC = schedules.find((s) => s.name === 'Monday MC')!;
+    const asked = (await g.host.scheduleUi.slash(g.rook.discordId!, 'delete', {
+      schedule: mondayMC.id,
+    })) as { data: { content?: string } };
+    expect(asked.data.content).toContain('Delete **Monday MC**?');
+    expect(asked.data.content).toContain('2 upcoming raids will be cancelled');
+    const confirmed = (await g.host.scheduleUi.form(g.rook.discordId!, {
+      type: 3,
+      message: { id: 'p1', embeds: [] },
+      data: { custom_id: `schedform:delconfirm:${mondayMC.id}`, component_type: 2 },
+    })) as { data: { content?: string } };
+    expect(confirmed.data.content).toBe('Deleted **Monday MC**.');
+
+    const afterDelete = await g.host.ok<Schedule[]>(g.rook, 'schedule-list', {
+      includeInactive: true,
+    });
+    expect(afterDelete.some((s) => s.name === 'Monday MC')).toBe(false);
+    const afterMaterialize = await g.host.ok<{ created: RaidEvent[] }>(
+      g.rook,
+      'schedule-materialize',
+      {},
+    );
+    expect(afterMaterialize.created).toEqual([]);
   });
 
   it('J74 · sign up on the site from the Discord post short link', async () => {

@@ -48,7 +48,7 @@ const ALL_TOPICS: readonly HelpTopic[] = [
   {
     key: 'schedules',
     title: 'Schedules',
-    summary: 'Recurring raid nights: create, list, edit, pause, and resume from Discord.',
+    summary: 'Recurring raid nights: create, list, edit, pause, resume, and delete from Discord.',
     group: 'schedule',
     runs: {
       'schedule create': 'schedule-create',
@@ -56,6 +56,7 @@ const ALL_TOPICS: readonly HelpTopic[] = [
       'schedule edit': 'schedule-update',
       'schedule pause': 'schedule-update',
       'schedule resume': 'schedule-update',
+      'schedule delete': 'schedule-delete',
     },
     examples: [
       '/vintage schedule create',
@@ -63,6 +64,7 @@ const ALL_TOPICS: readonly HelpTopic[] = [
       '/vintage schedule edit schedule:sched-1',
       '/vintage schedule pause schedule:sched-1',
       '/vintage schedule resume schedule:sched-1',
+      '/vintage schedule delete schedule:sched-1',
     ],
     sitePath: '/officers/events',
   },

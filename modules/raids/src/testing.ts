@@ -94,6 +94,10 @@ export function createMemoryRaidsStore(): RaidsStore & {
       schedules.set(scheduleId, updated);
       return updated;
     },
+    async deleteSchedule(guildId, scheduleId) {
+      must(inGuild(schedules.get(scheduleId), guildId), 'schedule');
+      schedules.delete(scheduleId);
+    },
 
     async listEvents(guildId, filter = {}) {
       return [...events.values()]

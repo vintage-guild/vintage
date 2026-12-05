@@ -57,8 +57,13 @@ export const DEFAULT_VOTE_HOURS = 24;
 const HOUR = 60 * 60 * 1000;
 
 export interface EventPorts extends MemberPorts {
-  /** Runs a command through the registry as this caller. */
-  run(caller: Caller, name: string, input: unknown): Promise<CommandResult<unknown>>;
+  /** Runs a command through the registry as this caller (with a confirm token for schedule-delete). */
+  run(
+    caller: Caller,
+    name: string,
+    input: unknown,
+    confirmToken?: string,
+  ): Promise<CommandResult<unknown>>;
   /** A raid was made: start a coordinator tick so its signup card goes up now. */
   afterChange(): Promise<void>;
   now(): number;

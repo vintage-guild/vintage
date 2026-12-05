@@ -5792,6 +5792,26 @@
       }
     },
     {
+      "name": "schedule-delete",
+      "description": "Delete a recurring schedule. Shows a preview first; confirm to delete. Cancels its upcoming open or locked raids (signups stay for history); past raids and their records are untouched, and schedule-materialize stops creating new ones. Use schedule-update with active: false or an endDate instead to stop it without losing the schedule.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "scheduleId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "scheduleId"
+        ]
+      }
+    },
+    {
       "name": "schedule-list",
       "description": "List raid schedules (active ones unless includeInactive), each with its nextStartsAt occurrence.",
       "tier": "member",

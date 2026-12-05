@@ -142,6 +142,8 @@ site, **so I can** keep the calendar true without commands (the quarters' Calend
 - [ ] Rook adds a one-off raid; a raider answers it; Rook moves it an hour later and the answer
   comes along.
 - [ ] Rook pauses the schedule: creating raids now makes none. Resumed, its next nights appear.
+- [ ] Rook deletes a schedule for good: a confirm names how many upcoming raids it will cancel;
+  past raids and the other schedule are untouched.
 - [ ] Once a raid has started, Rook marks it done; it moves under Earlier.
 - [ ] Cancel previews first ("N people have signed up"), then cancels (J08).
 - [ ] With `serverEvents` on (test server first; the bot needs Create Events, SETUP.md), each
@@ -554,10 +556,13 @@ re-seat before approval and never unseat anyone after approval.
 
 ### J73 · Two raid nights from Discord
 **When** the guild runs recurring raids on separate nights, **I (leader) want** to create, list,
-edit, pause, and resume schedules right from Discord.
+edit, pause, resume, and delete schedules right from Discord.
 - [x] `/vintage schedule create` creates each schedule via the 2-stage modal + preview form and
   posts this week's raids right away; `/vintage schedule list` shows both with their next raid;
   pausing one stops new raids for it while leaving the other active.
+- [x] `/vintage schedule delete` previews how many upcoming raids it would cancel, then a Yes,
+  delete it / Keep it confirm removes the schedule for good; materializing again makes nothing
+  for it, and the other schedule is untouched.
 
 ### J74 · Sign up on the site from the Discord post
 **When** I see a raid in Discord and prefer answering on the site, **I (raider) want** a short link

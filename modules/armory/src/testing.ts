@@ -1,6 +1,7 @@
 import type {
   ArmoryLink,
   BattleNetLink,
+  BattleNetPending,
   ProfessionCatalog,
   RecipeDetail,
   RosterEntry,
@@ -167,14 +168,33 @@ export function createMemoryCatalogStore(): CatalogStore & {
 /** In-memory BattleNetStore for tests. One row per member, like the component. */
 export function createMemoryBattleNetStore(): BattleNetStore & {
   links: Map<string, BattleNetLink>;
+  pending: Map<string, BattleNetPending>;
 } {
   const links = new Map<string, BattleNetLink>();
+  const pending = new Map<string, BattleNetPending>();
   let seq = 0;
   const key = (guildId: string, memberId: string) => `${guildId}:${memberId}`;
   return {
     links,
+    pending,
     async getLink(guildId, memberId) {
       return links.get(key(guildId, memberId)) ?? null;
+    },
+    async listLinksByAccount(guildId, bnetAccountId) {
+      return [...links.values()].filter(
+        (l) => l.guildId === guildId && l.bnetAccountId === bnetAccountId,
+      );
+    },
+    async holdPending(input, now) {
+      for (const [k, p] of pending) {
+        if (p.guildId === input.guildId && p.expiresAt <= now) pending.delete(k);
+      }
+      pending.set(key(input.guildId, input.claimId), { ...input, id: `pending_${++seq}` });
+    },
+    async takePending(guildId, claimId) {
+      const held = pending.get(key(guildId, claimId)) ?? null;
+      pending.delete(key(guildId, claimId));
+      return held;
     },
     async putLink(input) {
       const existing = links.get(key(input.guildId, input.memberId));

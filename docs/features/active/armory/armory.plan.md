@@ -43,8 +43,12 @@ the guild sees its level, item level, and gear.
 5. `armory-battlenet-connect-start` hands back Battle.net's own sign-in link (`wow.profile`
    scope, a signed, 10-minute `state`). The member leaves the site, signs in at Blizzard, and
    Blizzard redirects to `apps/api`'s `/armory/battlenet/callback`, which exchanges the code,
-   reads `/profile/user/wow`, and records every Forever character on the account through the
-   system-only `armory-battlenet-record`. One sign-in per member; a later one replaces it outright
+   reads `/profile/user/wow`, and holds every Forever character on the account under a random,
+   single-use claim id (`armory-battlenet-hold`, 10 minutes). It redirects to
+   `/characters?bnet=<claimId>`, and the signed-in page claims it (`armory-battlenet-claim`),
+   which saves it only for the member who started the sign-in (#454). One Battle.net account
+   verifies one member: an account already on another member is refused until an officer
+   releases it (`armory-battlenet-release`). One sign-in per member; a later one replaces it outright
    (Blizzard gives no refresh token, so a new alt only shows up once the member signs in again).
    The callback also reads each character's class and talent spec (`readBattleNetDetails`).
 6. `armory-battlenet-get` answers each confirmed character matched server-side: registered
@@ -93,5 +97,6 @@ client's redirect URI; without it, connecting answers that sign-in isn't configu
 | 2026-12-05 | Class and talent spec are read in the OAuth callback and stored on the sign-in, not at add time, so `armory-battlenet-add` stays a mutation with no Blizzard call. |
 | 2026-12-05 | Adding by hand stays, folded under "Add one by hand", rather than going away: members who won't connect Battle.net, a Blizzard outage, and a new alt before signing in again still need it. Hand-added characters show Unverified until a sign-in confirms them. |
 | 2026-12-05 | Adding from Battle.net takes no class from the member: Blizzard's or nothing. A character Blizzard can't say the class of (its armory starts at about level 10) waits, or is added by hand; a raid guild doesn't need level 1s added from Battle.net. |
+| 2026-12-05 | The OAuth callback holds a sign-in for the member who started it to claim from the signed-in site, instead of recording it (#454): OAuth wants `state` bound to the user's session (RFC 6749 §10.12), and the site's session is a bearer token the callback can't see. Claims are single-use and expire in 10 minutes; one Battle.net account verifies one member, refused rather than moved when taken. |
 | 2026-12-05 | The talents' spec only seeds the registered (raid) spec; members often play an off-spec outside raids, so armory fetches never change it. |
 | 2026-11-30 | `verified` is computed at read time against `BattleNetLink`, not stored on `ArmoryLink`, matching "owners come from identity at read time": connecting or disconnecting Battle.net needs no backfill. |

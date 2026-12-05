@@ -254,22 +254,24 @@ export function createFixtureHost(
           .filter((a) => !taken.has(`${a.name} ${a.surname}`))
           .map((a) => ({ ...a, slug: `${a.name}-${a.surname}`.toLowerCase() }));
         const characters = [...registered, ...alts];
+        // Like the real callback: hold it, and come back with a claim id for the page to claim.
+        const claimId = crypto.randomUUID();
         await registry.execute(
           {
-            name: 'armory-battlenet-record',
+            name: 'armory-battlenet-hold',
             input: {
               memberId,
-              result: {
-                status: 'linked',
-                bnetAccountId: 50000000 + memberId.length,
-                characters,
-              },
+              claimId,
+              // One fake account per member (one Battle.net account verifies one member).
+              bnetAccountId:
+                50000000 + [...memberId].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 1e7, 7),
+              characters,
             },
             caller: system,
           },
           deps,
         );
-        return { ok: true, url: '/characters?bnet=ok' };
+        return { ok: true, url: `/characters?bnet=${claimId}` };
       },
     },
     armoryCharacters: {

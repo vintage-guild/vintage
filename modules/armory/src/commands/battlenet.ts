@@ -1,11 +1,18 @@
 // Battle.net sign-in (#353 follow-up): a member proves which Forever characters are theirs
 // instead of just claiming a surname. `armory-battlenet-connect-start` hands back Battle.net's
 // own sign-in link; the member leaves the site, signs in, and Blizzard redirects to apps/api's
-// OAuth callback, which records the result here. No command ever talks to Blizzard directly.
+// OAuth callback, which holds the result (`armory-battlenet-hold`) until the member who started
+// the sign-in claims it from the signed-in site (`armory-battlenet-claim`, #454). No command
+// ever talks to Blizzard directly.
 import { type Caller, error, success } from '@vintage/guild-kit';
 import { roleSchema } from '@vintage/wow-data';
 import { z } from 'zod';
-import type { BattleNetCharacter, BattleNetCharacterView, BattleNetLink } from '../contract';
+import {
+  type BattleNetCharacter,
+  type BattleNetCharacterView,
+  type BattleNetLink,
+  BNET_CLAIM_TTL_MS,
+} from '../contract';
 import { classFromArmory, matchBattleNetCharacters, specFromArmory } from '../domain/battlenet';
 import { type ArmoryDeps, command } from '../store';
 import { saveArmoryLink } from './link';
@@ -276,22 +283,58 @@ const battleNetCharacterSchema = z.object({
   activeSpec: z.string().max(48).nullable().optional(),
 });
 
+const accountTaken = () =>
+  error('ARMORY_BNET_ACCOUNT_TAKEN', 'This Battle.net account is connected to another member', {
+    suggestion:
+      'One Battle.net account verifies one member: ask an officer to release it from the other member (armory-battlenet-release), then connect again',
+    retryable: false,
+  });
+
+/**
+ * Save a member's sign-in, replacing theirs. One Battle.net account per member: one already on
+ * someone else is refused (never moved), so a shared or second account can't verify two people.
+ */
+async function saveSignIn(
+  deps: ArmoryDeps,
+  guildId: string,
+  memberId: string,
+  found: { bnetAccountId: number; characters: BattleNetCharacter[] },
+  linkedAt: number,
+) {
+  const holders = await deps.armoryBattleNet.listLinksByAccount(guildId, found.bnetAccountId);
+  if (holders.some((h) => h.memberId !== memberId)) return accountTaken();
+  const link = await deps.armoryBattleNet.putLink({
+    guildId,
+    memberId,
+    bnetAccountId: found.bnetAccountId,
+    characters: found.characters,
+    linkedAt,
+  });
+  return success(
+    { recorded: true, link },
+    { reasoning: `${found.characters.length} character(s) confirmed` },
+  );
+}
+
+const foundSchema = {
+  bnetAccountId: z.number().int(),
+  characters: z.array(battleNetCharacterSchema).max(200),
+};
+
 export const armoryBattleNetRecord = command({
   name: 'armory-battlenet-record',
   description:
-    'Record what one Battle.net sign-in found for a member. Run by the OAuth callback. linked ' +
-    'replaces the member’s whole character list; error leaves any existing sign-in alone.',
+    'Record a member’s Battle.net sign-in directly (system only: seeding and repair; the OAuth ' +
+    'callback holds its result for the member to claim instead). linked replaces the member’s ' +
+    'whole character list, unless the account is already another member’s; error leaves any ' +
+    'existing sign-in alone.',
   tier: 'officer',
   systemOnly: true,
   mutation: true,
   input: z.object({
     memberId: z.string().min(1),
     result: z.discriminatedUnion('status', [
-      z.object({
-        status: z.literal('linked'),
-        bnetAccountId: z.number().int(),
-        characters: z.array(battleNetCharacterSchema).max(200),
-      }),
+      z.object({ status: z.literal('linked'), ...foundSchema }),
       z.object({ status: z.literal('error'), error: z.string().max(300) }),
     ]),
   }),
@@ -299,16 +342,100 @@ export const armoryBattleNetRecord = command({
     if (result.status === 'error') {
       return success({ recorded: false }, { reasoning: result.error });
     }
-    const link = await deps.armoryBattleNet.putLink({
-      guildId,
-      memberId,
-      bnetAccountId: result.bnetAccountId,
-      characters: result.characters,
-      linkedAt: now(),
-    });
-    return success(
-      { recorded: true, link },
-      { reasoning: `${result.characters.length} character(s) confirmed` },
+    return saveSignIn(deps, guildId, memberId, result, now());
+  },
+});
+
+/** A claim id: random, URL-safe, and only ever in the redirect back to the site. */
+const claimIdSchema = z
+  .string()
+  .min(16)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/);
+
+export const armoryBattleNetHold = command({
+  name: 'armory-battlenet-hold',
+  description:
+    'Hold what one Battle.net sign-in found until the member who started it claims it from the ' +
+    'signed-in site (armory-battlenet-claim), for 10 minutes. Run by the OAuth callback, which ' +
+    'can’t see who is signed in, so it never records a sign-in itself (#454).',
+  tier: 'officer',
+  systemOnly: true,
+  mutation: true,
+  input: z.object({ memberId: z.string().min(1), claimId: claimIdSchema, ...foundSchema }),
+  handler: async ({ memberId, claimId, bnetAccountId, characters }, { guildId, deps, now }) => {
+    const at = now();
+    const expiresAt = at + BNET_CLAIM_TTL_MS;
+    await deps.armoryBattleNet.holdPending(
+      { guildId, memberId, claimId, bnetAccountId, characters, expiresAt },
+      at,
     );
+    return success(
+      { held: true, expiresAt },
+      { reasoning: `${characters.length} character(s) held for the member to claim` },
+    );
+  },
+});
+
+const claimGone = () =>
+  error('ARMORY_BNET_CLAIM_EXPIRED', 'That Battle.net sign-in expired or was already used', {
+    suggestion: 'Connect Battle.net again (armory-battlenet-connect-start)',
+    retryable: false,
+  });
+
+export const armoryBattleNetClaim = command({
+  name: 'armory-battlenet-claim',
+  description:
+    'Finish a Battle.net sign-in: the site calls this with the claim id Blizzard’s redirect ' +
+    'brought back. Only the member who started the sign-in can claim it, once, within 10 ' +
+    'minutes; anyone else’s claim throws it away, so a connect link someone sends you can’t ' +
+    'put your characters on their sign-in.',
+  tier: 'member',
+  mutation: true,
+  input: z.object({ claimId: claimIdSchema }),
+  handler: async ({ claimId }, { caller, guildId, deps, now }) => {
+    if (!caller.memberId) return noMember();
+    const held = await deps.armoryBattleNet.takePending(guildId, claimId);
+    if (!held || held.expiresAt <= now()) return claimGone();
+    if (held.memberId !== caller.memberId) {
+      return error(
+        'ARMORY_BNET_CLAIM_NOT_YOURS',
+        'That Battle.net sign-in was started from someone else’s link, so nothing was saved',
+        {
+          suggestion:
+            'Connect Battle.net from your own characters page; never use a sign-in link someone sends you',
+          retryable: false,
+        },
+      );
+    }
+    return saveSignIn(deps, guildId, caller.memberId, held, now());
+  },
+});
+
+export const armoryBattleNetRelease = command({
+  name: 'armory-battlenet-release',
+  description:
+    'Forget another member’s Battle.net sign-in (officer), so its account can verify someone ' +
+    'else: one Battle.net account verifies one member. Their characters stay registered and ' +
+    'linked; they just stop showing as verified.',
+  tier: 'officer',
+  destructive: true,
+  input: z.object({ memberId: z.string().min(1) }),
+  handler: async ({ memberId }, { guildId, deps, dryRun }) => {
+    const link = await deps.armoryBattleNet.getLink(guildId, memberId);
+    if (!link) {
+      return error('ARMORY_BNET_NOT_LINKED', 'That member has no Battle.net sign-in', {
+        suggestion: 'Check the member id',
+        retryable: false,
+      });
+    }
+    if (dryRun) {
+      return success(
+        { willForget: { memberId, characters: link.characters.length } },
+        { reasoning: 'Forgets the member’s Battle.net sign-in' },
+      );
+    }
+    await deps.armoryBattleNet.deleteLink(guildId, memberId);
+    return success({ released: { memberId } });
   },
 });

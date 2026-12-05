@@ -3,6 +3,7 @@ import type { Role, WowClass } from '@vintage/wow-data';
 import type {
   ArmoryLink,
   BattleNetLink,
+  BattleNetPending,
   ProfessionCatalog,
   RecipeDetail,
   RecipeItem,
@@ -98,9 +99,15 @@ export interface ArmoryEffects {
  */
 export interface BattleNetStore {
   getLink(guildId: string, memberId: string): Promise<BattleNetLink | null>;
+  /** Every sign-in with this Battle.net account (one, normally; more only in older data). */
+  listLinksByAccount(guildId: string, bnetAccountId: number): Promise<BattleNetLink[]>;
   /** Inserts or replaces the member's one row. */
   putLink(link: Omit<BattleNetLink, 'id'>): Promise<BattleNetLink>;
   deleteLink(guildId: string, memberId: string): Promise<void>;
+  /** Holds a sign-in for its claim, dropping the guild's expired ones as it goes. */
+  holdPending(pending: Omit<BattleNetPending, 'id'>, now: number): Promise<void>;
+  /** Removes and answers the held sign-in (single-use), or null. Expired ones are answered too. */
+  takePending(guildId: string, claimId: string): Promise<BattleNetPending | null>;
 }
 
 /**

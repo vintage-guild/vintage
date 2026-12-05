@@ -3,7 +3,7 @@
 import { v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
-import { battleNetLinkFields } from './schema';
+import { battleNetLinkFields, battleNetPendingFields } from './schema';
 
 const toLink = (doc: Doc<'battleNetLinks'>) => {
   const { _id, _creationTime, ...rest } = doc;
@@ -18,6 +18,49 @@ export const get = query({
       .withIndex('by_guild_member', (q) => q.eq('guildId', guildId).eq('memberId', memberId))
       .first();
     return doc && toLink(doc);
+  },
+});
+
+export const byAccount = query({
+  args: { guildId: v.string(), bnetAccountId: v.number() },
+  handler: async (ctx, { guildId, bnetAccountId }) => {
+    const docs = await ctx.db
+      .query('battleNetLinks')
+      .withIndex('by_guild_account', (q) =>
+        q.eq('guildId', guildId).eq('bnetAccountId', bnetAccountId),
+      )
+      .take(10);
+    return docs.map(toLink);
+  },
+});
+
+/** Expired holds dropped per hold: plenty for a guild, and bounds the write. */
+const EXPIRED_SWEEP = 25;
+
+export const hold = mutation({
+  args: { pending: v.object(battleNetPendingFields), now: v.number() },
+  handler: async (ctx, { pending, now }) => {
+    const expired = await ctx.db
+      .query('battleNetPending')
+      .withIndex('by_guild_expires', (q) => q.eq('guildId', pending.guildId).lte('expiresAt', now))
+      .take(EXPIRED_SWEEP);
+    for (const doc of expired) await ctx.db.delete(doc._id);
+    await ctx.db.insert('battleNetPending', pending);
+  },
+});
+
+/** Single-use: removes the held sign-in and answers it, or null. */
+export const take = mutation({
+  args: { guildId: v.string(), claimId: v.string() },
+  handler: async (ctx, { guildId, claimId }) => {
+    const doc = await ctx.db
+      .query('battleNetPending')
+      .withIndex('by_guild_claim', (q) => q.eq('guildId', guildId).eq('claimId', claimId))
+      .first();
+    if (!doc) return null;
+    await ctx.db.delete(doc._id);
+    const { _id, _creationTime, ...rest } = doc;
+    return { id: _id as string, ...rest };
   },
 });
 

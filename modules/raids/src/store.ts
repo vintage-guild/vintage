@@ -121,8 +121,16 @@ export interface RaidsEventSink {
  * this; raids never touches loot's tables (PLAN §4.3, §5.1).
  */
 export interface RaidsLoot {
-  /** Replaces every drop recorded for a raid. */
-  replaceDrops(guildId: string, eventId: string, drops: LootDropInput[]): Promise<unknown>;
+  /**
+   * Replaces the drops recorded for a raid, or for one sub-raid of a split raid (#430), keeping
+   * the other sub-raids' drops. null is an unsplit raid.
+   */
+  replaceDrops(
+    guildId: string,
+    eventId: string,
+    drops: LootDropInput[],
+    subRaid: number | null,
+  ): Promise<unknown>;
 }
 
 /**

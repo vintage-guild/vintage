@@ -423,6 +423,29 @@ parity('lootStore', createMemoryLootStore, lootStore, (setup) => {
       // Replacing drops in GUILD_B must not clear GUILD_A's drops.
       await s.replaceDrops(GUILD_B, 'ev1', []);
       expect(await s.listDrops(GUILD_A, 'ev1')).toHaveLength(1);
+      expect((await s.listDrops(GUILD_A, 'ev1'))[0]?.subRaid).toBeNull();
+
+      // A split raid (#430): each sub-raid's drops are replaced on their own, apart from the
+      // unsplit drops.
+      const split = (itemId: number, at: number) => ({
+        itemId,
+        itemName: null,
+        looter: 'Bramble',
+        characterId: null,
+        memberId: null,
+        count: 1,
+        source: null,
+        at,
+        lootMethodId: null,
+        recordedAt: 3000,
+      });
+      await s.replaceDrops(GUILD_A, 'ev2', [split(1, 10)], 1);
+      await s.replaceDrops(GUILD_A, 'ev2', [split(2, 20)], 2);
+      await s.replaceDrops(GUILD_A, 'ev2', [split(3, 30)], 1);
+      expect((await s.listDrops(GUILD_A, 'ev2')).map((d) => [d.itemId, d.subRaid])).toEqual([
+        [2, 2],
+        [3, 1],
+      ]);
 
       await s.upsertMethodConfig({
         guildId: GUILD_A,

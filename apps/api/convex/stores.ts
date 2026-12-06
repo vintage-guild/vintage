@@ -287,8 +287,8 @@ const loot = components.loot;
 export function lootStore(ctx: Ctx): LootStore {
   return {
     listDrops: (guildId, eventId) => ctx.runQuery(loot.drops.list, { guildId, eventId }),
-    replaceDrops: (guildId, eventId, drops) =>
-      writable(ctx).runMutation(loot.drops.replace, { guildId, eventId, drops }),
+    replaceDrops: (guildId, eventId, drops, subRaid = null) =>
+      writable(ctx).runMutation(loot.drops.replace, { guildId, eventId, subRaid, drops }),
     getMethodConfig: (guildId, methodId) => ctx.runQuery(loot.configs.get, { guildId, methodId }),
     listMethodConfigs: (guildId) => ctx.runQuery(loot.configs.list, { guildId }),
     upsertMethodConfig: (record) => writable(ctx).runMutation(loot.configs.upsert, record),

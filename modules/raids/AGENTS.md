@@ -268,10 +268,9 @@ directly. Maturity: **core**.
   `raid-export-check`/`raid-export-record` take an optional `subRaid`, `putRecord` (store and
   `testing.ts`) scopes records and attendance by `(guildId, eventId, subRaid ?? null)` so
   recording one sub-raid never replaces another's, and the raid only completes once every
-  sub-raid is recorded (`othersRecorded` in `commands/export.ts`). **Known gap:** loot has no
-  sub-raid dimension of its own — recording a second sub-raid's export still replaces the whole
-  event's drops, same as it always has for one raid; follow-up issue needed (`area:loot`) before
-  split raids see real use with loot-method tracking.
+  sub-raid is recorded (`othersRecorded` in `commands/export.ts`). Drops follow the same rule
+  (#430): `RaidsLoot.replaceDrops` takes the sub-raid, and the loot module replaces only that
+  sub-raid's drops (`subRaid` on its `drops` rows; none for an unsplit raid).
 - **Several raids in one night** ([raid-types](../../docs/features/active/raid-types/raid-types.plan.md)
   decisions 13–18): `raid-create`, `raid-update`, `schedule-create`, and `schedule-update` take
   `parts` (raid type and groups 1/2/4 each, at most `RAID_PARTS_MAX`) instead of `raidTypeId`;

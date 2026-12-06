@@ -31,5 +31,7 @@ methods, candidate ranking, awards, and history (#26). Pure method logic lives i
   `apps/api` adapts to this module's store. Raids never reads these tables, and loot never depends
   on raids (`apps/api` adapts raids + identity to `LootRaidReader`).
 - **`replaceDrops` replaces a raid's drops in one transaction**, so a re-recorded export never
-  doubles them. Drops are listed oldest first (`at`, then insertion order).
+  doubles them. For a split raid it replaces only the given sub-raid's drops (`subRaid`, #430);
+  rows without one are an unsplit raid's (`subRaid: null`). `listDrops` stays raid-wide. Drops
+  are listed oldest first (`at`, then insertion order).
 - **Times are UTC epoch ms**. Nullable fields use `null`, not `undefined`.

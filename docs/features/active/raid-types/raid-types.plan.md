@@ -59,7 +59,6 @@ event is made, not only on roster night.
 - [x] PR 3: split into sub-raids within one event; sub-raid leaders; board layout; roster post
 - [x] PR 4: per-sub-raid import strings and export recording (attendance, loot, kills); lands with or before PR 3
 - [ ] JTBD job and scenario once the board can convert (PR 2)
-- [x] Follow-up filed: [#430](https://github.com/vintage-guild/vintage/issues/430) — loot has no
-      sub-raid dimension of its own; recording a second sub-raid's export still replaces the
-      whole event's drops. Attendance and the raid record are correctly scoped per sub-raid
-      (decision #10); loot is not. Fix before split raids see real use with loot-method tracking.
+- [x] Loot per sub-raid ([#430](https://github.com/vintage-guild/vintage/issues/430)): drops
+      are scoped per sub-raid like attendance and the raid record (decision #10), so recording a
+      second sub-raid's export keeps the first one's drops.

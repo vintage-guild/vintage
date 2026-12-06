@@ -1098,6 +1098,18 @@ describe('raid-export-check / raid-export-record on a split raid (#418)', () => 
     expect(records.attendance.map((a) => a.name).sort()).toEqual(['Aeryn', 'Cade']);
   });
 
+  it('hands loot each sub-raid’s drops on their own, so recording one keeps the other’s (#430)', async () => {
+    const withLoot = (exporter: string, itemId: number): RaidExport => ({
+      ...subRaidExport(exporter, exporter),
+      loot: [{ itemId, looter: exporter, at: AT_START + 120 }],
+    });
+    await record({ exportString: encode(withLoot('Aeryn', 101)), eventId: raid.id, subRaid: 1 });
+    await record({ exportString: encode(withLoot('Cade', 202)), eventId: raid.id, subRaid: 2 });
+    expect(deps.raidLoot.drops.get(`${G}/${raid.id}/1`)?.map((d) => d.itemId)).toEqual([101]);
+    expect(deps.raidLoot.drops.get(`${G}/${raid.id}/2`)?.map((d) => d.itemId)).toEqual([202]);
+    expect(deps.raidLoot.drops.has(`${G}/${raid.id}`)).toBe(false);
+  });
+
   it('is for officers, and refuses a subRaid past the split', async () => {
     expect(
       await registry.execute(

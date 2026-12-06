@@ -329,13 +329,16 @@ export function createMemoryRaidsProgress(): RaidsProgress & {
   };
 }
 
-/** Keeps the drops raids hands to loot, by raid, so tests can read them back. */
+/**
+ * Keeps the drops raids hands to loot so tests can read them back, keyed `guild/event` for an
+ * unsplit raid and `guild/event/subRaid` for one sub-raid of a split raid (#430).
+ */
 export function createMemoryRaidsLoot(): RaidsLoot & { drops: Map<string, LootDropInput[]> } {
   const drops = new Map<string, LootDropInput[]>();
   return {
     drops,
-    async replaceDrops(guildId, eventId, list) {
-      drops.set(`${guildId}/${eventId}`, list);
+    async replaceDrops(guildId, eventId, list, subRaid) {
+      drops.set(`${guildId}/${eventId}${subRaid === null ? '' : `/${subRaid}`}`, list);
     },
   };
 }

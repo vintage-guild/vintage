@@ -361,9 +361,8 @@ export const raidExportRecord = command({
       },
       attendance.map((a) => ({ ...a, subRaid })),
     );
-    // Loot has no sub-raid dimension of its own (#418 follow-up): recording a second sub-raid's
-    // export still replaces the whole event's drops, same as it always has for one raid.
-    await deps.raidLoot.replaceDrops(guildId, event.id, drops);
+    // Like the record and attendance, a split raid's drops are replaced per sub-raid (#430).
+    await deps.raidLoot.replaceDrops(guildId, event.id, drops, subRaid);
     const ledger = await recordKills(kills, event, caller, deps);
     const attendees = attendeesOf(attendance);
     if (completes) {

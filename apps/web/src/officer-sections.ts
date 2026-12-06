@@ -77,3 +77,18 @@ export function tabFromUrl(search: string, section: OfficerSection): OfficerTabI
 export function officerTabHref(section: OfficerSection, tab: OfficerTabId): string {
   return tab === section.tabs[0] ? section.path : `${section.path}?tab=${tab}`;
 }
+
+/** A stable, shareable address for managing one event's roster and settings. */
+export function officerEventHref(eventId: string): string {
+  return `/officers/events/${encodeURIComponent(eventId)}`;
+}
+
+export function officerEventFromUrl(pathname: string): string | null {
+  const match = /^\/?officers\/events\/([^/?#]+)\/?$/.exec(pathname);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]!);
+  } catch {
+    return null;
+  }
+}

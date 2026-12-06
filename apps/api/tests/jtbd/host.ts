@@ -717,6 +717,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
       } as Interaction,
       {
         ...eventPorts,
+        siteUrl: SITE_URL,
         run: (caller, name, input, confirmToken) =>
           registry.execute({ name, input, caller, confirmToken }, deps),
       },
@@ -890,7 +891,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     },
   };
 
-  /** `/vintage schedule …` slash commands, form steps, and autocomplete. */
+  /** `/vintage schedule â€¦` slash commands, form steps, and autocomplete. */
   const scheduleUi = {
     slash: (discordId: string, sub: string, options: Record<string, string> = {}) =>
       handleScheduleInteraction(
@@ -975,7 +976,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
       ),
   };
 
-  /** A `/vintage character …` interaction from a member, as convex/discord.ts builds it. */
+  /** A `/vintage character â€¦` interaction from a member, as convex/discord.ts builds it. */
   const characterInteraction = (
     discordId: string,
     type: Interaction['type'],

@@ -146,15 +146,13 @@ export const interaction = internalMutation({
     });
     if (leads) return leads;
 
-    // The card's Manage button: move or cancel the event (raid leaders and officers).
+    // The card's Manage button links to the website's event workspace.
     const manage = await handleManageInteraction(incoming, {
       discordGuildId,
       guildId: GUILD_ID,
       memberByDiscordId,
-      run: (caller, name, input, confirmToken) =>
-        runCommandAs(ctx, caller, name, input, confirmToken),
-      afterChange: () => coordinatorScheduler(ctx).runTickNow(GUILD_ID),
-      now: () => Date.now(),
+      run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
+      siteUrl: process.env.VINTAGE_SITE_URL ?? null,
     });
     if (manage) return manage;
 

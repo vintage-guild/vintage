@@ -66,7 +66,7 @@ export class VintageRoutes extends RouterConfiguration {
       {
         // The router sets the parameter on the page; it reads the section from the address instead.
         path: 'officers/{sectionId?}',
-        title: 'Officersâ€™ quarters',
+        title: 'Officers’ quarters',
         element: page(() => import('./pages/officers')),
       },
     );

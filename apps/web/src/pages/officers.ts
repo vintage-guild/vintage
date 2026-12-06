@@ -179,7 +179,7 @@ interface CoordinatorStatus {
 
 /**
  * A `coordinator-log` row as the Bot tab's log reads it. A DM's target is a member id, so
- * `names` (member id â†’ display name) turns it into who got it.
+ * `names` (member id → display name) turns it into who got it.
  */
 export function coordinatorEntry(
   action: CoordinatorAction,
@@ -249,7 +249,7 @@ const template = html<Page>`
   <div class="page wide">
     <header class="head">
       <div class="title">
-        <span class="eyebrow">Officersâ€™ quarters</span>
+        <span class="eyebrow">Officers’ quarters</span>
         <h1>${(x) => x.section.label}</h1>
       </div>
       ${when(
@@ -280,7 +280,7 @@ const template = html<Page>`
         )}
         ${when(
           () => currentSession(),
-          html`<p class="lead">This room is for raid leaders and officers. Your rank doesnâ€™t open it; ask an officer if thatâ€™s wrong.</p>`,
+          html`<p class="lead">This room is for raid leaders and officers. Your rank doesn’t open it; ask an officer if that’s wrong.</p>`,
         )}
       `,
     )}
@@ -304,7 +304,7 @@ const template = html<Page>`
                 ?disabled="${(t) => !t.ready}"
                 title="${(t) => (t.ready ? '' : `Coming: ${t.hint}`)}"
                 @click="${(t, c) => (c.parent as Page).select(t.id)}"
-              >${(t) => t.label}${(t) => (t.ready ? '' : ' Â· soon')}</button>
+              >${(t) => t.label}${(t) => (t.ready ? '' : ' · soon')}</button>
             `,
           )}
         </nav>
@@ -527,13 +527,13 @@ const template = html<Page>`
  */
 export function siteReadError(what: string, error?: { code?: string; message?: string }): string {
   if (error?.code === 'COMMAND_NOT_FOUND') {
-    return `The guild server doesnâ€™t have the ${what} yet. It needs the latest deploy; until then the site shows the starter text.`;
+    return `The guild server doesn’t have the ${what} yet. It needs the latest deploy; until then the site shows the starter text.`;
   }
-  return `Couldnâ€™t read the ${what}: ${error?.message ?? 'the server didnâ€™t answer'}. Try again in a moment.`;
+  return `Couldn’t read the ${what}: ${error?.message ?? 'the server didn’t answer'}. Try again in a moment.`;
 }
 
 const raidOption = (e: RaidEvent) =>
-  `${formatWeekday(e.startsAt)} ${formatMonthDay(e.startsAt)} Â· ${e.name} (${e.size ?? 'open'})`;
+  `${formatWeekday(e.startsAt)} ${formatMonthDay(e.startsAt)} · ${e.name} (${e.size ?? 'open'})`;
 
 const styles = css`
   /* A working room, not a landing page: a modest title and tight sections, so a desk's form and
@@ -733,7 +733,7 @@ export class Page extends FASTElement {
   /** Random's side panel (#168): open or closed is kept for the browser tab. */
   @observable assistantOpen = readAssistantOpen();
   private onAssistantKey = (event: KeyboardEvent) => {
-    // The physical A key: on a Mac, Option+A types Ã¥, so event.key would miss it.
+    // The physical A key: on a Mac, Option+A types å, so event.key would miss it.
     // A held key repeats; one press toggles once.
     if (event.repeat) return;
     if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyA') {
@@ -886,7 +886,7 @@ export class Page extends FASTElement {
   @volatile
   get assistantContext(): AgentPanelContext {
     const label = TABS.find((t) => t.id === this.tab)?.label ?? 'Tonight';
-    const page = `Officersâ€™ quarters Â· ${label}`;
+    const page = `Officers’ quarters · ${label}`;
     const e = this.raids.find((r) => r.event.id === this.selectedId)?.event;
     return this.tab === 'tonight' && e
       ? { page, selection: { kind: 'raid', id: e.id, label: raidOption(e) } }
@@ -938,7 +938,7 @@ export class Page extends FASTElement {
     if (this.tab === 'coordinator') void this.loadCoordinator();
     if (this.tab === 'progress') void this.loadProgress();
     if (this.tab === 'roles') void this.loadRoster();
-    // An older `/officers?tab=â€¦` link: show the section's own address, so its header link is marked.
+    // An older `/officers?tab=…` link: show the section's own address, so its header link is marked.
     const href = this.eventUrlId && this.section.id === 'events' && this.tab === 'tonight'
       ? officerEventHref(this.eventUrlId)
       : officerTabHref(this.section, this.tab);
@@ -1019,7 +1019,7 @@ export class Page extends FASTElement {
       ]);
       if (read !== this.coordinatorRead) return;
       if (!status.success || !status.data) {
-        this.coordinatorError = `Couldnâ€™t ask Vintage how itâ€™s doing: ${status.error?.message ?? 'the server didnâ€™t answer'}.`;
+        this.coordinatorError = `Couldn’t ask Vintage how it’s doing: ${status.error?.message ?? 'the server didn’t answer'}.`;
         return;
       }
       const raids = new Map<string, string>(status.data.upcoming.map((u) => [u.eventId, u.name]));
@@ -1062,7 +1062,7 @@ export class Page extends FASTElement {
       if (read !== this.rosterRead) return;
       const failed = [members, roles].find((r) => !r.success);
       this.rosterError = failed
-        ? `Couldnâ€™t read the roster: ${failed.error?.message ?? 'the server didnâ€™t answer'}.`
+        ? `Couldn’t read the roster: ${failed.error?.message ?? 'the server didn’t answer'}.`
         : '';
       if (members.success) this.rosterMembers = members.data ?? [];
       if (roles.success) this.rosterRoles = roles.data ?? {};
@@ -1082,7 +1082,7 @@ export class Page extends FASTElement {
       ]);
       if (read !== this.progressRead) return;
       if (!result.success || !result.data) {
-        this.progressError = `Couldnâ€™t read the ledger: ${result.error?.message ?? 'the server didnâ€™t answer'}.`;
+        this.progressError = `Couldn’t read the ledger: ${result.error?.message ?? 'the server didn’t answer'}.`;
         return;
       }
       this.progressError = '';

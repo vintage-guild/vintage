@@ -1,4 +1,4 @@
-// JTBD: the raid night (PLAN Â§6). One test per job in docs/jtbd/raid-night.md; the ids match.
+// JTBD: the raid night (PLAN §6). One test per job in docs/jtbd/raid-night.md; the ids match.
 // Each test builds a fresh guild, drives it only through commands and coordinator ticks, and
 // checks what members would see in Discord. Extend these when the raid night changes.
 import {
@@ -118,12 +118,12 @@ describe('JTBD: raid night', () => {
     g = await createGuild();
   });
 
-  it('J01 Â· an officer sets up raid nights once and signup posts appear on their own', async () => {
+  it('J01 · an officer sets up raid nights once and signup posts appear on their own', async () => {
     const { wed, thu } = await scheduleRaidNights(g);
     expect(wed.startsAt).toBe(WED);
     expect(thu.startsAt).toBe(WED + DAY);
     const posts = g.host.sentTo(SIGNUP_CHANNEL);
-    for (const p of posts) expect(p.message.embeds?.[0]?.title).toBe('Raid night Â· Molten Core');
+    for (const p of posts) expect(p.message.embeds?.[0]?.title).toBe('Raid night · Molten Core');
     expect(posts).toHaveLength(2);
     // No Roster yet: a new card hides no one. Manage is for raid leaders and officers.
     expect(buttonLabels(posts[0]!.message)).toEqual([
@@ -139,7 +139,7 @@ describe('JTBD: raid night', () => {
     expect(g.host.sentTo(SIGNUP_CHANNEL)).toHaveLength(2);
   });
 
-  it('J01b Â· the calendar holds 90 days of raid nights; Discord still sees only the next 7 days', async () => {
+  it('J01b · the calendar holds 90 days of raid nights; Discord still sees only the next 7 days', async () => {
     await scheduleRaidNights(g);
     const now = g.host.clock.now();
     const calendar = await g.host.ok<{ event: RaidEvent }[]>(g.rook, 'raid-list', {
@@ -156,7 +156,7 @@ describe('JTBD: raid night', () => {
     expect(g.host.sentTo(SIGNUP_CHANNEL)).toHaveLength(4);
   });
 
-  it('J02 Â· a raider answers and the signup post updates to show them', async () => {
+  it('J02 · a raider answers and the signup post updates to show them', async () => {
     const { wed } = await scheduleRaidNights(g);
     await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
     await g.host.tick();
@@ -164,10 +164,10 @@ describe('JTBD: raid night', () => {
     const text = messageText(edit.message);
     expect(text).toMatch(/\*\*1\*\* going/);
     expect(text).toMatch(/Tanks 1\/4\n<:spec_warrior_protection:\d+> Aeryn/);
-    expect(text).toMatch(/Healers 0\/10\nâ€”/);
+    expect(text).toMatch(/Healers 0\/10\n—/);
   });
 
-  it('J03 Â· only expected raiders who have not answered get pinged, once', async () => {
+  it('J03 · only expected raiders who have not answered get pinged, once', async () => {
     const { wed } = await scheduleRaidNights(g);
     await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
     const reminders = () =>
@@ -186,7 +186,7 @@ describe('JTBD: raid night', () => {
     );
   });
 
-  it('J04 Â· at 24h non-responders get a DM unless they opted out, and at 12h officers get a digest', async () => {
+  it('J04 · at 24h non-responders get a DM unless they opted out, and at 12h officers get a digest', async () => {
     const { wed } = await scheduleRaidNights(g);
     await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
     await answer(g, g.ana, 'ana', wed.id, 'accepted');
@@ -201,7 +201,7 @@ describe('JTBD: raid night', () => {
     expect(digest?.message.content).toMatch(/Not answered \(3\): Bram, Cade, Rook/);
   });
 
-  it('J05 Â· a raider changes their answer and spec while keeping their signup record', async () => {
+  it('J05 · a raider changes their answer and spec while keeping their signup record', async () => {
     const { wed } = await scheduleRaidNights(g);
     const first = await answer(g, g.cade, 'cade', wed.id, 'tentative');
     g.host.clock.advance(HOUR);
@@ -230,7 +230,7 @@ describe('JTBD: raid night', () => {
     ).toEqual(['Cadence', 'Aeryn']);
   });
 
-  it('J06 Â·a raid leader arranges groups and sees what the comp is missing', async () => {
+  it('J06 ·a raid leader arranges groups and sees what the comp is missing', async () => {
     const { wed } = await scheduleRaidNights(g);
     const tank = await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
     await answer(g, g.bram, 'bram', wed.id, 'accepted');
@@ -245,7 +245,7 @@ describe('JTBD: raid night', () => {
     expect(comp.reasoning).toMatch(/no Mark of the Wild/);
   });
 
-  it('J07 Â· at T-2h a raid waits for a leaderâ€™s approval, then signups lock, the final roster posts, and officers get the addon string', async () => {
+  it('J07 · at T-2h a raid waits for a leader’s approval, then signups lock, the final roster posts, and officers get the addon string', async () => {
     const { wed } = await scheduleRaidNights(g);
     const tank = await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
     const healer = await answer(g, g.bram, 'bram', wed.id, 'accepted');
@@ -276,7 +276,7 @@ describe('JTBD: raid night', () => {
     const final = g.host
       .sentTo(SIGNUP_CHANNEL)
       .find((m) => messageText(m.message).includes('Final roster'));
-    expect(messageText(final!.message)).toMatch(/Final roster Â· Raid night[\s\S]*2\/40/);
+    expect(messageText(final!.message)).toMatch(/Final roster · Raid night[\s\S]*2\/40/);
     const addon = g.host
       .sentTo(OPS_CHANNEL)
       .find((m) => m.message.content?.includes('Addon import'));
@@ -303,7 +303,7 @@ describe('JTBD: raid night', () => {
     });
   });
 
-  it('J44 Â· after the raid, the addonâ€™s export reads the same on the site, over MCP, and in Discord', async () => {
+  it('J44 · after the raid, the addon’s export reads the same on the site, over MCP, and in Discord', async () => {
     const { wed } = await scheduleRaidNights(g);
     for (const key of ['aeryn', 'bram', 'cade'] as const) {
       await answer(g, g[key], key, wed.id, 'accepted');
@@ -366,7 +366,7 @@ describe('JTBD: raid night', () => {
       data: { choices: { name: string; value: string }[] };
     };
     expect(suggested.data.choices[0]).toEqual({
-      name: 'Raid night Â· Wed, Oct 28, 8:00 PM',
+      name: 'Raid night · Wed, Oct 28, 8:00 PM',
       value: wed.id,
     });
     const reply = (await g.host.eventUi.slash(g.rook.discordId!, 'check-export', {
@@ -375,14 +375,14 @@ describe('JTBD: raid night', () => {
     })) as { data: { content: string; flags: number } };
     expect(reply.data.flags & 64).toBe(64); // private
     const said = reply.data.content;
-    expect(said).toContain('**Raid night** Â· ');
-    expect(said).not.toContain('âš ï¸');
-    expect(said).toContain('3 snapshots: start 3 Â· Lucifron 3 (1 offline) Â· end 2');
+    expect(said).toContain('**Raid night** · ');
+    expect(said).not.toContain('⚠️');
+    expect(said).toContain('3 snapshots: start 3 · Lucifron 3 (1 offline) · end 2');
     expect(said).toContain('Seen: Aeryn (3/3), Bramble (3/3), Doran-Stonemaul (2/3)');
     expect(said).toContain('Not signed up: Doran-Stonemaul');
     expect(said).toContain('Signed up but not seen: Cadence');
     expect(said).toContain(
-      'Loot: Arcanist Boots â†’ Bramble (Lucifron), Lava Core Ã—2 â†’ Doran-Stonemaul',
+      'Loot: Arcanist Boots → Bramble (Lucifron), Lava Core ×2 → Doran-Stonemaul',
     );
     expect(said).toMatch(/Nothing was recorded\.$/);
 
@@ -405,7 +405,7 @@ describe('JTBD: raid night', () => {
     expect(after.signups).toEqual(before.signups);
   });
 
-  it('J46 Â· an officer records the addonâ€™s export: attendance, standby credit, and loot are kept and the raid is done', async () => {
+  it('J46 · an officer records the addon’s export: attendance, standby credit, and loot are kept and the raid is done', async () => {
     const { wed } = await scheduleRaidNights(g);
     for (const key of ['aeryn', 'bram', 'cade'] as const) {
       await answer(g, g[key], key, wed.id, 'accepted');
@@ -488,8 +488,8 @@ describe('JTBD: raid night', () => {
       .find((m) => messageText(m.message).startsWith('Raid summary'));
     expect(summary).toBeDefined();
     const summaryText = messageText(summary!.message);
-    expect(summaryText).toContain('Came Â· 3\nAeryn, Bramble, Doran-Stonemaul');
-    expect(summaryText).toContain('Stood by Â· 1\nDaralis');
+    expect(summaryText).toContain('Came · 3\nAeryn, Bramble, Doran-Stonemaul');
+    expect(summaryText).toContain('Stood by · 1\nDaralis');
 
     // Pasting the same export again keeps what's there.
     expect(await g.host.run(g.ana, 'raid-export-record', input)).toMatchObject({
@@ -498,7 +498,7 @@ describe('JTBD: raid night', () => {
     });
   });
 
-  it('J47 Â· the nightâ€™s first kills land on the ledger, and Random posts the raid summary', async () => {
+  it('J47 · the night’s first kills land on the ledger, and Random posts the raid summary', async () => {
     // Barrow Deeps on Thu 10 Dec, 20:00 New York, made the day before.
     const night = Date.UTC(2026, 11, 11, 1);
     g.host.clock.advance(night - DAY - g.host.clock.now());
@@ -582,10 +582,10 @@ describe('JTBD: raid night', () => {
     const summaries = posts.filter((m) => messageText(m.message).startsWith('Raid summary'));
     expect(summaries).toHaveLength(1);
     const text = messageText(summaries[0]!.message);
-    expect(text).toContain('Raid summary Â· Barrow Deeps Â· Barrow Deeps');
+    expect(text).toContain('Raid summary · Barrow Deeps · Barrow Deeps');
     expect(text).toContain('**Bosses: 2/8, 3 wipes, 1h 24m**');
-    expect(text).toContain('Came Â· 2\nAeryn, Bramble');
-    expect(text).toContain('Loot Â· 1\nArcanist Boots â†’ Bramble');
+    expect(text).toContain('Came · 2\nAeryn, Bramble');
+    expect(text).toContain('Loot · 1\nArcanist Boots → Bramble');
     expect(posts.indexOf(summaries[0]!)).toBeGreaterThan(0); // after the card
 
     // The same string again changes nothing; a later export of the night adds no kills and
@@ -613,7 +613,7 @@ describe('JTBD: raid night', () => {
       .editsTo(SIGNUP_CHANNEL)
       .filter((m) => m.messageId === summaries[0]!.messageId);
     expect(edits).toHaveLength(1);
-    expect(messageText(edits[0]!.message)).toContain('Loot Â· 0\nNothing dropped');
+    expect(messageText(edits[0]!.message)).toContain('Loot · 0\nNothing dropped');
     expect(
       g.host
         .sentTo(SIGNUP_CHANNEL)
@@ -621,7 +621,7 @@ describe('JTBD: raid night', () => {
     ).toHaveLength(1);
   });
 
-  it('J08 Â· an officer cancels one night; it stays cancelled and nobody is chased for it', async () => {
+  it('J08 · an officer cancels one night; it stays cancelled and nobody is chased for it', async () => {
     const { thu } = await scheduleRaidNights(g);
     await g.host.ok(g.ana, 'raid-cancel', { eventId: thu.id });
     await g.host.ok(g.ana, 'schedule-materialize');
@@ -636,7 +636,7 @@ describe('JTBD: raid night', () => {
     expect(aboutThursday.filter((m) => m.kind !== 'edit')).toHaveLength(1); // only the original post
   });
 
-  it('J09 Â· a member can see why the bot pinged them', async () => {
+  it('J09 · a member can see why the bot pinged them', async () => {
     const { wed } = await scheduleRaidNights(g);
     g.host.clock.advance(WED - 24 * HOUR - g.host.clock.now());
     await g.host.tick();
@@ -656,7 +656,7 @@ describe('JTBD: raid night', () => {
     expect(log.some((a) => a.rule === 'remind-72h')).toBe(false);
   });
 
-  it('J10 Â· Discord roles decide who can sign up', async () => {
+  it('J10 · Discord roles decide who can sign up', async () => {
     const { wed } = await scheduleRaidNights(g);
     expect(
       await g.host.run(g.pip, 'signup-set', {
@@ -685,7 +685,7 @@ describe('JTBD: raid night', () => {
     expect(await g.host.ok(friend, 'raid-list', {})).toEqual([]);
   });
 
-  it('J11 Â· an officer pauses the coordinator and nothing goes out until they resume', async () => {
+  it('J11 · an officer pauses the coordinator and nothing goes out until they resume', async () => {
     await g.host.ok(g.ana, 'schedule-create', {
       name: 'Raid night',
       instance: 'Molten Core',
@@ -706,7 +706,7 @@ describe('JTBD: raid night', () => {
     expect(g.host.sentTo(SIGNUP_CHANNEL)).toHaveLength(1);
   });
 
-  it('J12 Â· a raider who will be late says so, with how late everyone can see', async () => {
+  it('J12 · a raider who will be late says so, with how late everyone can see', async () => {
     const { wed } = await scheduleRaidNights(g);
     await g.host.ok(g.ana, 'signup-set', {
       eventId: wed.id,
@@ -725,7 +725,7 @@ describe('JTBD: raid night', () => {
     expect(digest?.message.content).toMatch(/Late \(1\): Anarra 15m \(after work, ~20 min\)/);
   });
 
-  it('J13 Â· when a raid is full, comp-based seating decides and no one is auto-promoted', async () => {
+  it('J13 · when a raid is full, comp-based seating decides and no one is auto-promoted', async () => {
     const raid = await g.host.ok<RaidEvent>(g.rook, 'raid-create', {
       name: 'ZG',
       instance: "Zul'Gurub",
@@ -771,7 +771,7 @@ describe('JTBD: raid night', () => {
     expect(notices).toHaveLength(0);
   });
 
-  it('J19 Â· on raid day, the site says when signups lock, what to bring, and where I am in line', async () => {
+  it('J19 · on raid day, the site says when signups lock, what to bring, and where I am in line', async () => {
     const { wed } = await scheduleRaidNights(g);
     await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
     const [next] = await g.host.ok<{ event: RaidEvent; myStatus: string; locksAt: number }[]>(
@@ -829,7 +829,7 @@ describe('JTBD: raid night', () => {
     expect(got.locksAt).toBe(WED - 2 * HOUR);
   });
 
-  it('J20 Â· a raid leader locks tonightâ€™s roster and copies the addon import from the site', async () => {
+  it('J20 · a raid leader locks tonight’s roster and copies the addon import from the site', async () => {
     const { wed } = await scheduleRaidNights(g);
     const tank = await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
     const healer = await answer(g, g.bram, 'bram', wed.id, 'accepted');
@@ -888,7 +888,7 @@ describe('JTBD: raid night', () => {
     expect(reopened.event.status).toBe('open');
   });
 
-  it('J14 Â· signedUpAt stays as a record when changing answers (no place in line)', async () => {
+  it('J14 · signedUpAt stays as a record when changing answers (no place in line)', async () => {
     const { wed } = await scheduleRaidNights(g);
     await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
     g.host.clock.advance(HOUR);
@@ -901,7 +901,7 @@ describe('JTBD: raid night', () => {
     expect(list.map((x) => x.characterName)).toEqual(['Aeryn', 'Cadence']);
   });
 
-  it('J15 Â· a member answers straight from the Discord post, privately', async () => {
+  it('J15 · a member answers straight from the Discord post, privately', async () => {
     const { wed } = await scheduleRaidNights(g);
     const ui = g.host.discordUi;
     const content = (r: unknown) => (r as { data?: { content?: string } }).data?.content ?? '';
@@ -914,7 +914,7 @@ describe('JTBD: raid night', () => {
       /\*\*Accepted\*\* for Raid night as \*\*Aeryn\*\* \(Protection Warrior, tank\): your main\./,
     );
     expect(flags(accepted)).toBe(64);
-    // Switch character (with one character, it still offers New characterâ€¦), Change spec (the
+    // Switch character (with one character, it still offers New character…), Change spec (the
     // warrior's specs with their roles), and Role.
     expect(menus(accepted).map((m) => m.custom_id)).toEqual([
       `signup-char:${wed.id}`,
@@ -922,11 +922,11 @@ describe('JTBD: raid night', () => {
       `signup-role:${wed.id}`,
       `signup-also:${wed.id}`,
     ]);
-    expect(menus(accepted)[0]!.options.map((o) => o.label)).toEqual(['Aeryn', 'New characterâ€¦']);
+    expect(menus(accepted)[0]!.options.map((o) => o.label)).toEqual(['Aeryn', 'New character…']);
     expect(menus(accepted)[1]!.options.map((o) => `${o.label}: ${o.description}`)).toEqual([
-      'Arms: Melee DPS Â· DPS needed',
-      'Fury: Melee DPS Â· DPS needed',
-      'Protection: Tank Â· tanks needed',
+      'Arms: Melee DPS · DPS needed',
+      'Fury: Melee DPS · DPS needed',
+      'Protection: Tank · tanks needed',
     ]);
     expect(g.host.ticksRequested.length).toBeGreaterThan(0);
     expect((await g.host.ok<Signup>(g.aeryn, 'signup-get', { eventId: wed.id })).status).toBe(
@@ -938,7 +938,7 @@ describe('JTBD: raid night', () => {
       data: { flags?: number; embeds?: { title?: string }[] };
     };
     expect(roster.data.flags).toBe(64);
-    expect(roster.data.embeds?.[0]?.title).toBe('Roster Â· Raid night');
+    expect(roster.data.embeds?.[0]?.title).toBe('Roster · Raid night');
     expect(JSON.stringify(roster.data)).toContain('Aeryn');
 
     // Late opens 5 / 15 / 30 min buttons; Flex Raider (Bramble) keeps his own answer, not forced
@@ -962,8 +962,8 @@ describe('JTBD: raid night', () => {
     const picker = await ui.click(g.dara.discordId!, `signup:${wed.id}:accepted`);
     expect(content(picker)).toMatch(/Which character/);
     expect(menus(picker)[0]!.options.map((o) => o.description)).toEqual([
-      'Fire Mage, ranged DPS Â· DPS needed',
-      'Holy Priest, healer Â· healers needed',
+      'Fire Mage, ranged DPS · DPS needed',
+      'Holy Priest, healer · healers needed',
       'Add it and sign up with it in one go',
     ]);
     const daraChars = await g.host.ok<{ id: string; name: string }[]>(g.dara, 'character-list', {});
@@ -1014,7 +1014,7 @@ describe('JTBD: raid night', () => {
     );
   });
 
-  it('J39 Â· a raider brings a different character tonight in one click, for this raid only', async () => {
+  it('J39 · a raider brings a different character tonight in one click, for this raid only', async () => {
     const { wed, thu } = await scheduleRaidNights(g);
     const ui = g.host.discordUi;
     const content = (r: unknown) => (r as { data?: { content?: string } }).data?.content ?? '';
@@ -1109,7 +1109,7 @@ describe('JTBD: raid night', () => {
     );
   });
 
-  it('J40 Â· a raider manages their characters from Discord and signs up with a new alt', async () => {
+  it('J40 · a raider manages their characters from Discord and signs up with a new alt', async () => {
     const { wed } = await scheduleRaidNights(g);
     const chars = g.host.characterUi;
     const ui = g.host.discordUi;
@@ -1140,8 +1140,8 @@ describe('JTBD: raid night', () => {
       content(await chars.slash(dara, 'add', { name: 'Darax', class: 'hunter', spec: 'holy' })),
     ).toMatch(/"holy" is not a hunter spec/);
     const listed = await chars.slash(dara, 'list');
-    expect(content(listed)).toContain('**Daralis** Â· Combat Rogue, melee DPS Â· main');
-    expect(content(listed)).toContain('**Darashot** Â· Survival Hunter, ranged DPS');
+    expect(content(listed)).toContain('**Daralis** · Combat Rogue, melee DPS · main');
+    expect(content(listed)).toContain('**Darashot** · Survival Hunter, ranged DPS');
     expect(listed).toMatchObject({ data: { flags: 64 } });
     expect(content(await chars.slash(dara, 'main', { name: 'darashot' }))).toMatch(
       /\*\*Darashot\*\* is your main now/,
@@ -1189,7 +1189,7 @@ describe('JTBD: raid night', () => {
       class: 'mage',
       spec: 'holy',
     });
-    expect(content(wrong)).toMatch(/"holy" is not a mage spec.*\n.*New characterâ€¦/s);
+    expect(content(wrong)).toMatch(/"holy" is not a mage spec.*\n.*New character…/s);
     expect(await g.host.ok<unknown[]>(g.dara, 'character-list', {})).toHaveLength(2);
 
     // Someone with no characters goes straight to the form; Tentative asks for its note there too.
@@ -1217,7 +1217,7 @@ describe('JTBD: raid night', () => {
     expect(content(await chars.slash('999', 'list'))).toMatch(/I don't know you yet/);
   });
 
-  it('J41 Â· a Fury warrior signs up to tank a dungeon', async () => {
+  it('J41 · a Fury warrior signs up to tank a dungeon', async () => {
     await g.host.configureCoordinator();
     const chars = g.host.characterUi;
     const ui = g.host.discordUi;
@@ -1301,7 +1301,7 @@ describe('JTBD: raid night', () => {
     });
   });
 
-  it('J28 Â· a raid leader makes a raid from Discord, and its signup card goes up', async () => {
+  it('J28 · a raid leader makes a raid from Discord, and its signup card goes up', async () => {
     const { wed } = await scheduleRaidNights(g);
     const ui = g.host.eventUi;
     const content = (r: unknown) => (r as { data?: { content?: string } }).data?.content ?? '';
@@ -1319,7 +1319,7 @@ describe('JTBD: raid night', () => {
     expect(content(made)).toContain(`<t:${tue8pm / 1000}:F>`);
     // No kind given: a raid, with the usual 40-person comp.
     expect(content(made)).toContain("Made **Onyxia run** (Onyxia's Lair, 40-player raid) for <t:");
-    expect(content(made)).toContain('looking for 4 tanks Â· 10 healers Â· 26 DPS');
+    expect(content(made)).toContain('looking for 4 tanks · 10 healers · 26 DPS');
     expect(g.host.ticksRequested.length).toBeGreaterThan(ticks);
 
     // The next tick posts its signup card beside the scheduled nights.
@@ -1360,7 +1360,7 @@ describe('JTBD: raid night', () => {
       size: 40,
       start: 'next tuesday',
     });
-    expect(content(unclear)).toMatch(/couldn't read â€œnext tuesdayâ€/);
+    expect(content(unclear)).toMatch(/couldn't read “next tuesday”/);
 
     // Another kind, with the counts set by hand: the reply and the Events list say what it is.
     const bg = await ui.slash(g.rook.discordId!, 'create', {
@@ -1372,7 +1372,7 @@ describe('JTBD: raid night', () => {
       healers: 3,
     });
     expect(content(bg)).toContain('(Warsong Gulch, 10-player battleground)');
-    expect(content(bg)).toContain('looking for 0 tanks Â· 3 healers Â· 7 DPS');
+    expect(content(bg)).toContain('looking for 0 tanks · 3 healers · 7 DPS');
     const wrongSize = await ui.slash(g.rook.discordId!, 'create', {
       name: 'Big SM',
       instance: 'Scarlet Monastery',
@@ -1384,12 +1384,12 @@ describe('JTBD: raid night', () => {
     await g.host.tick();
     await g.host.tick();
     const bgEvent = [...g.host.discord.serverEvents.values()].find(
-      (e) => e.data.name === 'Battleground Â· WSG premade',
+      (e) => e.data.name === 'Battleground · WSG premade',
     );
     expect(bgEvent?.data.description).toContain('10-player battleground: Warsong Gulch.');
   });
 
-  it('J45 Â· a raid leader makes a dungeon from the New event form, changes the comp, and posts it', async () => {
+  it('J45 · a raid leader makes a dungeon from the New event form, changes the comp, and posts it', async () => {
     await g.host.configureCoordinator();
     const rook = g.rook.discordId!;
     const ui = g.host.eventUi;
@@ -1486,7 +1486,7 @@ describe('JTBD: raid night', () => {
       date: ['2026-10-28'],
       time: ['19:00'],
     });
-    expect(field(first, 'Roles')).toBe('1 tank Â· 1 healer Â· 3 DPS (the usual comp)');
+    expect(field(first, 'Roles')).toBe('1 tank · 1 healer · 3 DPS (the usual comp)');
     expect(field(first, 'Length')).toBe('3 hours');
     expect(field(first, 'Access')).toBe('Guild only');
     expect(buttons(first).map((b) => b.label)).toEqual([
@@ -1522,7 +1522,7 @@ describe('JTBD: raid night', () => {
     );
     const sized = await choose('evform:hours', ['2'], comped);
     const preview = await click('evform:access', sized);
-    expect(field(preview, 'Roles')).toBe('1 tank Â· 2 healers Â· 1 melee Â· 1 ranged');
+    expect(field(preview, 'Roles')).toBe('1 tank · 2 healers · 1 melee · 1 ranged');
     expect(field(preview, 'Length')).toBe('2 hours');
     expect(field(preview, 'Access')).toBe('Open to pugs');
     expect(buttons(preview)[0]).toMatchObject({ label: 'Post event', disabled: false });
@@ -1571,7 +1571,7 @@ describe('JTBD: raid night', () => {
       'Made **Cathedral run** (Scarlet Monastery, 5-player dungeon)',
     );
     expect(seen(posted).data.content).toContain(
-      'looking for 1 tank Â· 2 healers Â· 1 melee Â· 1 ranged',
+      'looking for 1 tank · 2 healers · 1 melee · 1 ranged',
     );
     expect(seen(posted).data.components).toEqual([]);
     await g.host.tick();
@@ -1600,7 +1600,7 @@ describe('JTBD: raid night', () => {
     expect(seen(refused).data.content).toContain('needs the Raid Leader rank');
   });
 
-  it('J31 Â· a 5-player dungeon shows its 1/1/3 comp and what it is missing, and queues the sixth', async () => {
+  it('J31 · a 5-player dungeon shows its 1/1/3 comp and what it is missing, and queues the sixth', async () => {
     await g.host.configureCoordinator();
     const made = await g.host.eventUi.slash(g.rook.discordId!, 'create', {
       name: 'Cathedral run',
@@ -1614,7 +1614,7 @@ describe('JTBD: raid night', () => {
     });
     const reply = (made as { data?: { content?: string } }).data?.content ?? '';
     expect(reply).toContain('(Scarlet Monastery, 5-player dungeon)');
-    expect(reply).toContain('looking for 1 tank Â· 1 healer Â· 3 DPS');
+    expect(reply).toContain('looking for 1 tank · 1 healer · 3 DPS');
     const raids = await g.host.ok<{ event: RaidEvent }[]>(g.aeryn, 'raid-list', {});
     const sm = raids.find((r) => r.event.name === 'Cathedral run')!.event;
     expect(sm).toMatchObject({ kind: 'dungeon', size: 5 });
@@ -1625,17 +1625,17 @@ describe('JTBD: raid night', () => {
     const card = g.host
       .sentTo(SIGNUP_CHANNEL)
       .find((m) => m.message.embeds?.[0]?.title?.includes('Cathedral run'))!.message;
-    expect(card.embeds?.[0]?.title).toBe('Dungeon Â· Cathedral run Â· Scarlet Monastery');
+    expect(card.embeds?.[0]?.title).toBe('Dungeon · Cathedral run · Scarlet Monastery');
     const text = messageText(card);
     expect(text).toContain('5-person dungeon');
     expect(text).toMatch(/Tanks 1\/1/);
     expect(text).toMatch(/Healers 0\/1/);
     expect(text).toMatch(/Melee 0/);
     expect(text).toMatch(/Ranged 0/);
-    expect(text).toContain('**Missing** 1 healer Â· 3 dps');
+    expect(text).toContain('**Missing** 1 healer · 3 dps');
     expect(text).not.toMatch(/MotW|Fort|Mark of the Wild|Fortitude|Arcane Intellect/);
 
-    // Five more answer: a sign-up has no cap, so the sixth shows as going too, not Standby â€”
+    // Five more answer: a sign-up has no cap, so the sixth shows as going too, not Standby —
     // dungeons get no approval step, so the comp only decides seats for real at lock.
     g.host.clock.advance(60 * 1000);
     await answer(g, g.bram, 'bram', sm.id, 'accepted');
@@ -1657,7 +1657,7 @@ describe('JTBD: raid night', () => {
     expect(edited).not.toMatch(/\*\*Standby\*\*/);
   });
 
-  it('J32 Â· an open levelling group takes everyone who answers, with no cap and no queue', async () => {
+  it('J32 · an open levelling group takes everyone who answers, with no cap and no queue', async () => {
     await g.host.configureCoordinator();
     const made = await g.host.eventUi.slash(g.rook.discordId!, 'create', {
       name: 'Westfall levelling',
@@ -1688,14 +1688,14 @@ describe('JTBD: raid night', () => {
     const card = g.host
       .sentTo(SIGNUP_CHANNEL)
       .find((m) => m.message.embeds?.[0]?.title?.includes('Westfall levelling'))!.message;
-    expect(card.embeds?.[0]?.title).toBe('Event Â· Westfall levelling');
+    expect(card.embeds?.[0]?.title).toBe('Event · Westfall levelling');
     const text = messageText(card);
     expect(text).toContain('Going 6');
     expect(text).not.toMatch(/Going 6\/|queued|Tanks/);
     expect(text).toContain('**Comp** no gaps');
   });
 
-  it('J24 Â· a raid leader keeps the calendar right from the quarters: one-offs, moves, done', async () => {
+  it('J24 · a raid leader keeps the calendar right from the quarters: one-offs, moves, done', async () => {
     const { wed } = await scheduleRaidNights(g);
     const schedules = await g.host.ok<{ id: string }[]>(g.rook, 'schedule-list', {});
     const scheduleId = schedules[0]!.id;
@@ -1769,7 +1769,7 @@ describe('JTBD: raid night', () => {
     expect(refused).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
   });
 
-  it("J78 Â· add a healer to a raid that's already up without changing its schedule", async () => {
+  it("J78 · add a healer to a raid that's already up without changing its schedule", async () => {
     const { wed } = await scheduleRaidNights(g);
     await g.host.configureCoordinator();
     await g.host.tick(); // post the initial signup card
@@ -1805,7 +1805,7 @@ describe('JTBD: raid night', () => {
     ).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
   });
 
-  it("J83 Â· swap this week's instance without touching the schedule", async () => {
+  it("J83 · swap this week's instance without touching the schedule", async () => {
     const { wed, thu } = await scheduleRaidNights(g);
     // Demand says run Blackwing Lair instead of Molten Core, just for Wednesday.
     const updated = await g.host.ok<RaidEvent>(g.rook, 'raid-update', {
@@ -1843,7 +1843,7 @@ describe('JTBD: raid night', () => {
     ).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
   });
 
-  it('J85 Â· give a recurring schedule an end date, then reopen it', async () => {
+  it('J85 · give a recurring schedule an end date, then reopen it', async () => {
     const { wed, thu } = await scheduleRaidNights(g);
     const [schedule] = await g.host.ok<{ id: string }[]>(g.aeryn, 'schedule-list', {});
 
@@ -1893,7 +1893,7 @@ describe('JTBD: raid night', () => {
     ).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
   });
 
-  it('J72 Â· grow a raid before approval and shrink after approval without unseating anyone', async () => {
+  it('J72 · grow a raid before approval and shrink after approval without unseating anyone', async () => {
     await g.host.configureCoordinator();
     const startsAt = WED;
     const zg = await g.host.ok<RaidEvent>(g.rook, 'raid-create', {
@@ -1939,7 +1939,7 @@ describe('JTBD: raid night', () => {
     expect(rows.filter((s) => s.roster === 'rostered')).toHaveLength(3);
   });
 
-  it('J73 Â· two raid nights from Discord: create, list, delete one for good', async () => {
+  it('J73 · two raid nights from Discord: create, list, delete one for good', async () => {
     await g.host.configureCoordinator();
     const createViaForm = async (name: string, where: string, day: string) => {
       const opened = await g.host.scheduleUi.slash(g.rook.discordId!, 'create');
@@ -2022,7 +2022,7 @@ describe('JTBD: raid night', () => {
     expect(afterMaterialize.created.map((e) => e.scheduleId)).not.toContain(mondayMC.id);
   });
 
-  it('J74 Â· sign up on the site from the Discord post short link', async () => {
+  it('J74 · sign up on the site from the Discord post short link', async () => {
     await g.host.ok(g.ana, 'schedule-create', {
       name: 'Raid night',
       instance: 'Molten Core',
@@ -2046,7 +2046,7 @@ describe('JTBD: raid night', () => {
     const subtext = signupPost.embeds?.[0]?.description
       ?.split('\n')
       .find((l) => l.startsWith('-# '));
-    expect(subtext).toContain(`Â· ${masked}`);
+    expect(subtext).toContain(`· ${masked}`);
     const row2 = signupPost.components?.[1] as { components?: { label?: string; url?: string }[] };
     expect(row2?.components).toContainEqual(
       expect.objectContaining({ label: 'Raid page', url: shortUrl }),
@@ -2092,10 +2092,10 @@ describe('JTBD: raid night', () => {
     const finalPost = g.host
       .sentTo(SIGNUP_CHANNEL)
       .find((m) => m.message.embeds?.[0]?.title?.startsWith('Final roster'));
-    expect(finalPost?.message.embeds?.[0]?.description).toContain(`Â· ${masked}`);
+    expect(finalPost?.message.embeds?.[0]?.description).toContain(`· ${masked}`);
   });
 
-  it('J75 Â· a leader manages an event from its website workspace link', async () => {
+  it('J75 · a leader manages an event from its website workspace link', async () => {
     const { wed, thu } = await scheduleRaidNights(g);
     const text = (r: unknown) => (r as { data?: { content?: string } }).data?.content ?? '';
     const json = (r: unknown) => JSON.stringify((r as { data?: unknown }).data ?? {});
@@ -2120,7 +2120,7 @@ describe('JTBD: raid night', () => {
     expect(gone.event.status).toBe('open');
   });
 
-  it('J84 Â· see the week in one post and check my own signups privately', async () => {
+  it('J84 · see the week in one post and check my own signups privately', async () => {
     const { wed, thu } = await scheduleRaidNights(g);
     const weekPosts = () =>
       g.host.discord.sent.filter((m) => m.message.embeds?.[0]?.title === 'Upcoming raids');
@@ -2132,7 +2132,7 @@ describe('JTBD: raid night', () => {
     const [post] = weekPosts();
     expect(post).toMatchObject({ kind: 'post', to: SIGNUP_CHANNEL });
     const lines = post!.message.embeds![0]!.description!;
-    expect(lines).toContain('Raid night Â· Molten Core\n-# 0/40 going');
+    expect(lines).toContain('Raid night · Molten Core\n-# 0/40 going');
     expect(lines.indexOf(`<t:${wed.startsAt / 1000}:F>`)).toBeLessThan(
       lines.indexOf(`<t:${thu.startsAt / 1000}:F>`),
     );
@@ -2162,20 +2162,20 @@ describe('JTBD: raid night', () => {
     const aeryn = await reply(g.aeryn);
     expect(aeryn[0]).toMatch(
       new RegExp(
-        String.raw`^<:status_going:\d+> \*\*Going\*\* Â· ${card} Â· \S+\n<t:\d+:F> Â· Raid night$`,
+        String.raw`^<:status_going:\d+> \*\*Going\*\* · ${card} · \S+\n<t:\d+:F> · Raid night$`,
       ),
     );
     expect(aeryn[1]).toMatch(
       new RegExp(
-        String.raw`^<:status_queued:\d+> \*\*Not answered\*\* Â· ${card}\n<t:\d+:F> Â· Raid night$`,
+        String.raw`^<:status_queued:\d+> \*\*Not answered\*\* · ${card}\n<t:\d+:F> · Raid night$`,
       ),
     );
     const cade = await reply(g.cade);
     expect(cade[0]).toMatch(/\*\*Not answered\*\*/);
-    expect(cade[1]).toMatch(new RegExp(String.raw`^<:status_out:\d+> \*\*Absent\*\* Â· ${card}\n`));
+    expect(cade[1]).toMatch(new RegExp(String.raw`^<:status_out:\d+> \*\*Absent\*\* · ${card}\n`));
   });
 
-  it('J82 Â· Tentative signups confirm by DM once the leads have the party draft', async () => {
+  it('J82 · Tentative signups confirm by DM once the leads have the party draft', async () => {
     const { wed } = await scheduleRaidNights(g);
     await g.host.ok(g.ana, 'coordinator-config-set', { tentativeCheck: true });
     await answer(g, g.bram, 'bram', wed.id, 'accepted');
@@ -2228,12 +2228,12 @@ describe('JTBD: raid night', () => {
     expect(of('tentative-answer')).toEqual(
       [
         [g.aeryn.memberId, 'sent', 'Can make it, now Going'],
-        [g.dara.memberId, 'sent', 'Still doesnâ€™t know, stays Tentative'],
+        [g.dara.memberId, 'sent', 'Still doesn’t know, stays Tentative'],
       ].sort(),
     );
   });
 
-  it('J80 Â· rank a characterâ€™s wishlist and feed loot council candidates', async () => {
+  it('J80 · rank a character’s wishlist and feed loot council candidates', async () => {
     const mc = await g.host.ok<RaidEvent>(g.ana, 'raid-create', {
       name: 'Molten Core',
       instance: 'Molten Core',

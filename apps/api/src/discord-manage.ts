@@ -34,15 +34,15 @@ export async function handleManageInteraction(
   if (!tierAllows(who.caller.tier, 'leader')) return ephemeral(NEEDS_LEADER_MANAGE);
   const got = await ports.run(who.caller, 'raid-get', { eventId: parsed.eventId });
   const event = got.success ? (got.data as { event: RaidEvent }).event : null;
-  if (!event) return ephemeral('I canâ€™t find that event any more.');
+  if (!event) return ephemeral('I can’t find that event any more.');
   if (event.status !== 'open' && event.status !== 'locked') {
-    return ephemeral(`**${event.name}** is ${event.status}, so it canâ€™t be changed.`);
+    return ephemeral(`**${event.name}** is ${event.status}, so it can’t be changed.`);
   }
   const url = ports.siteUrl
     ? `${ports.siteUrl.replace(/\/$/, '')}/officers/events/${encodeURIComponent(event.id)}`
     : null;
   return reply({
-    content: `**${event.name}** Â· ${when(event.startsAt)}\nManage this event on the website.`,
+    content: `**${event.name}** · ${when(event.startsAt)}\nManage this event on the website.`,
     components: url ? [actionRow(linkButton(url, 'Manage event on website'))] : [],
     allowed_mentions: { parse: [] },
   }, { ephemeral: true });

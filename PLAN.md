@@ -721,7 +721,7 @@ The minimum path to running the first raid through Vintage. Anything not on this
 
 **4. Raid night (2026-12-09 onward)**
 
-- [ ] The first raid end to end: the coordinator posts and locks it → the addon imports the roster, invites, and arranges groups → loot is recorded under MS/OS → the export is pasted → the summary is posted (Phase 2's done-when).
+- [ ] The first raid end to end: the coordinator posts and locks it → the addon imports the roster, invites, and arranges groups → loot is decided by council in RCLootCouncil, the guild's published policy (#422), and the drops are recorded from the export → the export is pasted → the summary is posted (Phase 2's done-when).
 - [ ] The live-client API checks in the first raid, since raids weren't open before it (#21): `C_PartyInfo.InviteUnit`, `SetRaidSubgroup`, the loot events, `ENCOUNTER_START`/`ENCOUNTER_END` ids, and the `GiveMasterLoot` handout (Q6, Q7). **Fallback:** invite by hand and keep the paste export; recording doesn't depend on any of these calls.
 - [x] ~~Don't split a raid that records loot until #430 lands~~ Landed (#476): each sub-raid's export replaces only its own drops.
 
@@ -749,7 +749,7 @@ The GM's visual review of the dark and parchment themes (#19) moved out of Phase
 
 ### Phase 2 — In-game + loot (→ 2026-12-09): built, waiting on the first raid
 
-Shipped: `libs/bridge-format` with shared fixtures (#23); the addon, with roster import, invites, group arranging, attendance, loot capture, the export string, and the `vintage-addon` skill (#24); the loot popup (#28); boss kills and wipes (#221); the standby list and standby credit (#222); the `loot` module with MS/OS (#26); wishlists feeding council candidates (#27); post-raid recording with a raid summary post (#29); and the CurseForge project and release workflow (`addon-v0.1.0-beta.1`, Nov 8).
+Shipped: `libs/bridge-format` with shared fixtures (#23); the addon, with roster import, invites, group arranging, attendance, loot capture, the export string, and the `vintage-addon` skill (#24); the loot popup (#28); boss kills and wipes (#221); the standby list and standby credit (#222); the `loot` module with MS/OS as its first method (#26; the guild's published policy is loot council in RCLootCouncil, see Q5); wishlists feeding council candidates (#27); post-raid recording with a raid summary post (#29); and the CurseForge project and release workflow (`addon-v0.1.0-beta.1`, Nov 8).
 
 Open: installing from CurseForge in the client (#25), and the live-client checks (#21), which wait for the raids to open.
 
@@ -793,7 +793,7 @@ Tracked in #30 until 2026-11-23, when the GM answered the rest; Q6 and Q7 moved 
 | 2 | ~~Raid nights/times and the channels the bot posts in~~ **Answered**: Monday + Wednesday, 8 to 11 pm `America/Chicago` (TJ, 2026-11-26; it was Wednesday + Thursday, 8 pm `America/New_York`); the signup channel is set. Ops and leads channels are tracked in #165 | GM | — |
 | 3 | ~~Reminder etiquette: are DMs OK, or channel pings only?~~ **Answered** (2026-10-25): DMs on by default at the last reminder; officers can turn them off (`coordinator-config-set dmReminders`), members can opt out | GM | — |
 | 4 | ~~Who adds the bot, and is the Server Members intent OK?~~ **Answered**: Random is in the Vintage server with the intent; role sync runs on the real rank roles | GM | — |
-| 5 | ~~Which loot system(s) to start with~~ **Answered** (2026-11-23): **mainspec over offspec (MS/OS)** first; soft-reserve and council stay candidates (#26) | GM + officers | — |
+| 5 | ~~Which loot system(s) to start with~~ **Answered** (2026-11-23): **mainspec over offspec (MS/OS)** first; soft-reserve and council stay candidates (#26). **Superseded** (2026-12-04): the guild's published policy is **loot council via RCLootCouncil** (the About page, from TJ, #422). Vintage records the drops either way; whether council runs in RCLootCouncil with Vintage reading it, or in the Vintage addon, is still open | GM + officers | — |
 | 6 | Confirm the master-loot handout flow on the live client (`GiveMasterLoot` is documented for Forever 1.60.1 and used by three Forever addons, so this is a check, not an unknown). **Waits for raids** to be released on Forever (#21) | Bloodfen | Phase 2 award flow |
 | 7 | Do `C_PartyInfo.InviteUnit`, `SetRaidSubgroup`, and the loot events behave on Forever, and do Mechanic's sandbox stubs cover the 1.60.1 changes? **Waits for raids** (#21) | Bloodfen | Phase 2 addon |
 | 8 | ~~Do Convex local components handle the module pattern cleanly?~~ **Passed** (2026-10-25) | Bloodfen, spike | — |

@@ -11,7 +11,7 @@ allowBuilds:
 
 catalog:
   "@lushly-dev/afd-cli": ^2.4.0
-  "@lushly-dev/afd-core": ^2.4.0
+  "@lushly-dev/afd-core": ^3.0.0
   "@lushly-dev/afd-server": ^2.4.0
   convex: ^1.47.0
   fast-check: ^4.10.2

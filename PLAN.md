@@ -723,7 +723,7 @@ The minimum path to running the first raid through Vintage. Anything not on this
 
 - [ ] The first raid end to end: the coordinator posts and locks it → the addon imports the roster, invites, and arranges groups → loot is recorded under MS/OS → the export is pasted → the summary is posted (Phase 2's done-when).
 - [ ] The live-client API checks in the first raid, since raids weren't open before it (#21): `C_PartyInfo.InviteUnit`, `SetRaidSubgroup`, the loot events, `ENCOUNTER_START`/`ENCOUNTER_END` ids, and the `GiveMasterLoot` handout (Q6, Q7). **Fallback:** invite by hand and keep the paste export; recording doesn't depend on any of these calls.
-- [ ] Don't split a raid that records loot until #430 lands: a second sub-raid's export replaces the event's drops.
+- [x] ~~Don't split a raid that records loot until #430 lands~~ Landed (#476): each sub-raid's export replaces only its own drops.
 
 ### Phase 0 — Foundation (→ 2026-11-04): done but one check
 
@@ -742,7 +742,8 @@ Beyond the original plan: raid types with the launch raids built in, converting 
 Open:
 
 - [ ] Run it for a real week (#22): needs the GM and officers. This is the Phase 1 done-when.
-- [ ] The GM's visual review of the dark and parchment themes (#19). The palette and display font shipped; this is no longer raid-blocking.
+
+The GM's visual review of the dark and parchment themes (#19) moved out of Phase 1 on 2026-12-05 (#466): the palette and display font shipped, and the review doesn't block the raid.
 
 **Done when:** a week of raid nights is posted, reminded, and locked without an officer touching it, and officers receive a correct comp-gap digest. (Since #380, "locked" means locked after a leader approves the roster.)
 
@@ -756,7 +757,7 @@ Open: installing from CurseForge in the client (#25), and the live-client checks
 
 ### After the first raid
 
-The next work comes from what the first raids show. Already filed: loot per sub-raid (#430), the raid-types JTBD job (#418), boss requirements for the comp (#421), dungeon loot matching (#420), a raid calendar for members (#451), Battle.net follow-ups (#454, #457, #458, #461), and the security hardening items (#175, #263, #264).
+The next work comes from what the first raids show. Already filed: the raid-types JTBD job (#418), boss requirements for the comp (#421), dungeon loot matching (#420), a raid calendar for members (#451), Battle.net follow-ups (#454, #457, #458, #461), and the security hardening items (#175, #263, #264).
 
 ### Later
 
@@ -776,7 +777,6 @@ The next work comes from what the first raids show. Already filed: loot per sub-
 | The first raid is the first live run of the whole loop | Live-check the Discord flows and the addon screens before Dec 9; each in-game step has a manual fallback (invite by hand, paste export) so recording never depends on an unverified API |
 | Remaining work is human-only and sits with one maintainer and the GM | The raid-ready list above is short and ordered; anything not on it waits until after the first raid |
 | Forever behavior unverifiable until raids open | Forever uses the Mainline API family and documents master loot; the loot module works with master or group loot; the checks in #21 run in the first raid |
-| Split raids lose loot | Don't split a raid that records loot until #430 lands |
 | Reminder fatigue or Discord policy issues | One reminder at 24h, opt-out, channel pings first, DMs only for non-responders, officer kill switch |
 | Agent cost runaway | Luna by default, per-member and global caps, template fallback, `agent-pause` |
 | Volunteer contributors drift the architecture | Boundary checks in CI, `module.new`, AGENTS.md routing, notification-only owners, labs tier |

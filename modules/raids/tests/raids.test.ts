@@ -2144,7 +2144,7 @@ describe('raids commands', () => {
       expect(byId.get(daraSignup.id)).toMatchObject({ roster: 'benched', group: null });
     });
 
-    it('roster-approve rejects overcommitted rosters and roster-move blocks seating new players past size (#345)', async () => {
+    it('roster-approve rejects overcommitment while roster-move allows temporary overcapacity (#345, #410)', async () => {
       const event = await createRaid({
         kind: 'other',
         size: 4,
@@ -2194,10 +2194,14 @@ describe('raids commands', () => {
       expect(stillUnapproved.event.rosterApprovedAt).toBeNull();
       expect(stillUnapproved.signups.filter((s) => s.roster === 'rostered')).toHaveLength(3);
 
-      // roster-move refuses seating a 4th (unrostered) player while already at/over size 2.
-      expect(await run('roster-move', { signupId: sBram.id, group: 1 }, leader)).toMatchObject({
+      // A standby player can be seated during a swap, even when that puts the roster over size.
+      await ok<Signup>('roster-bench', { signupId: sBram.id }, leader);
+      expect(
+        await ok<Signup>('roster-move', { signupId: sBram.id, group: 1 }, leader),
+      ).toMatchObject({ roster: 'rostered', group: 1 });
+      expect(await run('roster-approve', { eventId: event.id }, leader)).toMatchObject({
         success: false,
-        error: { code: 'ROSTER_FULL' },
+        error: { code: 'ROSTER_OVERCOMMITTED' },
       });
 
       // Moving an ALREADY-rostered player into a valid group is still allowed.
@@ -2205,8 +2209,9 @@ describe('raids commands', () => {
         await ok<Signup>('roster-move', { signupId: sDara.id, group: 1 }, leader),
       ).toMatchObject({ roster: 'rostered', group: 1 });
 
-      // Bench 1 seated player (now 2/2 seated): roster-approve now succeeds.
+      // Bench 2 seated players to return to 2/2, then approval succeeds.
       await ok<Signup>('roster-bench', { signupId: sDara.id }, leader);
+      await ok<Signup>('roster-bench', { signupId: sBram.id }, leader);
       const approved = await ok<RaidEvent>('roster-approve', { eventId: event.id }, leader);
       expect(approved.rosterApprovedAt).not.toBeNull();
     });

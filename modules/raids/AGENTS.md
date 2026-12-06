@@ -110,11 +110,11 @@ directly. Maturity: **core**.
   onto `signups` (`roster: 'rostered'` + `group` for seated players, `roster: 'benched'` +
   `group: null` for Standby/overflow); after approval, a new signup stays `roster: 'pending'`
   until a leader explicitly seats or benches it — standby is never assigned automatically, only
-  self-selected (`status: 'bench'`) or an officer's call. `roster-move` blocks seating a new
-  player past `event.size` (`ROSTER_FULL`) while still letting leaders move already-seated
-  players into valid groups, any number to a group (#410: a sixth is allowed mid-swap;
-  `roster-approve` refuses `GROUP_OVER_SIZE` until every group has `PARTY_SIZE` or fewer, and
-  `overSizeGroups` names them); `group: null` takes someone out of their group or Standby, back to
+  self-selected (`status: 'bench'`) or an officer's call. `roster-move` allows temporary overall
+  roster overage and party overage during swaps (#410: a sixth is allowed mid-swap); the Tonight
+  board warns for either and disables approval until both limits are met. `roster-approve` refuses
+  `ROSTER_OVERCOMMITTED` or `GROUP_OVER_SIZE`; `overSizeGroups` names overfull parties.
+  `group: null` takes someone out of their group or Standby, back to
   `pending`. The coordinator also runs `roster-draft` as the system when it posts the party
   draft (#416): those seats carry `rosterDrafted: true`, which `hasRosterDecision` ignores, until
   a leader moves, benches, or Generates groups over them (`roster-move`, `roster-bench`, and a

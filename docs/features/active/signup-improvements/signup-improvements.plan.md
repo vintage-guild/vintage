@@ -1,4 +1,4 @@
-# Signup improvements: the card, standby, late minutes, change alerts, other roles
+| 63 | A party group or the overall raid roster may temporarily exceed its seat limit on the Tonight board during a swap (#410). `roster-move` allows seating beyond `event.size` and more than five in a group; the warning shows the roster and group overages, and **Approve and post** stays disabled. `roster-approve` refuses `ROSTER_OVERCOMMITTED` or `GROUP_OVER_SIZE` until the roster is within its size and every group has five or fewer. Public posts stay held; moves save as they are made, and signups can still be locked | Swapping two players between full groups needed a stop in Unassigned; leads want to move people between the raid and Standby without an intermediate limit blocking them | Artraex, 2026-12-06 |
 
 **Status:** active (2026-11-21). Core work landed across PRs #303–#317; remaining bugs and
 follow-ups are tracked in #320, #321, #322, #323, and #324. TJ's product calls and Bloodfen's

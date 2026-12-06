@@ -625,8 +625,8 @@ const template = html<VintageTonight>`
           html<VintageTonight>`
             <button
               class="btn primary"
-              title="${(x) => (x.overSizeGroups.length ? `Move someone out first: ${x.overSizeGroupsText}` : '')}"
-              ?disabled="${(x) => !x.canAct || x.overSizeGroups.length > 0}"
+              title="${(x) => x.approvalOverLimitText}"
+              ?disabled="${(x) => !x.canAct || x.approvalOverLimitText.length > 0}"
               @click="${(x) => x.approveRoster()}"
             >Approve and post</button>
           `,
@@ -2916,6 +2916,17 @@ export class VintageTonight extends FASTElement {
       parts.push(`${this.overSizeGroupsText} — move someone out before approving.`);
     }
     return parts.join(' ');
+  }
+
+  /** Limits that must be cleared before approval; shown as warnings while building the roster. */
+  get approvalOverLimitText(): string {
+    const parts: string[] = [];
+    if (this.raid?.size !== null && this.raid?.size !== undefined) {
+      const seated = this.signups.filter((s) => s.roster === 'rostered' && playing(s)).length;
+      if (seated > this.raid.size) parts.push(`${seated} seated for ${this.raid.size} seats`);
+    }
+    if (this.overSizeGroups.length > 0) parts.push(this.overSizeGroupsText);
+    return parts.length ? `Move someone out first: ${parts.join('; ')}` : '';
   }
 
   /** Groups 1..N holding more than 5 seated players, lowest first (#410). */

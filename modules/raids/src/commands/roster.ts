@@ -351,8 +351,8 @@ export const rosterMove = command({
   name: 'roster-move',
   description:
     'Put a signed-up character in a raid group (1–8 for 40s), or take them out of their group or ' +
-    'Standby with group null, so they are unassigned again. A group may hold more than 5 while ' +
-    'you swap; roster-approve refuses until every group has 5 or fewer.',
+    'Standby with group null, so they are unassigned again. The roster and groups may exceed ' +
+    'their limits while you swap; roster-approve refuses until both are within limits.',
   tier: 'leader',
   mutation: true,
   input: z.object({
@@ -377,22 +377,8 @@ export const rosterMove = command({
         },
       );
     }
-    // A group may go past 5 mid-swap (#410): roster-approve refuses until it's back to 5.
-    const allSignups = await deps.raids.listSignups(guildId, event.id);
-    if (event.size !== null && signup.roster !== 'rostered') {
-      const seatedCount = rosteredSignups(allSignups).length;
-      if (seatedCount >= event.size) {
-        return error(
-          'ROSTER_FULL',
-          `${event.name} already has ${seatedCount}/${event.size} seated`,
-          {
-            suggestion:
-              'Move someone to Standby with roster-bench (or increase the raid size) first',
-            retryable: false,
-          },
-        );
-      }
-    }
+    // Groups and the whole roster may exceed their limits during a swap. Approval refuses until
+    // the leader moves someone out; the Tonight board shows the overage while this is in progress.
     const updated = await deps.raids.updateSignup(guildId, signupId, {
       roster: 'rostered',
       group,

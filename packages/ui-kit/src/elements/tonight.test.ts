@@ -1440,6 +1440,32 @@ describe('vintage-tonight over-size and out-of-range groups', () => {
     expect(el.groupNumbers).toEqual([1, 2]);
   });
 
+  it('warns and blocks approval when the total roster exceeds its seat limit', async () => {
+    const el = await tonight();
+    el.raid = { ...el.raid!, size: 10, rosterApprovedAt: null };
+    el.signups = Array.from({ length: 11 }, (_, i) =>
+      signup(`R${i}`, {
+        role: 'melee',
+        spec: 'fury',
+        roster: 'rostered',
+        group: i < 6 ? 1 : 2,
+      }),
+    );
+    await settle();
+
+    expect(text(el, 'over-size')).toContain(
+      'Over size: 11 seated for 10 seats — move 1 to Standby.',
+    );
+    const approve = [...el.shadowRoot!.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Approve and post',
+    )!;
+    expect(approve.disabled).toBe(true);
+
+    el.signups = el.signups.slice(1);
+    await settle();
+    expect(approve.disabled).toBe(false);
+  });
+
   it('lets a group hold a sixth mid-swap, drawn red, with Approve off until it is back to five (#410)', async () => {
     const el = await tonight();
     el.signups = Array.from({ length: 7 }, (_, i) =>

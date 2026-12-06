@@ -4903,7 +4903,7 @@
     },
     {
       "name": "roster-move",
-      "description": "Put a signed-up character in a raid group (1–8 for 40s), or take them out of their group or Standby with group null, so they are unassigned again. A group may hold more than 5 while you swap; roster-approve refuses until every group has 5 or fewer.",
+      "description": "Put a signed-up character in a raid group (1–8 for 40s), or take them out of their group or Standby with group null, so they are unassigned again. The roster and groups may exceed their limits while you swap; roster-approve refuses until both are within limits.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,

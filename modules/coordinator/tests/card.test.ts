@@ -407,6 +407,36 @@ describe('raid cards', () => {
     expect(melee?.value).toContain('Isk');
   });
 
+  it('keeps a leader-benched Accept signup as Going on the signup card (#481)', () => {
+    const sneeki: Signup = {
+      ...fullRaid().signups[0]!,
+      id: 'sneeki',
+      memberId: 'sneeki-member',
+      characterId: 'sneeki-character',
+      characterName: 'Sneeki Boii',
+      status: 'accepted',
+      roster: 'benched',
+    };
+    const tick = { event: { ...event, size: 10 }, timings: DEFAULT_TIMINGS, signups: [sneeki] };
+
+    const card = renderSignupPost(tick, []);
+    const embed = card.embeds![0] as Embed;
+    expect(embed.description).toContain('**1** going');
+    expect(embed.description).toContain('**0** standby');
+    expect(embed.fields!.some((field) => field.value.includes('Sneeki Boii'))).toBe(true);
+
+    const reply = renderRosterReply(tick.event, tick.signups);
+    const replyEmbed = reply.embeds![0] as Embed;
+    expect(replyEmbed.description).toContain('**1** going');
+    expect(replyEmbed.description).toContain('**0** standby');
+
+    const partyDraft = renderPartyDraft(tick, []);
+    const standbyField = (partyDraft.embeds![0] as Embed).fields!.find((field) =>
+      field.name.startsWith('Standby'),
+    );
+    expect(standbyField?.value).toContain('Sneeki Boii');
+  });
+
   it('shows a group past five as over and disables Approve and post (#410)', () => {
     const base = fullRaid();
     const signups: Signup[] = base.signups.slice(0, 7).map((s, i) => ({

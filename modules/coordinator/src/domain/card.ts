@@ -31,7 +31,6 @@ import type { GuildRank } from '@vintage/identity/contract';
 import {
   asRostered,
   competingGoingSignups,
-  DEFAULT_TIMINGS,
   describeOverSizeGroups,
   hasRoleTargets,
   isRosterOvercommitted,
@@ -53,7 +52,7 @@ import type { Role } from '@vintage/wow-data';
 import type { TickAway, TickEvent, TickMember } from '../store';
 import { EMOJI_IDS } from './emoji-ids';
 import { cardTitle, countOf, eventTitle, noun, sizeWords, subRaidTitle } from './kind-words';
-import { compFor, finalRoster, recommendedSitsFromBench, visibleRoster } from './render';
+import { compFor, finalRoster, recommendedSitsFromBench } from './render';
 
 const ROLE_ROWS: readonly (readonly [Role, string][])[] = [
   [
@@ -219,17 +218,14 @@ function missing(event: RaidEvent, gaps: CompGap[]): string {
     .join(' · ');
 }
 
-/** Partition signups into going, explicit/decided `standby`, and unseated `maybe`. */
-function partitionSignups(
-  tick: TickEvent,
-  members: TickMember[],
+/** Partition the signup answer card by what members answered, not their leader-set roster spot. */
+function partitionSignupAnswers(
+  signups: readonly Signup[],
   ranks: ReadonlyMap<string, GuildRank | null>,
 ): { going: Signup[]; standby: Signup[]; maybe: Signup[] } {
-  const { going, bench } = visibleRoster(tick, members);
-  const standby = [...bench].sort(byStandbyOrder(ranks));
-  const maybe = tick.signups
-    .filter((s) => s.status === 'tentative' && s.roster !== 'rostered')
-    .sort(byClassThenName);
+  const going = signups.filter((s) => s.status === 'accepted' || s.status === 'late');
+  const standby = signups.filter((s) => s.status === 'bench').sort(byStandbyOrder(ranks));
+  const maybe = signups.filter((s) => s.status === 'tentative').sort(byClassThenName);
   return { going, standby, maybe };
 }
 
@@ -345,16 +341,29 @@ function buildRoleColumns(
 }
 
 function buildMissingValue(tick: TickEvent, members: TickMember[]): string {
-  const compGoing = compFor(tick, members, { goingOnly: true });
+  // The signup card describes answers. Ignore leader roster placement/spec overrides here;
+  // those belong in the party and final-roster posts.
+  const answerTick: TickEvent = {
+    ...tick,
+    signups: tick.signups.map((s) => ({
+      ...s,
+      roster: 'pending',
+      group: null,
+      rosterSpec: null,
+      rosterRole: null,
+      rosterDrafted: false,
+    })),
+  };
+  const compGoing = compFor(answerTick, members, { goingOnly: true });
   const mainText = compGoing.gaps.length
     ? `${emoji('info_missing')} **Missing** ${missing(tick.event, compGoing.gaps)}`
     : '**Comp** no gaps';
   if (!compGoing.gaps.length) return mainText;
   const hasMaybeOrStandby = tick.signups.some(
-    (s) => s.status === 'tentative' || s.status === 'bench' || s.roster === 'benched',
+    (s) => s.status === 'tentative' || s.status === 'bench',
   );
   if (!hasMaybeOrStandby) return mainText;
-  const compAll = compFor(tick, members, { goingOnly: false });
+  const compAll = compFor(answerTick, members, { goingOnly: false });
   const goingStr = missing(tick.event, compGoing.gaps);
   const allStr = missing(tick.event, compAll.gaps);
   if (allStr === goingStr) return mainText;
@@ -407,7 +416,7 @@ export function renderSignupPost(
   const locked = event.status === 'locked';
   const targets = targetsOf(event);
   const ranks = rankMap(members);
-  const { going, standby, maybe } = partitionSignups(tick, members, ranks);
+  const { going, standby, maybe } = partitionSignupAnswers(signups, ranks);
 
   const lock = locked
     ? `${emoji('info_locked')} Signups locked`
@@ -510,7 +519,7 @@ export function renderCancelledPost(event: TickEvent['event']): MessageData {
 export function cardHidesSomeone(tick: TickEvent, members: TickMember[] = []): boolean {
   const targets = targetsOf(tick.event);
   const ranks = rankMap(members);
-  const { going, standby, maybe } = partitionSignups(tick, members, ranks);
+  const { going, standby, maybe } = partitionSignupAnswers(tick.signups, ranks);
   const { hidden } = buildRoleColumns(going, targets, ranks, tick.event);
   if (hidden > 0) return true;
   if (
@@ -568,11 +577,7 @@ export function renderRosterReply(
   away: readonly Pick<TickAway, 'displayName'>[] = [],
 ): MessageData {
   const ranks = rankMap(members);
-  const { going, standby, maybe } = partitionSignups(
-    { event, timings: DEFAULT_TIMINGS, signups },
-    members,
-    ranks,
-  );
+  const { going, standby, maybe } = partitionSignupAnswers(signups, ranks);
   const fields = ALL_ROLES.flatMap(([role, label]) => {
     const inRole = going.filter((s) => s.role === role).sort(byClassThenName);
     return chunkFields(

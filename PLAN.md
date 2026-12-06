@@ -711,7 +711,7 @@ The minimum path to running the first raid through Vintage. Anything not on this
 **2. Production settings (officers, no code)**
 
 - [ ] Coordinator channels: set `opsChannelId` and `leadsChannelId` in `coordinator-config-set`, so cron errors and the 12h roster reach someone (#165). The role map, role sync, and signup channel are already set.
-- [ ] Battle.net sign-in: the redirect URI and `VINTAGE_BNET_STATE_SECRET` (#423). Adding a character by hand still works without it.
+- [x] Battle.net sign-in: the redirect URI and `VINTAGE_BNET_STATE_SECRET` (#423). Set and checked live on 2026-12-05, including the sign-in claim from #462.
 - [ ] The guild profile, recruiting band, and Discord invite on vintageguild.gg (#341), and the applications channel and recruit role (#216). Not raid-blocking, but they're what a recruit sees on launch week.
 
 **3. Live checks before the raid**
@@ -756,14 +756,14 @@ Open: installing from CurseForge in the client (#25), and the live-client checks
 
 ### After the first raid
 
-The next work comes from what the first raids show. Already filed: loot per sub-raid (#430), the raid-types JTBD job (#418), boss requirements for the comp (#421), dungeon loot matching (#420), a raid calendar for members (#451), Battle.net follow-ups (#454, #457, #458, #461), and the security hardening items (#175, #263, #264).
+The next work comes from what the first raids show. Already filed: loot per sub-raid (#430), the raid-types JTBD job (#418), boss requirements for the comp (#421), dungeon loot matching (#420), a raid calendar for members (#451), Battle.net follow-ups (#457, #458, #461), and the security hardening items (#175, #263, #264).
 
 ### Later
 
 - Companion app (automatic SavedVariables sync both ways)
 - More loot methods (prio lists, DKP, EPGP; MS>OS shipped in #26; council candidates from wishlists in #27)
 - Boss strategy docs + content notes the agent can draw on
-- Battle.net / Armory: shipped as the `armory` module (#269), Battle.net sign-in (#407), and Battle.net-first characters (#455, #456, #459). Remaining is the production setup (#423) and its follow-ups.
+- Battle.net / Armory: shipped as the `armory` module (#269), Battle.net sign-in (#407), and Battle.net-first characters (#455, #456, #459, #460, #462), all live in production (#423). Remaining are the follow-ups (#457, #458, #461).
 - Guild bank, crafting orders (recruitment pipeline shipped in #126/#134/#135; non-raid events shipped in #151)
 - Per-PR Convex previews and the reaper (#11), once the Convex plan is decided
 - Always-on Discord gateway worker if the bot needs to read channel chatter

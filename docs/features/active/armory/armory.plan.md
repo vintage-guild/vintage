@@ -15,7 +15,8 @@ Battle.net sign-in (verifying a link, not just claiming it) is also built and te
 your characters" section at the top of the characters page, the OAuth round trip through `apps/api`, and the
 `Verified` badge on a matching armory card. Deployed and checked live on vintageguild.gg
 (2026-12-05, [#423](https://github.com/vintage-guild/vintage/issues/423)): a sign-in confirmed 6
-characters and listed the 4 not registered yet.
+characters and listed the 4 not registered yet. After #460 and #462, a sign-in through the claim
+flow confirmed the same 6, with only the two under level 10 left, each marked "Add at level 10".
 
 ## Why
 

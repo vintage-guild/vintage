@@ -50,9 +50,9 @@ import { markCurrentLink } from '../nav';
 import {
   type OfficerSection,
   type OfficerTabId,
-  officerTabHref,
   officerEventFromUrl,
   officerEventHref,
+  officerTabHref,
   sectionFromUrl,
   tabFromUrl as sectionTab,
 } from '../officer-sections';
@@ -939,9 +939,10 @@ export class Page extends FASTElement {
     if (this.tab === 'progress') void this.loadProgress();
     if (this.tab === 'roles') void this.loadRoster();
     // An older `/officers?tab=…` link: show the section's own address, so its header link is marked.
-    const href = this.eventUrlId && this.section.id === 'events' && this.tab === 'tonight'
-      ? officerEventHref(this.eventUrlId)
-      : officerTabHref(this.section, this.tab);
+    const href =
+      this.eventUrlId && this.section.id === 'events' && this.tab === 'tonight'
+        ? officerEventHref(this.eventUrlId)
+        : officerTabHref(this.section, this.tab);
     if (`${location.pathname}${location.search}` !== href) {
       history.replaceState(history.state, '', `${href}${location.hash}`);
       markCurrentLink(location.pathname);
@@ -1154,7 +1155,11 @@ export class Page extends FASTElement {
   pick(eventId: string): void {
     this.selectedId = eventId;
     if (this.section.id === 'events' && this.tab === 'tonight') {
-      history.replaceState(history.state, '', eventId ? officerEventHref(eventId) : this.section.path);
+      history.replaceState(
+        history.state,
+        '',
+        eventId ? officerEventHref(eventId) : this.section.path,
+      );
       markCurrentLink(location.pathname);
     }
     if (this.tab === 'tonight' && this.$fastController.isConnected) {
@@ -1187,17 +1192,24 @@ export class Page extends FASTElement {
     const row = this.raids.find((r) => r.event.id === this.selectedId);
     if (!row || !this.canLead) return;
     this.eventActionError = '';
-    const preview = await getCommandClient().run<{ preview?: { signups?: number }; confirmToken?: string }>(
-      'raid-cancel', { eventId: row.event.id },
-    );
+    const preview = await getCommandClient().run<{
+      preview?: { signups?: number };
+      confirmToken?: string;
+    }>('raid-cancel', { eventId: row.event.id });
     if (!preview.success || !preview.data?.confirmToken) {
       this.eventActionError = preview.error?.message ?? 'Could not prepare cancellation';
       return;
     }
     const count = preview.data.preview?.signups ?? 0;
-    const detail = count ? `${count} signup${count === 1 ? '' : 's'} will stay for history.` : 'Nobody has signed up.';
+    const detail = count
+      ? `${count} signup${count === 1 ? '' : 's'} will stay for history.`
+      : 'Nobody has signed up.';
     if (!window.confirm(`Cancel ${row.event.name}? ${detail} This cannot be undone.`)) return;
-    const result = await getCommandClient().run('raid-cancel', { eventId: row.event.id }, { confirmToken: preview.data.confirmToken });
+    const result = await getCommandClient().run(
+      'raid-cancel',
+      { eventId: row.event.id },
+      { confirmToken: preview.data.confirmToken },
+    );
     if (!result.success) {
       this.eventActionError = result.error?.message ?? 'Could not cancel the event';
       return;

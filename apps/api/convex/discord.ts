@@ -144,7 +144,6 @@ export const interaction = internalMutation({
       run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
       afterChange: () => scheduleCoalescedTick(ctx, GUILD_ID),
     });
-    if (leads) return leads;
 
     // The card's Manage button links to the website's event workspace.
     const manage = await handleManageInteraction(incoming, {
@@ -154,7 +153,8 @@ export const interaction = internalMutation({
       run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
       siteUrl: process.env.VINTAGE_SITE_URL ?? null,
     });
-    if (manage) return manage;
+    const leadOrManage = leads ?? manage;
+    if (leadOrManage) return leadOrManage;
 
     // The tentative-check DM's buttons; clicked in a DM, so they carry no guild id.
     const tentative = await handleTentativeInteraction(incoming, {

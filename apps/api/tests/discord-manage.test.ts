@@ -137,7 +137,9 @@ describe('the Manage button', () => {
     const r = await handleManageInteraction(click('rook', `manage:${raid.id}`), ports);
     expect(dataOf(r)?.flags).toBe(MessageFlags.EPHEMERAL);
     expect(content(r)).toContain('**Raid night**');
-    expect(JSON.stringify(dataOf(r))).toContain(`https://vintageguild.gg/officers/events/${raid.id}`);
+    expect(JSON.stringify(dataOf(r))).toContain(
+      `https://vintageguild.gg/officers/events/${raid.id}`,
+    );
     expect(JSON.stringify(dataOf(r))).not.toMatch(/manage:(move|cancel|confirm):/);
   });
 });

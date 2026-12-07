@@ -1,5 +1,12 @@
 // A signup card's Manage button always directs leaders to the website event workspace.
-import { actionRow, linkButton, type Interaction, type InteractionResponse, InteractionType, reply } from '@vintage/discord-kit';
+import {
+  actionRow,
+  InteractionType,
+  linkButton,
+  reply,
+  type Interaction,
+  type InteractionResponse,
+} from '@vintage/discord-kit';
 import { type Caller, type CommandResult, tierAllows } from '@vintage/guild-kit';
 import type { RaidEvent } from '@vintage/raids/contract';
 import { discordCaller, ephemeral, type MemberPorts } from './discord-common';
@@ -41,9 +48,12 @@ export async function handleManageInteraction(
   const url = ports.siteUrl
     ? `${ports.siteUrl.replace(/\/$/, '')}/officers/events/${encodeURIComponent(event.id)}`
     : null;
-  return reply({
-    content: `**${event.name}** · ${when(event.startsAt)}\nManage this event on the website.`,
-    components: url ? [actionRow(linkButton(url, 'Manage event on website'))] : [],
-    allowed_mentions: { parse: [] },
-  }, { ephemeral: true });
+  return reply(
+    {
+      content: `**${event.name}** · ${when(event.startsAt)}\nManage this event on the website.`,
+      components: url ? [actionRow(linkButton(url, 'Manage event on website'))] : [],
+      allowed_mentions: { parse: [] },
+    },
+    { ephemeral: true },
+  );
 }

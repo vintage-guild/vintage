@@ -1,6 +1,12 @@
 // The quarters' three sections: the header links and the page read the same list.
 import { describe, expect, it } from 'vitest';
-import { OFFICER_SECTIONS, officerEventFromUrl, officerEventHref, officerTabHref, sectionFromUrl } from './officer-sections';
+import {
+  OFFICER_SECTIONS,
+  officerEventFromUrl,
+  officerEventHref,
+  officerTabHref,
+  sectionFromUrl,
+} from './officer-sections';
 
 describe('the officers’ sections', () => {
   it('splits the tabs into Event Management, Guild, and Bot, with no Roster or Polls tab', () => {

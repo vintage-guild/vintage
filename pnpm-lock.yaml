@@ -13,8 +13,8 @@ catalogs:
       specifier: ^2.4.0
       version: 2.4.0
     '@lushly-dev/afd-server':
-      specifier: ^2.4.0
-      version: 2.4.0
+      specifier: ^3.1.0
+      version: 3.1.0
     convex:
       specifier: ^1.51.1
       version: 1.51.1
@@ -195,7 +195,7 @@ importers:
         version: 2.4.0
       '@lushly-dev/afd-server':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 3.1.0(zod@4.6.7)
       '@vintage/discord-kit':
         specifier: workspace:*
         version: link:../../libs/discord-kit
@@ -1595,9 +1595,19 @@ packages:
     resolution: {integrity: sha512-QPA7qv4TW175d0dwNspHYZacxCh2DFLB08ptawyIXOQ810OoYAt5kz6uUMH9OPbqLszQw0EaKXMOIa9oacPdNQ==}
     engines: {node: '>=22.12.0'}
 
+  '@lushly-dev/afd-core@3.1.0':
+    resolution: {integrity: sha512-k7xFhb1ltzl6u7weJ7OP2HxvrGerd4R7TvsKVIiThxU6f5Vy7bfOI9b73smRYcFwU+m3pJNhRqwlRnrvRYie4w==}
+    engines: {node: '>=22.12.0'}
+
   '@lushly-dev/afd-server@2.4.0':
     resolution: {integrity: sha512-jUjHz2ahP0OqUDRhM5N5PVwbJaL5yDHFuMiyanWy6NjJw/L2YpiWhTg7QNgww2I7+GUHdHqfBsYZR8ahBv9crA==}
     engines: {node: '>=22.12.0'}
+
+  '@lushly-dev/afd-server@3.1.0':
+    resolution: {integrity: sha512-8I8ox23lLyzGVB+sTW9KDn3Gg23q5yjkZBXGQRniyUmLb7cUCvYsTljbJ4mlC3snHJA905p8WeyYkJpS89QgXA==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      zod: ^4.6.6
 
   '@lushly-dev/afd-testing@2.4.0':
     resolution: {integrity: sha512-s/rP/PeM9Tev68gG232H6XjoyGRFJah0FsnCNSZQQ2ZWxOj5ykPO88b8HHgCM3zONbecVxLWRKyB52O17zwL8w==}
@@ -2582,6 +2592,9 @@ packages:
 
   jose@6.2.15:
     resolution: {integrity: sha512-qdF6ewcZARtef63fJ9AKKZPgxw+t7USH6HLXYcD4CrdmSvDp79rpJSPFEKc90QBeGS63u1KQtN2MZQHC0yDIzA==}
+
+  jose@6.2.19:
+    resolution: {integrity: sha512-NnThKzdK4dJTUQOBoMB0bF3Xmw4EtbFTo4xzeLaoBwcuOdBVDQcKB3/86DUTWjVMXkZOdaqZVo2OU6DllhS+9Q==}
 
   js-tokens@10.0.2:
     resolution: {integrity: sha512-DXL98F5NsFBwDz7kcb4UUlrg9ePDgBCPjK4inUYi5gahxsTrKNW8Oh6F3WAuh7hntbP41EL/DkUYccRsDfLQLQ==}
@@ -3682,12 +3695,23 @@ snapshots:
 
   '@lushly-dev/afd-core@2.4.0': {}
 
+  '@lushly-dev/afd-core@3.1.0': {}
+
   '@lushly-dev/afd-server@2.4.0':
     dependencies:
       '@lushly-dev/afd-core': 2.4.0
       '@modelcontextprotocol/node': 2.1.2(@modelcontextprotocol/server@2.4.0)
       '@modelcontextprotocol/server': 2.4.0
       jose: 6.2.15
+      yaml: 2.9.1
+      zod: 4.6.7
+
+  '@lushly-dev/afd-server@3.1.0(zod@4.6.7)':
+    dependencies:
+      '@lushly-dev/afd-core': 3.1.0
+      '@modelcontextprotocol/node': 2.1.2(@modelcontextprotocol/server@2.4.0)
+      '@modelcontextprotocol/server': 2.4.0
+      jose: 6.2.19
       yaml: 2.9.1
       zod: 4.6.7
 
@@ -4473,6 +4497,8 @@ snapshots:
   jiti@2.7.0: {}
 
   jose@6.2.15: {}
+
+  jose@6.2.19: {}
 
   js-tokens@10.0.2: {}
 

@@ -109,6 +109,7 @@ async function tentativeReply(
 
 export const interaction = internalMutation({
   args: { interaction: v.any() },
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: ordered dispatch across Discord interaction handlers
   handler: async (ctx, args) => {
     const incoming = args.interaction as Interaction;
     const discordGuildId = process.env.DISCORD_GUILD_ID;

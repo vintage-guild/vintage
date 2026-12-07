@@ -16,8 +16,8 @@ catalogs:
       specifier: ^2.4.0
       version: 2.4.0
     convex:
-      specifier: ^1.47.0
-      version: 1.47.0
+      specifier: ^1.51.1
+      version: 1.51.1
     fast-check:
       specifier: ^4.11.0
       version: 4.11.0
@@ -76,7 +76,7 @@ importers:
         version: 1.7.27(@better-auth/core@1.7.27(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.15)(kysely@0.29.8)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.27(react@19.3.1)(vitest@5.0.5))(better-call@1.4.6(zod@4.6.7))
       '@convex-dev/better-auth':
         specifier: 0.13.1
-        version: 0.13.1(@standard-schema/spec@1.1.0)(@typescript/typescript6@6.0.2)(better-auth@1.7.27(react@19.3.1)(vitest@5.0.5))(convex@1.47.0(react@19.3.1))(hono@4.13.21)(react@19.3.1)
+        version: 0.13.1(@standard-schema/spec@1.1.0)(@typescript/typescript6@6.0.2)(better-auth@1.7.27(react@19.3.1)(vitest@5.0.5))(convex@1.51.1(react@19.3.1))(hono@4.13.21)(react@19.3.1)
       '@vintage/agent':
         specifier: workspace:*
         version: link:../../modules/agent
@@ -142,7 +142,7 @@ importers:
         version: 1.7.27(react@19.3.1)(vitest@5.0.5)
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -161,7 +161,7 @@ importers:
         version: link:../../packages/testing
       convex-test:
         specifier: ^0.0.75
-        version: 0.0.75(convex@1.47.0(react@19.3.1))
+        version: 0.0.75(convex@1.51.1(react@19.3.1))
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -446,7 +446,7 @@ importers:
         version: link:../../packages/guild-kit
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -480,7 +480,7 @@ importers:
         version: link:../../libs/wow-data
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -511,7 +511,7 @@ importers:
         version: link:../../libs/wow-data
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -563,7 +563,7 @@ importers:
         version: link:../../libs/wow-data
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -591,7 +591,7 @@ importers:
         version: link:../../libs/wow-data
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -616,7 +616,7 @@ importers:
         version: link:../../packages/guild-kit
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -647,7 +647,7 @@ importers:
         version: link:../../libs/wow-data
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -678,7 +678,7 @@ importers:
         version: link:../identity
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -700,7 +700,7 @@ importers:
         version: link:../../packages/guild-kit
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -740,7 +740,7 @@ importers:
         version: link:../../libs/wow-data
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -765,7 +765,7 @@ importers:
         version: link:../../libs/wow-data
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -787,7 +787,7 @@ importers:
         version: link:../../packages/guild-kit
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -899,7 +899,7 @@ importers:
     dependencies:
       '@convex-dev/better-auth':
         specifier: 0.13.1
-        version: 0.13.1(@standard-schema/spec@1.1.0)(@typescript/typescript6@6.0.2)(better-auth@1.7.27(react@19.3.1)(vitest@5.0.5))(convex@1.47.0(react@19.3.1))(hono@4.13.21)(react@19.3.1)
+        version: 0.13.1(@standard-schema/spec@1.1.0)(@typescript/typescript6@6.0.2)(better-auth@1.7.27(react@19.3.1)(vitest@5.0.5))(convex@1.51.1(react@19.3.1))(hono@4.13.21)(react@19.3.1)
       '@vintage/guild-kit':
         specifier: workspace:*
         version: link:../guild-kit
@@ -908,7 +908,7 @@ importers:
         version: 1.7.27(react@19.3.1)(vitest@5.0.5)
       convex:
         specifier: 'catalog:'
-        version: 1.47.0(react@19.3.1)
+        version: 1.51.1(react@19.3.1)
     devDependencies:
       '@vintage/config':
         specifier: workspace:*
@@ -2322,9 +2322,9 @@ packages:
     peerDependencies:
       convex: ^1.46.0
 
-  convex@1.47.0:
-    resolution: {integrity: sha512-B1z/lOmex7i09NASq8+2WG9rZLzGXXOSkpwGOpaNIvOs4awyW4RMgpVBjt8r2wvvHwhEBEsOr2pGYpulnmAxYQ==}
-    engines: {node: '>=20.0.0', npm: '>=7.0.0'}
+  convex@1.51.1:
+    resolution: {integrity: sha512-LAtNLHcSmLJrzIGi+NieEqeDrRv5APTeNFaNsp7PVY98LM4e5VDZer8JRoGe0mXCcg2oAVOUTsP4QjivKkOiow==}
+    engines: {node: '>=22.0.0', npm: '>=7.0.0'}
     hasBin: true
     peerDependencies:
       '@auth0/auth0-react': ^2.0.1
@@ -3389,13 +3389,13 @@ snapshots:
 
   '@conventional-changelog/template@1.4.0': {}
 
-  '@convex-dev/better-auth@0.13.1(@standard-schema/spec@1.1.0)(@typescript/typescript6@6.0.2)(better-auth@1.7.27(react@19.3.1)(vitest@5.0.5))(convex@1.47.0(react@19.3.1))(hono@4.13.21)(react@19.3.1)':
+  '@convex-dev/better-auth@0.13.1(@standard-schema/spec@1.1.0)(@typescript/typescript6@6.0.2)(better-auth@1.7.27(react@19.3.1)(vitest@5.0.5))(convex@1.51.1(react@19.3.1))(hono@4.13.21)(react@19.3.1)':
     dependencies:
       '@better-fetch/fetch': 1.3.3
       better-auth: 1.7.27(react@19.3.1)(vitest@5.0.5)
       common-tags: 1.8.2
-      convex: 1.47.0(react@19.3.1)
-      convex-helpers: 0.1.128(@standard-schema/spec@1.1.0)(@typescript/typescript6@6.0.2)(convex@1.47.0(react@19.3.1))(hono@4.13.21)(react@19.3.1)(zod@4.6.7)
+      convex: 1.51.1(react@19.3.1)
+      convex-helpers: 0.1.128(@standard-schema/spec@1.1.0)(@typescript/typescript6@6.0.2)(convex@1.51.1(react@19.3.1))(hono@4.13.21)(react@19.3.1)(zod@4.6.7)
       jose: 6.2.15
       react: 19.3.1
       semver: 7.8.5
@@ -4177,9 +4177,9 @@ snapshots:
       '@simple-libs/stream-utils': 2.0.0
       argue-cli: 3.2.0
 
-  convex-helpers@0.1.128(@standard-schema/spec@1.1.0)(@typescript/typescript6@6.0.2)(convex@1.47.0(react@19.3.1))(hono@4.13.21)(react@19.3.1)(zod@4.6.7):
+  convex-helpers@0.1.128(@standard-schema/spec@1.1.0)(@typescript/typescript6@6.0.2)(convex@1.51.1(react@19.3.1))(hono@4.13.21)(react@19.3.1)(zod@4.6.7):
     dependencies:
-      convex: 1.47.0(react@19.3.1)
+      convex: 1.51.1(react@19.3.1)
     optionalDependencies:
       '@standard-schema/spec': 1.1.0
       hono: 4.13.21
@@ -4187,11 +4187,11 @@ snapshots:
       typescript: '@typescript/typescript6@6.0.2'
       zod: 4.6.7
 
-  convex-test@0.0.75(convex@1.47.0(react@19.3.1)):
+  convex-test@0.0.75(convex@1.51.1(react@19.3.1)):
     dependencies:
-      convex: 1.47.0(react@19.3.1)
+      convex: 1.51.1(react@19.3.1)
 
-  convex@1.47.0(react@19.3.1):
+  convex@1.51.1(react@19.3.1):
     dependencies:
       esbuild: 0.27.0
       prettier: 3.9.10

@@ -1,15 +1,21 @@
 import type {
   ArmoryLink,
+  BattleNetLink,
+  BattleNetPending,
   ProfessionCatalog,
   RecipeDetail,
   RosterEntry,
   RosterRecipe,
 } from './contract';
 import type {
+  ArmoryBattleNetAuth,
   ArmoryCharacter,
+  ArmoryCharacterAdd,
   ArmoryDeps,
   ArmoryMember,
+  ArmoryNewCharacter,
   ArmoryStore,
+  BattleNetStore,
   CatalogStore,
   RosterStore,
 } from './store';
@@ -159,10 +165,69 @@ export function createMemoryCatalogStore(): CatalogStore & {
   };
 }
 
+/** In-memory BattleNetStore for tests. One row per member, like the component. */
+export function createMemoryBattleNetStore(): BattleNetStore & {
+  links: Map<string, BattleNetLink>;
+  pending: Map<string, BattleNetPending>;
+} {
+  const links = new Map<string, BattleNetLink>();
+  const pending = new Map<string, BattleNetPending>();
+  let seq = 0;
+  const key = (guildId: string, memberId: string) => `${guildId}:${memberId}`;
+  return {
+    links,
+    pending,
+    async getLink(guildId, memberId) {
+      return links.get(key(guildId, memberId)) ?? null;
+    },
+    async listLinksByAccount(guildId, bnetAccountId) {
+      return [...links.values()].filter(
+        (l) => l.guildId === guildId && l.bnetAccountId === bnetAccountId,
+      );
+    },
+    async holdPending(input, now) {
+      for (const [k, p] of pending) {
+        if (p.guildId === input.guildId && p.expiresAt <= now) pending.delete(k);
+      }
+      pending.set(key(input.guildId, input.claimId), { ...input, id: `pending_${++seq}` });
+    },
+    async takePending(guildId, claimId) {
+      const held = pending.get(key(guildId, claimId)) ?? null;
+      pending.delete(key(guildId, claimId));
+      return held;
+    },
+    async putLink(input) {
+      const existing = links.get(key(input.guildId, input.memberId));
+      const link = { ...input, id: existing?.id ?? `bnet_${++seq}` };
+      links.set(key(input.guildId, input.memberId), link);
+      return link;
+    },
+    async deleteLink(guildId, memberId) {
+      links.delete(key(guildId, memberId));
+    },
+  };
+}
+
+/** A fake Battle.net auth port for tests: always configured, a predictable URL. */
+export function createMemoryBattleNetAuth(): ArmoryBattleNetAuth & {
+  calls: { guildId: string; memberId: string }[];
+} {
+  const calls: { guildId: string; memberId: string }[] = [];
+  return {
+    calls,
+    async authorizeUrl(guildId, memberId) {
+      calls.push({ guildId, memberId });
+      return { ok: true, url: `https://oauth.battle.net/authorize?state=${guildId}.${memberId}` };
+    },
+  };
+}
+
 export interface MemoryArmoryDeps extends ArmoryDeps {
   armory: ReturnType<typeof createMemoryArmoryStore>;
   armoryRoster: ReturnType<typeof createMemoryRosterStore>;
   armoryCatalog: ReturnType<typeof createMemoryCatalogStore>;
+  armoryBattleNet: ReturnType<typeof createMemoryBattleNetStore>;
+  armoryBattleNetAuth: ReturnType<typeof createMemoryBattleNetAuth>;
   /** Registered characters by guild; tests add and remove them. */
   characters: Map<string, ArmoryCharacter[]>;
   /** Synced Discord members by guild; tests add and remove them (#353). */
@@ -173,6 +238,9 @@ export interface MemoryArmoryDeps extends ArmoryDeps {
   rosterSyncs: string[];
   /** Every catalog sync asked for, in order. */
   catalogSyncs: string[];
+  armoryCharacterAdd: ArmoryCharacterAdd;
+  /** Every character `armoryCharacterAdd` registered, with the class and spec it was given. */
+  added: (ArmoryNewCharacter & { id: string; memberId: string })[];
 }
 
 export function createMemoryArmoryDeps(): MemoryArmoryDeps {
@@ -181,10 +249,38 @@ export function createMemoryArmoryDeps(): MemoryArmoryDeps {
   const fetches: MemoryArmoryDeps['fetches'] = [];
   const rosterSyncs: MemoryArmoryDeps['rosterSyncs'] = [];
   const catalogSyncs: MemoryArmoryDeps['catalogSyncs'] = [];
+  const added: MemoryArmoryDeps['added'] = [];
   return {
+    added,
+    // Like identity's character-add, just enough: a guild-wide unique name, the caller's own.
+    armoryCharacterAdd: {
+      async add(caller, input) {
+        const list = characters.get(caller.guildId) ?? [];
+        if (!caller.memberId) return { ok: false, code: 'NOT_SIGNED_IN', message: 'No member' };
+        if (list.some((c) => c.name.toLowerCase() === input.name.toLowerCase())) {
+          return {
+            ok: false,
+            code: 'CHARACTER_NAME_TAKEN',
+            message: `${input.name} is already registered`,
+            suggestion: 'Pick another name',
+          };
+        }
+        const character = {
+          id: `c-added-${added.length + 1}`,
+          memberId: caller.memberId,
+          name: input.name,
+          class: input.class,
+        };
+        characters.set(caller.guildId, [...list, character]);
+        added.push({ ...input, id: character.id, memberId: caller.memberId });
+        return { ok: true, character };
+      },
+    },
     armory: createMemoryArmoryStore(),
     armoryRoster: createMemoryRosterStore(),
     armoryCatalog: createMemoryCatalogStore(),
+    armoryBattleNet: createMemoryBattleNetStore(),
+    armoryBattleNetAuth: createMemoryBattleNetAuth(),
     characters,
     auditMembers,
     fetches,

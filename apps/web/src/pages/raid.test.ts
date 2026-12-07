@@ -6,7 +6,7 @@ import type { RaidEvent } from '@vintage/raids/contract';
 import {
   type CommandClient,
   setCommandClient,
-  type VintageRaidRoster,
+  type VintageRaidPost,
   type VintageSignupCard,
 } from '@vintage/ui-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -55,27 +55,32 @@ async function open(name: string, raidName: string): Promise<{ page: Page; host:
   return { page, host };
 }
 
-const roster = (page: Page) =>
-  page.shadowRoot?.querySelector('vintage-raid-roster') as VintageRaidRoster;
+const post = (page: Page) =>
+  page.shadowRoot?.querySelector('vintage-raid-post') as VintageRaidPost | null;
 const card = (page: Page) =>
   page.shadowRoot?.querySelector('vintage-signup-card') as VintageSignupCard | null;
 
 describe('/raids/<id>', () => {
-  it('shows a raider the raid, everyone signed up, and the comp', async () => {
+  it('shows a raider the raid as the home card does, with everyone signed up open below', async () => {
     const { page } = await open('Bloodfen', 'Barrow Deeps, first pull');
     expect(page.shadowRoot?.querySelector('h1')?.textContent).toBe('Barrow Deeps, first pull');
-    // A one-off locks two hours before the start (raid-get's locksAt), said as the home card says it.
+    // A one-off's roster is due two hours before the start (raid-get's locksAt), said as the home
+    // card says it; nothing once that's passed.
     expect(page.locksAt).toBe((page.event?.startsAt ?? 0) - 2 * 3_600_000);
-    expect(page.lockLine).toMatch(/^signups (lock \w+ |close any minute)/);
+    expect(page.lockLine).toMatch(/^(sign up by \w+ |$)/);
     expect(page.facts).toBe(
       `${page.facts.split(' · ')[0]} · Barrow Deeps · 10 players · ${page.lockLine}`,
     );
     expect(card(page)?.lockLabel).toBe(page.lockLine);
-    const el = roster(page);
-    expect(el.counts?.accepted).toBeGreaterThanOrEqual(10);
-    expect(el.signupsNote).toBe('');
-    expect(el.compNote).toBe('');
-    expect(el.comp).toMatchObject({ raidSize: 10, selected: 10 });
+    expect(card(page)?.eyebrow).toBe('Raid');
+    expect(card(page)?.textContent).toContain('Barrow Deeps · 10 players');
+    // The signups in the Discord post's layout replace the card's counts row, already open.
+    expect(card(page)?.classList.contains('posted')).toBe(true);
+    expect(post(page)?.open).toBe(true);
+    expect(post(page)?.signups.length).toBeGreaterThanOrEqual(10);
+    expect(page.counts?.accepted).toBeGreaterThanOrEqual(10);
+    expect(page.shadowRoot?.querySelector('vintage-raid-roster')).toBeNull();
+    expect(page.shadowRoot?.querySelector('.head')).toBeNull();
     expect(page.mine).toBeNull();
   });
 
@@ -85,30 +90,28 @@ describe('/raids/<id>', () => {
     const answered = await card(page)?.answer('accepted');
     expect(answered?.success).toBe(true);
     await until(() => page.mine !== null);
-    // Bloodfen is a Flex Raider, so on a guild raid their answer lands on Standby (bench).
-    expect(page.mine).toMatchObject({ status: 'bench', queued: false });
-    expect(card(page)?.status).toBe('bench');
-    expect(card(page)?.flexStandbyOnly).toBe(true);
-    expect(card(page)?.standbyLine).toContain('Flex Raiders start on Standby');
+    // Bloodfen is a Flex Raider, but their answer is recorded as given, not forced to Standby.
+    expect(page.mine).toMatchObject({ status: 'accepted', queued: false });
+    expect(card(page)?.status).toBe('accepted');
   });
 
-  it('gives a recruit the signups and a note where the comp would be', async () => {
+  it('gives a recruit the signups', async () => {
     const { page } = await open('Wendeline', 'Deadmines, two groups');
-    const el = roster(page);
-    expect(el.signups.map((s) => s.characterName)).toContain('Wendeline');
-    expect(el.comp).toBeNull();
-    expect(el.compNote).toBe(COMP_NOTE);
-    expect(el.signupsNote).toBe('');
+    expect(post(page)?.signups.map((s) => s.characterName)).toContain('Wendeline');
+    expect(page.comp).toBeNull();
+    expect(page.compNote).toBe(COMP_NOTE);
+    expect(page.signupsNote).toBe('');
     expect(card(page)).not.toBeNull();
   });
 
-  it('gives a member the counts and notes where the signups and the comp would be', async () => {
+  it('gives a member the card’s counts in place of the signups', async () => {
     const { page } = await open('Gwendolyn', 'Launch night');
-    const el = roster(page);
-    expect(el.counts?.accepted).toBeGreaterThan(0);
-    expect(el.signups).toEqual([]);
-    expect(el.signupsNote).toBe(SIGNUPS_NOTE);
-    expect(el.compNote).toBe(COMP_NOTE);
+    expect(post(page)).toBeNull();
+    expect(card(page)?.classList.contains('posted')).toBe(false);
+    expect(card(page)?.counts.accepted).toBeGreaterThan(0);
+    expect(page.signups).toEqual([]);
+    expect(page.signupsNote).toBe(SIGNUPS_NOTE);
+    expect(page.compNote).toBe(COMP_NOTE);
     expect(page.needed).toEqual([]);
     expect(card(page)?.textContent).toContain('Signups open to recruits and up.');
   });
@@ -126,7 +129,7 @@ describe('/raids/<id>', () => {
 
   it('updates the roster, counts, and comp live when another member answers or an officer locks (#17)', async () => {
     const { page, host } = await open('Bloodfen', 'Deadmines, two groups');
-    const beforeCount = roster(page).signups.length;
+    const beforeCount = post(page)?.signups.length ?? 0;
     const eventId = page.event?.id ?? '';
 
     // Another member signs up on the server without Bloodfen touching the page.
@@ -147,13 +150,14 @@ describe('/raids/<id>', () => {
     });
     expect(signed.success).toBe(true);
 
-    await until(() =>
-      roster(page).signups.some(
-        (s) => s.characterName === aerynChar.name && s.status === 'tentative',
-      ),
+    await until(
+      () =>
+        post(page)?.signups.some(
+          (s) => s.characterName === aerynChar.name && s.status === 'tentative',
+        ) ?? false,
     );
-    expect(roster(page).signups.length).toBeGreaterThanOrEqual(beforeCount);
-    expect(roster(page).signups.find((s) => s.characterName === aerynChar.name)?.status).toBe(
+    expect(post(page)?.signups.length).toBeGreaterThanOrEqual(beforeCount);
+    expect(post(page)?.signups.find((s) => s.characterName === aerynChar.name)?.status).toBe(
       'tentative',
     );
 
@@ -162,7 +166,7 @@ describe('/raids/<id>', () => {
     expect(locked.success).toBe(true);
     await until(() => page.event?.status === 'locked');
     expect(card(page)?.lockLabel).toBe('locked · roster posted');
-    expect(roster(page).raid?.status).toBe('locked');
+    expect(post(page)).not.toBeNull();
   });
 
   it('unsubscribes every live watcher when the page leaves the DOM (#17)', async () => {
@@ -533,7 +537,7 @@ describe('/raids/<id> without fixtures', () => {
     await until(() => page.loaded && Boolean(card(page)?.characterId));
     expect(page.event?.id).toBe(target!.id);
     expect(page.shadowRoot?.querySelector('h1')?.textContent).toBe('Barrow Deeps, first pull');
-    expect(roster(page).signups.length).toBeGreaterThan(0);
+    expect(post(page)?.signups.length).toBeGreaterThan(0);
 
     // A signed-out visitor on /r/<code> sees the sign-in card and keeps /r/<code> as location.
     page.remove();

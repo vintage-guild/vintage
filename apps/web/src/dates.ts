@@ -10,6 +10,29 @@ export function daysUntil(iso: string, now: number = Date.now()): number {
   return Math.max(0, Math.ceil((Date.parse(iso) - now) / 86_400_000));
 }
 
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+/**
+ * A countdown to `startsAt`: days (rounded) from 24 hours out, whole hours below that, and
+ * minutes in the last hour.
+ */
+export function countdown(
+  startsAt: number,
+  now: number = Date.now(),
+): { value: string; unit: string } {
+  const ms = Math.max(0, startsAt - now);
+  if (ms >= 24 * HOUR_MS) {
+    const days = Math.round(ms / (24 * HOUR_MS));
+    return { value: String(days), unit: days === 1 ? 'day' : 'days' };
+  }
+  if (ms >= HOUR_MS) {
+    const hours = Math.floor(ms / HOUR_MS);
+    return { value: String(hours), unit: hours === 1 ? 'hour' : 'hours' };
+  }
+  return { value: String(Math.max(1, Math.floor(ms / MINUTE_MS))), unit: 'min' };
+}
+
 /**
  * The zone times are shown in: the member's preference (`member-prefs-set timezone`) when they
  * have one, else the browser's. Undefined means "the browser's" to `Intl`.

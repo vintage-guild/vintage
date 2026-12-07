@@ -1,10 +1,10 @@
-// The guild's clock and usual raid time: the first active schedule's zone and start time,
-// else the first schedule's (when all are paused), else the fallbacks. Pure, shared across
+// The guild's clock and usual raid time: the first schedule with no end date's zone and start
+// time, else the first schedule's (when every one has ended), else the fallbacks. Pure, shared across
 // raids commands, apps/api (Discord), and apps/web.
 import type { Schedule } from '../contract';
 
 /** The guild's clock when no schedule names one. */
-export const FALLBACK_TIME_ZONE = 'America/New_York';
+export const FALLBACK_TIME_ZONE = 'America/Chicago';
 /** The usual start time when no schedule names one. */
 export const FALLBACK_RAID_TIME = '20:00';
 
@@ -18,13 +18,11 @@ export interface GuildClock {
 }
 
 /**
- * Resolve the guild's clock from its schedules: first active schedule, else first schedule,
- * else fallbacks (`America/New_York`, `20:00`).
+ * Resolve the guild's clock from its schedules: the first with no end date, else the first,
+ * else fallbacks (`America/Chicago`, `20:00`).
  */
-export function resolveGuildClock(
-  schedules: readonly Pick<Schedule, 'active' | 'recurrence'>[],
-): GuildClock {
-  const schedule = schedules.find((s) => s.active) ?? schedules[0];
+export function resolveGuildClock(schedules: readonly Pick<Schedule, 'recurrence'>[]): GuildClock {
+  const schedule = schedules.find((s) => !s.recurrence.endDate) ?? schedules[0];
   const time = schedule?.recurrence.time ?? '';
   return {
     zone: schedule?.recurrence.timeZone ?? FALLBACK_TIME_ZONE,

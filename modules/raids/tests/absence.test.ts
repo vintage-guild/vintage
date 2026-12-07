@@ -93,7 +93,7 @@ function setup(now = NOW) {
 }
 
 describe('guild clock', () => {
-  it('picks the first active schedule, else the first schedule, else fallbacks', () => {
+  it('picks the first schedule with no end date, else the first schedule, else fallbacks', () => {
     expect(resolveGuildClock([])).toEqual({
       zone: FALLBACK_TIME_ZONE,
       time: FALLBACK_RAID_TIME,
@@ -101,18 +101,21 @@ describe('guild clock', () => {
     expect(
       resolveGuildClock([
         {
-          active: false,
-          recurrence: { weekdays: ['wed'], time: '19:30', timeZone: 'Europe/Berlin' },
+          recurrence: {
+            weekdays: ['wed'],
+            time: '19:30',
+            timeZone: 'Europe/Berlin',
+            endDate: '2026-11-01',
+          },
         },
-        {
-          active: true,
-          recurrence: { weekdays: ['thu'], time: '20:15', timeZone: 'America/Chicago' },
-        },
+        { recurrence: { weekdays: ['thu'], time: '20:15', timeZone: 'America/Chicago' } },
       ]),
     ).toEqual({ zone: 'America/Chicago', time: '20:15' });
     expect(
       resolveGuildClock([
-        { active: false, recurrence: { weekdays: ['wed'], time: 'bad', timeZone: 'UTC' } },
+        {
+          recurrence: { weekdays: ['wed'], time: 'bad', timeZone: 'UTC', endDate: '2026-11-01' },
+        },
       ]),
     ).toEqual({ zone: 'UTC', time: FALLBACK_RAID_TIME });
   });
@@ -238,7 +241,7 @@ describe('absence commands', () => {
     );
     expect(added.success).toBe(true);
     const data = added.data as { absence: Absence; stillSignedUp: { eventId: string }[] };
-    expect(data.absence.timeZone).toBe('America/New_York');
+    expect(data.absence.timeZone).toBe('America/Chicago');
     expect(data.absence.endedAt).toBeNull();
     expect(data.stillSignedUp.map((s) => s.eventId)).toEqual([eventId]);
     expect(deps.events.emitted.some((e) => e.type === 'absence-changed')).toBe(true);

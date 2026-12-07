@@ -35,7 +35,12 @@ const template = html<VintageLogoHeader>`
       ${when(
         (x) => Boolean(x.actionLabel),
         html<VintageLogoHeader>`
-          <a class="action" part="action" href="${(x) => x.actionHref || '#'}">${(x) => x.actionLabel}</a>
+          <a
+            class="action"
+            part="action"
+            href="${(x) => x.actionHref || '#'}"
+            data-section-link="${(x) => x.actionSection || null}"
+          >${(x) => x.actionLabel}</a>
         `,
       )}
       <div class="member" part="member"><slot name="member"></slot></div>
@@ -128,6 +133,15 @@ const styles = css`
   ::slotted(a[aria-current='page']) {
     color: var(--color-text-primary);
     border-block-end-color: var(--color-text-accent);
+  }
+
+  /* A thin rule between the links everyone sees and the officers' ones. */
+  ::slotted(.nav-divider) {
+    flex: none;
+    align-self: center;
+    inline-size: var(--border-width-thin);
+    block-size: 1.1em;
+    background: var(--color-border-strong);
   }
 
   ::slotted(a:focus-visible) {
@@ -225,6 +239,14 @@ const styles = css`
     .context {
       display: none;
     }
+
+    /* Officers and leaders get enough header links (Roster, Professions, Polls, Officers) to
+       overflow at this width; fade the nav's trailing edge so scrolling for more reads as an
+       affordance, not a cut-off link. */
+    .nav {
+      mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent);
+      -webkit-mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent);
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -242,7 +264,7 @@ const styles = css`
  * @tagname vintage-logo-header
  * @summary Sticky site header with the themed logo, nav, section context, and progress line.
  * @slot logo - The two-tone logo SVG (`assets/brand/vintage-logo-two-tone.svg`), usually in a link home.
- * @slot - Navigation links. Mark the current page with `aria-current="page"`.
+ * @slot - Navigation links. Mark the current page with `aria-current="page"`. A `span.nav-divider` between links draws a thin rule.
  * @slot member - The signed-in member (name and rank).
  * @slot actions - Header actions, such as the theme switch.
  * @csspart bar - The header row.
@@ -273,6 +295,11 @@ export class VintageLogoHeader extends FASTElement {
   @attr({ attribute: 'action-label' }) actionLabel = '';
   /** Where the section's action goes. */
   @attr({ attribute: 'action-href' }) actionHref = '';
+  /**
+   * The page section the action points at, carried on the link as `data-section-link` so the
+   * app can scroll to a section inside a shadow root, where a plain fragment finds nothing.
+   */
+  @attr({ attribute: 'action-section' }) actionSection = '';
   /** How far down the page the reader is, 0–100. */
   @attr({ converter: nullableNumberConverter }) progress: number | null = 0;
 

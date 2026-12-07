@@ -21,10 +21,10 @@ Random in plain words and get a private answer, so I can stop digging through ch
 
 Live checklist:
 
-- [ ] `/random ask question: when is the next raid and am I signed up?` shows "Random is thinking"
+- [ ] `/vintage ask question: when is the next raid and am I signed up?` shows "Random is thinking"
       to me only, then the answer with the raid's time in my time zone.
-- [ ] `/random ask question: tell me a joke` answers at once that it only helps with guild things.
-- [ ] As a raider, `/random ask question: bench <someone>` answers that it needs a raid leader.
+- [ ] `/vintage ask question: tell me a joke` answers at once that it only helps with guild things.
+- [ ] As a raider, `/vintage ask question: bench <someone>` answers that it needs a raid leader.
 - [ ] After the daily limit (`agent-config-set memberDailyAsks 1`), the next ask is refused at once
       with when the limit resets.
 
@@ -35,7 +35,7 @@ Confirm, so nothing happens behind my back.
 
 Live checklist:
 
-- [ ] `/random ask question: mark me tentative for <raid>` answers with **Change 1** and Confirm and
+- [ ] `/vintage ask question: mark me tentative for <raid>` answers with **Change 1** and Confirm and
       Drop buttons; my signup has not changed yet.
 - [ ] Confirm updates the reply to "Done." and the signup post shows me tentative.
 - [ ] Asking again and pressing Drop changes nothing and says so.
@@ -75,15 +75,15 @@ do, with examples, so I can get on with it without asking an officer.
 
 Live checklist:
 
-- [ ] As a raider, `/random help` answers privately: polls, ask, signups, and recruiting I can
+- [ ] As a raider, `/vintage help` answers privately: polls, ask, signups, and recruiting I can
       use, and one line saying raid leaders and officers can make events.
-- [ ] As a raider, `/random event help` says my rank can't use these yet and who can.
-- [ ] As a raid leader, `/random help topic:Events` lists `/random event create` and
+- [ ] As a raider, `/vintage event help` says my rank can't use these yet and who can.
+- [ ] As a raid leader, `/vintage help topic:Events` lists `/vintage event create` and
       `pick-night` with their options (kind, role counts) and examples, on one screen.
-- [ ] `/random poll help` links the website's polls page (with `VINTAGE_SITE_URL` set).
-- [ ] From an account Random hasn't synced yet, `/random help` starts with the role-sync note
+- [ ] `/vintage poll help` links the website's polls page (with `VINTAGE_SITE_URL` set).
+- [ ] From an account Random hasn't synced yet, `/vintage help` starts with the role-sync note
       and shows only what anyone can do.
-- [ ] `/random ask question: how do I make a dungeon run?` answers with the command to type, from
+- [ ] `/vintage ask question: how do I make a dungeon run?` answers with the command to type, from
       the same page.
 
 ### J33 · Ask Random beside the work and confirm its changes

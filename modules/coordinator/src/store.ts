@@ -174,9 +174,13 @@ export interface TickSource {
   load(guildId: string, now: number): Promise<TickState>;
 }
 
-/** Starts a tick outside the current transaction (it calls Discord). */
+/** Starts work that calls Discord outside the current transaction. */
 export interface TickScheduler {
   runTickNow(guildId: string): Promise<void>;
+  /** Send a member the Bot tab's test DMs (`sendTestDms`). */
+  sendTestDms(guildId: string, memberId: string): Promise<void>;
+  /** A leader's manual, one-off reminder DM for one raid and member (`sendReminderNow`). */
+  sendReminderNow(guildId: string, eventId: string, memberId: string): Promise<void>;
 }
 
 /**
@@ -210,12 +214,22 @@ export interface CoordinatorDiscord {
   createEvent(event: ScheduledEventData): Promise<{ id: string }>;
   /** Change a server event: new details, or `status` to cancel it. */
   editEvent(discordEventId: string, patch: Partial<ScheduledEventData>): Promise<void>;
+  /**
+   * A channel's name, for the log, and its server, for links to a message in it. Without it the
+   * log names no channel and links need `links.discordGuildId`.
+   */
+  channel?(channelId: string): Promise<{ name: string | null; guildId: string | null }>;
 }
 
 /** What a tick asks raids to do; apps/api runs these as raids commands with the system caller. */
 export interface CoordinatorRaids {
   materialize(guildId: string): Promise<void>;
-  lock(guildId: string, eventId: string): Promise<void>;
+  /**
+   * roster-draft as the system caller (#416): save the party draft's comp and groups as the
+   * Tonight board's starting point. Seats it places are a suggestion (`rosterDrafted`), and
+   * anyone a leader placed stays.
+   */
+  draft(guildId: string, eventId: string): Promise<void>;
   /**
    * raid-create as the system caller, and mark the raid night `created` with the new raid, in one
    * transaction: a retry after a failure can never create the raid twice.

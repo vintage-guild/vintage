@@ -10,7 +10,17 @@ import {
 import type { CoordinatorAction } from '@vintage/coordinator/contract';
 import { type Tier, tierAllows } from '@vintage/guild-kit';
 import type { KillLogEntry, Progress } from '@vintage/progress/contract';
-import { accessOf, type RaidEvent, type Schedule, type Signup } from '@vintage/raids/contract';
+import {
+  accessOf,
+  asRostered,
+  BUFFS,
+  eventTemplate,
+  type RaidEvent,
+  SCHEDULE_AHEAD_DAYS,
+  type Schedule,
+  type Signup,
+  targetsOf,
+} from '@vintage/raids/contract';
 import type { GuildProfile, Recruiting } from '@vintage/site/contract';
 import {
   type AgentPanelContext,
@@ -26,13 +36,26 @@ import {
   type RosterDeskMember,
   type RosterDeskRoles,
   STARTER_PROMPTS,
+  type TonightBuff,
   type TonightRaid,
   type TonightRecentRaid,
   type TonightSignup,
+  type TonightTargets,
+  type TonightWaiting,
   type Unsubscribe,
   watchCommand,
 } from '@vintage/ui-kit';
-import { formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
+import { formatDateTime, formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
+import { markCurrentLink } from '../nav';
+import {
+  type OfficerSection,
+  type OfficerTabId,
+  officerEventFromUrl,
+  officerEventHref,
+  officerTabHref,
+  sectionFromUrl,
+  tabFromUrl as sectionTab,
+} from '../officer-sections';
 import { raidHref } from '../raids';
 import { canSignIn, currentSession } from '../session';
 import { currentView } from '../view';
@@ -62,8 +85,8 @@ const EXPORT_AHEAD_MS = 86_400_000;
 const TABS = [
   { id: 'tonight', label: 'Tonight', ready: true, hint: '' },
   { id: 'calendar', label: 'Calendar', ready: true, hint: '' },
-  { id: 'coordinator', label: 'Vintage', ready: true, hint: '' },
-  { id: 'roster', label: 'Roster', ready: true, hint: '' },
+  { id: 'coordinator', label: 'Bot', ready: true, hint: '' },
+  { id: 'roles', label: 'Discord roles', ready: true, hint: '' },
   { id: 'guild', label: 'Guild', ready: true, hint: '' },
   { id: 'recruiting', label: 'Recruiting', ready: true, hint: '' },
   { id: 'applications', label: 'Applications', ready: true, hint: '' },
@@ -72,12 +95,14 @@ const TABS = [
 ] as const;
 
 type Tab = (typeof TABS)[number];
-type TabId = Tab['id'];
+type TabId = OfficerTabId;
 
-/** The tab named in `?tab=`, if it is built; Tonight otherwise. */
-export function tabFromUrl(search: string): TabId {
-  const wanted = new URLSearchParams(search).get('tab');
-  return TABS.find((t) => t.id === wanted && t.ready)?.id ?? 'tonight';
+/**
+ * The tab an address opens: `?tab=` when its section has it, else the section's first. A bare
+ * `/officers` takes the section holding `?tab=` (src/officer-sections.ts).
+ */
+export function tabFromUrl(search: string, pathname = '/officers'): TabId {
+  return sectionTab(search, sectionFromUrl(pathname, search));
 }
 
 /** One row of `poll-list`: the poll, its frozen result once closed, and the ballot count. */
@@ -87,11 +112,14 @@ type PollRow = Omit<PollsDeskPoll, 'results'> & { results: PollsDeskResults | nu
 interface RaidRow {
   event: RaidEvent;
   counts?: Record<'accepted' | 'late' | 'tentative' | 'bench' | 'declined', number>;
+  /** Whether Vintage has posted its signup on Discord, and when it will (null: a one-off). */
+  posted?: boolean;
+  postsAt?: number | null;
 }
 
-/** How far back and ahead the Calendar tab reads: last month, and the two months after. */
+/** How far back and ahead the Calendar tab reads: last month, and every raid recurring events make. */
 const CALENDAR_BEHIND_MS = 31 * 86_400_000;
-const CALENDAR_AHEAD_MS = 62 * 86_400_000;
+const CALENDAR_AHEAD_MS = (SCHEDULE_AHEAD_DAYS + 1) * 86_400_000;
 
 /** A `raid-list` row as the calendar desk reads it. */
 export function calendarRaid({ event, counts }: RaidRow): CalendarRaid {
@@ -103,6 +131,8 @@ export function calendarRaid({ event, counts }: RaidRow): CalendarRaid {
     kind: event.kind,
     access: accessOf(event),
     size: event.size,
+    raidTypeId: event.raidTypeId ?? null,
+    parts: event.parts ?? null,
     roleTargets: event.roleTargets,
     startsAt: event.startsAt,
     durationMinutes: event.durationMinutes,
@@ -128,28 +158,33 @@ export function calendarSchedule(s: Schedule): CalendarSchedule {
     kind: s.kind,
     access: accessOf(s),
     size: s.size,
+    raidTypeId: s.raidTypeId ?? null,
+    parts: s.parts ?? null,
     roleTargets: s.roleTargets,
     recurrence: { ...s.recurrence, weekdays: [...s.recurrence.weekdays] },
     durationMinutes: s.durationMinutes,
     timings: { ...s.timings, reminderHours: [...s.timings.reminderHours] },
     notes: s.notes ?? null,
-    active: s.active,
   };
 }
 
-/** How far back the Random tab reads its log: the raids of the last week, after they started. */
+/** How far back the Bot tab reads its log: the raids of the last week, after they started. */
 const LOG_BEHIND_MS = 7 * 86_400_000;
 
-/** `coordinator-status` as the Random tab reads it. */
+/** `coordinator-status` as the Bot and Calendar tabs read it. */
 interface CoordinatorStatus {
   config: CoordinatorDeskConfig;
   upcoming: CoordinatorDeskRaid[];
 }
 
-/** A `coordinator-log` row as the Random tab's log reads it. */
+/**
+ * A `coordinator-log` row as the Bot tab's log reads it. A DM's target is a member id, so
+ * `names` (member id → display name) turns it into who got it.
+ */
 export function coordinatorEntry(
   action: CoordinatorAction,
   raidName: string,
+  names: ReadonlyMap<string, string> = new Map(),
 ): CoordinatorDeskEntry {
   return {
     id: action.id,
@@ -159,23 +194,63 @@ export function coordinatorEntry(
     status: action.status,
     detail: action.detail,
     at: action.finishedAt ?? action.claimedAt,
+    who: names.get(action.target) ?? null,
   };
 }
 
-/** The slices of `coordinator-status` and `comp-suggest` Tonight reads. */
+/** The slice of `coordinator-status` Tonight reads. */
 interface StatusData {
-  upcoming: { eventId: string; waiting: { displayName: string }[] }[];
+  upcoming: { eventId: string; waiting: { memberId: string; displayName: string }[] }[];
 }
-interface CompData {
-  gaps: { reason: string }[];
+
+/** The slice of an `armory-guild-roster` entry the Comp card reads: whose professions are whose. */
+interface RosterProfessions {
+  characterId: string | null;
+  professions: { name: string }[];
+}
+
+/** The slice of a `character-list` entry the waiting card reads: each member's main character. */
+interface CharacterRow {
+  id: string;
+  memberId: string;
+  class: string;
+  role: string | null;
+  isMain: boolean;
+}
+
+/**
+ * A signup as the Tonight board shows it: the roster's spec and role when a leader changed them
+ * (#411), with what the player signed up as alongside. The signup itself stays as they answered.
+ */
+function asTonightSignup(s: Signup): TonightSignup {
+  const played = asRostered(s);
+  return played === s ? s : { ...played, signedUpSpec: s.spec, signedUpRole: s.role };
+}
+
+/**
+ * Every buff the board shows, for a raid (`eventTemplate` asks for buffs only for raids). The
+ * board checks each against who's seated: raid-wide on the Buffs card, party-only per group.
+ */
+function buffsFrom(event: RaidEvent): TonightBuff[] {
+  if (!eventTemplate(event).requirements?.length) return [];
+  return BUFFS.map((r) => ({
+    id: r.id,
+    label: r.label,
+    category: r.category,
+    scope: r.scope,
+    slot: r.slot,
+    providers: r.providers.map((p) => ({ ...p })),
+    count: r.count,
+    spellId: r.spellId,
+  }));
 }
 
 const template = html<Page>`
   <div class="page wide">
     <header class="head">
       <div class="title">
-        <span class="eyebrow">Backstage</span>
-        <h1>Officers’ quarters</h1>
+        <span class="eyebrow">Officers’ quarters</span>
+        <h1>${(x) => x.section.label}</h1>
       </div>
       ${when(
         (x) => x.allowed,
@@ -215,9 +290,12 @@ const template = html<Page>`
       html<Page>`
         <div class="room ${(x) => (x.assistantOpen ? 'with-panel' : '')}">
         <div class="work">
-        <nav class="tabs" aria-label="Officers’ quarters">
+        ${when(
+          (x) => x.sectionTabs.length > 1,
+          html<Page>`
+        <nav class="tabs" aria-label="${(x) => x.section.label}">
           ${repeat(
-            () => TABS,
+            (x) => x.sectionTabs,
             html<Tab>`
               <button
                 type="button"
@@ -230,6 +308,8 @@ const template = html<Page>`
             `,
           )}
         </nav>
+          `,
+        )}
 
         ${when(
           (x) => x.tab === 'polls',
@@ -256,6 +336,7 @@ const template = html<Page>`
               error="${(x) => x.calendarError}"
               :raids="${(x) => x.calendarRaids}"
               :schedules="${(x) => x.calendarSchedules}"
+              :bot="${(x) => x.calendarBot}"
               @calendar-changed="${(x) => x.loadCalendar()}"
             ></vintage-calendar-desk>
           `,
@@ -271,7 +352,6 @@ const template = html<Page>`
               ?loading="${(x) => !x.coordinatorLoaded}"
               error="${(x) => x.coordinatorError}"
               :config="${(x) => x.coordinatorConfig}"
-              :upcoming="${(x) => x.coordinatorUpcoming}"
               :entries="${(x) => x.coordinatorEntries}"
               @coordinator-changed="${(x) => x.loadCoordinator()}"
             ></vintage-coordinator-desk>
@@ -279,9 +359,10 @@ const template = html<Page>`
         )}
 
         ${when(
-          (x) => x.tab === 'roster',
+          (x) => x.tab === 'roles',
           html<Page>`
             <vintage-roster-desk
+              roles-only
               time-zone="${() => preferredTimeZone() ?? ''}"
               ?can-configure="${(x) => x.canEditRecruiting}"
               ?loading="${(x) => !x.rosterLoaded}"
@@ -368,15 +449,42 @@ const template = html<Page>`
         )}
 
         ${when(
+          (x) => x.tab === 'tonight' && !!x.raid && x.canLead,
+          html<Page>`
+            <p class="actions" aria-label="Manage this event">
+              <button type="button" @click="${(x) => x.editSelectedEvent()}">Move event</button>
+              <button type="button" class="danger-outline" @click="${(x) => x.cancelSelectedEvent()}">Cancel event</button>
+            </p>
+            ${when(
+              (x) => x.editingEvent,
+              html<Page>`
+                <vintage-raid-form
+                  default-zone="America/Chicago"
+                  :now="${() => Date.now()}"
+                  :raid="${(x) => x.editingEvent}"
+                  @form-submit="${(x, c) => x.saveSelectedEvent((c.event as CustomEvent<{ command: 'raid-update'; input: unknown }>).detail)}"
+                  @form-cancel="${(x) => (x.editingEvent = null)}"
+                ></vintage-raid-form>
+              `,
+            )}
+            ${when((x) => x.eventActionError, html<Page>`<p class="error" role="alert">${(x) => x.eventActionError}</p>`)}
+          `,
+        )}
+
+        ${when(
           (x) => x.tab === 'tonight',
           html<Page>`
             <vintage-tonight
               time-zone="${() => preferredTimeZone() ?? ''}"
               ?can-record="${(x) => x.canEditRecruiting}"
+              viewer-id="${() => currentSession()?.memberId ?? ''}"
               :raid="${(x) => x.raid}"
               :signups="${(x) => x.signups}"
-              :gaps="${(x) => x.gaps}"
-              :waiting="${(x) => x.waiting}"
+              :targets="${(x) => x.targets}"
+              :buffs="${(x) => x.buffs}"
+              :professions="${(x) => x.professions}"
+              :waiting="${(x) => x.waitingRows}"
+              posts-label="${(x) => x.postsLabel}"
               :recentRaids="${(x) => x.recentRaids}"
               ?loading="${(x) => !x.loaded}"
               @tonight-changed="${(x) => x.onTonightChanged()}"
@@ -569,21 +677,33 @@ const styles = css`
  * `/officers`: the officers' quarters, for raid leaders and officers. The view decides whether
  * to show the room; every action inside is a command that checks its own tier, so an under-tier
  * caller who got here would be refused anyway. Tonight reads `raid-list`, `signup-list`,
- * `comp-suggest`, and `coordinator-status`; Polls reads `poll-list` and `poll-results`;
- * Random reads `coordinator-status` and `coordinator-log` and runs the coordinator's leader
+ * `coordinator-status`, and `armory-guild-roster` (professions); Polls reads `poll-list` and `poll-results`;
+ * Calendar reads `raid-list`, `schedule-list`, and `coordinator-status`; Bot reads
+ * `coordinator-status` and `coordinator-log` and runs the coordinator's leader
  * commands; Recruiting reads `recruiting-get` and saves with `recruiting-set`; Guild reads
  * `guild-profile-get` and saves with `guild-profile-set` (both officers only to save); Progress
- * reads `progress-get` and records with `kill-record`; Roster reads `member-list` and
- * `guild-roles-get` and saves the role map with `guild-roles-set` (officers, preview then confirm).
+ * reads `progress-get` and records with `kill-record`; Discord roles reads `member-list` (for the
+ * last sync) and `guild-roles-get` and saves the role map with `guild-roles-set` (officers,
+ * preview then confirm). The tabs come in three sections, each a header link
+ * (`/officers/events`, `/officers/guild`, `/officers/bot`; src/officer-sections.ts).
  */
 export class Page extends FASTElement {
   /** Leaders and officers see the room; everyone else gets the sign-in card or a note. */
   readonly allowed = currentView() === 'officer';
   @observable raids: RaidRow[] = [];
-  @observable selectedId = '';
+  readonly eventUrlId = officerEventFromUrl(location.pathname);
+  @observable selectedId = this.eventUrlId ?? '';
   @observable signups: TonightSignup[] = [];
-  @observable gaps: string[] = [];
-  @observable waiting: string[] = [];
+  @observable waiting: { memberId: string; displayName: string }[] = [];
+  /** Each registered character's professions, by character id, from the guild roster. */
+  @observable professions: Record<string, string[]> = {};
+  private professionsRead = false;
+  /** Each member's main character (class, role), by member id, for the waiting card's chips. */
+  @observable mainCharacters: Record<
+    string,
+    { characterId: string; class: string; role: string | null }
+  > = {};
+  private mainCharactersRead = false;
   /** Raids an export can be checked against (Tonight's export panel). */
   @observable recentRaids: TonightRecentRaid[] = [];
   @observable loadError = '';
@@ -591,8 +711,25 @@ export class Page extends FASTElement {
   @observable loaded = false;
   @observable applications: ApplicationsDeskRow[] = [];
   @observable applicationsError = '';
-  /** The open tab, from `?tab=` (Tonight by default). */
-  @observable tab: TabId = tabFromUrl(location.search);
+  /** Event Management, Guild, or Bot, from the address (src/officer-sections.ts). */
+  readonly section: OfficerSection = sectionFromUrl(location.pathname, location.search);
+  /** The section's tabs, in its order. */
+  readonly sectionTabs: readonly Tab[] = this.section.tabs.flatMap((id) =>
+    TABS.filter((t) => t.id === id),
+  );
+  /** The open tab, from `?tab=` (the section's first by default). */
+  @observable tab: TabId = sectionTab(location.search, this.section);
+
+  /**
+   * The router copies query parameters onto the page, so `?tab=roster` or `?tab=polls` arrives
+   * here raw. Keep only a tab this section has: an older name maps to its new tab, anything else
+   * to the section's first.
+   */
+  tabChanged(_previous: TabId | undefined, next: TabId): void {
+    if (!this.section) return;
+    const allowed = sectionTab(`?tab=${encodeURIComponent(String(next ?? ''))}`, this.section);
+    if (allowed !== next) this.tab = allowed;
+  }
   /** Random's side panel (#168): open or closed is kept for the browser tab. */
   @observable assistantOpen = readAssistantOpen();
   private onAssistantKey = (event: KeyboardEvent) => {
@@ -612,16 +749,19 @@ export class Page extends FASTElement {
   @observable profileError = '';
   @observable calendarRaids: CalendarRaid[] = [];
   @observable calendarSchedules: CalendarSchedule[] = [];
+  /** Vintage's progress on the raids coming up, shown on their rows; empty if it can't be read. */
+  @observable calendarBot: CoordinatorDeskRaid[] = [];
   @observable calendarError = '';
   @observable calendarLoaded = false;
+  @observable editingEvent: CalendarRaid | null = null;
+  @observable eventActionError = '';
   /** Bumped per calendar read, so a slow earlier read never lands over a newer one. */
   private calendarRead = 0;
   @observable coordinatorConfig: CoordinatorDeskConfig | null = null;
-  @observable coordinatorUpcoming: CoordinatorDeskRaid[] = [];
   @observable coordinatorEntries: CoordinatorDeskEntry[] = [];
   @observable coordinatorError = '';
   @observable coordinatorLoaded = false;
-  /** Bumped per Random read, as the calendar's is. */
+  /** Bumped per Bot tab read, as the calendar's is. */
   private coordinatorRead = 0;
   @observable progress: Progress | null = null;
   @observable progressKills: KillLogEntry[] = [];
@@ -655,8 +795,91 @@ export class Page extends FASTElement {
   get raid(): TonightRaid | null {
     const e = this.raids.find((r) => r.event.id === this.selectedId)?.event;
     return e
-      ? { id: e.id, name: e.name, startsAt: e.startsAt, size: e.size, status: e.status }
+      ? {
+          id: e.id,
+          name: e.name,
+          startsAt: e.startsAt,
+          size: e.size,
+          status: e.status,
+          rosterApprovedAt: e.rosterApprovedAt,
+          raidTypeId: e.raidTypeId ?? null,
+          splitByParts: Boolean(e.parts),
+          runsWhole: Boolean(e.parts?.some((p) => p.groups === 1)),
+          subRaidCount: e.subRaidCount ?? null,
+          subRaidLeaders: e.subRaidLeaders ?? null,
+        }
       : null;
+  }
+
+  /** The selected raid's buffs, for the board to check against who's seated. */
+  @volatile
+  get buffs(): TonightBuff[] {
+    const e = this.raids.find((r) => r.event.id === this.selectedId)?.event;
+    return e ? buffsFrom(e) : [];
+  }
+
+  /** The selected raid's role targets (its own, or its kind's default), for the Comp card. */
+  @volatile
+  get targets(): TonightTargets | null {
+    const e = this.raids.find((r) => r.event.id === this.selectedId)?.event;
+    return e ? { ...targetsOf(e) } : null;
+  }
+
+  /** Reads the guild roster's professions once: they change daily, not during a raid night. */
+  private async loadProfessions(): Promise<void> {
+    if (this.professionsRead) return;
+    this.professionsRead = true;
+    const result = await getCommandClient().read<RosterProfessions[]>('armory-guild-roster', {});
+    if (!result.success) {
+      this.professionsRead = false;
+      return;
+    }
+    const byCharacter: Record<string, string[]> = {};
+    for (const entry of result.data ?? []) {
+      if (entry.characterId) byCharacter[entry.characterId] = entry.professions.map((p) => p.name);
+    }
+    this.professions = byCharacter;
+  }
+
+  /** Reads every member's main character once, for the waiting card's class and role chips. */
+  private async loadMainCharacters(): Promise<void> {
+    if (this.mainCharactersRead) return;
+    this.mainCharactersRead = true;
+    const result = await getCommandClient().read<CharacterRow[]>('character-list', {
+      allGuild: true,
+    });
+    if (!result.success) {
+      this.mainCharactersRead = false;
+      return;
+    }
+    const byMember: Record<string, { characterId: string; class: string; role: string | null }> =
+      {};
+    for (const c of result.data ?? []) {
+      if (c.isMain) byMember[c.memberId] = { characterId: c.id, class: c.class, role: c.role };
+    }
+    this.mainCharacters = byMember;
+  }
+
+  /** When Vintage posts the picked raid's signup on Discord, or empty once it's posted. */
+  @volatile
+  get postsLabel(): string {
+    const row = this.raids.find((r) => r.event.id === this.selectedId);
+    return row?.posted === false && row.postsAt ? formatDateTime(row.postsAt) : '';
+  }
+
+  /** Who hasn't answered, joined with their main character's class and role for the waiting card. */
+  @volatile
+  get waitingRows(): TonightWaiting[] {
+    return this.waiting.map((w) => {
+      const main = this.mainCharacters[w.memberId];
+      return {
+        memberId: w.memberId,
+        displayName: w.displayName,
+        characterId: main?.characterId ?? null,
+        class: main?.class ?? null,
+        role: main?.role ?? null,
+      };
+    });
   }
 
   /** What the panel sends with a question: this tab, and the raid picked on Tonight. */
@@ -714,18 +937,24 @@ export class Page extends FASTElement {
     if (this.tab === 'calendar') void this.loadCalendar();
     if (this.tab === 'coordinator') void this.loadCoordinator();
     if (this.tab === 'progress') void this.loadProgress();
-    if (this.tab === 'roster') void this.loadRoster();
+    if (this.tab === 'roles') void this.loadRoster();
+    // An older `/officers?tab=…` link: show the section's own address, so its header link is marked.
+    const href =
+      this.eventUrlId && this.section.id === 'events' && this.tab === 'tonight'
+        ? officerEventHref(this.eventUrlId)
+        : officerTabHref(this.section, this.tab);
+    if (`${location.pathname}${location.search}` !== href) {
+      history.replaceState(history.state, '', `${href}${location.hash}`);
+      markCurrentLink(location.pathname);
+    }
   }
 
-  /** Switch tabs and keep the choice in the address, so `/officers?tab=polls` links work. */
+  /** Switch tabs and keep the choice in the address, so `/officers/guild?tab=recruiting` links work. */
   select(id: TabId): void {
-    if (!TABS.some((t) => t.id === id && t.ready) || id === this.tab) return;
+    if (!this.sectionTabs.some((t) => t.id === id && t.ready) || id === this.tab) return;
     const leavingTonight = this.tab === 'tonight';
     this.tab = id;
-    const url = new URL(location.href);
-    if (id === 'tonight') url.searchParams.delete('tab');
-    else url.searchParams.set('tab', id);
-    history.replaceState(history.state, '', url);
+    history.replaceState(history.state, '', officerTabHref(this.section, id));
     if (leavingTonight) this.stopWatchingTonight();
     if (id === 'tonight') this.watchTonight();
     if (id === 'polls') void this.loadPolls();
@@ -735,39 +964,43 @@ export class Page extends FASTElement {
     if (id === 'calendar') void this.loadCalendar();
     if (id === 'coordinator') void this.loadCoordinator();
     if (id === 'progress') void this.loadProgress();
-    if (id === 'roster') void this.loadRoster();
+    if (id === 'roles') void this.loadRoster();
   }
 
   /**
    * Every raid from a month back to two months ahead, whatever its status, with signup counts,
-   * and every schedule, paused ones included. Each change on the desk reads again; only the
-   * latest read is kept.
+   * every schedule, and Vintage's progress on the raids coming up
+   * (`coordinator-status`; a failed read just leaves it off the rows). Each change on the desk
+   * reads again; only the latest read is kept.
    */
   async loadCalendar(): Promise<void> {
     const client = getCommandClient();
     const now = Date.now();
     const read = ++this.calendarRead;
     try {
-      const [raids, schedules] = await Promise.all([
+      const [raids, schedules, bot] = await Promise.all([
         client.read<RaidRow[]>('raid-list', {
           from: now - CALENDAR_BEHIND_MS,
           to: now + CALENDAR_AHEAD_MS,
           statuses: ['open', 'locked', 'cancelled', 'completed'],
         }),
-        client.read<Schedule[]>('schedule-list', { includeInactive: true }),
+        client.read<Schedule[]>('schedule-list', {}),
+        client.read<CoordinatorStatus>('coordinator-status', {}),
       ]);
       if (read !== this.calendarRead) return;
       const failed = !raids.success ? raids : !schedules.success ? schedules : null;
       this.calendarError = failed ? (failed.error?.message ?? 'Could not read the calendar') : '';
       if (raids.success) this.calendarRaids = (raids.data ?? []).map(calendarRaid);
       if (schedules.success) this.calendarSchedules = (schedules.data ?? []).map(calendarSchedule);
+      this.calendarBot = bot.success ? (bot.data?.upcoming ?? []) : [];
     } finally {
       this.calendarLoaded = true;
     }
   }
 
   /**
-   * Random's status and settings from `coordinator-status`, and its log for the upcoming raids
+   * The Bot tab: Random's status and settings from `coordinator-status`, and its log (DMs named from
+   * `member-list`) for the upcoming raids
    * and the last week's (a raid leaves `upcoming` once it starts, but its final roster is
    * worth reading after). Only the latest read is kept.
    */
@@ -776,13 +1009,14 @@ export class Page extends FASTElement {
     const now = Date.now();
     const read = ++this.coordinatorRead;
     try {
-      const [status, recent] = await Promise.all([
+      const [status, recent, members] = await Promise.all([
         client.read<CoordinatorStatus>('coordinator-status', {}),
         client.read<RaidRow[]>('raid-list', {
           from: now - LOG_BEHIND_MS,
           to: now,
           statuses: ['open', 'locked', 'cancelled', 'completed'],
         }),
+        client.read<{ id: string; displayName: string }[]>('member-list', {}),
       ]);
       if (read !== this.coordinatorRead) return;
       if (!status.success || !status.data) {
@@ -792,19 +1026,22 @@ export class Page extends FASTElement {
       const raids = new Map<string, string>(status.data.upcoming.map((u) => [u.eventId, u.name]));
       for (const r of recent.success ? (recent.data ?? []) : [])
         raids.set(r.event.id, r.event.name);
+      // Who each DM went to; a failed read just leaves the names off.
+      const names = new Map(
+        (members.success ? (members.data ?? []) : []).map((m) => [m.id, m.displayName]),
+      );
       const logs = await Promise.all(
         [...raids].map(async ([eventId, name]) => {
           const log = await client.read<CoordinatorAction[]>('coordinator-log', {
             eventId,
             limit: 50,
           });
-          return (log.success ? (log.data ?? []) : []).map((a) => coordinatorEntry(a, name));
+          return (log.success ? (log.data ?? []) : []).map((a) => coordinatorEntry(a, name, names));
         }),
       );
       if (read !== this.coordinatorRead) return;
       this.coordinatorError = '';
       this.coordinatorConfig = status.data.config;
-      this.coordinatorUpcoming = status.data.upcoming;
       this.coordinatorEntries = logs.flat();
     } finally {
       if (read === this.coordinatorRead) this.coordinatorLoaded = true;
@@ -917,11 +1154,67 @@ export class Page extends FASTElement {
 
   pick(eventId: string): void {
     this.selectedId = eventId;
+    if (this.section.id === 'events' && this.tab === 'tonight') {
+      history.replaceState(
+        history.state,
+        '',
+        eventId ? officerEventHref(eventId) : this.section.path,
+      );
+      markCurrentLink(location.pathname);
+    }
     if (this.tab === 'tonight' && this.$fastController.isConnected) {
       this.watchTonightDetail(eventId);
     } else {
       void this.load();
     }
+  }
+
+  /** Keep event settings and roster together on the deep-linkable Tonight management screen. */
+  editSelectedEvent(): void {
+    const row = this.raids.find((r) => r.event.id === this.selectedId);
+    if (!row || !this.canLead) return;
+    this.eventActionError = '';
+    this.editingEvent = calendarRaid(row);
+  }
+
+  async saveSelectedEvent(submit: { command: 'raid-update'; input: unknown }): Promise<void> {
+    const result = await getCommandClient().run('raid-update', submit.input);
+    if (!result.success) {
+      this.eventActionError = result.error?.message ?? 'Could not save the event';
+      return;
+    }
+    this.editingEvent = null;
+    this.eventActionError = '';
+    await this.load();
+  }
+
+  async cancelSelectedEvent(): Promise<void> {
+    const row = this.raids.find((r) => r.event.id === this.selectedId);
+    if (!row || !this.canLead) return;
+    this.eventActionError = '';
+    const preview = await getCommandClient().run<{
+      preview?: { signups?: number };
+      confirmToken?: string;
+    }>('raid-cancel', { eventId: row.event.id });
+    if (!preview.success || !preview.data?.confirmToken) {
+      this.eventActionError = preview.error?.message ?? 'Could not prepare cancellation';
+      return;
+    }
+    const count = preview.data.preview?.signups ?? 0;
+    const detail = count
+      ? `${count} signup${count === 1 ? '' : 's'} will stay for history.`
+      : 'Nobody has signed up.';
+    if (!window.confirm(`Cancel ${row.event.name}? ${detail} This cannot be undone.`)) return;
+    const result = await getCommandClient().run(
+      'raid-cancel',
+      { eventId: row.event.id },
+      { confirmToken: preview.data.confirmToken },
+    );
+    if (!result.success) {
+      this.eventActionError = result.error?.message ?? 'Could not cancel the event';
+      return;
+    }
+    await this.load();
   }
 
   /** Live clients push Tonight updates automatically; one-shot clients re-read. */
@@ -941,13 +1234,12 @@ export class Page extends FASTElement {
     this.stopWatchingTonightDetail();
   }
 
-  /** Subscribe live to the selected Tonight raid's signups, comp gaps, and non-responders. */
+  /** Subscribe live to the selected Tonight raid's signups and non-responders. */
   private watchTonightDetail(eventId: string): void {
     this.stopWatchingTonightDetail();
     this.watchedTonightId = eventId;
     if (!eventId) {
       this.signups = [];
-      this.gaps = [];
       this.waiting = [];
       return;
     }
@@ -959,26 +1251,13 @@ export class Page extends FASTElement {
         { eventId },
         (signups) => {
           if (this.watchedTonightId !== eventId) return;
-          this.signups = signups.success ? (signups.data ?? []) : [];
+          this.signups = signups.success ? (signups.data ?? []).map(asTonightSignup) : [];
           this.loaded = true;
         },
         () => {
           if (this.watchedTonightId !== eventId) return;
           this.signups = [];
           this.loaded = true;
-        },
-      ),
-      watchCommand<CompData>(
-        client,
-        'comp-suggest',
-        { eventId },
-        (comp) => {
-          if (this.watchedTonightId !== eventId) return;
-          this.gaps = comp.success ? (comp.data?.gaps ?? []).map((g) => g.reason) : [];
-        },
-        () => {
-          if (this.watchedTonightId !== eventId) return;
-          this.gaps = [];
         },
       ),
       watchCommand<StatusData>(
@@ -988,9 +1267,7 @@ export class Page extends FASTElement {
         (status) => {
           if (this.watchedTonightId !== eventId) return;
           this.waiting = status.success
-            ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? []).map(
-                (w) => w.displayName,
-              )
+            ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? [])
             : [];
         },
         () => {
@@ -1004,6 +1281,8 @@ export class Page extends FASTElement {
   /** Subscribe live to Tonight's upcoming raids, recent raids, and selected raid detail. */
   private watchTonight(): void {
     this.stopWatchingTonight();
+    void this.loadProfessions();
+    void this.loadMainCharacters();
     const client = getCommandClient();
     const now = Date.now();
     this.tonightSubs = [
@@ -1021,7 +1300,7 @@ export class Page extends FASTElement {
           this.raids = (list.data ?? []).filter(
             (r) => r.event.status === 'open' || r.event.status === 'locked',
           );
-          if (!this.raids.some((r) => r.event.id === this.selectedId)) {
+          if (!this.eventUrlId && !this.raids.some((r) => r.event.id === this.selectedId)) {
             this.selectedId = this.raids[0]?.event.id ?? '';
           }
           if (!this.selectedId) {
@@ -1060,7 +1339,7 @@ export class Page extends FASTElement {
     ];
   }
 
-  /** Read the calendar, then tonight's signups, gaps, and non-responders for the picked raid. */
+  /** Read the calendar, then tonight's signups and non-responders for the picked raid. */
   async load(): Promise<void> {
     try {
       await this.read();
@@ -1095,27 +1374,24 @@ export class Page extends FASTElement {
     this.raids = (list.data ?? []).filter(
       (r) => r.event.status === 'open' || r.event.status === 'locked',
     );
-    if (!this.raids.some((r) => r.event.id === this.selectedId)) {
+    if (!this.eventUrlId && !this.raids.some((r) => r.event.id === this.selectedId)) {
       this.selectedId = this.raids[0]?.event.id ?? '';
     }
     const eventId = this.selectedId;
     if (!eventId) {
       this.signups = [];
-      this.gaps = [];
       this.waiting = [];
       return;
     }
-    const [signups, comp, status] = await Promise.all([
+    const [signups, status] = await Promise.all([
       client.read<Signup[]>('signup-list', { eventId }),
-      client.read<CompData>('comp-suggest', { eventId }),
       client.read<StatusData>('coordinator-status', {}),
+      this.loadProfessions(),
+      this.loadMainCharacters(),
     ]);
-    this.signups = signups.success ? (signups.data ?? []) : [];
-    this.gaps = comp.success ? (comp.data?.gaps ?? []).map((g) => g.reason) : [];
+    this.signups = signups.success ? (signups.data ?? []).map(asTonightSignup) : [];
     this.waiting = status.success
-      ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? []).map(
-          (w) => w.displayName,
-        )
+      ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? [])
       : [];
   }
 }

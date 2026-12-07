@@ -37,6 +37,8 @@ const NY = 'America/New_York';
 const NOW = Date.UTC(2026, 9, 26, 16);
 /** Tue 10 Nov 2026, 20:00 New York (EST). */
 const TUE_8PM = Date.UTC(2026, 10, 11, 1);
+/** Tue 10 Nov 2026, 20:00 Chicago (CST): the guild's clock when it has no schedule yet. */
+const GUILD_8PM = Date.UTC(2026, 10, 11, 2);
 
 const member = (id: string, tier: Tier): Member => ({
   id,
@@ -80,15 +82,19 @@ beforeEach(async () => {
 });
 
 /** The guild's schedules, as schedule-list returns them: only the start and zone matter here. */
-const withSchedules = (...schedules: { active: boolean; time: string; timeZone: string }[]) => {
+const withSchedules = (...schedules: { ended?: boolean; time: string; timeZone: string }[]) => {
   const run = ports.run;
   ports.run = async (caller, name, input) =>
     name === 'schedule-list'
       ? {
           success: true,
           data: schedules.map((s) => ({
-            active: s.active,
-            recurrence: { weekdays: ['tue'], time: s.time, timeZone: s.timeZone },
+            recurrence: {
+              weekdays: ['tue'],
+              time: s.time,
+              timeZone: s.timeZone,
+              endDate: s.ended ? '2026-11-01' : null,
+            },
           })),
         }
       : run(caller, name, input);
@@ -271,7 +277,7 @@ describe('a bare /vintage event create', () => {
       'Kind',
       'Where',
       'Date',
-      'Time (New York)',
+      'Time (Chicago)',
     ]);
     expect(field(r, 'name')?.description).toBe('Submit to set up the event.');
     expect(field(r, 'kind')?.component.type).toBe(21);
@@ -286,7 +292,7 @@ describe('a bare /vintage event create', () => {
     expect(field(r, 'date')?.component.type).toBe(3);
     expect(field(r, 'date')?.description).toContain('start:');
     expect(picked(r, 'date')).toBeUndefined();
-    expect(field(r, 'time')?.description).toContain(NY);
+    expect(field(r, 'time')?.description).toContain('America/Chicago');
     expect(field(r, 'hours')).toBeUndefined();
   });
 
@@ -299,22 +305,22 @@ describe('a bare /vintage event create', () => {
     expect(picked(r, 'time')).toBe('20:00');
   });
 
-  it('starts the time on the first active schedule’s, in its zone, else the first one’s', async () => {
+  it('starts the time on the first running schedule’s, in its zone, else the first one’s', async () => {
     withSchedules(
-      { active: false, time: '21:00', timeZone: 'America/Chicago' },
-      { active: true, time: '19:30', timeZone: 'Europe/London' },
+      { ended: true, time: '21:00', timeZone: 'America/Chicago' },
+      { time: '19:30', timeZone: 'Europe/London' },
     );
     const r = await run(slash('rook'));
     expect(picked(r, 'time')).toBe('19:30');
     expect(field(r, 'time')?.label).toBe('Time (London)');
-    withSchedules({ active: false, time: '21:00', timeZone: 'America/Chicago' });
-    const paused = await run(slash('rook'));
-    expect(picked(paused, 'time')).toBe('21:00');
-    expect(field(paused, 'time')?.label).toBe('Time (Chicago)');
+    withSchedules({ ended: true, time: '21:00', timeZone: 'America/Chicago' });
+    const ended = await run(slash('rook'));
+    expect(picked(ended, 'time')).toBe('21:00');
+    expect(field(ended, 'time')?.label).toBe('Time (Chicago)');
   });
 
   it('adds a usual time that is off the half-hour grid, in order', async () => {
-    withSchedules({ active: true, time: '19:45', timeZone: NY });
+    withSchedules({ time: '19:45', timeZone: NY });
     const r = await run(slash('rook'));
     const times = options(r, 'time').map((o) => o.value);
     expect(times).toHaveLength(25);
@@ -486,7 +492,7 @@ describe('stage 1', () => {
     expect(card(r)?.title).toBe('Cathedral run');
     expect(fieldValue(r, 'Kind')).toBe('Dungeon');
     expect(fieldValue(r, 'Where')).toBe('Scarlet Monastery');
-    expect(fieldValue(r, 'Starts')).toBe(`<t:${TUE_8PM / 1000}:F> (<t:${TUE_8PM / 1000}:R>)`);
+    expect(fieldValue(r, 'Starts')).toBe(`<t:${GUILD_8PM / 1000}:F> (<t:${GUILD_8PM / 1000}:R>)`);
     expect(fieldValue(r, 'Size')).toBe('5-player dungeon');
     expect(fieldValue(r, 'Roles')).toBe('1 tank · 1 healer · 3 DPS (the usual comp)');
     expect(fieldValue(r, 'Length')).toBe('3 hours');
@@ -506,7 +512,7 @@ describe('stage 1', () => {
   });
 
   it('says what is wrong instead of failing: a time earlier today, no instance', async () => {
-    const past = await stageOne({ date: ['2026-10-26'], time: ['12:00'], where: '' });
+    const past = await stageOne({ date: ['2026-10-26'], time: ['10:00'], where: '' });
     expect(problems(past)).toContain('already passed');
     expect(problems(past)).toContain('Say where it runs');
     const later = await stageOne({ date: ['2026-10-26'], time: ['12:30'] });
@@ -741,7 +747,7 @@ describe('the preview', () => {
       instance: 'Somewhere',
       kind: 'dungeon',
       size: 5,
-      startsAt: TUE_8PM,
+      startsAt: GUILD_8PM,
       durationMinutes: 180,
       roleTargets: null,
     });
@@ -772,7 +778,7 @@ describe('the preview', () => {
       click(
         'rook',
         FORM_IDS.post,
-        messageOf(await stageOne({ date: ['2026-10-26'], time: ['12:00'] })),
+        messageOf(await stageOne({ date: ['2026-10-26'], time: ['10:00'] })),
       ),
     );
     expect(problems(past)).toContain('already passed');

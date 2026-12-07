@@ -1,20 +1,33 @@
 // The characters page's Armory section over the example guild: the real armory commands, a fake
 // Blizzard (fixtures/armory.ts), and the page's reads.
 import type { Character } from '@vintage/identity/contract';
-import { type ArmoryCardEntry, type CommandClient, setCommandClient } from '@vintage/ui-kit';
+import {
+  type ArmoryCardEntry,
+  type BattleNetConnectLink,
+  type CommandClient,
+  setCommandClient,
+} from '@vintage/ui-kit';
 import { afterEach, describe, expect, it } from 'vitest';
 import { inFlight } from './armory';
+import { FIXTURE_NOW } from './fixtures/data';
 import { createFixtureHost, createHostClient } from './fixtures/host';
 import { seedFixtures } from './fixtures/seed';
+import { setSession } from './session';
 
 await import('./pages/characters');
 
 type Page = HTMLElement & {
   load(): Promise<void>;
   loadArmory(): Promise<void>;
+  loadBattleNet(): Promise<void>;
+  consumeBattleNetRedirect(): Promise<void>;
   characters: Character[];
   armory: Record<string, ArmoryCardEntry>;
   armoryError: string;
+  battleNet: BattleNetConnectLink | null;
+  battleNetBanner: string;
+  battleNetBannerKind: 'ok' | 'error';
+  battleNetAdded(): Promise<void>;
   disconnectedCallback(): void;
 };
 
@@ -27,8 +40,8 @@ afterEach(() => {
   open = undefined;
 });
 
-async function pageAs(displayName: string) {
-  const host = createFixtureHost();
+async function pageAs(displayName: string, now?: () => number) {
+  const host = createFixtureHost(undefined, { now });
   await seedFixtures(host);
   const member = await host.member(displayName);
   if (!member) throw new Error(`no ${displayName}`);
@@ -68,6 +81,224 @@ describe('the characters page’s armory', () => {
     await page.loadArmory();
     expect(page.armory[character!.id]).toMatchObject({ status: 'found', surname: 'Ashgrove' });
     expect(inFlight(page.armory[character!.id]!)).toBe(false);
+  });
+
+  it('says a surname corrected within the cooldown is saved, not looked up yet', async () => {
+    let at = FIXTURE_NOW;
+    const { host, page, caller } = await pageAs('Morwenna', () => at);
+    const [character] = page.characters;
+    const id = character!.id;
+    await host.execute(caller, 'armory-link', { characterId: id, surname: 'Unknown' });
+    await host.armoryIdle();
+    at += 2 * 60_000;
+    const fixed = await host.execute(caller, 'armory-link', {
+      characterId: id,
+      surname: 'Ashgrove',
+    });
+    expect(fixed.success).toBe(true);
+    await page.loadArmory();
+    const entry = page.armory[id]!;
+    expect(entry).toMatchObject({ status: 'pending', surname: 'Ashgrove' });
+    expect(inFlight(entry)).toBe(false);
+
+    const card = document.createElement('vintage-armory-card') as HTMLElement & {
+      character: unknown;
+      entry: unknown;
+      now: number;
+      note: string;
+    };
+    card.character = character;
+    card.entry = entry;
+    card.now = at;
+    expect(card.note).toContain('Saved as Morwenna Ashgrove');
+    expect(card.note).toContain('press Refresh in 8 minutes');
+  });
+});
+
+type Host = Awaited<ReturnType<typeof pageAs>>['host'];
+type Caller = Awaited<ReturnType<typeof pageAs>>['caller'];
+
+/** Connect as `starter`, and land back on the page Blizzard redirects to, signed in. */
+async function connectBack(host: Host, starter: Caller, page: Page): Promise<void> {
+  const started = await host.execute(starter, 'armory-battlenet-connect-start', {});
+  if (!started.success) throw new Error('connect-start failed');
+  history.pushState(null, '', (started.data as { authorizeUrl: string }).authorizeUrl);
+  setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+  try {
+    await page.consumeBattleNetRedirect();
+  } finally {
+    setSession(null);
+  }
+  await page.loadBattleNet();
+}
+
+describe('the characters page’s Battle.net sign-in', () => {
+  it('adds an unregistered Battle.net character, and re-reads it as registered and linked', async () => {
+    sessionStorage.clear();
+    const { host, page, caller } = await pageAs('Bloodfen');
+    await connectBack(host, caller, page);
+    const bySlug = () =>
+      Object.fromEntries((page.battleNet?.characters ?? []).map((c) => [c.slug, c]));
+    expect(bySlug()['bloodfen-il']?.characterId).toBeTruthy();
+    expect(bySlug()['ashfen-il']).toMatchObject({
+      characterId: null,
+      suggestedClass: 'warrior',
+      suggestedSpec: 'fury',
+    });
+
+    const added = await host.execute(caller, 'armory-battlenet-add', {
+      slug: 'ashfen-il',
+      spec: 'protection',
+    });
+    expect(added.success).toBe(true);
+    await page.battleNetAdded();
+    const ashfen = page.characters.find((c) => c.name === 'Ashfen Il');
+    expect(ashfen).toMatchObject({ class: 'warrior', spec: 'protection', role: 'tank' });
+    expect(bySlug()['ashfen-il']?.characterId).toBe(ashfen?.id);
+    expect(page.armory[ashfen!.id]).toMatchObject({ slug: 'ashfen-il' });
+  });
+
+  it('is null until the member connects, then shows what came back', async () => {
+    // The dev fixture persists a connected link in sessionStorage across the redirect (fixtures/battlenet.ts).
+    sessionStorage.clear();
+    const { host, page, caller } = await pageAs('Bloodfen');
+    await page.loadBattleNet();
+    expect(page.battleNet).toBeNull();
+
+    await connectBack(host, caller, page);
+    expect(page.battleNetBanner).toBe('Battle.net confirmed your characters.');
+    expect(page.battleNet?.characters.map((c) => c.slug)).toContain('bloodfen-il');
+    expect(location.search).toBe('');
+  });
+
+  it('saves nothing when you finish a sign-in someone else started (#454)', async () => {
+    sessionStorage.clear();
+    const { host, page } = await pageAs('Bloodfen');
+    const other = await host.member('Gwendolyn');
+    // Gwendolyn sends Bloodfen her connect link; Bloodfen finishes it, signed in as Bloodfen.
+    await connectBack(host, host.callerFor(other!), page);
+    expect(page.battleNetBannerKind).toBe('error');
+    expect(page.battleNetBanner).toContain('someone else’s link');
+    expect(page.battleNet).toBeNull();
+    // And Gwendolyn can't pick it up afterwards either: the claim was used up.
+    const gwen = await host.execute(host.callerFor(other!), 'armory-battlenet-get', {});
+    expect((gwen as { data: { link: unknown } }).data.link).toBeNull();
+  });
+
+  it('shows ?bnet=error, or a claim id that isn’t one, as an error, then drops it from the address', async () => {
+    const { page } = await pageAs('Bloodfen');
+    for (const bnet of ['error', 'ok', 'not a claim']) {
+      history.pushState(null, '', `/characters?bnet=${encodeURIComponent(bnet)}`);
+      page.battleNetBanner = '';
+      await page.consumeBattleNetRedirect();
+      expect(page.battleNetBannerKind).toBe('error');
+      expect(page.battleNetBanner).not.toBe('');
+      expect(location.search).toBe('');
+    }
+  });
+
+  it('ignores an address with no ?bnet= at all', async () => {
+    const { page } = await pageAs('Bloodfen');
+    history.pushState(null, '', '/characters');
+    page.battleNetBanner = 'untouched';
+    await page.consumeBattleNetRedirect();
+    expect(page.battleNetBanner).toBe('untouched');
+  });
+});
+
+describe('the characters page’s raid setup', () => {
+  it('puts a raid setup on each character’s card, and saves a raid spec change', async () => {
+    const { page } = await pageAs('Bloodfen');
+    setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+    document.body.append(page);
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      const setups = [
+        ...(page.shadowRoot?.querySelectorAll('vintage-raid-setup') ?? []),
+      ] as (HTMLElement & {
+        character: Character | null;
+        setSpec(spec: string): Promise<unknown>;
+      })[];
+      expect(setups).toHaveLength(page.characters.length);
+      const bloodfen = setups.find((s) => s.character?.name === 'Bloodfen Il');
+      expect(bloodfen?.character?.class).toBe('warrior');
+      const next = bloodfen!.character!.spec === 'fury' ? 'arms' : 'fury';
+      await bloodfen!.setSpec(next);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.characters.find((c) => c.name === 'Bloodfen Il')?.spec).toBe(next);
+    } finally {
+      page.remove();
+      setSession(null);
+    }
+  });
+});
+
+describe('the characters page, Battle.net first', () => {
+  it('puts Battle.net above the cards, has no separate list, and keeps the by-hand form folded', async () => {
+    const { page } = await pageAs('Bloodfen');
+    setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+    document.body.append(page);
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      const root = page.shadowRoot!;
+      const headings = [...root.querySelectorAll('h2')].map((h) => h.id);
+      expect(headings.indexOf('battlenet')).toBeLessThan(headings.indexOf('yours'));
+      expect(headings.indexOf('yours')).toBeLessThan(headings.indexOf('add'));
+      expect(root.querySelector('vintage-character-list')).toBeNull();
+      const byHand = root.querySelector('details.by-hand') as HTMLDetailsElement;
+      expect(byHand.open).toBe(false);
+
+      // Edit details on a card opens the folded form on that character.
+      const setup = root.querySelector('vintage-raid-setup') as HTMLElement & { edit(): void };
+      setup.edit();
+      await new Promise((r) => setTimeout(r, 20));
+      const form = root.querySelector('vintage-character-form') as HTMLElement & {
+        character: Character | null;
+      };
+      expect(byHand.open).toBe(true);
+      expect(form.character?.id).toBe((setup as unknown as { character: Character }).character.id);
+      expect(root.querySelector('#add')?.textContent).toContain('Edit ');
+
+      // Cancel folds it again, back to adding.
+      (page as unknown as { cancelEdit(): void }).cancelEdit();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(byHand.open).toBe(false);
+      expect(form.character).toBeNull();
+    } finally {
+      page.remove();
+      setSession(null);
+    }
+  });
+
+  it('announces a removed card, focuses Yours, and drops an edit of it', async () => {
+    const { host, page, caller } = await pageAs('Bloodfen');
+    setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+    document.body.append(page);
+    try {
+      await host.execute(caller, 'character-add', { name: 'Ashfen', class: 'mage', spec: 'fire' });
+      await page.load();
+      await new Promise((r) => setTimeout(r, 50));
+      const root = page.shadowRoot!;
+      const setups = [...root.querySelectorAll('vintage-raid-setup')] as (HTMLElement & {
+        character: Character;
+        edit(): void;
+        remove(): Promise<unknown>;
+        confirmRemove(): Promise<unknown>;
+      })[];
+      const ashfen = setups.find((s) => s.character.name === 'Ashfen')!;
+      ashfen.edit();
+      await ashfen.remove();
+      await ashfen.confirmRemove();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.characters.some((c) => c.name === 'Ashfen')).toBe(false);
+      expect(root.querySelector('[role="status"]')?.textContent).toContain('Removed Ashfen');
+      expect(root.activeElement?.id).toBe('yours');
+      expect((page as unknown as { editing: unknown }).editing).toBeNull();
+      expect((root.querySelector('details.by-hand') as HTMLDetailsElement).open).toBe(false);
+    } finally {
+      page.remove();
+      setSession(null);
+    }
   });
 });
 
@@ -125,5 +356,9 @@ describe('inFlight', () => {
     expect(inFlight({ status: 'found', requestedAt: 5, checkedAt: 3 })).toBe(true);
     expect(inFlight({ status: 'found', requestedAt: 3, checkedAt: 5 })).toBe(false);
     expect(inFlight({ status: 'not-found', requestedAt: 3, checkedAt: 5 })).toBe(false);
+    // Saved within the cooldown: no fetch was started, so nothing to wait on.
+    expect(inFlight({ status: 'pending', requestedAt: 3, checkedAt: null, linkedAt: 5 })).toBe(
+      false,
+    );
   });
 });

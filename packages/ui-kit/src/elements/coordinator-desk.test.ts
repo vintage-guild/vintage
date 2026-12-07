@@ -1,13 +1,11 @@
 import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
-import { ruleLead, ruleWords } from '../labels';
+import { ruleLead, ruleWords, summarizeRules } from '../labels';
 import { cleanup, mount, settle, shadowText } from '../test-helpers';
 import {
   type CoordinatorDeskConfig,
-  type CoordinatorDeskRaid,
   RUN_REREAD_MS,
-  summarizeRules,
   type VintageCoordinatorDesk,
 } from './coordinator-desk';
 import './coordinator-desk';
@@ -43,32 +41,8 @@ const config = (over: Partial<CoordinatorDeskConfig> = {}): CoordinatorDeskConfi
   ...over,
 });
 
-const upcoming = (over: Partial<CoordinatorDeskRaid> = {}): CoordinatorDeskRaid => ({
-  eventId: 'r1',
-  name: 'Raid night',
-  startsAt: Date.UTC(2026, 10, 5, 1),
-  status: 'open',
-  done: [
-    { rule: 'post', status: 'sent', at: 1 },
-    { rule: 'dm-24h', status: 'sent', at: 2 },
-    { rule: 'dm-24h', status: 'sent', at: 3 },
-    { rule: 'remind-72h', status: 'skipped', at: 4 },
-  ],
-  dueNow: ['lock'],
-  waiting: [
-    { memberId: 'm1', displayName: 'Aeryn' },
-    { memberId: 'm2', displayName: 'Borin' },
-  ],
-  ...over,
-});
-
 async function desk(
-  opts: {
-    act?: boolean;
-    configure?: boolean;
-    config?: CoordinatorDeskConfig;
-    raids?: CoordinatorDeskRaid[];
-  } = {},
+  opts: { act?: boolean; configure?: boolean; config?: CoordinatorDeskConfig } = {},
 ) {
   const flags = [
     opts.act === false ? '' : 'can-act',
@@ -78,7 +52,6 @@ async function desk(
     `<vintage-coordinator-desk time-zone="America/New_York" ${flags.join(' ')}></vintage-coordinator-desk>`,
   );
   el.config = opts.config ?? config();
-  el.upcoming = opts.raids ?? [upcoming()];
   el.entries = [
     {
       id: 'a1',
@@ -121,8 +94,15 @@ describe('rule words', () => {
     expect(ruleWords('mystery-rule')).toBe('Mystery Rule');
     expect(ruleLead('remind-72h')).toBe('72 hours before');
     expect(ruleLead('dm-1h')).toBe('1 hour before');
+    // A rescheduled raid's rules carry its new start time.
+    expect(ruleLead('remind-24h@1793833200000')).toBe('24 hours before');
+    expect(ruleWords('lock@1793833200000')).toBe('Locked the roster');
     expect(ruleLead('lock')).toBe('');
     expect(ruleWords('final-roster', 'todo')).toBe('Post the final roster');
+    expect(ruleWords('tentative-check')).toBe('Asked Tentative signups if they can make it');
+    expect(ruleWords('tentative-answer')).toBe('Got an answer to the Tentative check');
+    expect(ruleWords('test-dm')).toBe('Sent a test reminder DM');
+    expect(ruleWords('test-tentative-check')).toBe('Sent a test Tentative check');
   });
 
   it('summarizes a raid’s sends by kind, with lead times and per-member counts', () => {
@@ -134,14 +114,14 @@ describe('rule words', () => {
 });
 
 describe('vintage-coordinator-desk', () => {
-  it('says Vintage is running and what it did and will do for each raid', async () => {
+  it('says Vintage is running, then shows the settings and the log after them', async () => {
     const el = await desk();
     expect(text($(el, '#h-state'))).toBe('Vintage is running');
-    const card = text($(el, '.raid'));
-    expect(card).toContain('Posted the signups, Sent reminder DMs ×2 (24 hours before)');
-    expect(card).not.toContain('Reminded'); // skipped, so not "done"
-    expect(card).toContain('Due now Lock the roster');
-    expect(card).toContain('2: Aeryn, Borin');
+    expect(text($(el, '.state .meta'))).toBe(
+      'It checks every few minutes. Each raid’s progress is on the Calendar tab.',
+    );
+    expect($$(el, 'h2').map(text)).toEqual(['Vintage is running', 'Settings', 'Vintage’s log']);
+    expect($(el, '.raid')).toBeNull();
   });
 
   it('logs newest first with the reason and a flag for anything not sent', async () => {
@@ -153,6 +133,26 @@ describe('vintage-coordinator-desk', () => {
     expect(lines[0]).toContain('skipped');
     expect(lines[0]).toContain('Everyone expected has answered');
     expect(lines[1]).toContain('Posted the signups · Raid night');
+  });
+
+  it('names who a DM went to', async () => {
+    const el = await desk();
+    el.entries = [
+      {
+        id: 'd1',
+        eventId: 'r1',
+        raidName: 'Raid night',
+        rule: 'dm-24h',
+        status: 'sent',
+        detail: null,
+        at: Date.UTC(2026, 10, 3, 1),
+        who: 'Aeryn',
+      },
+    ];
+    await settle();
+    expect(text($(el, '.log .entry .what'))).toBe(
+      'Sent reminder DMs (24 hours before) · Raid night · Aeryn',
+    );
   });
 
   it('names paused and not-set-up, and only runs a check when running', async () => {
@@ -191,19 +191,20 @@ describe('vintage-coordinator-desk', () => {
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
-  it('replaces a signup post only once Random has posted one', async () => {
+  it('sends the leader test DMs, even while paused, and reads again once they’ve gone', async () => {
+    vi.useFakeTimers();
     const client = useClient();
-    const el = await desk({
-      raids: [upcoming(), upcoming({ eventId: 'r2', name: 'Alt night', done: [] })],
-    });
-    const [first, second] = $$(el, '.raid button') as HTMLButtonElement[];
-    expect(second?.disabled).toBe(true);
-    first?.click();
-    await vi.waitFor(() =>
-      expect(client.run).toHaveBeenCalledWith('coordinator-repost', { eventId: 'r1' }),
-    );
-    await settle();
-    expect(text($(el, '.status'))).toContain('A fresh signup post for Raid night');
+    const el = await desk({ config: config({ paused: true }) });
+    const changed = vi.fn();
+    el.addEventListener('coordinator-changed', changed);
+    const send = button(el, 'Send me test DMs');
+    expect(send?.disabled).toBe(false);
+    send?.click();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    expect(client.run).toHaveBeenCalledWith('coordinator-test-dm', {});
+    expect(text($(el, '.status'))).toContain('Check your Discord DMs');
+    vi.advanceTimersByTime(RUN_REREAD_MS);
+    expect(changed).toHaveBeenCalledTimes(2);
   });
 
   it('shows a server refusal in the status line', async () => {
@@ -236,6 +237,36 @@ describe('vintage-coordinator-desk', () => {
       opsChannelId: null,
       expectedRanks: ['officer', 'raid-leader', 'raider', 'flex-raider', 'recruit'],
     });
+  });
+
+  it('turns the Tentative check on, read as off when the server leaves it out', async () => {
+    const client = useClient();
+    const el = await desk();
+    const box = $$(el, 'label.check')
+      .find((l) => text(l).startsWith('DM Tentative'))
+      ?.querySelector('input') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await settle();
+    button(el, 'Save settings')?.click();
+    await vi.waitFor(() => expect(client.run).toHaveBeenCalled());
+    expect(client.run).toHaveBeenCalledWith('coordinator-config-set', { tentativeCheck: true });
+  });
+
+  it('turns the week post on, read as off when the server leaves it out', async () => {
+    const client = useClient();
+    const el = await desk();
+    const box = $$(el, 'label.check')
+      .find((l) => text(l).startsWith('Keep a post of upcoming raids'))
+      ?.querySelector('input') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await settle();
+    button(el, 'Save settings')?.click();
+    await vi.waitFor(() => expect(client.run).toHaveBeenCalled());
+    expect(client.run).toHaveBeenCalledWith('coordinator-config-set', { weekPost: true });
   });
 
   it('refuses a channel id that isn’t one, and an empty rank list, without asking the server', async () => {

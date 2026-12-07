@@ -4,7 +4,7 @@
 panel), apps/web (the quarters shell). **Epic:** #126, which listed site chat as a later non-goal;
 this is that follow-on.
 
-Officers already ask Random in Discord with `/random ask`. The same agent belongs beside the work:
+Officers already ask Random in Discord with `/vintage ask`. The same agent belongs beside the work:
 a side panel in the officers' quarters that stays open as they move between tabs, sees which tab
 and raid they're on, and can run any command an officer can, with every change confirmed. "Lock
 Thursday's roster and bench the late ones" should take one message and two Confirm clicks, not

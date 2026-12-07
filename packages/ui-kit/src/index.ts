@@ -45,6 +45,11 @@ export {
   VintageArmoryCard,
 } from './elements/armory-card';
 export {
+  type BattleNetConnectCharacter,
+  type BattleNetConnectLink,
+  VintageBattlenetConnect,
+} from './elements/battlenet-connect';
+export {
   type LedgerArt,
   type LedgerBoss,
   type LedgerKill,
@@ -110,6 +115,7 @@ export {
   VintageProgressDesk,
 } from './elements/progress-desk';
 export { VintageRaidMonth } from './elements/raid-month';
+export { type RaidPostSignup, VintageRaidPost } from './elements/raid-post';
 export {
   type RaidRosterComp,
   type RaidRosterCounts,
@@ -117,6 +123,12 @@ export {
   type RaidRosterSignup,
   VintageRaidRoster,
 } from './elements/raid-roster';
+export { type RaidSetupCharacter, VintageRaidSetup } from './elements/raid-setup';
+export {
+  type RaidTypeOption,
+  type RaidTypePicked,
+  VintageRaidTypeSelect,
+} from './elements/raid-type-select';
 export {
   type RecruitingDeskBand,
   type RecruitingNeed,
@@ -153,6 +165,7 @@ export {
 } from './elements/signup-card';
 export { VintageThemeSwitch } from './elements/theme-switch';
 export {
+  type TonightBuff,
   type TonightExportCheck,
   type TonightExportKill,
   type TonightExportRecorded,
@@ -161,9 +174,18 @@ export {
   type TonightRaid,
   type TonightRecentRaid,
   type TonightSignup,
+  type TonightTargets,
+  type TonightWaiting,
   VintageTonight,
 } from './elements/tonight';
-export { roleLabel, ruleHours, ruleLead, ruleWords, titleCase } from './labels';
+export {
+  roleLabel,
+  ruleHours,
+  ruleLead,
+  ruleWords,
+  summarizeRules,
+  titleCase,
+} from './labels';
 export { type Block, type Inline, parseInline, parseMarkdown, renderMarkdown } from './markdown';
 export { describeError, type ElementResult, toElementResult } from './result';
 export {

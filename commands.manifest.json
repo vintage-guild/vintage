@@ -168,7 +168,7 @@
     },
     {
       "name": "addon-import-get",
-      "description": "The addon import string for an upcoming raid: who goes by the comp, with their groups, ready to paste into the Vintage addon. The same string the coordinator posts to the officer channel after lock.",
+      "description": "The addon import string for an upcoming raid, or one sub-raid of a split raid (#418; a night of several raids that runs one with everyone also takes no subRaid): who goes by the comp, with their groups, ready to paste into the Vintage addon. The same string the coordinator posts to the officer channel when the roster is due.",
       "tier": "leader",
       "mutation": false,
       "destructive": false,
@@ -179,6 +179,11 @@
           "eventId": {
             "type": "string",
             "minLength": 1
+          },
+          "subRaid": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -734,6 +739,342 @@
         },
         "required": [
           "applicationId"
+        ]
+      }
+    },
+    {
+      "name": "armory-battlenet-add",
+      "description": "Add one of the Forever characters your Battle.net sign-in confirmed (by its slug from armory-battlenet-get): registers it under its full name and links its armory in one step. If you already have it under its first name only, with no armory link, that character is linked instead of adding another. The class is Blizzard’s, read at sign-in: one it hasn’t given (an older sign-in, or a character under about level 10) can’t be added this way. spec defaults to your talents’; give spec when you raid as another one, and role for a role other than the spec’s.",
+      "tier": "member",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "spec": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "tank",
+              "healer",
+              "melee",
+              "ranged"
+            ]
+          },
+          "isMain": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slug"
+        ]
+      }
+    },
+    {
+      "name": "armory-battlenet-claim",
+      "description": "Finish a Battle.net sign-in: the site calls this with the claim id Blizzard’s redirect brought back. Only the member who started the sign-in can claim it, once, within 10 minutes; anyone else’s claim throws it away, so a connect link someone sends you can’t put your characters on their sign-in.",
+      "tier": "member",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "claimId": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "claimId"
+        ]
+      }
+    },
+    {
+      "name": "armory-battlenet-connect-start",
+      "description": "Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, and approve access. Vintage then marks any of your linked characters that match as verified, and lists any of your Forever characters you haven’t registered yet.",
+      "tier": "member",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "armory-battlenet-disconnect",
+      "description": "Forget your Battle.net sign-in. Your characters stay registered and linked; they just stop showing as verified until you connect again.",
+      "tier": "member",
+      "mutation": true,
+      "destructive": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "armory-battlenet-get",
+      "description": "Your Battle.net sign-in, if you’ve connected one: the Forever characters it confirmed as of your last sign-in, each with its class and talent spec when Blizzard gave them, the registered character it is (characterId, or null), and for one that isn’t registered, a first-name-only character of yours it would link to (linkTo). Null if you’ve never connected one.",
+      "tier": "member",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "armory-battlenet-hold",
+      "description": "Hold what one Battle.net sign-in found until the member who started it claims it from the signed-in site (armory-battlenet-claim), for 10 minutes. Run by the OAuth callback, which can’t see who is signed in, so it never records a sign-in itself (#454).",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "systemOnly": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "claimId": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "bnetAccountId": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "characters": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 48
+                },
+                "surname": {
+                  "type": "string",
+                  "maxLength": 48
+                },
+                "slug": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "level": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 200
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "className": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 48
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "activeSpec": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 48
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "surname",
+                "slug",
+                "level"
+              ]
+            }
+          }
+        },
+        "required": [
+          "memberId",
+          "claimId",
+          "bnetAccountId",
+          "characters"
+        ]
+      }
+    },
+    {
+      "name": "armory-battlenet-record",
+      "description": "Record a member’s Battle.net sign-in directly (system only: seeding and repair; the OAuth callback holds its result for the member to claim instead). linked replaces the member’s whole character list, unless the account is already another member’s; error leaves any existing sign-in alone.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "systemOnly": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "linked"
+                  },
+                  "bnetAccountId": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "characters": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "maxLength": 48
+                        },
+                        "surname": {
+                          "type": "string",
+                          "maxLength": 48
+                        },
+                        "slug": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "level": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 200
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "className": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 48
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "activeSpec": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 48
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "surname",
+                        "slug",
+                        "level"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "bnetAccountId",
+                  "characters"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "error"
+                  },
+                  "error": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "status",
+                  "error"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "memberId",
+          "result"
+        ]
+      }
+    },
+    {
+      "name": "armory-battlenet-release",
+      "description": "Forget another member’s Battle.net sign-in (officer), so its account can verify someone else: one Battle.net account verifies one member. Their characters stay registered and linked; they just stop showing as verified.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "memberId"
         ]
       }
     },
@@ -1636,7 +1977,7 @@
     },
     {
       "name": "attendance-list",
-      "description": "Who attended a raid, as recorded from the addon export (raid-export-record): each person seen, how many snapshots they were in and which, and their signup when they had one. Empty until an officer records the raid.",
+      "description": "Who attended a raid, as recorded from the addon export (raid-export-record): each person seen, how many snapshots they were in and which, and their signup when they had one. Empty until an officer records the raid. `records` lists one entry per sub-raid (#418) once it’s split, else the one record also given as `record`.",
       "tier": "recruit",
       "mutation": false,
       "destructive": false,
@@ -1858,7 +2199,7 @@
     },
     {
       "name": "coordinator-config-set",
-      "description": "Set where the coordinator posts (signup and officer channels), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), which Discord roles the reminder pings instead of each non-responder (reminderRoleIds; empty pings people), whether it posts the weekly roster and recruitment check (weeklyAssessment), and whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission).",
+      "description": "Set where the coordinator posts (signup and officer channels), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck), and whether the signup channel keeps an \"Upcoming raids\" post (every raid whose signup card is up and that has not started, cancelled ones left out) with a My signups button (weekPost).",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -1952,14 +2293,6 @@
               }
             ]
           },
-          "reminderRoleIds": {
-            "maxItems": 10,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^\\d{17,20}$"
-            }
-          },
           "serverEvents": {
             "type": "boolean"
           },
@@ -1967,6 +2300,12 @@
             "type": "boolean"
           },
           "postRaidFeedbackSurvey": {
+            "type": "boolean"
+          },
+          "tentativeCheck": {
+            "type": "boolean"
+          },
+          "weekPost": {
             "type": "boolean"
           }
         }
@@ -2008,6 +2347,31 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {}
+      }
+    },
+    {
+      "name": "coordinator-remind-now",
+      "description": "DM one non-responder the reminder to answer an upcoming raid, outside the schedule. Refused if they've already answered, or if they were reminded this way in the last 10 minutes.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "memberId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "eventId",
+          "memberId"
+        ]
       }
     },
     {
@@ -2067,6 +2431,18 @@
       }
     },
     {
+      "name": "coordinator-test-dm",
+      "description": "DM yourself the next raid's reminder DM and Tentative check, marked as a test with the buttons off, to see what members get. Both show in the coordinator log on that raid.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
       "name": "guild-profile-get",
       "description": "The guild’s own words on the public pages: the hero’s pills (ruleset, raid nights, sizes, style) and intro, the About page’s lead and sections, the public Discord invite, and the contact email for privacy and terms questions. `updatedAt` is null while it shows the starter text no officer has saved.",
       "tier": "public",
@@ -2080,7 +2456,7 @@
     },
     {
       "name": "guild-profile-set",
-      "description": "Change the guild profile the public pages show. Give any of: `pills` (short hero facts, in order), `intro` (the hero paragraph), `aboutLead`, `aboutSections` (the whole list of {heading, body}; separate paragraphs in a body with a blank line), `discordInvite` (a discord.gg or discord.com/invite link, or null to remove it), `contactEmail` (or null). What you leave out stays as it is. Answers the profile as it now reads.",
+      "description": "Change the guild profile the public pages show. Give any of: `pills` (short hero facts, in order), `intro` (the hero paragraph), `aboutLead` (stored but no longer shown on any page), `aboutSections` (the About page: the whole list of {heading, body}; separate paragraphs in a body with a blank line), `discordInvite` (a discord.gg or discord.com/invite link, or null to remove it), `contactEmail` (or null). What you leave out stays as it is. Answers the profile as it now reads.",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -3415,8 +3791,33 @@
       }
     },
     {
+      "name": "raid-convert",
+      "description": "Convert a raid to another raid type (#418), one raid, not a split: sets its instance and size from the type (raidTypeId from raid-type-list). Groups follow the new size; anyone seated in a group the raid no longer has moves to Standby for the leader to drag back in. Refused once the roster is approved and posted (use before Approve and post).",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "raidTypeId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "eventId",
+          "raidTypeId"
+        ]
+      }
+    },
+    {
       "name": "raid-create",
-      "description": "Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring and when to be on; members see them on the signup card.",
+      "description": "Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. parts (instead of raidTypeId) runs several raids back to back on one signup, e.g. [{raidTypeId: onyxias-lair}, {raidTypeId: barrow-deeps, groups: 2}] for \"Onyxia's Lair, then Barrow Deeps ×2\": groups 2 or 4 splits that raid into sub-raids, and the night seats its largest split raid. roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring and when to be on; members see them on the signup card.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -3463,6 +3864,44 @@
                 "type": "null"
               }
             ]
+          },
+          "raidTypeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parts": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "raidTypeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "groups": {
+                  "default": 1,
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 1
+                    },
+                    {
+                      "type": "number",
+                      "const": 2
+                    },
+                    {
+                      "type": "number",
+                      "const": 4
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "raidTypeId"
+              ]
+            }
           },
           "startsAt": {
             "anyOf": [
@@ -3583,8 +4022,28 @@
       }
     },
     {
+      "name": "raid-delete",
+      "description": "Delete a cancelled raid for good, with its signups. Shows a preview first; confirm to delete. Only a cancelled raid can be deleted, and not in the 10 minutes after its cancel, while Discord updates its card. A recurring night stays deleted: schedule-materialize won't make it again. Records and attendance from an export stay.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "eventId"
+        ]
+      }
+    },
+    {
       "name": "raid-export-check",
-      "description": "Read a raid export string from the Vintage addon and match it to the raid: who was seen in each snapshot, the loot, who was not signed up, and who signed up but was not seen. Records nothing. Pass eventId to check it against a raid the export does not name.",
+      "description": "Read a raid export string from the Vintage addon and match it to the raid: who was seen in each snapshot, the loot, who was not signed up, and who signed up but was not seen. Records nothing. Pass eventId to check it against a raid the export does not name. Pass subRaid (#418) once the raid is split, to check it against that sub-raid’s own roster.",
       "tier": "leader",
       "mutation": false,
       "destructive": false,
@@ -3600,6 +4059,11 @@
           "eventId": {
             "type": "string",
             "minLength": 1
+          },
+          "subRaid": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -3609,7 +4073,7 @@
     },
     {
       "name": "raid-export-record",
-      "description": "Record a raid export string from the Vintage addon: who attended (anyone in a snapshot) and what dropped, under the raid’s loot method. Completes the raid if it isn’t already. For a raid, each boss killed goes on the progress ledger (kill-record), matched by encounter id or name; a kill that matches no boss is listed. Shows the check first; confirm to record. A different export for the same raid replaces the earlier one; the same export again changes nothing. Pass eventId when the export names no raid.",
+      "description": "Record a raid export string from the Vintage addon: who attended (anyone in a snapshot) and what dropped, under the raid’s loot method. Completes the raid if it isn’t already. For a raid, each boss killed goes on the progress ledger (kill-record), matched by encounter id or name; a kill that matches no boss is listed. Shows the check first; confirm to record. A different export for the same raid replaces the earlier one; the same export again changes nothing. Pass eventId when the export names no raid. Pass subRaid (#418) once the raid is split; each sub-raid keeps its own record, so recording one never replaces another’s, and the event completes only once every sub-raid is recorded.",
       "tier": "officer",
       "mutation": true,
       "destructive": true,
@@ -3625,6 +4089,11 @@
           "eventId": {
             "type": "string",
             "minLength": 1
+          },
+          "subRaid": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -3634,7 +4103,7 @@
     },
     {
       "name": "raid-get",
-      "description": "One raid (by eventId or case-insensitive shortCode) with signup counts, when signups lock, and your own signup. Recruits and up see the full signup list; Friends see open raids only.",
+      "description": "One raid (by eventId or case-insensitive shortCode) with signup counts, when the roster is due (locksAt), and your own signup. Recruits and up see the full signup list; Friends see open raids only.",
       "tier": "friend",
       "mutation": false,
       "destructive": false,
@@ -3655,7 +4124,7 @@
     },
     {
       "name": "raid-list",
-      "description": "Raids in a time window, soonest first, with signup counts, your own answer, and when signups lock. Defaults to open and locked raids in the next 14 days. Friends see open raids only.",
+      "description": "Raids in a time window, soonest first, with signup counts, your own answer (and the character and late minutes), whether an absence of yours covers it, when the roster is due (locksAt), and whether its signup is posted on Discord (posted, postsAt: a recurring raid leadDays before it starts, a one-off at once with postsAt null). Defaults to open and locked raids in the next 14 days. Friends see open raids only.",
       "tier": "friend",
       "mutation": false,
       "destructive": false,
@@ -3717,7 +4186,7 @@
     },
     {
       "name": "raid-night-poll",
-      "description": "Ask the raid which night works: post a poll of 2–10 start times for a one-off raid (or another kind: dungeon, battleground, other, with optional roleTargets; other may leave out size for an open event and instance). When the poll closes, the coordinator creates the event at the winning time; a tie, a missed quorum, or no votes goes to the ops channel instead. Labels use timeZone (New York by default); the post shows each time in every reader’s own zone.",
+      "description": "Ask the raid which night works: post a poll of 2–10 start times for a one-off raid (or another kind: dungeon, battleground, other, with optional roleTargets; other may leave out size for an open event and instance). When the poll closes, the coordinator creates the event at the winning time; a tie, a missed quorum, or no votes goes to the ops channel instead. Labels use timeZone (Chicago by default); the post shows each time in every reader’s own zone.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -3873,7 +4342,7 @@
             ]
           },
           "timeZone": {
-            "default": "America/New_York",
+            "default": "America/Chicago",
             "type": "string"
           },
           "question": {
@@ -3916,8 +4385,8 @@
       }
     },
     {
-      "name": "raid-update",
-      "description": "Update a raid after it exists: move its start time, change its notes (what to bring, when to be on; empty or null clears them), change its size (nullable for kind other), or change its comp roleTargets (null resets to the kind default). Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and approved seats are kept.",
+      "name": "raid-split",
+      "description": "Split a raid into sub-raids (#418), still one event: each a contiguous slice of party groups 1..N, run and recorded separately (its own leader, import string, and export). subRaidCount of 2 or 4, each sized to whole party groups; null un-splits it back to one raid. Refused once the roster is approved and posted (use before Approve and post).",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -3928,6 +4397,134 @@
           "eventId": {
             "type": "string",
             "minLength": 1
+          },
+          "subRaidCount": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 2
+                  },
+                  {
+                    "type": "number",
+                    "const": 4
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "eventId",
+          "subRaidCount"
+        ]
+      }
+    },
+    {
+      "name": "raid-subraid-leader",
+      "description": "Assign or clear who leads one sub-raid of a split raid (#418): shown on the roster post and signup sheet. Give null memberId to clear.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subRaid": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "memberId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "eventId",
+          "subRaid",
+          "memberId"
+        ]
+      }
+    },
+    {
+      "name": "raid-type-add",
+      "description": "Add a raid type (#418): a name, its seats (10, 20, or 40), and how many bosses it has. Names are unique, ignoring case, spacing, and apostrophe style, including the built-in launch raids. Raid leaders and officers.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 40
+          },
+          "bosses": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "bosses"
+        ]
+      }
+    },
+    {
+      "name": "raid-type-list",
+      "description": "List the raid types events can use (#418): the built-in launch raids and any the guild added, each with its name, seats, and boss count. Built-ins come first; each group by seats, then name.",
+      "tier": "member",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "raid-update",
+      "description": "Update a raid after it exists: rename it, move its start time (a recurring raid rescheduled to another day still holds its original night, so the schedule won’t make a new raid there), change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and seats are kept. Moving a raid with an approved roster opens it for signups and clears the approval, so a leader approves it again.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
           },
           "startsAt": {
             "anyOf": [
@@ -3954,6 +4551,10 @@
               }
             ]
           },
+          "instance": {
+            "type": "string",
+            "maxLength": 60
+          },
           "size": {
             "anyOf": [
               {
@@ -3965,6 +4566,44 @@
                 "type": "null"
               }
             ]
+          },
+          "raidTypeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parts": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "raidTypeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "groups": {
+                  "default": 1,
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 1
+                    },
+                    {
+                      "type": "number",
+                      "const": 2
+                    },
+                    {
+                      "type": "number",
+                      "const": 4
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "raidTypeId"
+              ]
+            }
           },
           "roleTargets": {
             "anyOf": [
@@ -4041,7 +4680,7 @@
     },
     {
       "name": "recruiting-get",
-      "description": "What the website’s recruiting band says: the headline, the pitch, and each class the guild is recruiting with the specs wanted and how much (high, medium, closed). `updatedAt` is null while it still shows the starter text no officer has saved.",
+      "description": "What the website’s recruiting band says: the headline, the pitch, and each line the guild is recruiting: a class, the role it’s wanted for (or any), special notes (`specs`, free text, empty for none), and how much (high, medium, low, closed). `updatedAt` is null while it still shows the starter text no officer has saved.",
       "tier": "public",
       "mutation": false,
       "destructive": false,
@@ -4053,7 +4692,7 @@
     },
     {
       "name": "recruiting-set",
-      "description": "Change the website’s recruiting band. Give any of: `headline`, `pitch`, and `needs` (the whole list, one row per class (the band sorts high, medium, closed, keeping your order within each): wowClass, specs as free text like \"holy · discipline\" or \"any\", need high | medium | closed). What you leave out stays as it is. Answers the band as it now reads.",
+      "description": "Change the website’s recruiting band. Give any of: `headline`, `pitch`, and `needs` (the whole list, one row per class and role; the band sorts high, medium, low, closed, keeping your order within each): wowClass, role (tank | healer | melee | ranged, one the class plays, or any; default any), specs as the line’s special notes (free text like \"restoration\" or \"can also off-tank\"; empty for none, the default), need high | medium | low | closed. What you leave out stays as it is. Answers the band as it now reads.",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -4069,10 +4708,10 @@
           "pitch": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 800
+            "maxLength": 2000
           },
           "needs": {
-            "maxItems": 9,
+            "maxItems": 45,
             "type": "array",
             "items": {
               "type": "object",
@@ -4091,17 +4730,28 @@
                     "druid"
                   ]
                 },
-                "specs": {
+                "role": {
                   "default": "any",
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 60
+                  "enum": [
+                    "any",
+                    "tank",
+                    "healer",
+                    "melee",
+                    "ranged"
+                  ]
+                },
+                "specs": {
+                  "default": "",
+                  "type": "string",
+                  "maxLength": 100
                 },
                 "need": {
                   "type": "string",
                   "enum": [
                     "high",
                     "medium",
+                    "low",
                     "closed"
                   ]
                 }
@@ -4173,7 +4823,7 @@
     },
     {
       "name": "roster-approve",
-      "description": "Approve and post the drafted party groups for a raid. Refuses if more players are seated than the raid holds. After approval, only leaders change seats and new signups land on Standby.",
+      "description": "Approve and post the drafted party groups for a raid, which locks a raid (other kinds never lock). Refuses if more players are seated than the raid holds or a group has more than 5. After approval, only leaders change seats and new signups land on Standby.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4212,6 +4862,26 @@
       }
     },
     {
+      "name": "roster-draft",
+      "description": "Seat the best comp from who signed up (raid buffs, role targets, then rank) and lay them into party groups, moving party-buff providers where the guild wants them (a Shadow Priest and Shamans with the healers, a Paladin with the tanks). Anyone a leader already placed keeps their group. Going signups the comp leaves out stay unassigned, never benched. Does not approve or post.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "eventId"
+        ]
+      }
+    },
+    {
       "name": "roster-lock",
       "description": "Lock signups for a raid; after this only raid leaders can change them.",
       "tier": "leader",
@@ -4233,7 +4903,7 @@
     },
     {
       "name": "roster-move",
-      "description": "Put a signed-up character in a raid group (1–8 for 40s; 5 per group).",
+      "description": "Put a signed-up character in a raid group (1–8 for 40s), or take them out of their group or Standby with group null, so they are unassigned again. The roster and groups may exceed their limits while you swap; roster-approve refuses until both are within limits.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4246,9 +4916,16 @@
             "minLength": 1
           },
           "group": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 8
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4296,6 +4973,38 @@
         },
         "required": [
           "signupId"
+        ]
+      }
+    },
+    {
+      "name": "roster-spec",
+      "description": "Play a signed-up character as another spec for this raid's roster only (Enhancement → Restoration plays them as a healer). The spec must be one of their class whose role they signed up for or said they also play. Their signup keeps what they chose; the party post marks the change. spec null (or their own spec) puts them back as signed up.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "signupId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "signupId",
+          "spec"
         ]
       }
     },
@@ -5172,7 +5881,7 @@
     },
     {
       "name": "schedule-create",
-      "description": "Create a recurring raid night, e.g. Molten Core every Tuesday and Thursday at 20:00 New York time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). notes (what to bring, when to be on) are copied to each raid. Events are created ahead of time by schedule-materialize.",
+      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts instead runs several raids back to back each night, as raid-create takes them. startDate defaults to today; endDate (inclusive) defaults to none, so the series runs indefinitely until schedule-update gives it one. notes (what to bring, when to be on) are copied to each raid. Events are created ahead of time by schedule-materialize.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5243,6 +5952,22 @@
           "timeZone": {
             "type": "string"
           },
+          "startDate": {
+            "type": "string",
+            "minLength": 1
+          },
+          "endDate": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "durationMinutes": {
             "default": 180,
             "type": "integer",
@@ -5257,8 +5982,7 @@
           },
           "reminderHours": {
             "default": [
-              72,
-              30
+              24
             ],
             "maxItems": 5,
             "type": "array",
@@ -5269,7 +5993,7 @@
             }
           },
           "digestHours": {
-            "default": 24,
+            "default": 12,
             "type": "integer",
             "minimum": 0,
             "maximum": 336
@@ -5370,6 +6094,44 @@
                 "type": "null"
               }
             ]
+          },
+          "raidTypeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parts": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "raidTypeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "groups": {
+                  "default": 1,
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 1
+                    },
+                    {
+                      "type": "number",
+                      "const": 2
+                    },
+                    {
+                      "type": "number",
+                      "const": 4
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "raidTypeId"
+              ]
+            }
           }
         },
         "required": [
@@ -5381,25 +6143,44 @@
       }
     },
     {
+      "name": "schedule-delete",
+      "description": "Delete a recurring schedule. Shows a preview first; confirm to delete. Cancels its upcoming open or locked raids (signups stay for history), and removes the ones not yet posted to Discord that have no signups and no edits; past raids stay on the calendar, and schedule-materialize stops creating new ones. Set deletePastRaids to also delete the past raids themselves (and their signups) instead of keeping them for history. Use schedule-update with an endDate instead to stop it without losing the schedule.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "scheduleId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "deletePastRaids": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "scheduleId"
+        ]
+      }
+    },
+    {
       "name": "schedule-list",
-      "description": "List raid schedules (active ones unless includeInactive), each with its nextStartsAt occurrence.",
+      "description": "List raid schedules, each with its nextStartsAt occurrence (null once its endDate has passed).",
       "tier": "member",
       "mutation": false,
       "destructive": false,
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
-        "properties": {
-          "includeInactive": {
-            "default": false,
-            "type": "boolean"
-          }
-        }
+        "properties": {}
       }
     },
     {
       "name": "schedule-materialize",
-      "description": "Create the raid events each active schedule needs over its lead window (default 7 days). Safe to run repeatedly: an occurrence that already has an event, even a cancelled one, is skipped.",
+      "description": "Create the raid events each schedule needs over the next 90 days, so they show on the calendar; the coordinator posts each to Discord only leadDays before it starts. Safe to run repeatedly: a night that already has one of the schedule’s raids, even a cancelled or rescheduled one, is passed over.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5416,7 +6197,7 @@
     },
     {
       "name": "schedule-update",
-      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes) or pause it with active: false. Raids already created keep their time, size, comp, and notes; use raid-update for those.",
+      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts sets several raids each night instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids not yet posted to Discord (more than the old leadDays ahead) are made again from the new schedule, unless they have signups or a leader edited them; raids already posted keep their time, size, comp, and notes; use raid-update for those. A new startDate or endDate that leaves open or locked raids outside the dates (posted, signed up for, or edited) is refused with RAIDS_OUTSIDE_DATES naming them, unless cancelOutside is true, which cancels them (signups stay for history).",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5486,6 +6267,21 @@
           },
           "timeZone": {
             "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "minLength": 1
+          },
+          "endDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "durationMinutes": {
             "type": "integer",
@@ -5605,7 +6401,45 @@
               }
             ]
           },
-          "active": {
+          "raidTypeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parts": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "raidTypeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "groups": {
+                  "default": 1,
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 1
+                    },
+                    {
+                      "type": "number",
+                      "const": 2
+                    },
+                    {
+                      "type": "number",
+                      "const": 4
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "raidTypeId"
+              ]
+            }
+          },
+          "cancelOutside": {
             "type": "boolean"
           }
         },

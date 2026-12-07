@@ -10,7 +10,7 @@ import {
 } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { getCommandClient } from '../client';
-import { ruleHours, ruleLead, ruleWords } from '../labels';
+import { ruleLead, ruleWords } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
 import { browserTimeZone } from '../zoned';
 import { formatWhen } from './calendar-shared';
@@ -23,10 +23,14 @@ export interface CoordinatorDeskConfig {
   opsChannelId: string | null;
   expectedRanks: string[];
   dmReminders: boolean;
+  /** Older servers leave it out; read as off. */
+  tentativeCheck?: boolean;
+  /** Older servers leave it out; read as off. */
+  weekPost?: boolean;
   paused: boolean;
 }
 
-/** One upcoming raid from `coordinator-status` → `upcoming`. */
+/** One upcoming raid from `coordinator-status` → `upcoming`, as the Calendar tab shows it. */
 export interface CoordinatorDeskRaid {
   eventId: string;
   name: string;
@@ -47,6 +51,8 @@ export interface CoordinatorDeskEntry {
   detail: string | null;
   /** When it finished, or when it was claimed if it never did. */
   at: number;
+  /** For a DM, the member it went to; null otherwise or when they're not on the rolls. */
+  who?: string | null;
 }
 
 /** The ranks Random can chase, in guild order (identity's `GUILD_RANKS`). */
@@ -60,21 +66,15 @@ const RANK_CHOICES: readonly { rank: string; label: string }[] = [
   { rank: 'friend', label: 'Friends' },
 ];
 
+/** The settings checkboxes, as config fields. */
+const TOGGLES = ['dmReminders', 'tentativeCheck', 'weekPost'] as const;
+type Toggle = (typeof TOGGLES)[number];
+
 /** A Discord channel id, as `coordinator-config-set` checks it. */
 const SNOWFLAKE = /^\d{17,20}$/;
 
 /** How long after "Run now" the desk reads again: the tick runs after the command returns. */
 export const RUN_REREAD_MS = 5000;
-
-/** An upcoming raid as its card reads it, everything worded already. */
-interface RaidCard {
-  raid: CoordinatorDeskRaid;
-  when: string;
-  done: string;
-  due: string;
-  waiting: string;
-  canRepost: boolean;
-}
 
 /** A log line, worded. */
 interface LogLine {
@@ -83,65 +83,6 @@ interface LogLine {
   what: string;
   flag: string;
 }
-
-/**
- * "Posted the signups, Reminded the people who haven’t answered (72 and 24 hours before), Sent
- * reminder DMs ×3 (24 hours before)": each kind once, in order, with its lead times, and a
- * count where one lead time covers several sends (a DM per member).
- */
-export function summarizeRules(rules: string[], form: 'done' | 'todo' = 'done'): string {
-  const kinds = new Map<string, { n: number; hours: number[] }>();
-  for (const rule of rules) {
-    const words = ruleWords(rule, form);
-    const kind = kinds.get(words) ?? { n: 0, hours: [] };
-    kind.n += 1;
-    const hours = ruleHours(rule);
-    if (hours !== null && !kind.hours.includes(hours)) kind.hours.push(hours);
-    kinds.set(words, kind);
-  }
-  return [...kinds]
-    .map(([words, { n, hours }]) => {
-      const count = n > Math.max(hours.length, 1) ? ` ×${n}` : '';
-      const lead = hours.length
-        ? ` (${hours.join(' and ')} hour${hours.length === 1 && hours[0] === 1 ? '' : 's'} before)`
-        : '';
-      return `${words}${count}${lead}`;
-    })
-    .join(', ');
-}
-
-const raidCard = html<RaidCard, VintageCoordinatorDesk>`
-  <li class="raid" part="raid">
-    <div class="raid-head">
-      <strong>${(r) => r.raid.name}</strong>
-      <time datetime="${(r) => new Date(r.raid.startsAt).toISOString()}">${(r) => r.when}</time>
-    </div>
-    <dl>
-      <dt>Done</dt>
-      <dd>${(r) => r.done || 'Nothing yet'}</dd>
-      ${when(
-        (r) => r.due,
-        html<RaidCard>`<dt>Due now</dt>
-        <dd>${(r) => r.due}</dd>`,
-      )}
-      <dt>Hasn’t answered</dt>
-      <dd>${(r) => r.waiting || 'Everyone Vintage chases has answered'}</dd>
-    </dl>
-    ${when(
-      (_r, c) => c.parent.canAct,
-      html<RaidCard, VintageCoordinatorDesk>`
-        <p class="actions">
-          <button
-            type="button"
-            ?disabled="${(r, c) => c.parent.busy || !r.canRepost}"
-            title="${(r) => (r.canRepost ? '' : 'Vintage hasn’t posted this raid yet')}"
-            @click="${(r, c) => c.parent.repost(r.raid.eventId)}"
-          >Replace the signup post</button>
-        </p>
-      `,
-    )}
-  </li>
-`;
 
 const logLine = html<LogLine>`
   <li class="${(l) => `entry ${l.entry.status}`}">
@@ -182,6 +123,7 @@ const template = html<VintageCoordinatorDesk>`
                   ?disabled="${(x) => x.busy || x.state !== 'running'}"
                   @click="${(x) => x.run()}"
                 >Run a check now</button>
+                <button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.testDm()}">Send me test DMs</button>
                 <button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.$emit('coordinator-changed')}">Refresh</button>
               </p>
             `,
@@ -189,22 +131,6 @@ const template = html<VintageCoordinatorDesk>`
         </section>
 
         <p class="status ${(x) => x.statusKind}" part="status" role="status" aria-live="polite">${(x) => x.statusText}</p>
-
-        <section aria-labelledby="h-upcoming">
-          <h2 id="h-upcoming">Coming up</h2>
-          ${when(
-            (x) => !x.cards.length,
-            html`<p class="note">No open raids coming up. Vintage starts on a raid once it’s on the calendar.</p>`,
-          )}
-          <ul class="raids">${repeat((x) => x.cards, raidCard)}</ul>
-        </section>
-
-        <section aria-labelledby="h-log">
-          <h2 id="h-log">Vintage’s log</h2>
-          <p class="note">What Vintage did for these raids and why, newest first. It answers “why did the bot ping me?”.</p>
-          ${when((x) => !x.lines.length, html`<p class="note">Nothing logged yet.</p>`)}
-          <ol class="log" part="log">${repeat((x) => x.lines, logLine)}</ol>
-        </section>
 
         <form class="settings" part="settings" @submit="${(x, c) => x.submit(c.event)}">
           <h2>Settings</h2>
@@ -258,7 +184,24 @@ const template = html<VintageCoordinatorDesk>`
               />
               DM whoever hasn’t answered at the last reminder
             </label>
-            <small>Members can still turn DMs off for themselves on their own page.</small>
+            <label class="check">
+              <input
+                type="checkbox"
+                ?checked="${(x) => x.tentativeCheck}"
+                @change="${(x, c) => x.edit('tentativeCheck', (c.event.target as HTMLInputElement).checked)}"
+              />
+              DM Tentative signups when the leads get the party draft
+            </label>
+            <small>Their answer in the DM updates their signup. Members can still turn DMs off for themselves on their own page.</small>
+            <label class="check">
+              <input
+                type="checkbox"
+                ?checked="${(x) => x.weekPost}"
+                @change="${(x, c) => x.edit('weekPost', (c.event.target as HTMLInputElement).checked)}"
+              />
+              Keep a post of upcoming raids in the signup channel
+            </label>
+            <small>Its My signups button shows each member their own answers.</small>
           </fieldset>
           ${when(
             (x) => x.canConfigure,
@@ -274,6 +217,12 @@ const template = html<VintageCoordinatorDesk>`
             html`<p class="note">Officers change Vintage’s settings. You can read them here.</p>`,
           )}
         </form>
+
+        <section aria-labelledby="h-log">
+          <h2 id="h-log">Vintage’s log</h2>
+          ${when((x) => !x.lines.length, html`<p class="note">Nothing logged yet.</p>`)}
+          <ol class="log" part="log">${repeat((x) => x.lines, logLine)}</ol>
+        </section>
       `,
     )}
   </div>
@@ -310,60 +259,12 @@ const styles = css`
     border-inline-start-color: var(--color-accent-primary);
   }
 
-  .raids,
   .log {
     display: grid;
     gap: var(--space-sm);
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-
-  .raid {
-    display: grid;
-    gap: var(--space-xs);
-    padding: var(--space-sm) var(--space-md);
-    border: var(--border-width-thin) solid var(--color-border-default);
-    border-radius: 0.5rem;
-  }
-
-  .raid-head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-xs) var(--space-sm);
-  }
-
-  .raid-head time {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
-  }
-
-  dl {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: 0.2rem var(--space-sm);
-    margin: 0;
-    font-size: var(--font-size-sm);
-  }
-
-  dt {
-    color: var(--color-text-secondary);
-  }
-
-  dd {
-    margin: 0;
-    text-wrap: pretty;
-  }
-
-  @media (max-width: 30rem) {
-    dl {
-      grid-template-columns: 1fr;
-    }
-
-    dd {
-      margin-block-end: var(--space-xs);
-    }
   }
 
   .entry {
@@ -421,31 +322,29 @@ const styles = css`
 `;
 
 /**
- * The officers' view of Random, the coordinator bot: whether it is running, what it has done
- * and will do for each upcoming raid, who it is still chasing, its log with the reason for
- * every entry, and its settings. Feed it `coordinator-status` (`config`, `upcoming`) and the
- * `coordinator-log` rows for those raids. Pause, resume, run a check, and replace a signup post
- * need `can-act` (leaders); saving the settings needs `can-configure` (officers). After every
- * change it emits `coordinator-changed` so the page reads again.
+ * The officers' Bot tab, for Random, the coordinator bot: whether it is running, its settings,
+ * then its log with the reason for every entry. Each raid's progress (what it did, what is due,
+ * who it is chasing, replacing a signup post) is on the Calendar tab's raids instead. Feed it
+ * `coordinator-status` → `config` and the `coordinator-log` rows for the recent raids. Pause,
+ * resume, run a check, and send yourself test DMs need `can-act` (leaders); saving the settings needs `can-configure`
+ * (officers). After every change it emits `coordinator-changed` so the page reads again.
  *
  * @tagname vintage-coordinator-desk
- * @summary Random's status, upcoming work, log, and settings.
+ * @summary Random's status, settings, and log.
  * @fires coordinator-changed - After an action succeeds, and when Refresh is pressed.
  * @csspart desk - The whole desk.
  * @csspart state - Running, paused, or not set up, with the controls.
  * @csspart status - What just happened.
- * @csspart raid - One upcoming raid.
  * @csspart log - Random's log.
  * @csspart settings - The settings form.
  */
 export class VintageCoordinatorDesk extends FASTElement {
   /** `coordinator-status` → `config`; null until it is read. */
   @observable config: CoordinatorDeskConfig | null = null;
-  @observable upcoming: CoordinatorDeskRaid[] = [];
   @observable entries: CoordinatorDeskEntry[] = [];
   /** Optional IANA zone for times; the viewer's zone when empty. */
   @attr({ attribute: 'time-zone' }) timeZone = '';
-  /** Pause, resume, run, and repost (leader tier). */
+  /** Pause, resume, run a check, and send test DMs (leader tier). */
   @attr({ attribute: 'can-act', mode: 'boolean' }) canAct = false;
   /** Save the settings (officer tier). */
   @attr({ attribute: 'can-configure', mode: 'boolean' }) canConfigure = false;
@@ -456,6 +355,8 @@ export class VintageCoordinatorDesk extends FASTElement {
   @observable opsChannel = '';
   @observable ranks: string[] = [];
   @observable dmReminders = true;
+  @observable tentativeCheck = false;
+  @observable weekPost = false;
   @observable dirty = false;
   @observable busy = false;
   @observable statusText = '';
@@ -499,22 +400,7 @@ export class VintageCoordinatorDesk extends FASTElement {
         ? 'Give it a signup channel below and it starts on its next check.'
         : 'An officer needs to give it a signup channel before it posts anything.';
     }
-    const n = this.upcoming.length;
-    return `It checks every few minutes: posts signups, reminds whoever hasn’t answered, and locks the roster. ${n} raid${n === 1 ? '' : 's'} coming up.`;
-  }
-
-  @volatile
-  get cards(): RaidCard[] {
-    return this.upcoming.map((raid) => ({
-      raid,
-      when: formatWhen(raid.startsAt, this.zone),
-      done: summarizeRules(raid.done.filter((d) => d.status === 'sent').map((d) => d.rule)),
-      due: summarizeRules(raid.dueNow, 'todo'),
-      waiting: raid.waiting.length
-        ? `${raid.waiting.length}: ${raid.waiting.map((w) => w.displayName).join(', ')}`
-        : '',
-      canRepost: raid.done.some((d) => d.rule === 'post' && d.status === 'sent'),
-    }));
+    return 'It checks every few minutes. Each raid’s progress is on the Calendar tab.';
   }
 
   @volatile
@@ -526,7 +412,8 @@ export class VintageCoordinatorDesk extends FASTElement {
         return {
           entry,
           when: formatWhen(entry.at, this.zone),
-          what: `${ruleWords(entry.rule)}${lead ? ` (${lead})` : ''} · ${entry.raidName}`,
+          // A note that already names the member (a DM's "Sent to …") keeps the line short.
+          what: `${ruleWords(entry.rule)}${lead ? ` (${lead})` : ''} · ${entry.raidName}${entry.who && !entry.detail?.includes(entry.who) ? ` · ${entry.who}` : ''}`,
           flag: entry.status === 'sent' ? '' : entry.status,
         };
       });
@@ -538,14 +425,16 @@ export class VintageCoordinatorDesk extends FASTElement {
     this.opsChannel = this.config?.opsChannelId ?? '';
     this.ranks = [...(this.config?.expectedRanks ?? [])];
     this.dmReminders = this.config?.dmReminders ?? true;
+    this.tentativeCheck = this.config?.tentativeCheck ?? false;
+    this.weekPost = this.config?.weekPost ?? false;
     this.dirty = false;
   }
 
   edit(field: 'signupChannel' | 'opsChannel', value: string): void;
-  edit(field: 'dmReminders', value: boolean): void;
-  edit(field: 'signupChannel' | 'opsChannel' | 'dmReminders', value: string | boolean): void {
-    if (field === 'dmReminders') this.dmReminders = value as boolean;
-    else this[field] = value as string;
+  edit(field: Toggle, value: boolean): void;
+  edit(field: 'signupChannel' | 'opsChannel' | Toggle, value: string | boolean): void {
+    if (TOGGLES.includes(field as Toggle)) this[field as Toggle] = value as boolean;
+    else this[field as 'signupChannel' | 'opsChannel'] = value as string;
     this.dirty = true;
   }
 
@@ -581,14 +470,27 @@ export class VintageCoordinatorDesk extends FASTElement {
     if ((signup || null) !== saved.signupChannelId) input.signupChannelId = signup || null;
     if ((ops || null) !== saved.opsChannelId) input.opsChannelId = ops || null;
     if (this.ranks.join() !== saved.expectedRanks.join()) input.expectedRanks = this.ranks;
-    if (this.dmReminders !== saved.dmReminders) input.dmReminders = this.dmReminders;
-    return { input };
+    return { input: { ...input, ...this.changedToggles(saved) } };
+  }
+
+  /** The checkboxes that differ from the saved config (an older server leaves the newer ones out). */
+  private changedToggles(saved: CoordinatorDeskConfig): Record<string, boolean> {
+    const was: Record<Toggle, boolean> = {
+      dmReminders: saved.dmReminders,
+      tentativeCheck: saved.tentativeCheck ?? false,
+      weekPost: saved.weekPost ?? false,
+    };
+    const changed: Record<string, boolean> = {};
+    for (const key of TOGGLES) {
+      if (this[key] !== was[key]) changed[key] = this[key];
+    }
+    return changed;
   }
 
   @command('vintage.coordinator-config-save', {
     label: 'Save Vintage’s settings',
     description:
-      'Save the channels, the ranks Vintage chases, and DM reminders as the form shows them.',
+      'Save the channels, the ranks Vintage chases, DM reminders, the Tentative check, and the week post as the form shows them.',
     category: 'Officers',
   })
   async save(): Promise<ElementResult<unknown>> {
@@ -658,18 +560,21 @@ export class VintageCoordinatorDesk extends FASTElement {
     );
   }
 
-  @command('vintage.coordinator-repost', {
-    label: 'Replace a signup post',
-    description: 'Delete a raid’s signup post and have Vintage post a fresh one. Signups are kept.',
+  @command('vintage.coordinator-test-dm', {
+    label: 'Send me test DMs',
+    description:
+      'DM yourself the next raid’s reminder DM and Tentative check, marked as a test, to see what members get.',
     category: 'Officers',
   })
-  async repost(eventId: string): Promise<ElementResult<unknown>> {
-    const raid = this.upcoming.find((r) => r.eventId === eventId);
-    if (!raid) return failure({ code: 'COMMAND_DISABLED', message: 'That raid isn’t coming up' });
+  async testDm(): Promise<ElementResult<unknown>> {
     return this.act(
-      'coordinator-repost',
-      { eventId },
-      `A fresh signup post for ${raid.name} goes out on the next check. Signups are kept.`,
+      'coordinator-test-dm',
+      {},
+      'Check your Discord DMs in a few seconds. The log shows them too.',
+      () => {
+        clearTimeout(this.reread);
+        this.reread = setTimeout(() => this.$emit('coordinator-changed'), RUN_REREAD_MS);
+      },
     );
   }
 

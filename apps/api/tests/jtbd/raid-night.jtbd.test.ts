@@ -8,11 +8,12 @@ import {
   type RaidExport,
 } from '@vintage/bridge-format';
 import luaMade from '@vintage/bridge-format/fixtures/lua-made.json';
+import type { CoordinatorAction } from '@vintage/coordinator/contract';
 import { buttonLabels, messageText } from '@vintage/coordinator/testing';
-import { type Interaction, InteractionType, ScheduledEventStatus } from '@vintage/discord-kit';
+import { type MessageData, ScheduledEventStatus } from '@vintage/discord-kit';
 import type { Caller } from '@vintage/guild-kit';
 import type { Progress } from '@vintage/progress/contract';
-import type { ExportCheck, RaidEvent, Signup } from '@vintage/raids/contract';
+import type { ExportCheck, RaidEvent, Schedule, Signup } from '@vintage/raids/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   createHost,
@@ -134,6 +135,23 @@ describe('JTBD: raid night', () => {
     expect(g.host.sentTo(SIGNUP_CHANNEL)).toHaveLength(2);
   });
 
+  it('J01b · the calendar holds 90 days of raid nights; Discord still sees only the next 7 days', async () => {
+    await scheduleRaidNights(g);
+    const now = g.host.clock.now();
+    const calendar = await g.host.ok<{ event: RaidEvent }[]>(g.rook, 'raid-list', {
+      to: now + 90 * DAY,
+    });
+    expect(calendar.length).toBeGreaterThan(20);
+    expect(calendar.at(-1)!.event.startsAt).toBeGreaterThan(now + 80 * DAY);
+    // Only this week's two nights have signup cards, and no server events or week post run
+    // ahead of them.
+    expect(g.host.sentTo(SIGNUP_CHANNEL)).toHaveLength(2);
+    // A week on, the next two nights come inside the 7 days and get their cards, as before.
+    g.host.clock.advance(7 * DAY);
+    await g.host.tick();
+    expect(g.host.sentTo(SIGNUP_CHANNEL)).toHaveLength(4);
+  });
+
   it('J02 · a raider answers and the signup post updates to show them', async () => {
     const { wed } = await scheduleRaidNights(g);
     await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
@@ -148,21 +166,23 @@ describe('JTBD: raid night', () => {
   it('J03 · only expected raiders who have not answered get pinged, once', async () => {
     const { wed } = await scheduleRaidNights(g);
     await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
+    const reminders = () =>
+      g.host.sentTo(SIGNUP_CHANNEL).filter((m) => m.message.content?.includes('Still waiting'));
     g.host.clock.advance(WED - 72 * HOUR - g.host.clock.now());
     await g.host.tick();
+    expect(reminders()).toHaveLength(0); // one reminder, at 24h (row 62)
+    g.host.clock.advance(WED - 24 * HOUR - g.host.clock.now());
     await g.host.tick();
-    const reminders = g.host
-      .sentTo(SIGNUP_CHANNEL)
-      .filter((m) => m.message.content?.includes('Still waiting'));
-    // Only Wednesday is inside 72h; Thursday's 72h mark is a day later.
-    expect(reminders).toHaveLength(1);
+    await g.host.tick();
+    // Only Wednesday is inside 24h; Thursday's 24h mark is a day later.
+    expect(reminders()).toHaveLength(1);
     // Not Aeryn (answered), Dara (a recruit), or Pip (a member): they aren't expected to answer.
-    expect(mentions(reminders[0]!).sort()).toEqual(
+    expect(mentions(reminders()[0]!).sort()).toEqual(
       [g.ana, g.rook, g.bram, g.cade].map((c) => c.discordId).sort(),
     );
   });
 
-  it('J04 · at 24h non-responders get a DM unless they opted out, and officers get a digest', async () => {
+  it('J04 · at 24h non-responders get a DM unless they opted out, and at 12h officers get a digest', async () => {
     const { wed } = await scheduleRaidNights(g);
     await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
     await answer(g, g.ana, 'ana', wed.id, 'accepted');
@@ -170,6 +190,8 @@ describe('JTBD: raid night', () => {
     await g.host.tick();
     const dmed = g.host.discord.sent.filter((m) => m.kind === 'dm').map((m) => m.to);
     expect(dmed.sort()).toEqual([g.bram.discordId, g.rook.discordId].sort()); // Cade opted out
+    g.host.clock.advance(WED - 12 * HOUR - g.host.clock.now());
+    await g.host.tick();
     const digest = g.host.sentTo(OPS_CHANNEL).find((m) => m.message.content?.includes('confirmed'));
     expect(digest?.message.content).toMatch(/2\/40 confirmed/);
     expect(digest?.message.content).toMatch(/Not answered \(3\): Bram, Cade, Rook/);
@@ -219,7 +241,7 @@ describe('JTBD: raid night', () => {
     expect(comp.reasoning).toMatch(/no Mark of the Wild/);
   });
 
-  it('J07 · at T-2h signups lock, the final roster posts, and officers get the addon string', async () => {
+  it('J07 · at T-2h a raid waits for a leader’s approval, then signups lock, the final roster posts, and officers get the addon string', async () => {
     const { wed } = await scheduleRaidNights(g);
     const tank = await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
     const healer = await answer(g, g.bram, 'bram', wed.id, 'accepted');
@@ -228,8 +250,25 @@ describe('JTBD: raid night', () => {
     g.host.clock.advance(WED - 2 * HOUR - g.host.clock.now());
     await g.host.tick();
 
-    const raid = await g.host.ok<{ event: RaidEvent }>(g.aeryn, 'raid-get', { eventId: wed.id });
-    expect(raid.event.status).toBe('locked');
+    // Nobody approved yet: signups stay open, nothing final goes out, and the leads are asked.
+    const status = async () =>
+      (await g.host.ok<{ event: RaidEvent }>(g.aeryn, 'raid-get', { eventId: wed.id })).event
+        .status;
+    expect(await status()).toBe('open');
+    const finals = () =>
+      g.host.sentTo(SIGNUP_CHANNEL).filter((m) => messageText(m.message).includes('Final roster'));
+    expect(finals()).toEqual([]);
+    expect(
+      g.host
+        .sentTo(OPS_CHANNEL)
+        .some((m) => m.message.content?.includes('without an approved roster')),
+    ).toBe(true);
+
+    // The raid leader approves the draft; the next check locks signups and posts.
+    await g.host.ok(g.rook, 'roster-approve', { eventId: wed.id });
+    g.host.clock.advance(30 * 60 * 1000);
+    await g.host.tick();
+    expect(await status()).toBe('locked');
     const final = g.host
       .sentTo(SIGNUP_CHANNEL)
       .find((m) => messageText(m.message).includes('Final roster'));
@@ -606,11 +645,11 @@ describe('JTBD: raid night', () => {
     );
     expect(log).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ rule: 'remind-30h', target: SIGNUP_CHANNEL, status: 'sent' }),
-        expect.objectContaining({ rule: 'dm-30h', target: g.bram.memberId, status: 'sent' }),
-        expect.objectContaining({ rule: 'remind-72h', status: 'skipped' }),
+        expect.objectContaining({ rule: 'remind-24h', target: SIGNUP_CHANNEL, status: 'sent' }),
+        expect.objectContaining({ rule: 'dm-24h', target: g.bram.memberId, status: 'sent' }),
       ]),
     );
+    expect(log.some((a) => a.rule === 'remind-72h')).toBe(false);
   });
 
   it('J10 · Discord roles decide who can sign up', async () => {
@@ -676,7 +715,7 @@ describe('JTBD: raid night', () => {
     const text = messageText(g.host.editsTo(SIGNUP_CHANNEL).at(-1)!.message);
     // Late still takes a spot: listed with the healers, marked late with minutes.
     expect(text).toMatch(/Healers 1\/10\n<:spec_paladin_holy:\d+> Anarra <:status_late:\d+> 15m/);
-    g.host.clock.advance(WED - 24 * HOUR - g.host.clock.now());
+    g.host.clock.advance(WED - 12 * HOUR - g.host.clock.now());
     await g.host.tick();
     const digest = g.host.sentTo(OPS_CHANNEL).find((m) => m.message.content?.includes('confirmed'));
     expect(digest?.message.content).toMatch(/Late \(1\): Anarra 15m \(after work, ~20 min\)/);
@@ -898,17 +937,17 @@ describe('JTBD: raid night', () => {
     expect(roster.data.embeds?.[0]?.title).toBe('Roster · Raid night');
     expect(JSON.stringify(roster.data)).toContain('Aeryn');
 
-    // Late opens 5 / 15 / 30 min buttons; Flex Raider (Bramble) on a guild raid lands on Standby
-    // while keeping lateMinutes so leads see how late before seating them.
+    // Late opens 5 / 15 / 30 min buttons; Flex Raider (Bramble) keeps his own answer, not forced
+    // to Standby.
     const lateAsk = await ui.click(g.bram.discordId!, `signup:${wed.id}:late`);
     expect(content(lateAsk)).toContain('Later than 30 minutes? Press Absent instead.');
     const late = await ui.click(g.bram.discordId!, `signup-late:${wed.id}:${g.chars.bram}:15`);
     expect(await g.host.ok<Signup>(g.bram, 'signup-get', { eventId: wed.id })).toMatchObject({
-      status: 'bench',
+      status: 'late',
       lateMinutes: 15,
     });
     expect(content(late)).toMatch(
-      /\*\*Standby\*\* for Raid night as \*\*Bramble\*\* \(Holy Priest, healer\): your main\./,
+      /\*\*Late \(15m\)\*\* for Raid night as \*\*Bramble\*\* \(Holy Priest, healer\): your main\./,
     );
 
     // Several characters and no main to guess (she removed it): a private picker asks which,
@@ -1422,10 +1461,10 @@ describe('JTBD: raid night', () => {
       'Kind',
       'Where',
       'Date',
-      'Time (New York)',
+      'Time (Chicago)',
     ]);
     // Kind is a radio group; the date offers the next 25 days from today (Saturday), and the
-    // time starts on the guild's usual 8:00 PM from its Wednesday schedule.
+    // time starts on the guild's usual 8:00 PM (no schedule yet, so Chicago at 8:00 PM).
     expect(input(form, 'kind')?.type).toBe(21);
     const dates = input(form, 'date')?.options ?? [];
     expect(dates.slice(0, 2).map((d) => d.label)).toEqual(['Today', 'Tomorrow']);
@@ -1452,13 +1491,13 @@ describe('JTBD: raid night', () => {
       'Open to pugs: Off',
       'Cancel',
     ]);
-    // Today at noon has already gone by (it's Saturday noon), so the preview says so.
+    // 10:00 today has already gone by (it's 11:00 Saturday in Chicago), so the preview says so.
     const gone = await submit('evform:new', {
       name: 'Cathedral run',
       kind: { radio: 'dungeon' },
       where: 'Scarlet Monastery',
       date: ['2026-10-24'],
-      time: ['12:00'],
+      time: ['10:00'],
     });
     expect(field(gone, 'Fix before posting')).toContain('already passed');
 
@@ -1592,7 +1631,8 @@ describe('JTBD: raid night', () => {
     expect(text).toContain('**Missing** 1 healer · 3 dps');
     expect(text).not.toMatch(/MotW|Fort|Mark of the Wild|Fortitude|Arcane Intellect/);
 
-    // Five more answer: the dungeon holds five, so comp-solver seats five and puts the sixth on Standby.
+    // Five more answer: a sign-up has no cap, so the sixth shows as going too, not Standby —
+    // dungeons get no approval step, so the comp only decides seats for real at lock.
     g.host.clock.advance(60 * 1000);
     await answer(g, g.bram, 'bram', sm.id, 'accepted');
     for (const [who, key] of [
@@ -1608,9 +1648,9 @@ describe('JTBD: raid night', () => {
     expect(sixth?.queued).toBe(false);
     await g.host.tick();
     const edited = messageText(g.host.editsTo(SIGNUP_CHANNEL).at(-1)!.message);
-    expect(edited).toMatch(/\*\*5\*\* going/);
-    expect(edited).toMatch(/\*\*1\*\* standby/);
-    expect(edited).toMatch(/\*\*Standby\*\* .*Bramble/);
+    expect(edited).toMatch(/\*\*6\*\* going/);
+    expect(edited).toMatch(/\*\*0\*\* standby/);
+    expect(edited).not.toMatch(/\*\*Standby\*\*/);
   });
 
   it('J32 · an open levelling group takes everyone who answers, with no cap and no queue', async () => {
@@ -1651,7 +1691,7 @@ describe('JTBD: raid night', () => {
     expect(text).toContain('**Comp** no gaps');
   });
 
-  it('J24 · a raid leader keeps the calendar right from the quarters: one-offs, moves, pauses, done', async () => {
+  it('J24 · a raid leader keeps the calendar right from the quarters: one-offs, moves, done', async () => {
     const { wed } = await scheduleRaidNights(g);
     const schedules = await g.host.ok<{ id: string }[]>(g.rook, 'schedule-list', {});
     const scheduleId = schedules[0]!.id;
@@ -1699,14 +1739,13 @@ describe('JTBD: raid night', () => {
     expect(serverEvent('Alt run')!.status).toBe(ScheduledEventStatus.CANCELED);
     expect(g.host.discord.eventCalls.filter((c) => c.data.status)).toHaveLength(1);
 
-    // A week on, a paused schedule creates nothing; resumed, its next two nights appear.
+    // A week on, the schedule's next two nights are on the calendar.
     g.host.clock.advance(7 * DAY);
-    await g.host.ok(g.rook, 'schedule-update', { scheduleId, active: false });
-    const paused = await g.host.ok<{ created: RaidEvent[] }>(g.rook, 'schedule-materialize', {});
-    expect(paused.created).toHaveLength(0);
-    await g.host.ok(g.rook, 'schedule-update', { scheduleId, active: true });
-    const resumed = await g.host.ok<{ created: RaidEvent[] }>(g.rook, 'schedule-materialize', {});
-    expect(resumed.created.map((e) => e.startsAt)).toEqual([
+    const upcoming = await g.host.ok<{ event: RaidEvent }[]>(g.rook, 'raid-list', {
+      scheduleId,
+      to: g.host.clock.now() + 90 * DAY,
+    });
+    expect(upcoming.slice(0, 2).map((r) => r.event.startsAt)).toEqual([
       WED + 7 * DAY + HOUR,
       WED + 8 * DAY + HOUR,
     ]);
@@ -1762,6 +1801,94 @@ describe('JTBD: raid night', () => {
     ).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
   });
 
+  it("J83 · swap this week's instance without touching the schedule", async () => {
+    const { wed, thu } = await scheduleRaidNights(g);
+    // Demand says run Blackwing Lair instead of Molten Core, just for Wednesday.
+    const updated = await g.host.ok<RaidEvent>(g.rook, 'raid-update', {
+      eventId: wed.id,
+      instance: 'Blackwing Lair',
+    });
+    expect(updated.instance).toBe('Blackwing Lair');
+    await g.host.tick();
+    const edited = g.host
+      .editsTo(SIGNUP_CHANNEL)
+      .map((m) => m.message.embeds?.[0]?.title ?? '')
+      .at(-1);
+    expect(edited).toContain('Blackwing Lair');
+
+    // Thursday's raid, already materialized from the same schedule, keeps Molten Core.
+    const thuAfter = await g.host.ok<{ event: RaidEvent }>(g.aeryn, 'raid-get', {
+      eventId: thu.id,
+    });
+    expect(thuAfter.event.instance).toBe('Molten Core');
+
+    // So does the schedule: a week on, next week's raids materialize with Molten Core.
+    const schedules = await g.host.ok<{ instance: string }[]>(g.rook, 'schedule-list', {});
+    expect(schedules[0]?.instance).toBe('Molten Core');
+    g.host.clock.advance(7 * DAY);
+    const made = await g.host.ok<{ created: RaidEvent[] }>(g.rook, 'schedule-materialize', {});
+    expect(made.created.length).toBeGreaterThan(0);
+    expect(made.created.map((e) => e.instance)).toEqual(made.created.map(() => 'Molten Core'));
+
+    // Clearing it is refused for a raid (needs an instance); a raider can't change it at all.
+    expect(
+      await g.host.run(g.rook, 'raid-update', { eventId: wed.id, instance: '' }),
+    ).toMatchObject({ success: false, error: { code: 'INSTANCE_REQUIRED' } });
+    expect(
+      await g.host.run(g.aeryn, 'raid-update', { eventId: wed.id, instance: 'Ragnaros again' }),
+    ).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
+  });
+
+  it('J85 · give a recurring schedule an end date, then reopen it', async () => {
+    const { wed, thu } = await scheduleRaidNights(g);
+    const [schedule] = await g.host.ok<{ id: string }[]>(g.aeryn, 'schedule-list', {});
+
+    const ended = await g.host.ok<{ recurrence: { endDate: string | null } }>(
+      g.rook,
+      'schedule-update',
+      { scheduleId: schedule!.id, endDate: '2026-10-29' },
+    );
+    expect(ended.recurrence.endDate).toBe('2026-10-29');
+
+    // A week on, the series has ended: no new raids, and schedule-list shows no next raid.
+    g.host.clock.advance(7 * DAY);
+    const { created } = await g.host.ok<{ created: RaidEvent[] }>(
+      g.rook,
+      'schedule-materialize',
+      {},
+    );
+    expect(created).toEqual([]);
+    const [finished] = await g.host.ok<{ nextStartsAt: number | null }[]>(
+      g.aeryn,
+      'schedule-list',
+      {},
+    );
+    expect(finished?.nextStartsAt).toBeNull();
+
+    // Reopening it (clearing the end date) brings next week's raids back.
+    await g.host.ok(g.rook, 'schedule-update', { scheduleId: schedule!.id, endDate: null });
+    const resumed = await g.host.ok<{ event: RaidEvent }[]>(g.rook, 'raid-list', {
+      scheduleId: schedule!.id,
+    });
+    expect(resumed.length).toBeGreaterThan(0);
+
+    // This week's raids, already made before the end date was ever set, are untouched throughout.
+    const [wedAfter, thuAfter] = await Promise.all([
+      g.host.ok<{ event: RaidEvent }>(g.aeryn, 'raid-get', { eventId: wed.id }),
+      g.host.ok<{ event: RaidEvent }>(g.aeryn, 'raid-get', { eventId: thu.id }),
+    ]);
+    expect(wedAfter.event.status).not.toBe('cancelled');
+    expect(thuAfter.event.status).not.toBe('cancelled');
+
+    // Only a leader can change the schedule's dates.
+    expect(
+      await g.host.run(g.aeryn, 'schedule-update', {
+        scheduleId: schedule!.id,
+        endDate: '2026-11-01',
+      }),
+    ).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
+  });
+
   it('J72 · grow a raid before approval and shrink after approval without unseating anyone', async () => {
     await g.host.configureCoordinator();
     const startsAt = WED;
@@ -1782,10 +1909,11 @@ describe('JTBD: raid night', () => {
         .sentTo(SIGNUP_CHANNEL)
         .find((m) => m.message.embeds?.[0]?.title?.includes("Zul'Gurub"))!.message,
     );
-    expect(beforeGrow).toMatch(/\*\*2\*\* going/);
-    expect(beforeGrow).toMatch(/\*\*1\*\* standby/);
+    // A sign-up has no cap before an officer decides: all 3 show as going on a 2-seat event.
+    expect(beforeGrow).toMatch(/\*\*3\*\* going/);
+    expect(beforeGrow).toMatch(/\*\*0\*\* standby/);
 
-    // Before approval: growing 2 -> 4 seats the overflow player on the next tick.
+    // Before approval: growing 2 -> 4 still shows everyone going on the next tick.
     await g.host.ok(g.rook, 'raid-update', {
       eventId: zg.id,
       size: 4,
@@ -1807,7 +1935,7 @@ describe('JTBD: raid night', () => {
     expect(rows.filter((s) => s.roster === 'rostered')).toHaveLength(3);
   });
 
-  it('J73 · two raid nights from Discord: create, list, pause one while the other stays active', async () => {
+  it('J73 · two raid nights from Discord: create, list, delete one for good', async () => {
     await g.host.configureCoordinator();
     const createViaForm = async (name: string, where: string, day: string) => {
       const opened = await g.host.scheduleUi.slash(g.rook.discordId!, 'create');
@@ -1862,15 +1990,32 @@ describe('JTBD: raid night', () => {
     expect(listed.data.content).toContain('**Monday MC**');
     expect(listed.data.content).toContain('**Wednesday BWL**');
 
-    // Pause Wednesday BWL -> next week materializes Monday MC only.
-    const paused = (await g.host.scheduleUi.slash(g.rook.discordId!, 'pause', {
-      schedule: 'Wednesday BWL',
-    })) as { data: { content?: string } };
-    expect(paused.data.content).toBe('Paused **Wednesday BWL**. No new raids until you resume it.');
-
     g.host.clock.advance(7 * DAY);
-    const nextWeek = await g.host.ok<{ created: RaidEvent[] }>(g.rook, 'schedule-materialize', {});
-    expect(nextWeek.created.map((e) => e.name)).toEqual(['Monday MC']);
+
+    // Delete Monday MC for good: the ask previews the raid it will cancel, confirm removes the
+    // schedule, and it's gone from the list; materializing again makes nothing for it.
+    const schedules = await g.host.ok<Schedule[]>(g.rook, 'schedule-list', {});
+    const mondayMC = schedules.find((s) => s.name === 'Monday MC')!;
+    const asked = (await g.host.scheduleUi.slash(g.rook.discordId!, 'delete', {
+      schedule: mondayMC.id,
+    })) as { data: { content?: string } };
+    expect(asked.data.content).toContain('Delete **Monday MC**?');
+    expect(asked.data.content).toContain('2 upcoming raids will be cancelled');
+    const confirmed = (await g.host.scheduleUi.form(g.rook.discordId!, {
+      type: 3,
+      message: { id: 'p1', embeds: [] },
+      data: { custom_id: `schedform:delconfirm:${mondayMC.id}`, component_type: 2 },
+    })) as { data: { content?: string } };
+    expect(confirmed.data.content).toBe('Deleted **Monday MC**.');
+
+    const afterDelete = await g.host.ok<Schedule[]>(g.rook, 'schedule-list', {});
+    expect(afterDelete.map((s) => s.name)).toEqual(['Wednesday BWL']);
+    const afterMaterialize = await g.host.ok<{ created: RaidEvent[] }>(
+      g.rook,
+      'schedule-materialize',
+      {},
+    );
+    expect(afterMaterialize.created.map((e) => e.scheduleId)).not.toContain(mondayMC.id);
   });
 
   it('J74 · sign up on the site from the Discord post short link', async () => {
@@ -1928,15 +2073,16 @@ describe('JTBD: raid night', () => {
       error: { code: 'RAID_NOT_FOUND' },
     });
 
-    // At lock without approval, the Final Roster carries the same short link while reminder DMs
+    // At lock (once approved), the Final Roster carries the same short link while reminder DMs
     // keep the Discord channel/message link.
-    g.host.clock.advance(wed.startsAt - 30 * HOUR - g.host.clock.now());
+    g.host.clock.advance(wed.startsAt - 24 * HOUR - g.host.clock.now());
     await g.host.tick({ siteUrl: 'https://vintageguild.gg' });
     const dm = g.host.discord.sent.find((m) => m.kind === 'dm');
     expect(dm?.message.content).toContain(
       `https://discord.com/channels/${DISCORD_GUILD}/${SIGNUP_CHANNEL}/`,
     );
 
+    await g.host.ok(g.rook, 'roster-approve', { eventId: wed.id });
     g.host.clock.advance(wed.startsAt - 2 * HOUR - g.host.clock.now());
     await g.host.tick({ siteUrl: 'https://vintageguild.gg' });
     const finalPost = g.host
@@ -1945,46 +2091,142 @@ describe('JTBD: raid night', () => {
     expect(finalPost?.message.embeds?.[0]?.description).toContain(`· ${masked}`);
   });
 
-  it('J75 · a leader moves or cancels an event from its signup card', async () => {
+  it('J75 · a leader manages an event from its website workspace link', async () => {
     const { wed, thu } = await scheduleRaidNights(g);
     const text = (r: unknown) => (r as { data?: { content?: string } }).data?.content ?? '';
+    const json = (r: unknown) => JSON.stringify((r as { data?: unknown }).data ?? {});
     const click = (who: Caller, customId: string) =>
       g.host.manageUi(who.discordId!, { data: { custom_id: customId, component_type: 2 } });
 
     // A raider can press Manage but gets a private "ask a raid leader"; nothing changes.
     expect(text(await click(g.aeryn, `manage:${wed.id}`))).toMatch(/needs the Raid Leader rank/);
 
-    // The leader moves Wednesday an hour later with the form's pickers.
+    // The leader gets a direct link to the event's unique management page.
     const menu = await click(g.rook, `manage:${wed.id}`);
-    expect(text(menu)).toContain('What do you want to change?');
-    const form = await click(g.rook, `manage:move:${wed.id}`);
-    const date = JSON.stringify(form).match(/"value":"(\d{4}-\d{2}-\d{2})","default":true/)![1];
-    const moved = await g.host.manageUi(g.rook.discordId!, {
-      type: InteractionType.MODAL_SUBMIT,
-      data: {
-        custom_id: `manage:when:${wed.id}`,
-        components: [
-          { type: 18, component: { type: 3, custom_id: 'date', values: [date] } },
-          { type: 18, component: { type: 3, custom_id: 'time', values: ['21:00'] } },
-        ],
-      },
-    } as Partial<Interaction>);
-    expect(text(moved)).toMatch(/^Moved \*\*Raid night\*\*/);
+    expect(text(menu)).toContain('Manage this event on the website.');
+    expect(json(menu)).toContain(`https://vintageguild.gg/officers/events/${wed.id}`);
+    expect(json(menu)).not.toMatch(/manage:(move|cancel|confirm):/);
     const after = await g.host.ok<{ event: RaidEvent }>(g.aeryn, 'raid-get', { eventId: wed.id });
-    expect(after.event.startsAt).toBe(WED + HOUR);
-    await g.host.tick();
-    const wedCard = g.host.editsTo(SIGNUP_CHANNEL).at(-1)!;
-    expect(JSON.stringify(wedCard.message)).toContain(`<t:${(WED + HOUR) / 1000}:`);
+    expect(after.event.startsAt).toBe(wed.startsAt);
 
-    // Thursday is cancelled: asked first, then confirmed; its card loses its buttons.
-    expect(text(await click(g.rook, `manage:cancel:${thu.id}`))).toMatch(/^Cancel \*\*Raid night/);
-    expect(text(await click(g.rook, `manage:confirm:${thu.id}`))).toMatch(/^Cancelled/);
+    // A second event has its own independent deep link; neither action changes it in Discord.
+    const second = await click(g.rook, `manage:${thu.id}`);
+    expect(json(second)).toContain(`https://vintageguild.gg/officers/events/${thu.id}`);
     const gone = await g.host.ok<{ event: RaidEvent }>(g.aeryn, 'raid-get', { eventId: thu.id });
-    expect(gone.event.status).toBe('cancelled');
+    expect(gone.event.status).toBe('open');
+  });
+
+  it('J84 · see the week in one post and check my own signups privately', async () => {
+    const { wed, thu } = await scheduleRaidNights(g);
+    const weekPosts = () =>
+      g.host.discord.sent.filter((m) => m.message.embeds?.[0]?.title === 'Upcoming raids');
     await g.host.tick();
-    const thuCard = g.host.editsTo(SIGNUP_CHANNEL).at(-1)!;
-    expect(thuCard.message.embeds?.[0]?.title).toBe('Cancelled · Raid night · Molten Core');
-    expect(thuCard.message.components).toEqual([]);
+    expect(weekPosts()).toEqual([]); // off until an officer turns it on
+
+    await g.host.ok(g.ana, 'coordinator-config-set', { weekPost: true });
+    await g.host.tick();
+    const [post] = weekPosts();
+    expect(post).toMatchObject({ kind: 'post', to: SIGNUP_CHANNEL });
+    const lines = post!.message.embeds![0]!.description!;
+    expect(lines).toContain('Raid night · Molten Core\n-# 0/40 going');
+    expect(lines.indexOf(`<t:${wed.startsAt / 1000}:F>`)).toBeLessThan(
+      lines.indexOf(`<t:${thu.startsAt / 1000}:F>`),
+    );
+    expect(lines).toMatch(/\[Signup card\]\(https:\/\/discord\.com\/channels\//);
+
+    // Aeryn answers Wednesday and Cade is away Thursday: the post updates in place.
+    await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
+    await g.host.ok(g.cade, 'absence-add', { from: '2026-10-29', reason: 'work' });
+    await g.host.tick();
+    expect(weekPosts().filter((m) => m.kind === 'post')).toHaveLength(1);
+    const latest = weekPosts().at(-1)!;
+    expect(latest).toMatchObject({ kind: 'edit', messageId: post!.messageId });
+    expect(latest.message.embeds![0]!.description).toContain('1/40 going');
+
+    // My signups answers privately, in each member's own terms.
+    // Each raid's top line is the answer (bold, with its status icon), the instance linked to
+    // its card, and their character; the time and the event's title are under it.
+    const reply = async (who: Caller) => {
+      const r = (await g.host.weekUi(who.discordId!)) as {
+        data?: MessageData & { flags?: number };
+      };
+      expect(r.data?.flags).toBe(64); // only they see it
+      expect(r.data?.embeds?.[0]?.title).toBe('Your upcoming signups');
+      return (r.data?.embeds?.[0]?.description ?? '').split('\n\n');
+    };
+    const card = String.raw`\[Molten Core\]\(https:\/\/discord\.com\/channels\/\S+\)`;
+    const aeryn = await reply(g.aeryn);
+    expect(aeryn[0]).toMatch(
+      new RegExp(
+        String.raw`^<:status_going:\d+> \*\*Going\*\* · ${card} · \S+\n<t:\d+:F> · Raid night$`,
+      ),
+    );
+    expect(aeryn[1]).toMatch(
+      new RegExp(
+        String.raw`^<:status_queued:\d+> \*\*Not answered\*\* · ${card}\n<t:\d+:F> · Raid night$`,
+      ),
+    );
+    const cade = await reply(g.cade);
+    expect(cade[0]).toMatch(/\*\*Not answered\*\*/);
+    expect(cade[1]).toMatch(new RegExp(String.raw`^<:status_out:\d+> \*\*Absent\*\* · ${card}\n`));
+  });
+
+  it('J82 · Tentative signups confirm by DM once the leads have the party draft', async () => {
+    const { wed } = await scheduleRaidNights(g);
+    await g.host.ok(g.ana, 'coordinator-config-set', { tentativeCheck: true });
+    await answer(g, g.bram, 'bram', wed.id, 'accepted');
+    await answer(g, g.aeryn, 'aeryn', wed.id, 'tentative');
+    await answer(g, g.dara, 'dara', wed.id, 'tentative');
+    await answer(g, g.cade, 'cade', wed.id, 'tentative'); // Cade turned DMs off
+    const checks = (who: Caller) =>
+      g.host.sentTo(who.discordId!).filter((m) => m.message.content?.includes('Tentative on'));
+
+    // Nothing before the party draft.
+    g.host.clock.advance(WED - 24 * HOUR - g.host.clock.now());
+    await g.host.tick();
+    expect(checks(g.aeryn)).toEqual([]);
+
+    // The draft goes to the leads; the check after it DMs Aeryn and Dara once each.
+    g.host.clock.advance(WED - 12 * HOUR - g.host.clock.now());
+    await g.host.tick();
+    g.host.clock.advance(HOUR);
+    await g.host.tick();
+    await g.host.tick();
+    expect(checks(g.aeryn)).toHaveLength(1);
+    expect(checks(g.dara)).toHaveLength(1);
+    expect(checks(g.cade)).toEqual([]);
+
+    const text = (r: unknown) => (r as { data?: { content?: string } }).data?.content ?? '';
+    expect(
+      text(await g.host.tentativeUi(g.aeryn.discordId!, `tentative-check:${wed.id}:yes`)),
+    ).toMatch(/^Thanks! You're Going/);
+    expect(
+      text(await g.host.tentativeUi(g.dara.discordId!, `tentative-check:${wed.id}:unsure`)),
+    ).toMatch(/still Tentative/);
+    const signups = await g.host.ok<Signup[]>(g.ana, 'signup-list', { eventId: wed.id });
+    const status = (key: string) => signups.find((s) => s.characterId === g.chars[key])?.status;
+    expect(status('aeryn')).toBe('accepted');
+    expect(status('dara')).toBe('tentative');
+
+    // The Bot tab's log has each DM and each answer, with what they chose.
+    const log = await g.host.ok<CoordinatorAction[]>(g.ana, 'coordinator-log', { eventId: wed.id });
+    const of = (rule: string) =>
+      log
+        .filter((a) => a.rule === rule)
+        .map((a) => [a.target, a.status, a.detail])
+        .sort();
+    expect(of('tentative-check').map(([target, status]) => [target, status])).toEqual(
+      [
+        [g.aeryn.memberId, 'sent'],
+        [g.dara.memberId, 'sent'],
+      ].sort(),
+    );
+    expect(of('tentative-answer')).toEqual(
+      [
+        [g.aeryn.memberId, 'sent', 'Can make it, now Going'],
+        [g.dara.memberId, 'sent', 'Still doesn’t know, stays Tentative'],
+      ].sort(),
+    );
   });
 
   it('J80 · rank a character’s wishlist and feed loot council candidates', async () => {

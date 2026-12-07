@@ -131,7 +131,7 @@ button on that raid's post, which is up a week ahead.
 - Events: `absence-changed` on add, weekly-set and remove. Nothing subscribes yet; the
   coordinator reads absences on each tick, as it reads signups.
 - The guild clock moves from apps/api into raids (`domain/clock.ts`: the first active
-  schedule's zone, else the first schedule's, else New York) as a shared pure resolver that
+  schedule's zone, else the first schedule's, else Chicago) as a shared pure resolver that
   apps/api and apps/web both call (Bloodfen, 2026-11-20). Commands need it to read "today" and
   stamp `timeZone`.
 
@@ -190,7 +190,7 @@ reminders, so nobody shows as absent there (TJ, 2026-11-20).
 
 ### 5. Discord
 
-A new `/random absence` group, forwarded like `character` and `event`. Every reply is private.
+A new `/vintage absence` group, forwarded like `character` and `event`. Every reply is private.
 One night out is the signup post's **Absent** button; this group is for date ranges and weekly
 nights.
 
@@ -241,7 +241,7 @@ Copy (UI copy mode; one plain sentence each):
 
 ### 7. The agent
 
-`/random ask "I'm out Dec 3 to 10"` and "I can't do Wednesdays anymore" route to
+`/vintage ask "I'm out Dec 3 to 10"` and "I can't do Wednesdays anymore" route to
 `absence-add` and `absence-weekly-set` once they're in the agent's tools.
 
 ## Jobs
@@ -250,9 +250,9 @@ Added to [raid-night.md](../../../jtbd/raid-night.md) when the work lands.
 
 - **J50 · Mark myself absent before the raids are up.** Cade picks Dec 3 to Dec 7 on the
   Absences calendar with "work trip". The Wednesday and Thursday raids get posted later: he
-  shows as absent on both (the card's absent count and Roster's Absent section), no T-72h ping,
-  no T-30h DM, and the digest has "Absent (1): Cade (work trip)".
-- **J51 · A night I can never make.** Dara sets Wednesday as absent with `/random absence
+  shows as absent on both (the card's absent count and Roster's Absent section), no reminder ping,
+  no T-24h DM, and the digest has "Absent (1): Cade (work trip)".
+- **J51 · A night I can never make.** Dara sets Wednesday as absent with `/vintage absence
   weekly`. Every Wednesday raid shows her absent and leaves her alone; Thursdays still remind
   her. She clears it and the next Wednesday reminds her again.
 - **J52 · I can make it after all.** Dara (absent Wednesdays) presses Accept on this
@@ -263,7 +263,7 @@ Added to [raid-night.md](../../../jtbd/raid-night.md) when the work lands.
   Without pressing it, both signups stay as they were. Pressing it marks both absent with no
   note.
 - **J54 · An officer marks someone absent.** Bram tells Ana in a DM he's out next week. Ana runs
-  `/random absence add member:Bram`. Bram's absence shows on his profile, `createdBy` is Ana,
+  `/vintage absence add member:Bram`. Bram's absence shows on his profile, `createdBy` is Ana,
   and a raider trying the same `member` option gets "needs the Raid Leader rank".
 - **J55 · Leaders see who's out.** On the quarters' Calendar tab Rook sees "2 absent" on
   Wednesday with names and reasons. A raider calling `absence-list` with that `eventId` gets the
@@ -297,7 +297,7 @@ technical calls. Rows marked "TJ, 2026-11-20" are decided; the rest are proposed
 | 12 | An absent night counts as excused for attendance when the absence was added before signups locked | Members who told the guild ahead of time shouldn't lose attendance. Applies when attendance percentages are built (raid-helper.md idea 7); absences are kept after they end for this | TJ, 2026-11-20 |
 | 13 | Recruits can add absences, the same tier as signing up | They aren't pinged today (`expectedRanks`), but officers still want to know when they're out | TJ, 2026-11-20 |
 | 14 | Date ranges are picked on a calendar on the site; one night out is the post's Absent button (today's Decline), not an absence | Matches how raiders think about it: a stretch of days, or just tonight | TJ, 2026-11-20 |
-| 15 | Members read "Absent" everywhere: the post's button and count, Roster, digest, `/random absence` | One word for being out, whether it's one night or a week | TJ, 2026-11-20 |
+| 15 | Members read "Absent" everywhere: the post's button and count, Roster, digest, `/vintage absence` | One word for being out, whether it's one night or a week | TJ, 2026-11-20 |
 | 16 | Absences are soft-closed with `endedAt`, never deleted; only active ones cover raids | Keeps the proof that excused attendance (row 12) needs | Bloodfen, 2026-11-20 |
 | 17 | When absences overlap on one raid, away beats a weekly late night | One clear answer per raid | Bloodfen, 2026-11-20 |
 | 18 | The site calendar takes a one-click single day | A single night weeks ahead, before its raid is posted | TJ, 2026-11-20 |
@@ -324,7 +324,7 @@ wrapped command responses, and Discord pickers) and #322 (home/raid signup card 
 - [x] **Late nights on answer** (apps/api `discord-signups.ts`, web signup card): Accept as late
   with the rule's minutes, On time this week, the usual minutes marked on the Late buttons,
   Mark late.
-- [x] **Discord** (gateway, apps/api): the `/random absence` group, the Absence and weekly forms,
+- [x] **Discord** (gateway, apps/api): the `/vintage absence` group, the Absence and weekly forms,
   autocomplete for `remove`, Absent more days on the Absent reply, and the Mark absent button.
   The Decline button's label becomes Absent (status stays `declined`).
 - [x] **Site** (web, ui-kit): the Absences calendar and Weekly nights on the profile, Absent on

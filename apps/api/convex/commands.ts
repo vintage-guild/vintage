@@ -36,9 +36,11 @@ import {
 const TICK_TRIGGERS = new Set([
   'signup-set',
   'roster-move',
+  'roster-spec',
   'roster-bench',
   'roster-remove',
   'roster-approve',
+  'roster-draft',
   'roster-lock',
   'roster-unlock',
   'raid-create',
@@ -79,7 +81,7 @@ export const deps = (ctx: Ctx, options: { agentDelivery?: AgentDelivery } = {}):
   ...applicationsDeps(ctx),
   ...insightsDeps(ctx),
   ...lootDeps(ctx),
-  ...armoryDeps(ctx),
+  ...armoryDeps(ctx, (caller, name, input) => runAs(ctx, caller, { name, input })),
   ...wishlistDeps(ctx),
 });
 

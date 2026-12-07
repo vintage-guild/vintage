@@ -3,7 +3,7 @@
 // and `vintage-raid-roster` show; the counts, the queue, and the gaps are the commands'.
 import type { CommandResult } from '@vintage/guild-kit';
 import { KIND_LABELS, kindOf, type RaidEvent, type Signup } from '@vintage/raids/contract';
-import type { RaidRosterComp, RaidRosterCounts } from '@vintage/ui-kit';
+import type { RaidRosterComp, RaidRosterCounts, SignupCounts } from '@vintage/ui-kit';
 import { formatDateTime } from './dates';
 
 /** What `raid-get` answers: the raid, counts by answer, my signup, and (recruits up) the list. */
@@ -11,7 +11,7 @@ export interface RaidGet {
   event: RaidEvent;
   counts: RaidRosterCounts;
   mine: Signup | null;
-  /** When Random locks signups, epoch ms; absent from a server older than #192. */
+  /** When the roster is due, epoch ms; absent from a server older than #192. */
   locksAt?: number;
 }
 
@@ -55,11 +55,36 @@ export const statusWords = (status: string) => STATUS_WORDS[status] ?? status;
 export const takesAnswers = (event: RaidEvent) =>
   event.status === 'open' || event.status === 'locked';
 
+/** "40 players" for a raid; other kinds say what they are: "5 players · Dungeon" (#151). */
+export const playersLabel = (e: RaidEvent) => {
+  const size = e.size === null ? 'Open' : `${e.size} players`;
+  return kindOf(e) === 'raid' ? size : `${size} · ${KIND_LABELS[kindOf(e)]}`;
+};
+
+/**
+ * The signup card's counts: each answer, from `raid-list` or `raid-get`, which every member can
+ * read, plus the legacy queue from the signup list when it can be read.
+ */
+export function signupCounts(
+  counts: RaidRosterCounts,
+  rows: readonly (Signup & { queued?: boolean })[],
+): SignupCounts {
+  const { accepted, late, tentative, bench, declined } = counts;
+  return {
+    accepted,
+    late,
+    tentative,
+    bench,
+    declined,
+    queued: rows.filter((s) => s.queued).length,
+  };
+}
+
 /** "Raid", "Dungeon": the page's eyebrow. */
 export const kindLabel = (event: RaidEvent) => KIND_LABELS[kindOf(event)];
 
 /**
- * "Wed, Nov 4, 8:00 PM EST · Molten Core · 40 players · signups lock Tue 8:00 PM EST", in the
+ * "Wed, Nov 4, 8:00 PM EST · Molten Core · 40 players · sign up by Tue 8:00 PM EST", in the
  * member's zone. `lock` is `lockLabel`'s line; without one the status says it.
  */
 export function raidFacts(event: RaidEvent, timeZone?: string, lock = ''): string {

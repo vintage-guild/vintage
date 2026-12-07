@@ -154,7 +154,6 @@ parity('raidsStore', createMemoryRaidsStore, raidsStore, (setup) => {
         timings: { leadDays: 7, reminderHours: [72, 30], digestHours: 24, lockHours: 2 },
         lootMethodId: null,
         notes: null,
-        active: true,
         configVersion: 1,
       });
       await s.insertSchedule({
@@ -170,13 +169,14 @@ parity('raidsStore', createMemoryRaidsStore, raidsStore, (setup) => {
         timings: { leadDays: 7, reminderHours: [72, 30], digestHours: 24, lockHours: 2 },
         lootMethodId: null,
         notes: null,
-        active: false,
         configVersion: 1,
       });
 
       expect((await s.listSchedules(GUILD_A)).map((x) => x.id)).toEqual([schedA.id]);
       expect(await s.getSchedule(GUILD_B, schedA.id)).toBeNull();
-      await expect(s.updateSchedule(GUILD_B, schedA.id, { active: false })).rejects.toThrow();
+      await expect(
+        s.updateSchedule(GUILD_B, schedA.id, { notes: 'Other guild' }),
+      ).rejects.toThrow();
 
       // Events & shortCode lookup
       const evA = await s.insertEvent({
@@ -382,6 +382,18 @@ parity('raidsStore', createMemoryRaidsStore, raidsStore, (setup) => {
       expect(ended.endedAt).toBe(2000);
       expect(await s.listAbsences(GUILD_A, { activeOnly: true })).toEqual([]);
       expect(await s.listAbsences(GUILD_A, { activeOnly: false })).toHaveLength(1);
+
+      // Raid types (#418)
+      const zg = { guildId: GUILD_A, size: 20, bosses: 10, createdBy: 'm1', createdAt: 1000 };
+      await s.insertRaidType({ ...zg, name: 'Zul’Gurub' });
+      const mc = await s.insertRaidType({ ...zg, name: 'Molten Core', size: 40 });
+      expect(mc).toMatchObject({ guildId: GUILD_A, name: 'Molten Core', size: 40, bosses: 10 });
+      expect(typeof mc.id).toBe('string');
+      expect((await s.listRaidTypes(GUILD_A)).map((t) => t.name)).toEqual([
+        'Molten Core',
+        'Zul’Gurub',
+      ]);
+      expect(await s.listRaidTypes(GUILD_B)).toEqual([]);
     });
   });
 });
@@ -411,6 +423,29 @@ parity('lootStore', createMemoryLootStore, lootStore, (setup) => {
       // Replacing drops in GUILD_B must not clear GUILD_A's drops.
       await s.replaceDrops(GUILD_B, 'ev1', []);
       expect(await s.listDrops(GUILD_A, 'ev1')).toHaveLength(1);
+      expect((await s.listDrops(GUILD_A, 'ev1'))[0]?.subRaid).toBeNull();
+
+      // A split raid (#430): each sub-raid's drops are replaced on their own, apart from the
+      // unsplit drops.
+      const split = (itemId: number, at: number) => ({
+        itemId,
+        itemName: null,
+        looter: 'Bramble',
+        characterId: null,
+        memberId: null,
+        count: 1,
+        source: null,
+        at,
+        lootMethodId: null,
+        recordedAt: 3000,
+      });
+      await s.replaceDrops(GUILD_A, 'ev2', [split(1, 10)], 1);
+      await s.replaceDrops(GUILD_A, 'ev2', [split(2, 20)], 2);
+      await s.replaceDrops(GUILD_A, 'ev2', [split(3, 30)], 1);
+      expect((await s.listDrops(GUILD_A, 'ev2')).map((d) => [d.itemId, d.subRaid])).toEqual([
+        [2, 2],
+        [3, 1],
+      ]);
 
       await s.upsertMethodConfig({
         guildId: GUILD_A,
@@ -488,7 +523,7 @@ parity('siteStore', createMemorySiteStore, siteStore, (setup) => {
         guildId: GUILD_A,
         headline: 'Recruiting healers',
         pitch: 'Wed/Thu raids',
-        needs: [{ wowClass: 'priest', specs: 'holy', need: 'high' }],
+        needs: [{ wowClass: 'priest', role: 'healer', specs: 'holy', need: 'high' }],
         updatedAt: 1000,
         updatedBy: 'officer',
       });
@@ -510,5 +545,25 @@ parity('siteStore', createMemorySiteStore, siteStore, (setup) => {
       expect((await s.getProfile(GUILD_A))?.intro).toBe('Vintage on Forever');
       expect(await s.getProfile(GUILD_B)).toBeNull();
     });
+  });
+});
+
+describe('siteStore (convex) with lines saved before roles existed', () => {
+  it('reads a line without a role as any', async () => {
+    const t = await createConvexBackend();
+    const needs = await t.run(async (ctx) => {
+      const s = siteStore(ctx);
+      await s.putRecruiting({
+        guildId: GUILD_A,
+        headline: 'Healers',
+        pitch: 'Wed/Thu raids',
+        // The shape every line had before roles: no role at all.
+        needs: [{ wowClass: 'priest', specs: 'holy', need: 'high' } as never],
+        updatedAt: 1000,
+        updatedBy: 'officer',
+      });
+      return (await s.getRecruiting(GUILD_A))?.needs;
+    });
+    expect(needs).toEqual([{ wowClass: 'priest', role: 'any', specs: 'holy', need: 'high' }]);
   });
 });

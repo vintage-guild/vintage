@@ -2,7 +2,7 @@ import type { Caller } from '@vintage/guild-kit';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { siteCommands } from '../src/commands';
-import { type Recruiting, STARTER_RECRUITING } from '../src/contract';
+import { needNote, type Recruiting, STARTER_RECRUITING } from '../src/contract';
 import type { SiteDeps } from '../src/store';
 import { createMemorySiteDeps } from '../src/testing';
 
@@ -52,21 +52,51 @@ describe('recruiting-set', () => {
     expect(deps.site.recruiting.get(officer.guildId)?.updatedBy).toBe(officer.memberId);
   });
 
-  it('replaces the whole needs list, in the order given, specs defaulting to any', async () => {
+  it('replaces the whole needs list, in the order given, role defaulting to any and notes to none', async () => {
     await run(
       'recruiting-set',
       {
         needs: [
           { wowClass: 'druid', need: 'high' },
-          { wowClass: 'warrior', specs: 'protection', need: 'closed' },
+          { wowClass: 'warrior', role: 'tank', specs: 'protection', need: 'closed' },
         ],
       },
       officer,
     );
     expect((await read()).needs).toEqual([
-      { wowClass: 'druid', specs: 'any', need: 'high' },
-      { wowClass: 'warrior', specs: 'protection', need: 'closed' },
+      { wowClass: 'druid', role: 'any', specs: '', need: 'high' },
+      { wowClass: 'warrior', role: 'tank', specs: 'protection', need: 'closed' },
     ]);
+  });
+
+  it('lists one class once per role, with low between medium and closed', async () => {
+    await run(
+      'recruiting-set',
+      {
+        needs: [
+          { wowClass: 'druid', role: 'tank', specs: 'feral', need: 'low' },
+          { wowClass: 'hunter', role: 'ranged', need: 'closed' },
+          { wowClass: 'druid', role: 'healer', specs: 'restoration', need: 'high' },
+          { wowClass: 'mage', role: 'ranged', need: 'medium' },
+        ],
+      },
+      officer,
+    );
+    expect((await read()).needs.map((n) => `${n.wowClass} ${n.role} ${n.need}`)).toEqual([
+      'druid healer high',
+      'mage ranged medium',
+      'druid tank low',
+      'hunter ranged closed',
+    ]);
+  });
+
+  it('refuses a role the class can’t play', async () => {
+    const result = await run(
+      'recruiting-set',
+      { needs: [{ wowClass: 'mage', role: 'tank', need: 'high' }] },
+      officer,
+    );
+    expect(code(result)).toBe('ROLE_NOT_PLAYED');
   });
 
   it('answers needs high, medium, closed whatever order they were saved in', async () => {
@@ -98,13 +128,13 @@ describe('recruiting-set', () => {
     expect((await read()).headline).toBe(STARTER_RECRUITING.headline);
   });
 
-  it('refuses a class twice, an unknown class, and an empty change', async () => {
+  it('refuses a class and role twice, an unknown class, and an empty change', async () => {
     const twice = await run(
       'recruiting-set',
       {
         needs: [
-          { wowClass: 'mage', need: 'high' },
-          { wowClass: 'mage', specs: 'frost', need: 'medium' },
+          { wowClass: 'mage', role: 'ranged', need: 'high' },
+          { wowClass: 'mage', role: 'ranged', specs: 'frost', need: 'medium' },
         ],
       },
       officer,
@@ -123,5 +153,14 @@ describe('recruiting-set', () => {
   it('is for officers: leaders and visitors are told it does not exist', async () => {
     expect(code(await run('recruiting-set', { headline: 'x' }, leader))).toBe('COMMAND_NOT_FOUND');
     expect(code(await run('recruiting-set', { headline: 'x' }, visitor))).toBe('COMMAND_NOT_FOUND');
+  });
+});
+
+describe('special notes', () => {
+  it('may be left empty, and an old "any" reads as no note', async () => {
+    expect(needNote('any')).toBe('');
+    expect(needNote(' Any ')).toBe('');
+    expect(needNote('')).toBe('');
+    expect(needNote(' can also off-tank ')).toBe('can also off-tank');
   });
 });

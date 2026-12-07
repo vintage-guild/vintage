@@ -20,8 +20,17 @@ export interface LootAwardFilter {
 export interface LootStore {
   /** A raid's drops, in the order they were looted. */
   listDrops(guildId: string, eventId: string): Promise<LootDrop[]>;
-  /** Replaces every drop recorded for a raid (a re-recorded export). */
-  replaceDrops(guildId: string, eventId: string, drops: LootDropInput[]): Promise<LootDrop[]>;
+  /**
+   * Replaces the drops a raid's export recorded (a re-recorded export), and returns every drop
+   * of the raid. For a split raid (#430) it replaces only `subRaid`'s drops and keeps the other
+   * sub-raids'; null (the default) is an unsplit raid.
+   */
+  replaceDrops(
+    guildId: string,
+    eventId: string,
+    drops: LootDropInput[],
+    subRaid?: number | null,
+  ): Promise<LootDrop[]>;
   /** Saved config + state for one loot method in a guild, or null before first configure/apply. */
   getMethodConfig(guildId: string, methodId: string): Promise<LootMethodConfigRecord | null>;
   /** Every configured loot method row for a guild. */

@@ -73,7 +73,7 @@ scheduled backups) is still open (PLAN.md §8, Phase 0).
   member-sync failures) are caught and posted to the coordinator's `opsChannelId`, deduplicated
   to at most once per failure kind per hour (`apps/api/convex/opsAlerts.ts`, #262). The full
   error still prints to Convex Logs. Set `opsChannelId` via `coordinator-config-set` (or the
-  Random tab in `/officers`).
+  Bot tab in `/officers`).
 - **Vercel:** each project's Logs for the gateway's interaction errors and 401s.
 - **Discord:** Random answers in the test server. A slash command that times out usually means
   the gateway can't reach Convex: check `VINTAGE_CONVEX_SITE_URL`, `VINTAGE_GATEWAY_SECRET`, and
@@ -139,6 +139,7 @@ keep the production bot token off machines that run agents where you can.
 | `DISCORD_BOT_TOKEN` | Reset in the Developer Portal, then update everywhere it's set | Convex, `apps/api/.env.local` |
 | `VINTAGE_CONFIRM_SECRET` | Pending confirm tokens stop working (they expire in 5 minutes anyway) | Convex |
 | `BLIZZARD_CLIENT_SECRET` | Generate a new secret for the client on develop.battle.net, then update Convex; armory fetches record an error in between | Convex |
+| `VINTAGE_BNET_STATE_SECRET` | Battle.net sign-ins already in progress fail and the member signs in again (their state expires in 10 minutes anyway) | Convex |
 | `CONVEX_DEPLOY_KEY` | Create a new key, update the GitHub environment secret, revoke the old one | Convex dashboard, GitHub |
 | `CF_API_TOKEN` | Create a new token, update the `curseforge` environment secret, revoke the old one | CurseForge, GitHub |
 

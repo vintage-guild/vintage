@@ -32,15 +32,15 @@ describe('vintage-signup-card', () => {
     const el = await mount<VintageSignupCard>(
       '<vintage-signup-card event-id="e1" event-title="Launch night" starts-at="2026-11-05T01:00:00Z" status="tentative" character-id="c1" character-label="Bloodfen · Protection"></vintage-signup-card>',
     );
-    el.counts = { ...EMPTY_COUNTS, accepted: 27, tentative: 4, tank: 4, healer: 7, dps: 16 };
+    el.counts = { ...EMPTY_COUNTS, accepted: 27, tentative: 4, declined: 3 };
     await settle();
     const text = shadowText(el);
     expect(text).toContain('Launch night');
     expect(text).toContain('27 Going');
-    expect(text).toContain('4 Tanks');
+    expect(text).toContain('3 Absent');
     expect(
       [...el.shadowRoot!.querySelectorAll('.counts span')].map((s) => s.textContent?.trim()),
-    ).toEqual(['Going', 'Tanks', 'Healers', 'DPS', 'Tentative']);
+    ).toEqual(['Going', 'Late', 'Tentative', 'Standby', 'Absent']);
     expect(text).toContain('as Bloodfen · Protection');
     expect(el.shadowRoot!.querySelector('time')?.getAttribute('datetime')).toBe(
       '2026-11-05T01:00:00Z',
@@ -411,36 +411,31 @@ describe('vintage-signup-card queue line', () => {
 });
 
 describe('vintage-signup-card v2 controls (#322)', () => {
-  it('supports Standby, Flex Raider Standby-only mode, and private Standby reasons', async () => {
+  it('supports Standby and private Standby reasons', async () => {
     const client = useClient(() => ({
       success: true,
       data: { id: 's1', status: 'bench', roster: 'pending' },
     }));
     const el = await mount<VintageSignupCard>(
-      '<vintage-signup-card event-id="e1" character-id="c1" flex-standby-only></vintage-signup-card>',
+      '<vintage-signup-card event-id="e1" character-id="c1"></vintage-signup-card>',
     );
-    // Flex Raiders on guild raids see Standby instead of Going, plus an explanation.
     expect(buttons(el).map((b) => b.textContent?.trim())).toEqual([
-      'Standby',
+      'Going',
       'Late',
       'Tentative',
+      'Standby',
       'Absent',
     ]);
-    expect(shadowText(el)).toContain('Flex Raiders start on Standby for guild raids');
 
-    buttons(el)[0]!.click();
+    buttons(el)[3]!.click();
     await settle();
     expect(client.run).toHaveBeenCalledWith('signup-set', {
       eventId: 'e1',
       characterId: 'c1',
       status: 'bench',
     });
-    expect(el.shadowRoot?.querySelector('.standby')?.textContent?.trim()).toContain(
-      'Flex Raiders start on Standby',
-    );
 
-    // Non-flex member on Standby after parties are approved gets the approved explanation.
-    el.flexStandbyOnly = false;
+    // On Standby after parties are approved gets the approved explanation.
     el.rosterApproved = true;
     await settle();
     expect(el.shadowRoot?.querySelector('.standby')?.textContent?.trim()).toContain(

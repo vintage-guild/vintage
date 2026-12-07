@@ -10,15 +10,17 @@ directly. Maturity: **core**.
 |---|---|
 | `src/contract.ts` | Public types (`Schedule`, `RaidEvent`, `Signup`), command names, events. The only import other modules may use |
 | `src/domain/recurrence.ts` | Pure: a weekly recurrence in an IANA zone → start times (DST-safe) |
-| `src/domain/clock.ts` | Pure: `resolveGuildClock` (first active schedule's zone and start time, else first schedule's, else New York / 20:00) |
-| `src/domain/comp.ts` | Pure: `RANK_PRIORITY` and `solveEventComp` (shared by `comp-suggest`, `roster-approve`, coordinator cards/lock, and Discord signup replies) |
+| `src/domain/clock.ts` | Pure: `resolveGuildClock` (the first schedule with no end date's zone and start time, else the first schedule's, else Chicago / 20:00) |
+| `src/domain/comp.ts` | Pure: `RANK_PRIORITY`, `solveEventComp` (shared by `comp-suggest`, `roster-approve`, coordinator cards/lock, and Discord signup replies), `draftRoster` and `draftEventGroups` (Generate groups with needs, #421), and `hasRosterDecision` (true once a leader/officer decision applies, so capacity alone never sits anyone before that) |
 | `src/domain/absence.ts` | Pure: `absenceCovers`, `resolveAbsenceCoverage` (`away` beats `late`), `excusedAtLock`, calendar date validation |
+| `src/domain/raid-types.ts` | Pure: the built-in launch raid types (from progress's `LAUNCH_RAIDS`), `mergeRaidTypes`, `findRaidType`, `raidTypeKey` (#418) |
+| `src/domain/sub-raids.ts` | Pure: splitting a raid's party groups into sub-raids (#418) — `SUB_RAID_COUNTS`, `groupsPerSubRaid`, `localGroupOf`, `signupsInSubRaid`, `subRaidGroupRange`, `subRaidOfGroup`, `subRaidSplitInvalid` |
 | `src/domain/export-check.ts` | Pure: an addon export (`@vintage/bridge-format` `raid-export`) matched to a raid's signups by name, with or without the realm |
 | `src/domain/export-record.ts` | Pure: the attendance, drops, kills (matched to progress bosses), and boss tally `raid-export-record` stores from a checked export |
-| `src/store.ts` | `RaidsStore` port, `RaidsMembers` (what raids reads from identity), `RaidsEventSink`, `RaidsLoot` (where recorded drops go: the loot module), `RaidsProgress` (where kills go: progress's `kill-record`), `RaidsDeps`, `command` |
-| `src/commands/` | `schedule-*`, `raid-*`, `signup-*`, `roster-*`, `comp-suggest`, `raid-export-check` (read-only: an addon export matched to its raid), `raid-export-record`, `attendance-list` (#29), and `absence-*` |
+| `src/store.ts` | `RaidsStore` port, `RaidsMembers` (what raids reads from identity), `RaidsEventSink`, `RaidsLoot` (where recorded drops go: the loot module), `RaidsProgress` (where kills go: progress's `kill-record`), `RaidsArmory` (optional: professions by character from armory's `armory-guild-roster`), `RaidsDeps`, `command` |
+| `src/commands/` | `schedule-*`, `raid-*`, `signup-*`, `roster-*`, `comp-suggest`, `raid-split`, `raid-subraid-leader` (#418), `raid-export-check` (read-only: an addon export matched to its raid), `raid-export-record`, `attendance-list` (#29), `absence-*`, and `raid-type-*` (#418) |
 | `src/testing.ts` | Memory store, members, and a recording event sink, same behavior as the component |
-| `convex/` | The `raids` Convex component: `schedules`, `raidEvents`, `signups`, `raidRecords`, `attendance`, `absences` tables |
+| `convex/` | The `raids` Convex component: `schedules`, `raidEvents`, `signups`, `raidRecords`, `attendance`, `absences`, `raidTypes` tables |
 
 ## Rules
 
@@ -38,41 +40,132 @@ directly. Maturity: **core**.
   `schedule-update` checks the merged schedule (`SIZE_NOT_ALLOWED`, `INSTANCE_REQUIRED`).
 - **Times are UTC epoch ms**, computed from the schedule's local time and zone. Never store
   local times on events; Discord and the website render them per viewer.
-- **Materializing is idempotent.** `schedule-materialize` skips any occurrence that already has
-  an event, including a cancelled one, so cancelling a night sticks. Keep it that way: the
-  coordinator runs it on a cron.
-- **One signup per member per raid.** Changing your character, or switching between accepted
-  and late, keeps `signedUpAt` as a tie-breaker record. Stepping down to tentative, bench, or
-  declined resets it to now. Swapping characters or declining drops the roster spot.
+- **Materializing is idempotent.** `schedule-materialize` skips any night (the schedule's local
+  date) that already has one of its raids, including a cancelled one, and any date in
+  `Recurrence.skipDates`, so cancelling a night or rescheduling its raid sticks. A raid holds
+  only the date it currently starts on, so when `raid-update` reschedules a recurring raid to
+  another day, it adds the original date to `skipDates`. The raid still exists, on its new day;
+  call it rescheduled, never skipped. Keep it that way: the coordinator runs it on a cron.
+- **Raids are made 90 days ahead; Discord sees them at `leadDays`** (TJ, 2026-12-04).
+  `schedule-materialize` creates each schedule's raids `SCHEDULE_AHEAD_DAYS` (90,
+  comp-solver) ahead so the calendar shows them. Discord must not change: `onDiscord` (contract)
+  is true for a one-off, and for a recurring event's raid only from its `leadDays` before it
+  starts. apps/api's tick source (and the web fixture's) and Discord's **My signups** reply filter
+  by it, so the coordinator posts, reminds, and lists exactly what it did when raids were made
+  `leadDays` ahead. A raid nobody has seen yet (after `leadDays`, no signups, no `updatedAt`) is
+  made again from the schedule by `schedule-update`, and removed outright
+  by `schedule-delete`, which cancels only the rest.
+- **No pausing** (TJ, 2026-12-05): a schedule is stopped with an `endDate` or deleted, and one
+  night with `raid-cancel`. The component's `active` field is legacy and optional: the
+  coordinator's `materialize` runs `schedules.endPaused` first, which ends a schedule still paused
+  the day before (clamping `startDate` so the range stays valid) and clears the flag on every row.
+  Remove both once production has no row with `active`.
+- **A recurrence can have a start and end date** (like a calendar event): `Recurrence.startDate`/
+  `endDate` are guild-clock `YYYY-MM-DD`, inclusive; `occurrences()` skips any day outside them.
+  Both are optional (absent or null reads as unbounded, for rows from before this existed).
+  `schedule-create` defaults `startDate` to today in the schedule's own zone and `endDate` to
+  `null`; `schedule-update` can change either, and `endDate: null` reopens an ended series. Raids
+  nobody has seen yet outside new dates are removed with the rest of the unseen ones. A raid
+  people can see (posted, signed up for, or edited) is never left running outside them:
+  `schedule-update` refuses new dates that would (`RAIDS_OUTSIDE_DATES`, naming them) unless
+  `cancelOutside: true`, which cancels them with signups kept, and the calendar asks first.
+- **Deleting a schedule vs. one raid** (leader, destructive): `raid-cancel` deletes a single
+  occurrence (cancels it; signups stay for history; `schedule-materialize` never recreates it).
+  `schedule-delete` deletes the recurring schedule itself, which `endDate` only tapers: it cancels every one of the schedule's own open or locked raids
+  (`isLive`), then removes the schedule row (`deps.raids.deleteSchedule`). By default, raids
+  already completed or cancelled, and their records, stay for history and keep the now-gone
+  `scheduleId` (same as a one-off raid's `scheduleId: null`, which every reader already
+  handles). `deletePastRaids: true` also hard-deletes those past raids themselves
+  (`deps.raids.deleteEvent`) and their signups (`deleteSignup`), for an officer who wants no
+  trace left; it never touches `raidRecords`/attendance or anything in loot or progress, which
+  stay keyed to the now-gone `eventId` (raids doesn't reach into another module's tables,
+  invariant 3) — a known gap if full cleanup is ever needed.
+- **Deleting a cancelled raid** (`raid-delete`, leader, destructive; the calendar's trash
+  button): hard-deletes one raid and its signups. Only a cancelled raid (`RAID_NOT_CANCELLED`),
+  and not within `DELETE_AFTER_CANCEL_MS` (10 minutes) of its `cancelledAt`
+  (`RAID_JUST_CANCELLED`, retryable): the coordinator's next tick redraws the Discord card as
+  cancelled and cancels the server event, which it can't do once the raid is gone. `raid-cancel`
+  and `schedule-delete` set `cancelledAt`; rows cancelled before it existed have none and delete
+  at once. A recurring night's guild-clock date goes in its schedule's `Recurrence.skipDates`,
+  which `occurrences()` skips and `schedule-update` keeps, so materializing never makes it
+  again. Records and attendance stay, as with `deletePastRaids`.
+- **One signup per member per raid.** `signedUpAt` is when the member first answered, kept as
+  a record through every later change (character, status, spec). Seating is comp-based, so it
+  only orders `signup-list` within a status. Swapping characters or declining drops the roster
+  spot.
 - **Comp-based seating and Standby** (`domain/comp.ts`): first-come auto-queuing is retired
   (`queued` stays `false`, `promotedAt` stays `null`, and `signup-list`'s legacy `queuePosition`
-  is always `null`). Before approval, `solveEventComp` seats going signups by comp requirements,
-  role targets, and rank priority (`RANK_PRIORITY`: raiders/leaders/officers > recruits > flex
-  raiders > members > friends); overflow and Flex Raiders on guild raids sit on Standby.
-  `roster-approve` refuses overcommitted rosters (`ROSTER_OVERCOMMITTED` when explicitly seated
-  players exceed `event.size`, #345) and otherwise materializes the drafted comp and `groupDraft`
-  party groups onto `signups` (`roster: 'rostered'` + `group` for seated players, `roster:
-  'benched'` + `group: null` for Standby/overflow); after approval, new signups land on Standby
-  until a leader seats them. `roster-move` blocks seating a new player past `event.size`
-  (`ROSTER_FULL`) while still letting leaders move already-seated players into valid groups.
-- **When signups lock** (`domain/timings.ts`): `locksAt` = start minus the schedule's
-  `lockHours`, or `DEFAULT_TIMINGS` for a one-off, the same rule the coordinator's tick source
-  uses. `raid-list` rows and `raid-get` carry it.
+  is always `null`). Before approval, `solveEventComp` drafts the ideal comp from going signups
+  by comp requirements, role targets, and rank priority (`RANK_PRIORITY`: raiders/leaders/officers
+  > recruits > flex raiders > members > friends), and the draft's overflow is what leaders review
+  (the T-24h party draft, digest recommended sits) — it never sits a member on Standby by itself.
+  `hasRosterDecision` is false until a leader or officer actually decides (rosters or approves); until then, a sign-up has no cap, so the
+  signup card and private reply show everyone going as going, and Standby is only self-selected
+  (`status: 'bench'`) or an explicit leader bench (2026-11-27, row 48). A signup's own answer is
+  never overridden to Standby either way: Flex Raiders answer and compete for seats like anyone
+  else, and the comp's rank priority (not a forced status) is what tends to leave them short of a
+  seat (2026-11-27, reversing signup-improvements rows 12/20/35). `roster-approve` refuses
+  overcommitted rosters (`ROSTER_OVERCOMMITTED` when explicitly seated players exceed
+  `event.size`, #345) and otherwise materializes the drafted comp and `groupDraft` party groups
+  onto `signups` (`roster: 'rostered'` + `group` for seated players, `roster: 'benched'` +
+  `group: null` for Standby/overflow); after approval, a new signup stays `roster: 'pending'`
+  until a leader explicitly seats or benches it — standby is never assigned automatically, only
+  self-selected (`status: 'bench'`) or an officer's call. `roster-move` allows temporary overall
+  roster overage and party overage during swaps (#410: a sixth is allowed mid-swap); the Tonight
+  board warns for either and disables approval until both limits are met. `roster-approve` refuses
+  `ROSTER_OVERCOMMITTED` or `GROUP_OVER_SIZE`; `overSizeGroups` names overfull parties.
+  `group: null` takes someone out of their group or Standby, back to
+  `pending`. The coordinator also runs `roster-draft` as the system when it posts the party
+  draft (#416): those seats carry `rosterDrafted: true`, which `hasRosterDecision` ignores, until
+  a leader moves, benches, or Generates groups over them (`roster-move`, `roster-bench`, and a
+  leader's `roster-draft` clear it). `roster-draft` (leader, the Tonight board's **Generate
+  groups**) seats `solveEventComp`'s pick into `groupDraft` groups without approving or posting: anyone a
+  leader already placed keeps their group, and going signups the comp leaves out stay `pending`,
+  never benched. `groupDraft` places tanks in Group 1, then melee, then the healers together, then
+  ranged, and moves party-buff providers where comp-solver's `DEFAULT_PARTY_PRIORITIES` want them
+  (Shadow Priest and Shamans with the healers, a Paladin with the tanks); `missing` in its result
+  lists what nobody covers. Officer-editable and per-boss rules are the comp-rules plan's; until
+  they're stored, `draftRoster` takes boss needs only from callers and tests. Professions for
+  profession needs come from `RaidsArmory`: apps/api runs `armory-guild-roster` (the roster the
+  site keeps, synced every 30 minutes) as the caller. `roster-draft` reads it once, and only when
+  a need can be covered by a profession (`holdingsFor`); Blizzard's names become need ids
+  (`professionId`: "First Aid" is `first-aid`).
+- **Standby pull, a deliberate exception** (#421, TJ 2026-12-04): `draftRoster` (roster-draft)
+  may seat a signup who picked Standby (`status: 'bench'`) when a boss need (`seats: true`) has
+  no going provider. Never a leader's bench (`roster: 'benched'`), tentative, or declined, and
+  never for standing raid buffs. Approval and `comp-suggest` don't pull. Their own answer stays
+  `bench`; only `roster` and `group` change.
+- **Locking and the roster due time** (raid-scheduling decision 33, TJ 2026-12-05): nothing
+  locks on a timer. `roster-approve` locks a raid (`status: 'locked'`); other kinds never lock.
+  `locksAt` (`domain/timings.ts`) is when the roster is due: start minus the schedule's
+  `lockHours`, or `DEFAULT_TIMINGS` for a one-off. The coordinator stops reminders then and
+  tells the leads once if the raid isn't approved. `raid-list` rows and `raid-get` carry it;
+  the field keeps its old name.
+  `raid-list` rows also carry `postsAt` (`domain/timings.ts`: `leadDays` before a recurring
+  raid, null for a one-off) and `posted` (`onDiscord`), so the website lists the same raids the
+  bot has posted.
 - **Short site links** (`domain/short-code.ts`): every new raid gets a 6-character lowercase
   `shortCode` from the unambiguous alphabet `23456789abcdefghjkmnpqrstuvwxyz` (no `0/o/1/l/i`),
   unique per guild with collision retry on insert (`by_guild_short_code` index; optional in Convex
   until backfilled via `coordinator:backfillRaidShortCodes`). `raid-get` accepts `eventId` or
   case-insensitive `shortCode` and enforces the same `access` / `friend`-tier visibility check.
-- **Raid notes and post-creation edits** ("what to bring", J19, J78, J72): `notes` on events and
-  schedules, at most `RAID_NOTES_MAX` (500) characters, trimmed, blank or null for none
-  (`notesSchema`). Set by `raid-create`, changed by `raid-update` (`startsAt`, `notes`, `size`,
-  `roleTargets`; at least one; allowed open or locked, including after start; only completed or
-  cancelled raids refuse; records `updatedAt`/`updatedBy`), and a schedule's `notes` are the
-  default `schedule-materialize` copies to each new raid. Editing a raid's size or comp leaves
-  its schedule untouched; before approval, shrinking clears manual `group > Math.ceil(size / 5)`
-  to `null`; after approval, shrinking never unseats anyone. Editing a schedule leaves raids
-  already created alone. Rows from before notes read as null (the field is optional in the
-  schema; the mappers fill it). Surfaces split paragraphs on blank lines.
+- **Raid notes and post-creation edits** ("what to bring", J19, J78, J72, J83): `notes` on events
+  and schedules, at most `RAID_NOTES_MAX` (500) characters, trimmed, blank or null for none
+  (`notesSchema`). Set by `raid-create`, changed by `raid-update` (`name`, `startsAt`, `notes`, `instance`,
+  `size`, `roleTargets`; at least one; allowed open or locked, including after start; only
+  completed or cancelled raids refuse; records `updatedAt`/`updatedBy`, which also keeps the raid
+  as it is when its schedule changes; moving a raid opens it and clears its approval (TJ,
+  2026-12-05), keeping seats and groups, so a leader approves it again, which locks it),
+  and a schedule's `notes`
+  are the default `schedule-materialize` copies to each new raid. `instance` empty is refused
+  unless the kind allows it (`instanceForKind`, same rule as create); omitting it leaves the raid's
+  instance as is (`instanceUpdateSchema` carries no `.default()`, unlike create's
+  `optionalInstanceSchema`, so "not given" and "given empty" stay distinct). Editing a raid's
+  instance, size, or comp leaves its schedule untouched; before approval, shrinking clears manual
+  `group > Math.ceil(size / 5)` to `null`; after approval, shrinking never unseats anyone. Editing
+  a schedule leaves raids already on Discord alone, and makes the ones nobody has seen yet again
+  (see "Raids are made 90 days ahead"). Rows from before notes read as null (the field is
+  optional in the schema; the mappers fill it). Surfaces split paragraphs on blank lines.
 - **Identity is read through `RaidsMembers`** (`getCharacter`, `listCharacters`, `getMember`),
   never its tables. Signups snapshot the character's name, class, spec, and role at signup time.
 - **A spec for one raid** (#148): `signup-set`'s optional `spec` must be one of the character's
@@ -84,7 +177,22 @@ directly. Maturity: **core**.
   healer, melee or ranged (stored with `rolePicked`); `null` follows the spec again. A spec
   change re-guesses the role unless one was picked for the signup; switching character clears
   both. The guessed role for a character's saved spec is its saved role (which may be picked).
-  Comp, the card, the queue and the "needed" hints all read the signup's `role`.
+  The card, the queue and the "needed" hints read the signup's `role`; comp reads the roster's.
+- **A spec for the roster only** (#411): the signup is what the player chose, and roster
+  commands never rewrite its `spec`, `role`, or `alsoRoles`. `roster-spec` (leader) sets
+  `rosterSpec` and `rosterRole` on the row: a spec of their class whose role is their signed-up
+  role or one of `alsoRoles` (`INVALID_SPEC`, `ROLE_NOT_OFFERED`); null or their own spec clears
+  both. `rosterSpecOf`, `rosterRoleOf`, `rosterChanged`, and `asRostered` (contract) are what
+  roster surfaces read: `solveEventComp`, `groupDraft` inputs, the party draft and post, the final
+  roster, and the addon import. The signup card, Roster reply, and digest keep the signup's own.
+  In `signup-set`, a seated player changing their own spec is taken off the roster (`pending`,
+  no group), like swapping characters or declining; a spec or character change, or any dropped
+  seat, also clears `rosterSpec` and `rosterRole`. That spec-change unseat also writes
+  `specUnseat` (`at`, `from`, `to`, the group left), which the coordinator turns into one
+  ops-channel notice per `at` (#412). The Tonight board's chip ▾ lists their own
+  spec and the specs for their other also-plays roles, and calls `roster-spec`; its ⋯ **Remove
+  from roster** is `roster-move` with no group, and `roster-remove` (deleting the signup) is left
+  to the assistant.
 - **`signup-suggest`** (friend, read-only) guesses the character in `domain/guess.ts`: this
   raid's signup, then the main, then (only with no main) the one brought most in the member's
   last `SERIES_WINDOW` (5) raids for the same schedule (one-offs: the same instance; recorded
@@ -128,6 +236,55 @@ directly. Maturity: **core**.
   record. The record keeps `bosses` (`RecordBosses`: bosses killed out of the matched raid's
   total, wipes, first pull and last attempt end) for the coordinator's summary; null without
   attempts, and for rows from before #221 (optional in the schema, the mapper fills it).
+- **Raid types** (#418, [raid-types](../../docs/features/active/raid-types/raid-types.plan.md)):
+  a name, seats (`RAID_TYPE_SIZES`: 10/20/40), and a boss count. The launch raids are built in
+  from progress's `LAUNCH_RAIDS` and never stored; `raidTypes` holds only what leaders add.
+  `raid-type-list` (member) returns built-ins first, then the guild's, each by seats then name;
+  `raid-type-add` (leader) refuses other sizes (`SIZE_NOT_ALLOWED`), a name that matches any type
+  ignoring case, spacing, and apostrophe style (`RAID_TYPE_EXISTS`), and more than 50
+  (`RAID_TYPE_LIMIT`). `raid-create`, `raid-update`, `schedule-create`, and `schedule-update` take
+  an optional `raidTypeId` (`lookupRaidType` in `commands/shared.ts`) that fills `instance` and
+  `size` from the type, overriding either given, and is skipped by `kindRules`
+  (`kindRulesOrRaidType`) so the handler's own `sizeForKind`/`instanceForKind` check the resolved
+  values instead. The event or schedule keeps the id (`raidTypeId`); `raid-update` also records
+  `raidTypeChange` (`at`, `by`, `raidTypeId`, `name`, `size`, `raidsCount`) for the coordinator's
+  `raid-type-changed` notice. `raid-convert` (leader) is the Tonight-board op: picks a new type for
+  one raid, moves anyone whose `rostered` group exceeds the new size's group count to `benched`
+  (`benchOutOfRangeGroups`), and refuses once the roster is approved and posted (`ROSTER_APPROVED`,
+  shared by split, PR3) or when the raid's own `roleTargets` no longer fit the new size
+  (`ROLE_TARGETS_TOO_BIG`; `raid-update` instead leaves overflowing groups `pending`, not
+  `benched`, matching its existing shrink behavior for a size change with no type).
+- **Splitting into sub-raids** (#418, PR3/PR4): a sub-raid is never its own stored entity — it's
+  a derived, contiguous slice of the event's own party groups. `event.subRaidCount` (2 or 4, or
+  `null`) and `event.subRaidLeaders` (`{subRaid, memberId}[]`) are the only new fields;
+  `domain/sub-raids.ts`'s pure helpers (`groupsPerSubRaid`, `localGroupOf`, `signupsInSubRaid`,
+  `subRaidGroupRange`, `subRaidOfGroup`) derive everything else from `event.size` and existing
+  `Signup.group` values, and are re-exported through `contract.ts` for the coordinator and
+  ui-kit to share. `raid-split` (leader) sets or clears `subRaidCount`; like `raid-convert`, it's
+  refused once the roster is approved and posted (`ROSTER_APPROVED`). `raid-subraid-leader`
+  (leader) sets or clears one sub-raid's leader in `subRaidLeaders`; `memberId: null` clears it.
+  Each sub-raid gets its own addon import string (coordinator's `buildImportString`/
+  `renderImportString`, groups renumbered 1-based locally) and its own export record/attendance:
+  `raid-export-check`/`raid-export-record` take an optional `subRaid`, `putRecord` (store and
+  `testing.ts`) scopes records and attendance by `(guildId, eventId, subRaid ?? null)` so
+  recording one sub-raid never replaces another's, and the raid only completes once every
+  sub-raid is recorded (`othersRecorded` in `commands/export.ts`). Drops follow the same rule
+  (#430): `RaidsLoot.replaceDrops` takes the sub-raid, and the loot module replaces only that
+  sub-raid's drops (`subRaid` on its `drops` rows; none for an unsplit raid).
+- **Several raids in one night** ([raid-types](../../docs/features/active/raid-types/raid-types.plan.md)
+  decisions 13–18): `raid-create`, `raid-update`, `schedule-create`, and `schedule-update` take
+  `parts` (raid type and groups 1/2/4 each, at most `RAID_PARTS_MAX`) instead of `raidTypeId`;
+  giving both is refused. `resolveParts` and `resolveTyped` in `commands/shared.ts` read them
+  against the guild's raid types (`RAID_TYPE_NOT_FOUND`, `PARTS_RAID_ONLY` for another kind,
+  `PARTS_INVALID` from comp-solver's `partsInvalid`) and set `instance` to the label
+  (`partsLabel`), `size` to the seats (`partsSeats`), `raidTypeId` to the first raid, and
+  `subRaidCount` to the split (`partsSplit`). One raid in one group stores no `parts`. A
+  schedule keeps `parts`, and `schedule-materialize` copies them and their split onto each raid.
+  On `raid-update`, new parts keep `subRaidLeaders` only when the split is unchanged, record
+  `raidTypeChange` with the label and `raidsCount: 1`, and are refused after approval
+  (`ROSTER_APPROVED`). A `raidTypeId`, `instance`, or `size` without parts, and `raid-convert`,
+  clear `parts`, `subRaidCount`, and `subRaidLeaders`. `raid-split` refuses a night with parts
+  (`SPLIT_BY_PARTS`).
 - **Leaders override** (tier `leader`): signing up anyone's character, changing locked raids,
   and every `roster-*` command. `raid-cancel` and `roster-remove` are destructive (confirm flow).
 - **Events:** `signup-changed` on every real change (not on a no-op re-answer) and on removal

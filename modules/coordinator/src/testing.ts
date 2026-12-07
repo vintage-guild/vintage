@@ -14,6 +14,7 @@ import {
   type CoordinatorConfig,
   defaultConfig,
   type RaidNight,
+  WEEK_POST_EVENT_ID,
 } from './contract';
 import type {
   CoordinatorDeps,
@@ -166,6 +167,10 @@ export function createFakeDiscord(): CoordinatorDiscord & {
   serverEvents: Map<string, FakeServerEvent>;
   eventCalls: { kind: 'create' | 'edit'; id: string; data: Partial<ScheduledEventData> }[];
   deleteEvent(id: string): void;
+  /** Channel names the fake server knows; anything else has no name. */
+  channelNames: Map<string, string>;
+  /** The server every channel is in; null when it won't say. */
+  guildId: string | null;
 } {
   let seq = 0;
   const fake = {
@@ -175,6 +180,11 @@ export function createFakeDiscord(): CoordinatorDiscord & {
     eventCalls: [] as { kind: 'create' | 'edit'; id: string; data: Partial<ScheduledEventData> }[],
     deleteEvent(id: string) {
       fake.serverEvents.delete(id);
+    },
+    channelNames: new Map<string, string>(),
+    guildId: null as string | null,
+    async channel(channelId: string) {
+      return { name: fake.channelNames.get(channelId) ?? null, guildId: fake.guildId };
     },
     async createEvent(data: ScheduledEventData) {
       if (fake.failWith) throw fake.failWith;
@@ -234,10 +244,7 @@ export function createFakeDiscord(): CoordinatorDiscord & {
  */
 type RaidNightRequest = Parameters<CoordinatorRaids['createForRaidNight']>[2];
 
-export function createFakeRaids(
-  onLock?: (eventId: string) => void,
-  store?: CoordinatorStore,
-): CoordinatorRaids & {
+export function createFakeRaids(store?: CoordinatorStore): CoordinatorRaids & {
   calls: string[];
   created: { id: string; name: string; startsAt: number }[];
   /** Everything each create asked raids for: kind, size, role targets, and the rest. */
@@ -265,11 +272,21 @@ export function createFakeRaids(
     async materialize() {
       calls.push('materialize');
     },
-    async lock(_guildId, eventId) {
-      calls.push(`lock:${eventId}`);
-      onLock?.(eventId);
+    async draft(_guildId, eventId) {
+      calls.push(`draft:${eventId}`);
     },
   };
+}
+
+/**
+ * The store as a tick sees it in production (apps/api's `tickPorts`): listing actions is refused,
+ * since a tick reads them from its state. Tests that run ticks use this, so a rule that lists
+ * actions itself fails here as it would in production.
+ */
+export function tickStore(store: CoordinatorStore): CoordinatorStore {
+  return Object.assign(Object.create(store) as CoordinatorStore, {
+    listActions: () => Promise.reject(new Error('a tick reads actions through state')),
+  });
 }
 
 /** A TickSource over a mutable state object, with the store's actions merged in on each load. */
@@ -289,7 +306,10 @@ export function createStateSource(
         ...base,
         guildId,
         config: await store.getConfig(guildId),
-        actions: await store.listActions(guildId, { eventIds }),
+        // The week post's rows too, as apps/api's tick source loads them.
+        actions: await store.listActions(guildId, {
+          eventIds: [...eventIds, WEEK_POST_EVENT_ID],
+        }),
         ...(store.listAnnouncedState
           ? { announced: await store.listAnnouncedState(guildId, eventIds) }
           : {}),
@@ -357,17 +377,29 @@ export function createMemoryCoordinatorDeps(
   coordinator: ReturnType<typeof createMemoryCoordinatorStore>;
   coordinatorPolls: ReturnType<typeof createFakePolls>;
   ticks: string[];
+  testDms: { guildId: string; memberId: string }[];
+  reminders: { guildId: string; eventId: string; memberId: string }[];
 } {
   const coordinator = createMemoryCoordinatorStore();
   const ticks: string[] = [];
+  const testDms: { guildId: string; memberId: string }[] = [];
+  const reminders: { guildId: string; eventId: string; memberId: string }[] = [];
   return {
     coordinator,
     ticks,
+    testDms,
+    reminders,
     tickSource: createStateSource(state, coordinator),
     coordinatorPolls: createFakePolls(),
     scheduler: {
       runTickNow: async (guildId) => {
         ticks.push(guildId);
+      },
+      sendTestDms: async (guildId, memberId) => {
+        testDms.push({ guildId, memberId });
+      },
+      sendReminderNow: async (guildId, eventId, memberId) => {
+        reminders.push({ guildId, eventId, memberId });
       },
     },
   };

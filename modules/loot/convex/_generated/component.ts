@@ -118,6 +118,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           }>;
           eventId: string;
           guildId: string;
+          subRaid?: number | null;
         },
         any,
         Name

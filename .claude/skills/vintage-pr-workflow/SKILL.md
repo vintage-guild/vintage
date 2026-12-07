@@ -58,11 +58,18 @@ CodeQL runs separately. A CodeQL alert blocks merging even when `ci-ok` is green
 `gh api repos/vintage-guild/vintage/check-runs/<id>/annotations`, fix the code (tests too), and
 push. Don't dismiss alerts to get a merge through.
 
+`CodeQL` isn't a required check, so `ci-ok` and auto-merge don't wait for it: let it finish
+before you merge. If it ends **neutral** ("cannot determine the alerts introduced by this pull
+request"), it never compared the PR with `main`, which can happen when `main` gets a new scan while
+the PR's runs (#470). Re-run the PR's CodeQL run (`gh run rerun <id>`, the run id from an
+`Analyze (…)` check's URL) and merge only once `CodeQL` passes.
+
 ## Merging
 
 - Squash only. Branches auto-delete.
 - No approvals are required while there's one maintainer; `ci-ok` and resolved threads are.
-- `gh pr merge <n> --squash --auto` arms auto-merge once the PR is mergeable.
+- `gh pr merge <n> --squash --auto` arms auto-merge once the PR is mergeable. It merges on
+  `ci-ok` alone, so arm it only after `CodeQL` has passed.
 - Parallel branches usually conflict only on `pnpm-lock.yaml`: take `main`'s lockfile, run
   `pnpm install`, re-run `validate:final`. Never hand-merge the lockfile.
 

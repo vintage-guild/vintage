@@ -14,6 +14,9 @@ export const dropFields = {
   source: v.union(v.string(), v.null()),
   lootMethodId: v.union(v.string(), v.null()),
   recordedAt: v.number(),
+  // The sub-raid whose export recorded the drop (#430). Optional: rows from before it, and drops
+  // of an unsplit raid, have none and read as null.
+  subRaid: v.optional(v.number()),
 };
 
 export const methodConfigFields = {

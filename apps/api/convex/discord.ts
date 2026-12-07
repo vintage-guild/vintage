@@ -5,21 +5,19 @@
 // Autocomplete (`/vintage character` spec and name, #149; the raid in `/vintage event check-export`)
 // runs in `autocomplete`, a query: indexed reads, no writes, so it answers well inside Discord's
 // 3 seconds.
+
+import { TENTATIVE_ANSWER_RULE } from '@vintage/coordinator/contract';
 import type { Interaction } from '@vintage/discord-kit';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { Character, Member } from '@vintage/identity/contract';
-import type { Signup, SignupGuess } from '@vintage/raids/contract';
+import { resolveGuildClock, type Signup, type SignupGuess } from '@vintage/raids/contract';
 import { v } from 'convex/values';
 import { handleAbsenceAutocomplete, handleAbsenceInteraction } from '../src/discord-absences';
 import { handleAgentInteraction } from '../src/discord-agent';
 import { handleApplicationInteraction } from '../src/discord-applications';
 import { handleCharacterAutocomplete, handleCharacterInteraction } from '../src/discord-characters';
 import { handleEventFormInteraction } from '../src/discord-event-form';
-import {
-  FALLBACK_TIME_ZONE,
-  handleEventAutocomplete,
-  handleEventInteraction,
-} from '../src/discord-events';
+import { handleEventAutocomplete, handleEventInteraction } from '../src/discord-events';
 import { handleHelpInteraction } from '../src/discord-help';
 import { handleLeadsInteraction } from '../src/discord-leads';
 import { handleManageInteraction } from '../src/discord-manage';
@@ -27,8 +25,10 @@ import { handlePollInteraction } from '../src/discord-polls';
 import { handleRosterInteraction } from '../src/discord-roster';
 import { handleScheduleAutocomplete, handleScheduleInteraction } from '../src/discord-schedules';
 import { handleSignupInteraction } from '../src/discord-signups';
+import { handleTentativeInteraction } from '../src/discord-tentative';
+import { handleWeekInteraction, type WeekPorts } from '../src/discord-week';
 import { internal } from './_generated/api';
-import { internalMutation, internalQuery } from './_generated/server';
+import { internalMutation, internalQuery, type MutationCtx } from './_generated/server';
 import { askAs, GUILD_ID, runCommandAs, runSystemCommand } from './commands';
 import { REFRESH_DELAY_MS } from './pollPosts';
 import {
@@ -39,8 +39,77 @@ import {
   scheduleCoalescedTick,
 } from './stores';
 
+/**
+ * `/vintage roster audit`, then the week post's My signups button (`raid-list` as the clicker,
+ * each raid's card linked from the coordinator's log). Both only read and reply privately.
+ */
+async function lookupReply(
+  ctx: MutationCtx,
+  incoming: Interaction,
+  memberByDiscordId: (discordId: string) => Promise<Member | null>,
+) {
+  const discordGuildId = process.env.DISCORD_GUILD_ID;
+  const run: WeekPorts['run'] = (caller, name, input) => runCommandAs(ctx, caller, name, input);
+  const roster = await handleRosterInteraction(incoming, {
+    discordGuildId,
+    guildId: GUILD_ID,
+    memberByDiscordId,
+    run,
+  });
+  return (
+    roster ??
+    handleWeekInteraction(incoming, {
+      discordGuildId,
+      guildId: GUILD_ID,
+      memberByDiscordId,
+      run,
+      actions: (eventIds) => coordinatorStore(ctx).listActions(GUILD_ID, { eventIds }),
+      links: {
+        discordGuildId: discordGuildId ?? null,
+        siteUrl: process.env.VINTAGE_SITE_URL ?? null,
+      },
+      now: () => Date.now(),
+    })
+  );
+}
+
+async function tentativeReply(
+  ctx: MutationCtx,
+  incoming: Interaction,
+  discordGuildId: string | undefined,
+  memberByDiscordId: (discordId: string) => Promise<Member | null>,
+  raids: ReturnType<typeof raidsStore>,
+) {
+  return handleTentativeInteraction(incoming, {
+    discordGuildId,
+    guildId: GUILD_ID,
+    memberByDiscordId,
+    event: (eventId) => raids.getEvent(GUILD_ID, eventId),
+    signup: (eventId, memberId) => raids.getSignupByMember(GUILD_ID, eventId, memberId),
+    signupSet: (caller: Caller, input) =>
+      runCommandAs(ctx, caller, 'signup-set', input) as Promise<CommandResult<Signup>>,
+    afterChange: () => coordinatorScheduler(ctx).runTickNow(GUILD_ID),
+    logAnswer: async (eventId, memberId, detail) => {
+      const at = Date.now();
+      const claim = await coordinatorStore(ctx).claimAction(
+        { guildId: GUILD_ID, eventId, rule: TENTATIVE_ANSWER_RULE, target: memberId },
+        at,
+        0,
+      );
+      if (claim)
+        await coordinatorStore(ctx).completeAction(
+          GUILD_ID,
+          claim.action.id,
+          { status: 'sent', detail },
+          at,
+        );
+    },
+  });
+}
+
 export const interaction = internalMutation({
   args: { interaction: v.any() },
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: ordered dispatch across Discord interaction handlers
   handler: async (ctx, args) => {
     const incoming = args.interaction as Interaction;
     const discordGuildId = process.env.DISCORD_GUILD_ID;
@@ -48,32 +117,31 @@ export const interaction = internalMutation({
     const memberByDiscordId = (discordId: string) =>
       people.getMemberByDiscordId(GUILD_ID, discordId);
 
-    const help = await handleHelpInteraction(incoming, {
-      discordGuildId,
-      guildId: GUILD_ID,
-      memberByDiscordId,
-      run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
-    });
-    if (help) return help;
-
-    const agent = await handleAgentInteraction(incoming, {
-      discordGuildId,
-      guildId: GUILD_ID,
-      memberByDiscordId,
-      ask: (caller, input, delivery) => askAs(ctx, caller, input, delivery),
-      run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
-    });
-    if (agent) return agent;
-
-    const application = await handleApplicationInteraction(incoming, {
-      discordGuildId,
-      guildId: GUILD_ID,
-      siteUrl: process.env.VINTAGE_SITE_URL ?? null,
-      memberByDiscordId,
-      run: (caller, name, input, confirmToken) =>
-        runCommandAs(ctx, caller, name, input, confirmToken),
-    });
-    if (application) return application;
+    const helpOrAgent =
+      (await handleHelpInteraction(incoming, {
+        discordGuildId,
+        guildId: GUILD_ID,
+        memberByDiscordId,
+        run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
+      })) ??
+      (await handleAgentInteraction(incoming, {
+        discordGuildId,
+        guildId: GUILD_ID,
+        memberByDiscordId,
+        ask: (caller, input, delivery) => askAs(ctx, caller, input, delivery),
+        run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
+      }));
+    const helpAgentOrApplication =
+      helpOrAgent ??
+      (await handleApplicationInteraction(incoming, {
+        discordGuildId,
+        guildId: GUILD_ID,
+        siteUrl: process.env.VINTAGE_SITE_URL ?? null,
+        memberByDiscordId,
+        run: (caller, name, input, confirmToken) =>
+          runCommandAs(ctx, caller, name, input, confirmToken),
+      }));
+    if (helpAgentOrApplication) return helpAgentOrApplication;
 
     const character = await handleCharacterInteraction(incoming, {
       discordGuildId,
@@ -84,13 +152,9 @@ export const interaction = internalMutation({
     });
     if (character) return character;
 
-    const roster = await handleRosterInteraction(incoming, {
-      discordGuildId,
-      guildId: GUILD_ID,
-      memberByDiscordId,
-      run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
-    });
-    if (roster) return roster;
+    // Read-only private replies: the roster audit, and the week post's My signups.
+    const lookup = await lookupReply(ctx, incoming, memberByDiscordId);
+    if (lookup) return lookup;
 
     const raids = raidsStore(ctx);
     const absence = await handleAbsenceInteraction(incoming, {
@@ -110,41 +174,25 @@ export const interaction = internalMutation({
       discordGuildId,
       guildId: GUILD_ID,
       memberByDiscordId,
-      memberById: (memberId) => people.getMember(GUILD_ID, memberId),
       event: (eventId) => raids.getEvent(GUILD_ID, eventId),
-      signups: (eventId) => raids.listSignups(GUILD_ID, eventId),
-      config: () => coordinatorStore(ctx).getConfig(GUILD_ID),
       run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
-      clearGroups: async (eventId) => {
-        const list = await raids.listSignups(GUILD_ID, eventId);
-        for (const s of list) {
-          if (s.group !== null) {
-            await raids.updateSignup(GUILD_ID, s.id, { group: null });
-          }
-        }
-      },
-      postMention: async (channelId, content, mentionUserId) => {
-        await ctx.scheduler.runAfter(0, internal.coordinator.postChannelMessage, {
-          channelId,
-          content,
-          mentionUserId,
-        });
-      },
       afterChange: () => scheduleCoalescedTick(ctx, GUILD_ID),
     });
-    if (leads) return leads;
 
-    // The card's Manage button: move or cancel the event (raid leaders and officers).
+    // The card's Manage button links to the website's event workspace.
     const manage = await handleManageInteraction(incoming, {
       discordGuildId,
       guildId: GUILD_ID,
       memberByDiscordId,
-      run: (caller, name, input, confirmToken) =>
-        runCommandAs(ctx, caller, name, input, confirmToken),
-      afterChange: () => coordinatorScheduler(ctx).runTickNow(GUILD_ID),
-      now: () => Date.now(),
+      run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
+      siteUrl: process.env.VINTAGE_SITE_URL ?? null,
     });
-    if (manage) return manage;
+    const leadOrManage = leads ?? manage;
+    if (leadOrManage) return leadOrManage;
+
+    // The tentative-check DM's buttons; clicked in a DM, so they carry no guild id.
+    const tentative = await tentativeReply(ctx, incoming, discordGuildId, memberByDiscordId, raids);
+    if (tentative) return tentative;
 
     const signup = await handleSignupInteraction(incoming, {
       discordGuildId,
@@ -181,7 +229,8 @@ export const interaction = internalMutation({
       discordGuildId,
       guildId: GUILD_ID,
       memberByDiscordId,
-      run: (caller: Caller, name: string, input: unknown) => runCommandAs(ctx, caller, name, input),
+      run: (caller: Caller, name: string, input: unknown, confirmToken?: string) =>
+        runCommandAs(ctx, caller, name, input, confirmToken),
       afterChange: () => coordinatorScheduler(ctx).runTickNow(GUILD_ID),
       now: () => Date.now(),
     };
@@ -250,9 +299,7 @@ export const autocomplete = internalQuery({
       memberByDiscordId,
       events: (window) => raids.listEvents(GUILD_ID, window),
       timeZone: async () => {
-        const schedules = await raids.listSchedules(GUILD_ID);
-        const zoned = schedules.find((s) => s.active) ?? schedules[0];
-        return zoned?.recurrence.timeZone ?? FALLBACK_TIME_ZONE;
+        return resolveGuildClock(await raids.listSchedules(GUILD_ID)).zone;
       },
       now: () => Date.now(),
     });

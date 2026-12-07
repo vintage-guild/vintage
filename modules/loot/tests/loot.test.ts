@@ -98,6 +98,25 @@ describe('loot-list', () => {
     ]);
   });
 
+  it('replaces one sub-raid’s drops and keeps the other sub-raids’ (#430)', async () => {
+    const deps = createMemoryLootDeps();
+    await deps.loot.replaceDrops(TEST_GUILD_ID, 'raid_1', [drop(1, 100)], 1);
+    await deps.loot.replaceDrops(TEST_GUILD_ID, 'raid_1', [drop(2, 200)], 2);
+    // Re-recording sub-raid 1 replaces its drops and never doubles them.
+    await deps.loot.replaceDrops(TEST_GUILD_ID, 'raid_1', [drop(3, 150)], 1);
+    const result = await list(deps, 'raid_1');
+    const { drops } = result.data as { drops: { itemId: number; subRaid: number | null }[] };
+    expect(drops.map((d) => [d.itemId, d.subRaid])).toEqual([
+      [3, 1],
+      [2, 2],
+    ]);
+    // An unsplit raid's drops (no sub-raid) are their own set.
+    await deps.loot.replaceDrops(TEST_GUILD_ID, 'raid_1', [drop(4, 50)]);
+    await deps.loot.replaceDrops(TEST_GUILD_ID, 'raid_1', [drop(5, 60)]);
+    const after = (await list(deps, 'raid_1')).data as { drops: { itemId: number }[] };
+    expect(after.drops.map((d) => d.itemId)).toEqual([5, 3, 2]);
+  });
+
   it('says when nothing is recorded, and is hidden from public callers', async () => {
     const deps = createMemoryLootDeps();
     expect(await list(deps, 'raid_1')).toMatchObject({

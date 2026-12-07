@@ -7,6 +7,8 @@ export interface SectionContext {
   title: string;
   actionLabel: string;
   actionHref: string;
+  /** The home section the action points at (`/#raids` → `raids`), scrolled to as a section link. */
+  actionSection?: string;
   /** The section's element id, for the nav link that points at it. */
   sectionId?: string;
 }
@@ -16,6 +18,7 @@ type HeaderElement = HTMLElement & {
   contextTitle: string;
   actionLabel: string;
   actionHref: string;
+  actionSection: string;
   progress: number | null;
 };
 
@@ -33,6 +36,7 @@ export function setSiteContext(context: SectionContext, root: ParentNode = docum
   el.contextTitle = context.title;
   el.actionLabel = context.actionLabel;
   el.actionHref = context.actionHref;
+  el.actionSection = context.actionSection ?? '';
   if (!context.sectionId) return;
   for (const link of el.querySelectorAll<HTMLAnchorElement>('a[data-section-link]')) {
     if (link.dataset.sectionLink === context.sectionId) link.setAttribute('aria-current', 'page');
@@ -43,11 +47,16 @@ export function setSiteContext(context: SectionContext, root: ParentNode = docum
 /** Read a section's context from its `data-section-*` attributes. */
 export function sectionContext(section: Element): SectionContext {
   const d = (section as HTMLElement).dataset;
+  const actionHref = d.sectionHref ?? (section.id ? `#${section.id}` : '');
+  // A fragment (`#raids`, `/#raids`) names a home section, which lives in the home page's
+  // shadow root: the browser can't find it and the router reads `/#raids` as a route.
+  const actionSection = /^\/?#(.+)$/.exec(actionHref)?.[1];
   return {
     eyebrow: d.sectionEyebrow ?? '',
     title: d.sectionTitle ?? '',
     actionLabel: d.sectionAction ?? '',
-    actionHref: d.sectionHref ?? (section.id ? `#${section.id}` : ''),
+    actionHref,
+    ...(actionSection ? { actionSection } : {}),
     sectionId: section.id || undefined,
   };
 }

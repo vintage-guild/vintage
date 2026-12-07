@@ -1,19 +1,12 @@
 // Post-digest change feed for `#leads` (signup-improvements §4, J61, J69):
 // - Diffs current signups against the last announced state (`announcedState`), seeded at T-24h.
 // - Group-only moves are ignored (no change alert).
-// - Seated dropouts get a dedicated post with up to 4 Standby-only `[Seat X]` buttons (including
-//   Standby who match via `alsoRoles`), plus already-seated flex candidates as plain text.
+// - Seated dropouts get a dedicated post naming Standby who could fill (including Standby who
+//   match via `alsoRoles`) and already-seated flex candidates; seating is on the website (#416).
 // - All other seat/Standby/answer/switch/removal/absence changes batch into one post per tick.
 // Pure: data in, diff + MessageData out.
 import { hasSplitDpsTargets, type RoleTargets, type TargetRole } from '@vintage/comp-solver';
-import {
-  actionRow,
-  ButtonStyle,
-  button,
-  discordTimestamp,
-  type MessageData,
-  TimestampStyle,
-} from '@vintage/discord-kit';
+import { discordTimestamp, type MessageData, TimestampStyle } from '@vintage/discord-kit';
 import type { GuildRank } from '@vintage/identity/contract';
 import {
   RANK_PRIORITY,
@@ -31,7 +24,8 @@ import { compFor, finalRoster } from './render';
 /** Sentinel `memberId` in `announcedState` holding a raid's last announced size & comp targets. */
 export const RAID_STATE_MEMBER_ID = '__raid__';
 
-const MAX_SEAT_BUTTONS = 4;
+/** Seating happens on the website's Tonight board, not from Discord buttons (#416). */
+const SEAT_ON_SITE = "-# Seat someone from Officers' quarters' Tonight tab on the website.";
 
 const ROLE_PLURAL: Record<Role, string> = {
   tank: 'Tanks',
@@ -412,7 +406,7 @@ function diffRaidMetaChange(
 
 /**
  * Diff a raid's current signups and raid size/comp against its last `announcedState`.
- * Returns seated dropouts (each gets its own post with `[Seat X]` buttons) and general change
+ * Returns seated dropouts (each gets its own post naming who could fill) and general change
  * lines (batched into one post).
  */
 export function diffEventChanges(
@@ -473,7 +467,7 @@ export interface SeatCandidate {
 }
 
 /**
- * Standby candidates who can fill `neededRole` (for `[Seat X]` buttons, up to 4) and already-seated
+ * Standby candidates who can fill `neededRole` (named in the dropout alert) and already-seated
  * players who can flex to `neededRole` (plain text only so clicking never opens another hole).
  */
 export function seatCandidatesFor(
@@ -528,7 +522,7 @@ function formatCandidate(c: SeatCandidate, neededRole: Role): string {
   return tag ? `${c.signup.characterName} (${tag})` : c.signup.characterName;
 }
 
-/** Dedicated `#leads` alert when a seated player drops out after T-24h, with up to 4 Seat buttons. */
+/** Dedicated `#leads` alert when a seated player drops out after T-24h, naming who could fill. */
 export function renderDropoutAlert(
   tick: TickEvent,
   dropout: DropoutAlert,
@@ -551,18 +545,9 @@ export function renderDropoutAlert(
       `Already seated who can ${ROLE_VERB[dropout.role]}: ${seatedFlex.map((s) => s.characterName).join(', ')}.`,
     );
   }
-  const buttons = standby
-    .slice(0, MAX_SEAT_BUTTONS)
-    .map((c) =>
-      button(
-        `seat:${tick.event.id}:${c.signup.id}:${dropout.role}:${dropout.group ?? 0}`,
-        `Seat ${c.signup.characterName}`.slice(0, 80),
-        ButtonStyle.PRIMARY,
-      ),
-    );
+  if (standby.length || seatedFlex.length) lines.push(SEAT_ON_SITE);
   return {
     content: lines.join('\n').slice(0, 2000),
-    ...(buttons.length ? { components: [actionRow(...buttons)] } : {}),
     allowed_mentions: { parse: [] },
   };
 }
@@ -632,26 +617,14 @@ function candidatesForGap(
   return { standby, seatedFlex };
 }
 
-function recordStandbyPicks(
-  picks: readonly SeatPick[],
-  chosen: Map<string, SeatPick>,
-  listedIds: Set<string>,
-) {
-  for (const p of picks) {
-    listedIds.add(p.signup.id);
-    if (!chosen.has(p.signup.id)) chosen.set(p.signup.id, p);
-  }
-}
-
 function collectRoleGapLines(
   tick: TickEvent,
   going: readonly Signup[],
   bench: readonly Signup[],
   rankById: ReadonlyMap<string, GuildRank | null>,
   members: TickMember[],
-): { lines: string[]; chosen: Map<string, SeatPick>; listedIds: Set<string> } {
+): { lines: string[]; listedIds: Set<string> } {
   const lines: string[] = [];
-  const chosen = new Map<string, SeatPick>();
   const listedIds = new Set<string>();
   const roleGaps = compFor(tick, members, { goingOnly: true }).gaps.filter(
     (g) => g.kind === 'role',
@@ -660,7 +633,7 @@ function collectRoleGapLines(
     const verb = gap.role === 'dps' ? 'dps' : ROLE_VERB[gap.role];
     const { standby, seatedFlex } = candidatesForGap(going, bench, rankById, gap.role);
     if (standby.length) {
-      recordStandbyPicks(standby, chosen, listedIds);
+      for (const p of standby) listedIds.add(p.signup.id);
       lines.push(
         `Open ${gap.reason.replace(/^need /, '')}: Standby who could ${verb}: ${standby.map((p) => formatPick(p, verb)).join(', ')}.`,
       );
@@ -671,13 +644,12 @@ function collectRoleGapLines(
       );
     }
   }
-  return { lines, chosen, listedIds };
+  return { lines, listedIds };
 }
 
 /**
  * Lock-time `#leads` alert when a raid locks with open seats and Standby available: lists each
- * open role gap and general Standby candidates with up to 4 Standby-only `[Seat X]` buttons
- * (same pattern as `renderDropoutAlert`).
+ * open role gap and general Standby candidates, pointing to the website to seat them (#416).
  */
 export function renderLockOpenSeats(
   tick: TickEvent,
@@ -689,11 +661,7 @@ export function renderLockOpenSeats(
   const when = discordTimestamp(tick.event.startsAt, TimestampStyle.SHORT_DATE_TIME);
   const seatWord = openSeats === 1 ? 'seat' : 'seats';
   const rankById = new Map(members.map((m) => [m.memberId, m.rank]));
-  const {
-    lines: gapLines,
-    chosen,
-    listedIds,
-  } = collectRoleGapLines(tick, going, bench, rankById, members);
+  const { lines: gapLines, listedIds } = collectRoleGapLines(tick, going, bench, rankById, members);
   const headline =
     reason === 'grew'
       ? `**${cardTitle(tick.event)}** (${when}) now has **${openSeats} open ${seatWord}** (${going.length}/${tick.event.size}).`
@@ -713,27 +681,15 @@ export function renderLockOpenSeats(
     .sort(sortPicks);
 
   if (remaining.length) {
-    for (const p of remaining) {
-      if (!chosen.has(p.signup.id)) chosen.set(p.signup.id, p);
-    }
     lines.push(
       `Standby available: ${remaining.map((p) => formatPick(p, ROLE_VERB[p.role])).join(', ')}.`,
     );
   }
 
-  const buttons = [...chosen.values()]
-    .slice(0, MAX_SEAT_BUTTONS)
-    .map((p) =>
-      button(
-        `seat:${tick.event.id}:${p.signup.id}:${p.role}:0`,
-        `Seat ${p.signup.characterName}`.slice(0, 80),
-        ButtonStyle.PRIMARY,
-      ),
-    );
+  if (listedIds.size || remaining.length) lines.push(SEAT_ON_SITE);
 
   return {
     content: lines.join('\n').slice(0, 2000),
-    ...(buttons.length ? { components: [actionRow(...buttons)] } : {}),
     allowed_mentions: { parse: [] },
   };
 }

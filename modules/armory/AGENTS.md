@@ -13,10 +13,10 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
 | `src/domain/fetch.ts` | `fetchArmory`: one character's profile, equipment, and media through `@vintage/forever-api`, mapped to a result; never throws |
 | `src/domain/roster.ts` | `fetchRosterEntry`: one guild-roster character's class, race, spec, professions, known recipes, portrait, and armory page; never throws |
 | `src/store.ts` | `ArmoryStore` and `RosterStore` ports, `ArmoryCharacters` and `ArmoryMembers` (identity's characters and members, adapted by apps/api), `ArmoryEffects` (the fetch) and `RosterEffects` (the roster sync), both scheduled by apps/api, `command` |
-| `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`, `armory-guild-roster`, `roster-rank-audit` (officer, read-only), `armory-recipe-search`, `armory-profession-list`, `armory-profession-get`, `armory-recipe-get`, `armory-character-recipes`; system only: `armory-sweep`, `armory-record`, `armory-guild-roster-sync`, `armory-guild-roster-record`, `armory-catalog-sync`, `armory-catalog-record`, `armory-recipe-detail-record` |
+| `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`, `armory-guild-roster`, `roster-rank-audit` (officer, read-only), `armory-recipe-search`, `armory-profession-list`, `armory-profession-get`, `armory-recipe-get`, `armory-character-recipes`, `armory-battlenet-connect-start`, `armory-battlenet-get`, `armory-battlenet-add`, `armory-battlenet-claim`, `armory-battlenet-disconnect` (destructive), `armory-battlenet-release` (officer, destructive); system only: `armory-sweep`, `armory-record`, `armory-guild-roster-sync`, `armory-guild-roster-record`, `armory-catalog-sync`, `armory-catalog-record`, `armory-recipe-detail-record`, `armory-battlenet-hold`, `armory-battlenet-record` |
 | `src/testing.ts` | Memory stores and deps; deps record the fetches and roster syncs asked for |
 | `src/domain/catalog.ts`, `src/domain/recipe.ts` | `fetchCatalog` (one profession's categories and recipes); `fetchRecipeDetail` (a recipe and its crafted item, as tooltip lines and reagents; throws when a request fails) |
-| `convex/` | The `armory` Convex component: the `links`, `rosterEntries`, `rosterRecipes`, `professionCatalog`, and `recipeDetails` tables |
+| `convex/` | The `armory` Convex component: the `links`, `rosterEntries`, `rosterRecipes`, `professionCatalog`, `recipeDetails`, and `battleNetLinks` tables |
 
 ## Rules
 
@@ -25,8 +25,8 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
   "First Last" (`armoryName`): a registered last name is the surname, otherwise the member gives
   one. One slug links to at most one registered character per guild.
 - **A link is a claim, not proof.** Anyone can link any armory character whose name matches a
-  character they registered. Never use a link for permissions or ownership decisions; Battle.net
-  sign-in (`/profile/user/wow`) is how ownership gets verified, later.
+  character they registered. Never use a link for permissions or ownership decisions; `verified`
+  (below) is how ownership gets confirmed, from Battle.net sign-in.
 - **Commands never call Blizzard.** They save the link and ask `ArmoryEffects.fetch`; apps/api's
   `armory:refresh` action fetches and records each result through `armory-record` (system only).
   A result for a slug the link no longer has is dropped, so a surname change mid-fetch is safe.
@@ -62,6 +62,61 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
   `ARMORY_NOT_LINKED`.
 - `classMismatch` is true when the armory's class differs from the registered one: usually the
   wrong surname.
+
+## Battle.net sign-in
+
+Confirms which Forever characters a member actually owns, instead of the member just claiming a
+surname ([feature doc](../../docs/features/active/armory/armory.plan.md)).
+
+- **One sign-in per member, replaced outright.** Blizzard gives no refresh token, so a later
+  sign-in overwrites the whole character list rather than merging it.
+- **The member who started a sign-in finishes it (#454).** The OAuth callback can't see who's
+  signed in to the site (the session is a bearer token in the site's storage, not a cookie on
+  the API's domain), so it never records a sign-in. It holds what it found
+  (`armory-battlenet-hold`, system only) under a random, single-use claim id for
+  `BNET_CLAIM_TTL_MS` (10 min) and redirects to `/characters?bnet=<claimId>`; the signed-in page
+  calls `armory-battlenet-claim`, which saves it only when the caller started it. Anyone else's
+  claim throws it away (`ARMORY_BNET_CLAIM_NOT_YOURS`): a connect link someone sends you can't
+  put your characters on their sign-in. `armory-battlenet-record` (system only) still writes
+  directly, for seeding and repair.
+- **One Battle.net account per member.** Saving a sign-in whose account is already another
+  member's is refused (`ARMORY_BNET_ACCOUNT_TAKEN`, without naming them), never moved: a shared
+  or second account can't verify two people. An officer frees it with
+  `armory-battlenet-release` (destructive); the member's characters stay linked, just unverified.
+- **No command talks to Blizzard.** `armory-battlenet-connect-start` only returns the auth port's
+  URL. The OAuth exchange and `/profile/user/wow` read happen in `apps/api`'s callback
+  (`convex/battlenet.ts`), which then holds what it found for the claim.
+- **`verified` is computed at read time**, the same principle as `ArmoryEntry.memberId`:
+  `armory-get` / `armory-list` check the link's slug against the caller's `BattleNetLink`, so
+  connecting or disconnecting Battle.net needs no backfill of stored links.
+- **Class and spec are read at sign-in, not at add.** The callback runs `readBattleNetDetails`
+  (profile and talents, app credentials, never throws) and records `className` / `activeSpec` on
+  each confirmed character, so `armory-battlenet-add` stays a plain mutation. It reads at most
+  `MAX_DETAIL_READS` (20) characters, and a sign-in within `BNET_DETAILS_FRESH_MS` (10 min) of
+  the last reuses its reads: repeated round trips can't spend the guild's shared Blizzard quota.
+- **Adding goes through identity's own `character-add`.** `armory-battlenet-add` calls the
+  optional `armoryCharacterAdd` port, which apps/api wires to the registry as the caller (like
+  raids' `kill-record`), so identity's checks hold; armory never writes identity's tables. A
+  first-name-only, unlinked character with the same first name is linked instead of adding a
+  duplicate. The class is Blizzard's or nothing: the command takes none, and one Blizzard gave
+  no class for (under about level 10, when the armory doesn't list it yet, or a sign-in from
+  before classes were read) is refused with `ARMORY_BNET_CLASS_UNKNOWN`. Adding by hand
+  (`character-add`) still takes a class.
+- **The talents' spec is only a seed for the raid spec.** It's what `armory-battlenet-get` offers
+  as `suggestedSpec` and what adding uses when no `spec` is given; after that the registered
+  spec is the member's, and armory fetches never change it (`activeSpec` stays display only).
+- `armory-battlenet-get` answers `{ link }`, null until the member connects. Each confirmed
+  character carries the server's match: `characterId` (registered, by armory link slug or full
+  registered name), `linkTo`, `suggestedClass`, and `suggestedSpec`; surfaces don't match
+  themselves.
+  `armory-battlenet-disconnect` is destructive (preview, then confirm) and only forgets the
+  sign-in: the member's links and registered characters are untouched, they just stop verifying.
+  Errors: `ARMORY_BNET_NO_MEMBER`, `ARMORY_BNET_NOT_CONFIGURED` (no Blizzard client set up),
+  `ARMORY_BNET_NOT_LINKED`; claiming: `ARMORY_BNET_CLAIM_EXPIRED` (expired, used, or no such
+  id), `ARMORY_BNET_CLAIM_NOT_YOURS`, `ARMORY_BNET_ACCOUNT_TAKEN`; adding:
+  `ARMORY_BNET_NOT_CONFIRMED`, `ARMORY_BNET_DETAILS_NEEDED`, `ARMORY_BNET_CLASS_UNKNOWN`,
+  `ARMORY_ALREADY_LINKED`, `ARMORY_BNET_ADD_UNAVAILABLE`, and
+  identity's own `character-add` errors passed through.
 
 ## Guild roster
 

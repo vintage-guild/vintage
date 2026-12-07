@@ -33,9 +33,31 @@ const RULE_WORDS: [prefix: string, done: string, todo: string][] = [
   ['post', 'Posted the signups', 'Post the signups'],
   ['refresh', 'Updated the signup post', 'Update the signup post'],
   ['remind', 'Reminded the people who haven’t answered', 'Remind the people who haven’t answered'],
+  ['tidy-reminder', 'Cleaned up a reminder', 'Clean up a reminder'],
   ['dm', 'Sent reminder DMs', 'Send reminder DMs'],
   ['digest', 'Sent officers the comp digest', 'Send officers the comp digest'],
+  [
+    'tentative-check',
+    'Asked Tentative signups if they can make it',
+    'Ask Tentative signups if they can make it',
+  ],
+  [
+    'tentative-answer',
+    'Got an answer to the Tentative check',
+    'Get an answer to the Tentative check',
+  ],
   ['lock', 'Locked the roster', 'Lock the roster'],
+  ['approval-hold', 'Asked the leads to approve the roster', 'Ask the leads to approve the roster'],
+  [
+    'spec-unseat',
+    'Told ops a seated player changed spec and left the roster',
+    'Tell ops a seated player changed spec and left the roster',
+  ],
+  [
+    'unapproved-notice',
+    'Told the leads the roster went out unapproved',
+    'Tell the leads the roster went out unapproved',
+  ],
   ['final', 'Posted the final roster', 'Post the final roster'],
   [
     'overcap-approval',
@@ -49,6 +71,8 @@ const RULE_WORDS: [prefix: string, done: string, todo: string][] = [
   ],
   ['import', 'Sent officers the addon import string', 'Send officers the addon import string'],
   ['promote', 'Told the next in line a spot opened', 'Tell the next in line a spot opened'],
+  ['test-dm', 'Sent a test reminder DM', 'Send a test reminder DM'],
+  ['test-tentative-check', 'Sent a test Tentative check', 'Send a test Tentative check'],
 ];
 
 /**
@@ -61,9 +85,12 @@ export function ruleWords(rule: string, form: 'done' | 'todo' = 'done'): string 
   return form === 'done' ? words[1] : words[2];
 }
 
-/** The hours before the raid in `remind-72h` or `dm-24h`; null for a rule with no lead time. */
+/**
+ * The hours before the raid in `remind-72h` or `dm-24h` (or a rescheduled raid's
+ * `remind-72h@<startsAt>`); null for a rule with no lead time.
+ */
 export function ruleHours(rule: string): number | null {
-  const hours = /^(?:remind|dm)-(\d+)h$/.exec(rule)?.[1];
+  const hours = /^(?:remind|dm)-(\d+)h(?:@\d+)?$/.exec(rule)?.[1];
   return hours ? Number(hours) : null;
 }
 
@@ -71,4 +98,30 @@ export function ruleHours(rule: string): number | null {
 export function ruleLead(rule: string): string {
   const hours = ruleHours(rule);
   return hours === null ? '' : `${hours} hour${hours === 1 ? '' : 's'} before`;
+}
+
+/**
+ * "Posted the signups, Reminded the people who haven’t answered (72 and 24 hours before), Sent
+ * reminder DMs ×3 (24 hours before)": each kind once, in order, with its lead times, and a
+ * count where one lead time covers several sends (a DM per member).
+ */
+export function summarizeRules(rules: string[], form: 'done' | 'todo' = 'done'): string {
+  const kinds = new Map<string, { n: number; hours: number[] }>();
+  for (const rule of rules) {
+    const words = ruleWords(rule, form);
+    const kind = kinds.get(words) ?? { n: 0, hours: [] };
+    kind.n += 1;
+    const hours = ruleHours(rule);
+    if (hours !== null && !kind.hours.includes(hours)) kind.hours.push(hours);
+    kinds.set(words, kind);
+  }
+  return [...kinds]
+    .map(([words, { n, hours }]) => {
+      const count = n > Math.max(hours.length, 1) ? ` ×${n}` : '';
+      const lead = hours.length
+        ? ` (${hours.join(' and ')} hour${hours.length === 1 && hours[0] === 1 ? '' : 's'} before)`
+        : '';
+      return `${words}${count}${lead}`;
+    })
+    .join(', ');
 }

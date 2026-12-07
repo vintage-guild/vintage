@@ -268,12 +268,70 @@ describe('raid cards', () => {
     const raid = fullRaid();
     const draft = renderPartyDraft(raid, [], { siteUrl: 'https://vintage.guild' });
     expectWithinLimits(draft);
-    expect(buttonLabels(draft)).toEqual(['Approve and post', 'Redraft', 'Edit in the quarters']);
+    expect(buttonLabels(draft)).toEqual(['Approve and post', 'Edit on the website']);
     expect(messageText(draft)).toContain('Recommended to sit (5)');
     expect(messageText(draft)).toContain('Standby (4)');
     const partyPost = renderPartyPost(raid, [], { locked: true });
     expectWithinLimits(partyPost);
     expect((partyPost.embeds![0] as Embed).title).toContain('Final roster');
+  });
+
+  it('splits the party draft and post into sub-raid sections with leader headers and renumbered groups (#418)', () => {
+    const split: RaidEvent = {
+      ...event,
+      size: 40,
+      subRaidCount: 4,
+      subRaidLeaders: [
+        { subRaid: 1, memberId: 'm0' },
+        { subRaid: 3, memberId: 'm2' },
+      ],
+      rosterApprovedAt: 1,
+      rosterApprovedBy: 'rook',
+    };
+    const base = fullRaid();
+    const signups: Signup[] = base.signups.slice(0, 40).map((s, i) => ({
+      ...s,
+      status: 'accepted',
+      roster: 'rostered',
+      group: Math.floor(i / 5) + 1,
+    }));
+    const members = [
+      {
+        memberId: 'm0',
+        discordId: 'd0',
+        displayName: 'Rook',
+        rank: 'raid-leader' as const,
+        dmOptOut: false,
+      },
+      {
+        memberId: 'm2',
+        discordId: 'd2',
+        displayName: 'Vex',
+        rank: 'raid-leader' as const,
+        dmOptOut: false,
+      },
+    ];
+    const tick = { event: split, timings: DEFAULT_TIMINGS, signups };
+
+    const draft = renderPartyDraft(tick, members);
+    expectWithinLimits(draft);
+    const names = (draft.embeds![0] as Embed).fields!.map((f) => f.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'Raid 1 of 4 · Leader: Rook',
+        'Raid 2 of 4',
+        'Raid 3 of 4 · Leader: Vex',
+        'Raid 4 of 4',
+      ]),
+    );
+    // Each sub-raid's groups are renumbered from 1 (two groups of 5 per 10-player sub-raid).
+    expect(names.filter((n) => n === 'Group 1')).toHaveLength(4);
+    expect(names.filter((n) => n === 'Group 2')).toHaveLength(4);
+    expect(names).not.toContain('Group 3');
+
+    const partyPost = renderPartyPost(tick, members, { locked: true });
+    expectWithinLimits(partyPost);
+    expect(messageText(partyPost)).toContain('Raid 1 of 4 · Leader: Rook');
   });
 
   it('includes the masked short site link on signup, party, and final roster posts when siteUrl is set', () => {
@@ -315,6 +373,92 @@ describe('raid cards', () => {
     expect((partyLocked.embeds![0] as Embed).description).toContain(`· ${expectedMd}`);
     const final = renderFinalRoster(coded, [], { siteUrl });
     expect((final.embeds![0] as Embed).description).toContain(`· ${expectedMd}`);
+  });
+
+  it("plays a leader's roster spec on the party post and final roster, not the signup card (#411)", () => {
+    const isk: Signup = {
+      ...fullRaid().signups[0]!,
+      id: 'isk',
+      characterName: 'Isk',
+      class: 'shaman',
+      spec: 'enhancement',
+      role: 'melee',
+      alsoRoles: ['healer'],
+      status: 'accepted',
+      roster: 'rostered',
+      group: 1,
+      rosterSpec: 'restoration',
+      rosterRole: 'healer',
+    };
+    const tick = {
+      event: { ...event, size: 10, rosterApprovedAt: 1, rosterApprovedBy: 'rook' },
+      timings: DEFAULT_TIMINGS,
+      signups: [isk],
+    };
+    const marker = '🔄 Restoration healer (signed up Enhancement)';
+    const post = messageText(renderPartyPost(tick, []));
+    expect(post).toContain(`Isk · ${marker}`);
+    expect(post).toContain(emoji('spec_shaman_restoration') || emoji('square_shaman'));
+    expect(messageText(renderFinalRoster(tick, []))).toContain(marker);
+    // The signup card keeps what Isk chose: no marker, and Isk stays with the melee.
+    const card = renderSignupPost(tick, []);
+    expect(messageText(card)).not.toContain('🔄');
+    const melee = (card.embeds![0] as Embed).fields!.find((f) => f.name.includes('Melee'));
+    expect(melee?.value).toContain('Isk');
+  });
+
+  it('keeps a leader-benched Accept signup as Going on the signup card (#481)', () => {
+    const sneeki: Signup = {
+      ...fullRaid().signups[0]!,
+      id: 'sneeki',
+      memberId: 'sneeki-member',
+      characterId: 'sneeki-character',
+      characterName: 'Sneeki Boii',
+      status: 'accepted',
+      roster: 'benched',
+    };
+    const tick = { event: { ...event, size: 10 }, timings: DEFAULT_TIMINGS, signups: [sneeki] };
+
+    const card = renderSignupPost(tick, []);
+    const embed = card.embeds![0] as Embed;
+    expect(embed.description).toContain('**1** going');
+    expect(embed.description).toContain('**0** standby');
+    expect(embed.fields!.some((field) => field.value.includes('Sneeki Boii'))).toBe(true);
+
+    const reply = renderRosterReply(tick.event, tick.signups);
+    const replyEmbed = reply.embeds![0] as Embed;
+    expect(replyEmbed.description).toContain('**1** going');
+    expect(replyEmbed.description).toContain('**0** standby');
+
+    const partyDraft = renderPartyDraft(tick, []);
+    const standbyField = (partyDraft.embeds![0] as Embed).fields!.find((field) =>
+      field.name.startsWith('Standby'),
+    );
+    expect(standbyField?.value).toContain('Sneeki Boii');
+  });
+
+  it('shows a group past five as over and disables Approve and post (#410)', () => {
+    const base = fullRaid();
+    const signups: Signup[] = base.signups.slice(0, 7).map((s, i) => ({
+      ...s,
+      status: 'accepted',
+      roster: 'rostered',
+      group: i < 6 ? 1 : 2,
+    }));
+    const draft = renderPartyDraft(
+      { event: { ...event, size: 10 }, timings: DEFAULT_TIMINGS, signups },
+      [],
+    );
+    expectWithinLimits(draft);
+    const groups = (draft.embeds![0] as Embed).fields!.map((f) => f.name);
+    expect(groups).toContain('Group 1 (6/5, over)');
+    expect(groups).toContain('Group 2');
+    expect(messageText(draft)).toContain('Group 1 has 6 of 5 — move someone out before approving');
+    const row = draft.components?.[0] as {
+      components: { custom_id?: string; disabled?: boolean }[];
+    };
+    const approveBtn = row.components.find((c) => c.custom_id?.startsWith('party-approve:'));
+    expect(approveBtn?.disabled).toBe(true);
   });
 
   it('disables Approve and post on party draft when overcommitted (seated > size) (#345)', () => {
@@ -375,9 +519,10 @@ describe('raid cards', () => {
     expect(emoji('not_an_emoji')).toBe('');
   });
 
-  it('places comp-solver overflow into Standby on pre-approval cards and Roster replies (#324)', () => {
+  it('shows every going signup, never Standby for capacity alone, before an officer decides (#324, row 48)', () => {
     const base = fullRaid();
-    // 10-person raid with 12 accepted raiders (all pending): comp solver seats 10 and benches 2.
+    // 10-person raid with 12 accepted raiders (all pending): a sign-up has no cap before a leader
+    // or officer acts, so all 12 show as going, overflowing role targets instead of sitting out.
     const smallEvent: RaidEvent = {
       ...event,
       size: 10,
@@ -414,29 +559,27 @@ describe('raid cards', () => {
       members,
     );
     const card = post.embeds![0] as Embed;
-    expect(card.description).toContain('**10** going');
-    expect(card.description).toContain('**2** standby');
-    const standbyField = card.fields!.find((f) => f.value.includes('**Standby**'));
-    expect(standbyField).toBeDefined();
-    // Player11 fills an open melee slot (target 3); Player09 (extra healer) & Player10 (recruit ranged) overflow to Standby.
-    expect(standbyField!.value).toContain('Player09');
-    expect(standbyField!.value).toContain('Player10');
-    // Overflowed players must not also appear in the 4 role columns.
-    const roleFieldsText = card
-      .fields!.slice(0, 6)
-      .map((f) => f.value)
-      .join('\n');
-    expect(roleFieldsText).not.toContain('Player09');
-    expect(roleFieldsText).not.toContain('Player10');
+    expect(card.description).toContain('**12** going');
+    expect(card.description).toContain('**0** standby');
+    // Nobody on Standby: no leader has rostered, approved, or benched anyone yet.
+    expect(card.fields!.find((f) => f.value.includes('**Standby**'))).toBeUndefined();
+    // Every signup shows in a role column, reading past its target instead of being sat out.
+    const roleFields = card.fields!.slice(0, 6);
+    const roleFieldsText = roleFields.map((f) => f.value).join('\n');
+    for (let i = 0; i < 12; i++) {
+      expect(roleFieldsText).toContain(`Player${String(i).padStart(2, '0')}`);
+    }
+    const nameOf = (role: string) => roleFields.find((f) => f.name.includes(role))!.name;
+    expect(nameOf('Tanks')).toContain('3/2');
+    expect(nameOf('Healers')).toContain('3/2');
+    expect(nameOf('Melee')).toContain('2/3');
+    expect(nameOf('Ranged')).toContain('4/3');
 
     const rosterReply = renderRosterReply(smallEvent, signups, members);
     const rosterEmbed = rosterReply.embeds![0] as Embed;
-    expect(rosterEmbed.description).toContain('**10** going');
-    expect(rosterEmbed.description).toContain('**2** standby');
-    const rosterStandby = rosterEmbed.fields!.find((f) => f.name.startsWith('Standby'));
-    expect(rosterStandby?.name).toBe('Standby (2)');
-    expect(rosterStandby?.value).toContain('Player09');
-    expect(rosterStandby?.value).toContain('Player10');
+    expect(rosterEmbed.description).toContain('**12** going');
+    expect(rosterEmbed.description).toContain('**0** standby');
+    expect(rosterEmbed.fields!.find((f) => f.name.startsWith('Standby'))).toBeUndefined();
   });
 });
 
@@ -522,7 +665,9 @@ describe('event kinds on the card', () => {
     expect(messageText(message)).toContain('**Comp** no gaps');
     expect(messageText(message)).not.toMatch(/null|undefined/);
     const final = renderFinalRoster(tick, []).embeds![0] as Embed;
-    expect(final.description).toMatch(/Signups locked · 3$/);
+    // Only raids lock, so a non-raid's final roster doesn't say so.
+    expect(final.description).toMatch(/ · 3$/);
+    expect(final.description).not.toContain('locked');
   });
 
   it('an "other" event with role targets keeps the columns', () => {

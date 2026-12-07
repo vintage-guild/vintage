@@ -38,8 +38,8 @@ describe('auditRosterRanks (#353)', () => {
     expect(expectedDiscordRank(1)).toBe('officer');
     expect(expectedDiscordRank(3)).toBe('raider');
     expect(expectedDiscordRank(4)).toBe('flex-raider');
-    expect(expectedDiscordRank(5)).toBe('member');
-    expect(expectedDiscordRank(6)).toBe('recruit');
+    expect(expectedDiscordRank(5)).toBe('recruit');
+    expect(expectedDiscordRank(6)).toBe('member');
 
     expect(ranksCompatible('raid-leader', 3)).toBe(true);
     expect(ranksCompatible('raid-leader', 1)).toBe(true);
@@ -55,7 +55,7 @@ describe('auditRosterRanks (#353)', () => {
       { id: 'm2', discordId: 'd2', displayName: 'Rook', rank: 'raid-leader', inServer: true },
       // Promoted to Raider (3) in-game, still Recruit on Discord -> mismatch
       { id: 'm3', discordId: 'd3', displayName: 'Dara', rank: 'recruit', inServer: true },
-      // Recruit (6) main + Members & Alts (5) alt, Recruit on Discord -> OK (Recruit > Members & Alts)
+      // Recruit (5) main + Members & Alts (6) alt, Recruit on Discord -> OK (Recruit > Members & Alts)
       { id: 'm4', discordId: 'd4', displayName: 'Wren', rank: 'recruit', inServer: true },
       // Active Discord Raider with no character on the in-game roster -> discordWithoutInGame
       { id: 'm5', discordId: 'd5', displayName: 'Ghost', rank: 'raider', inServer: true },
@@ -76,11 +76,11 @@ describe('auditRosterRanks (#353)', () => {
     ];
     const entries = [
       entry({ name: 'Ana', surname: 'Iron', guildRank: 1 }),
-      entry({ name: 'Anaalt', surname: 'Iron', guildRank: 5 }),
+      entry({ name: 'Anaalt', surname: 'Iron', guildRank: 6 }),
       entry({ name: 'Rook', surname: 'Ash', guildRank: 3 }),
       entry({ name: 'Dara', surname: 'Leaf', guildRank: 3 }),
-      entry({ name: 'Wren', surname: 'Vale', guildRank: 6 }),
-      entry({ name: 'Wrenbank', surname: 'Vale', guildRank: 5 }),
+      entry({ name: 'Wren', surname: 'Vale', guildRank: 5 }),
+      entry({ name: 'Wrenbank', surname: 'Vale', guildRank: 6 }),
       entry({ name: 'Former', surname: 'Oak', guildRank: 3 }),
       // Unlinked in-game character
       entry({ name: 'Mystery', surname: 'Blade', guildRank: 4 }),

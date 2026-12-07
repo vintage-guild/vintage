@@ -2,6 +2,7 @@
 // (`schedule-list`), not from copy: change a schedule and the sentence follows.
 import {
   DEFAULT_TIMINGS,
+  localDateOf,
   type Schedule,
   type ScheduleTimings,
   type Weekday,
@@ -23,11 +24,15 @@ export function nextNight(weekday: Weekday, schedule: Schedule, now: number): nu
   return now;
 }
 
+/** A schedule still making raids: no end date, or one that hasn't passed in its own zone. */
+const running = (s: Schedule, now: number) =>
+  !s.recurrence.endDate || s.recurrence.endDate >= localDateOf(now, s.recurrence.timeZone);
+
 const list = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
 /**
- * "Raid nights are Wednesday and Thursday at 8:00 PM EST.", in the viewer's zone (the weekday
+ * "Raid nights are Monday and Wednesday at 8:00 PM CST.", in the viewer's zone (the weekday
  * follows the zone too: 8 pm in New York is early Friday in London). Null without schedules.
  */
 export function describeNights(
@@ -36,7 +41,7 @@ export function describeNights(
   timeZone?: string,
 ): string | null {
   const nights = schedules
-    .filter((s) => s.active)
+    .filter((s) => running(s, now))
     .flatMap((s) => s.recurrence.weekdays.map((w) => nextNight(w, s, now)))
     .sort((a, b) => a - b);
   if (nights.length === 0) return null;
@@ -59,8 +64,8 @@ export function describeNights(
 }
 
 const timingsSentence = (t: ScheduleTimings) =>
-  `signups post ${t.leadDays} day${t.leadDays === 1 ? '' : 's'} ahead and lock ` +
-  `${t.lockHours} hour${t.lockHours === 1 ? '' : 's'} before the pull` +
+  `signups post ${t.leadDays} day${t.leadDays === 1 ? '' : 's'} ahead and stay open until ` +
+  'leaders set the roster' +
   (t.reminderHours.length > 0
     ? `; anyone who hasn’t answered is reminded at ${t.reminderHours.map((h) => `${h}h`).join(' and ')}`
     : '');
@@ -68,11 +73,11 @@ const timingsSentence = (t: ScheduleTimings) =>
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
- * When signups post, lock, and remind, from the active schedules' timings. Schedules that share
+ * When signups post and remind, from the timings of the schedules still running. Schedules that share
  * timings share a sentence; with none, the timings one-off raids use.
  */
-export function describeTimings(schedules: readonly Schedule[]): string {
-  const active = schedules.filter((s) => s.active);
+export function describeTimings(schedules: readonly Schedule[], now: number): string {
+  const active = schedules.filter((s) => running(s, now));
   if (active.length === 0) return `${capitalize(timingsSentence(DEFAULT_TIMINGS))}.`;
   const groups = new Map<string, { timings: ScheduleTimings; names: string[] }>();
   for (const s of active) {
@@ -91,9 +96,9 @@ export function describeTimings(schedules: readonly Schedule[]): string {
 }
 
 /**
- * The note after the next raid's time: "signups lock Sat 6:00 PM EST" (`raid-list`'s
- * `locksAt`), "signups close any minute" once that's passed but Random hasn't locked yet, and
- * "locked · roster posted" after. Empty without a lock time (an older server).
+ * The note after the next raid's time: "sign up by Sat 6:00 PM EST" (`raid-list`'s `locksAt`,
+ * when the roster is due), "locked · roster posted" once a leader approves it, and nothing once
+ * the roster is due but not set yet, or without a due time (an older server).
  */
 export function lockLabel(
   status: string,
@@ -102,8 +107,7 @@ export function lockLabel(
   timeZone?: string,
 ): string {
   if (status === 'locked') return 'locked · roster posted';
-  if (locksAt === undefined) return '';
-  if (now >= locksAt) return 'signups close any minute';
+  if (locksAt === undefined || now >= locksAt) return '';
   const zone = timeZone ? { timeZone } : {};
   const at = new Date(locksAt);
   const day = at.toLocaleDateString(undefined, { weekday: 'short', ...zone });
@@ -113,5 +117,5 @@ export function lockLabel(
     timeZoneName: 'short',
     ...zone,
   });
-  return `signups lock ${day} ${time}`;
+  return `sign up by ${day} ${time}`;
 }

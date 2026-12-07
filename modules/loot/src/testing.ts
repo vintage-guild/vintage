@@ -27,10 +27,12 @@ export function createMemoryLootStore(): LootStore & {
     async listDrops(guildId, eventId) {
       return forRaid(guildId, eventId);
     },
-    async replaceDrops(guildId, eventId, inputs) {
-      for (const d of forRaid(guildId, eventId)) drops.delete(d.id);
+    async replaceDrops(guildId, eventId, inputs, subRaid = null) {
+      for (const d of forRaid(guildId, eventId)) {
+        if (d.subRaid === subRaid) drops.delete(d.id);
+      }
       for (const input of inputs) {
-        const drop = { ...input, id: `drop_${++seq}`, guildId, eventId };
+        const drop = { ...input, id: `drop_${++seq}`, guildId, eventId, subRaid };
         drops.set(drop.id, drop);
       }
       return forRaid(guildId, eventId);

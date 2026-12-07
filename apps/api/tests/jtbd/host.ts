@@ -10,11 +10,18 @@ import { createMemoryApplicationsStore } from '@vintage/applications/testing';
 import { type ArmoryClient, fetchArmory } from '@vintage/armory/commands';
 import {
   createMemoryArmoryStore,
+  createMemoryBattleNetAuth,
+  createMemoryBattleNetStore,
   createMemoryCatalogStore,
   createMemoryRosterStore,
 } from '@vintage/armory/testing';
 import { runTick } from '@vintage/coordinator/commands';
-import { createFakeDiscord, createMemoryCoordinatorStore } from '@vintage/coordinator/testing';
+import { TENTATIVE_ANSWER_RULE } from '@vintage/coordinator/contract';
+import {
+  createFakeDiscord,
+  createMemoryCoordinatorStore,
+  tickStore,
+} from '@vintage/coordinator/testing';
 import type { DecisionsPort } from '@vintage/decisions';
 import {
   type CommandInteractionOption,
@@ -67,6 +74,8 @@ import { handleManageInteraction } from '../../src/discord-manage';
 import { handlePollInteraction } from '../../src/discord-polls';
 import { handleScheduleAutocomplete, handleScheduleInteraction } from '../../src/discord-schedules';
 import { handleSignupInteraction } from '../../src/discord-signups';
+import { handleTentativeInteraction } from '../../src/discord-tentative';
+import { handleWeekInteraction } from '../../src/discord-week';
 import { createLootRaidReader } from '../../src/loot-raids';
 import { callFor, toolsFor } from '../../src/mcp-gateway';
 import { onboardAfterSync, onboardIfPromoted } from '../../src/onboarding';
@@ -180,7 +189,11 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     },
     coordinator,
     tickSource,
-    scheduler: { runTickNow: async (g) => void ticksRequested.push(g) },
+    scheduler: {
+      runTickNow: async (g) => void ticksRequested.push(g),
+      sendTestDms: async () => {},
+      sendReminderNow: async () => {},
+    },
     polls,
     pollMembers: {
       getMember: (g, id) => identity.getMember(g, id),
@@ -290,6 +303,35 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           alsoRoles: c.alsoRoles,
         })),
     },
+    // Like apps/api: Battle.net add registers through identity's own character-add.
+    armoryCharacterAdd: {
+      add: async (caller, character) => {
+        const result = (await registry.execute(
+          { name: 'character-add', input: character, caller },
+          deps,
+        )) as CommandResult<Character>;
+        if (result.success && result.data) {
+          const c = result.data;
+          return {
+            ok: true,
+            character: {
+              id: c.id,
+              memberId: c.memberId,
+              name: c.name,
+              class: c.class,
+              role: c.role,
+              alsoRoles: c.alsoRoles,
+            },
+          };
+        }
+        return {
+          ok: false,
+          code: result.error?.code ?? 'CHARACTER_ADD_FAILED',
+          message: result.error?.message ?? 'character-add failed',
+          ...(result.error?.suggestion ? { suggestion: result.error.suggestion } : {}),
+        };
+      },
+    },
     armoryMembers: {
       listMembers: async (g) =>
         (await identity.listMembers(g)).map(({ id, discordId, displayName, rank, inServer }) => ({
@@ -305,6 +347,8 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     armoryRosterEffects: { sync: async (g) => void rosterSyncs.push(g) },
     armoryCatalog: createMemoryCatalogStore(),
     armoryCatalogEffects: { sync: async () => {} },
+    armoryBattleNet: createMemoryBattleNetStore(),
+    armoryBattleNetAuth: createMemoryBattleNetAuth(),
   };
   const registry = testRegistry<VintageDeps>(commands, clock);
   const discord = createFakeDiscord();
@@ -357,14 +401,14 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
   function tick(options: { siteUrl?: string | null } = {}) {
     return runTick(
       {
-        store: coordinator,
+        store: tickStore(coordinator),
         source: tickSource,
         raids: {
           materialize: async () => {
             await ok(system, 'schedule-materialize');
           },
-          lock: async (_g, eventId) => {
-            await ok(system, 'roster-lock', { eventId });
+          draft: async (_g, eventId) => {
+            await ok(system, 'roster-draft', { eventId });
           },
           createForRaidNight: async (g, raidNightId, raid, detail) => {
             const created = await ok<{ id: string }>(system, 'raid-create', raid);
@@ -652,7 +696,8 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     discordGuildId: DISCORD_GUILD,
     guildId: GUILD,
     memberByDiscordId,
-    run: (caller, name, input) => registry.execute({ name, input, caller }, deps),
+    run: (caller, name, input, confirmToken) =>
+      registry.execute({ name, input, caller, confirmToken }, deps),
     afterChange: () => deps.scheduler.runTickNow(GUILD),
     now: clock.now,
   };
@@ -671,9 +716,75 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
         ...interaction,
       } as Interaction,
       {
-        ...eventPorts,
-        run: (caller, name, input, confirmToken) =>
-          registry.execute({ name, input, caller, confirmToken }, deps),
+        discordGuildId: DISCORD_GUILD,
+        guildId: GUILD,
+        memberByDiscordId,
+        siteUrl: SITE_URL,
+        run: (caller, name, input) => registry.execute({ name, input, caller }, deps),
+      },
+    );
+
+  /** A button on the tentative-check DM: from a DM, so no guild id (src/discord-tentative.ts). */
+  const tentativeUi = (discordId: string, customId: string) =>
+    handleTentativeInteraction(
+      {
+        id: 'i',
+        application_id: 'app',
+        token: 'token',
+        type: InteractionType.MESSAGE_COMPONENT,
+        user: { id: discordId, username: discordId },
+        data: { custom_id: customId, component_type: 2 },
+      } as Interaction,
+      {
+        discordGuildId: DISCORD_GUILD,
+        guildId: GUILD,
+        memberByDiscordId,
+        event: (eventId) => raids.getEvent(GUILD, eventId),
+        signup: (eventId, memberId) => raids.getSignupByMember(GUILD, eventId, memberId),
+        signupSet: (caller, input) =>
+          registry.execute({ name: 'signup-set', input, caller }, deps) as Promise<
+            CommandResult<Signup>
+          >,
+        afterChange: () => deps.scheduler.runTickNow(GUILD),
+        logAnswer: async (eventId, memberId, detail) => {
+          const at = clock.now();
+          const claim = await deps.coordinator.claimAction(
+            { guildId: GUILD, eventId, rule: TENTATIVE_ANSWER_RULE, target: memberId },
+            at,
+            0,
+          );
+          if (claim)
+            await deps.coordinator.completeAction(
+              GUILD,
+              claim.action.id,
+              { status: 'sent', detail },
+              at,
+            );
+        },
+      },
+    );
+
+  /** The week post's My signups button, run through src/discord-week.ts. */
+  const weekUi = (discordId: string) =>
+    handleWeekInteraction(
+      {
+        id: 'i',
+        application_id: 'app',
+        token: 'token',
+        type: InteractionType.MESSAGE_COMPONENT,
+        guild_id: DISCORD_GUILD,
+        channel_id: SIGNUP_CHANNEL,
+        member: { user: { id: discordId, username: discordId }, roles: [] },
+        data: { custom_id: 'my-signups', component_type: 2 },
+      } as Interaction,
+      {
+        discordGuildId: DISCORD_GUILD,
+        guildId: GUILD,
+        memberByDiscordId,
+        run: (caller, name, input) => registry.execute({ name, input, caller }, deps),
+        actions: (eventIds) => deps.coordinator.listActions(GUILD, { eventIds }),
+        links: { discordGuildId: DISCORD_GUILD, siteUrl: null },
+        now: clock.now,
       },
     );
 
@@ -714,7 +825,10 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           events: (window) => deps.raids.listEvents(GUILD, window),
           timeZone: async () => {
             const schedules = await deps.raids.listSchedules(GUILD);
-            return (schedules.find((s) => s.active) ?? schedules[0])?.recurrence.timeZone ?? 'UTC';
+            return (
+              (schedules.find((s) => !s.recurrence.endDate) ?? schedules[0])?.recurrence.timeZone ??
+              'UTC'
+            );
           },
           now: clock.now,
         },
@@ -1226,6 +1340,8 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     eventUi,
     scheduleUi,
     manageUi,
+    tentativeUi,
+    weekUi,
     pollUi,
     clock,
     deps,

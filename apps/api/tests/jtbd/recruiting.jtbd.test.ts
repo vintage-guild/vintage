@@ -279,7 +279,8 @@ describe('JTBD: recruiting', () => {
     ]);
     expect(now.needs.find((n) => n.wowClass === 'hunter')).toEqual({
       wowClass: 'hunter',
-      specs: 'any',
+      role: 'any',
+      specs: '',
       need: 'medium',
     });
     expect(now.updatedAt).toBe(NOW);

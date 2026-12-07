@@ -12,6 +12,7 @@ import type * as agent from "../agent.js";
 import type * as applications from "../applications.js";
 import type * as armory from "../armory.js";
 import type * as auth from "../auth.js";
+import type * as battlenet from "../battlenet.js";
 import type * as commands from "../commands.js";
 import type * as coordinator from "../coordinator.js";
 import type * as crons from "../crons.js";
@@ -38,6 +39,7 @@ declare const fullApi: ApiFromModules<{
   applications: typeof applications;
   armory: typeof armory;
   auth: typeof auth;
+  battlenet: typeof battlenet;
   commands: typeof commands;
   coordinator: typeof coordinator;
   crons: typeof crons;

@@ -20,8 +20,8 @@ const RANK_INDEX: Record<FixtureMember['rank'], number> = {
   'raid-leader': 1,
   raider: 3,
   'flex-raider': 4,
-  member: 5,
-  recruit: 6,
+  member: 6,
+  recruit: 5,
 };
 
 const SURNAMES = [
@@ -222,12 +222,12 @@ interface Character {
 const IN_GAME_ONLY: Character[] = [
   { name: 'Aerwyn', surname: 'Marsh', class: 'druid', spec: 'restoration', rank: 2, level: 60 },
   { name: 'Stridalt', surname: 'Crowe', class: 'hunter', spec: 'marksmanship', rank: 2, level: 44 },
-  { name: 'Grimtusk', surname: 'Ashvale', class: 'warrior', spec: 'arms', rank: 5, level: 38 },
-  { name: 'Lornn', surname: 'Arcos', class: 'priest', spec: 'holy', rank: 5, level: 60 },
-  { name: 'Quill', surname: 'Pyre', class: 'mage', spec: 'fire', rank: 6, level: 17 },
+  { name: 'Grimtusk', surname: 'Ashvale', class: 'warrior', spec: 'arms', rank: 6, level: 38 },
+  { name: 'Lornn', surname: 'Arcos', class: 'priest', spec: 'holy', rank: 6, level: 60 },
+  { name: 'Quill', surname: 'Pyre', class: 'mage', spec: 'fire', rank: 5, level: 17 },
   // Below level 10: Blizzard's armory 404s them, and the roster page leaves them out.
-  { name: 'Tinker', surname: 'Ashvale', class: 'rogue', spec: 'combat', rank: 5, level: 3 },
-  { name: 'Pip', surname: 'Northcott', class: 'priest', spec: 'holy', rank: 6, level: 6 },
+  { name: 'Tinker', surname: 'Ashvale', class: 'rogue', spec: 'combat', rank: 6, level: 3 },
+  { name: 'Pip', surname: 'Northcott', class: 'priest', spec: 'holy', rank: 5, level: 6 },
 ];
 
 /** The surname a site member's character has in game (their registered one, if any). */

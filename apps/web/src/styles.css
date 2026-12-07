@@ -252,12 +252,6 @@ main:focus {
   border-color: var(--color-accent-secondary);
 }
 
-.sign-in:focus-visible,
-vintage-member-menu .sign-out:focus-visible {
-  outline: var(--border-width-thin) solid var(--color-focus-ring);
-  outline-offset: var(--border-width-thin);
-}
-
 /* Signed in: "Sign out" at the foot of the member menu, styled like its links. */
 vintage-member-menu .sign-out {
   border: 0;
@@ -265,4 +259,10 @@ vintage-member-menu .sign-out {
   text-align: start;
   font-family: var(--font-family-sans);
   cursor: pointer;
+}
+
+.sign-in:focus-visible,
+vintage-member-menu .sign-out:focus-visible {
+  outline: var(--border-width-thin) solid var(--color-focus-ring);
+  outline-offset: var(--border-width-thin);
 }

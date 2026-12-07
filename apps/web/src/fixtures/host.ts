@@ -7,6 +7,7 @@ import { createMemoryAgentStore } from '@vintage/agent/testing';
 import { type ApplicationsDeps, applicationsCommands } from '@vintage/applications/commands';
 import { createMemoryApplicationsStore } from '@vintage/applications/testing';
 import { type ArmoryDeps, armoryCommands, fetchArmory } from '@vintage/armory/commands';
+import type { RosterListing } from '@vintage/armory/contract';
 import {
   createMemoryArmoryStore,
   createMemoryCatalogStore,
@@ -16,13 +17,21 @@ import {
   type CoordinatorDeps,
   coordinatorCommands,
   runTick,
+  sendReminderNow,
+  sendTestDms,
+  type TickPorts,
   type TickSource,
 } from '@vintage/coordinator/commands';
-import { createFakeDiscord, createMemoryCoordinatorStore } from '@vintage/coordinator/testing';
+import { WEEK_POST_EVENT_ID } from '@vintage/coordinator/contract';
+import {
+  createFakeDiscord,
+  createMemoryCoordinatorStore,
+  tickStore,
+} from '@vintage/coordinator/testing';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import { createGuildRegistry, systemCaller } from '@vintage/guild-kit';
 import { type IdentityDeps, identityCommands } from '@vintage/identity/commands';
-import type { GuildRank, Member, RoleRankMap } from '@vintage/identity/contract';
+import type { Character, GuildRank, Member, RoleRankMap } from '@vintage/identity/contract';
 import { createMemoryIdentityDeps } from '@vintage/identity/testing';
 import { type LootDeps, lootCommands } from '@vintage/loot/commands';
 import { createMemoryLootStore } from '@vintage/loot/testing';
@@ -36,7 +45,7 @@ import { type ProgressDeps, progressCommands } from '@vintage/progress/commands'
 import type { KillRecorded } from '@vintage/progress/contract';
 import { createMemoryProgressStore } from '@vintage/progress/testing';
 import { type RaidsDeps, raidsCommands } from '@vintage/raids/commands';
-import { DEFAULT_TIMINGS } from '@vintage/raids/contract';
+import { DEFAULT_TIMINGS, onDiscord, professionsByCharacterFrom } from '@vintage/raids/contract';
 import { createMemoryRaidsStore, createRecordingEventSink } from '@vintage/raids/testing';
 import { type SiteDeps, siteCommands } from '@vintage/site/commands';
 import { createMemorySiteStore } from '@vintage/site/testing';
@@ -45,6 +54,7 @@ import { type WishlistDeps, wishlistCommands } from '@vintage/wishlist/commands'
 import { createMemoryWishlistStore, createWishlistReader } from '@vintage/wishlist/testing';
 import { createFixtureAgent } from './agent';
 import { createFixtureArmoryClient } from './armory';
+import { createPersistedBattleNetStore } from './battlenet';
 import { FIXTURE_GUILD_ID, FIXTURE_NOW, ROLE_IDS } from './data';
 
 export type FixtureDeps = IdentityDeps &
@@ -111,11 +121,21 @@ export function createFixtureHost(
   /** The coordinator's read path over the memory stores, as apps/api does over Convex. */
   const tickSource: TickSource = {
     async load(g, now) {
-      const events = await raids.listEvents(g, {
+      const listed = await raids.listEvents(g, {
         from: now,
         to: now + LOOKAHEAD_MS,
         statuses: ['open', 'locked'],
       });
+      // As apps/api's tick source: a recurring event's raid reaches Discord from its leadDays.
+      const timed = await Promise.all(
+        listed.map(async (event) => ({
+          event,
+          timings: event.scheduleId
+            ? ((await raids.getSchedule(g, event.scheduleId))?.timings ?? DEFAULT_TIMINGS)
+            : DEFAULT_TIMINGS,
+        })),
+      );
+      const events = timed.filter((t) => onDiscord(t.event, t.timings, now)).map((t) => t.event);
       const ticks = await Promise.all(
         events.map(async (event) => ({
           event,
@@ -135,7 +155,9 @@ export function createFixtureHost(
         config: await coordinator.getConfig(g),
         events: ticks,
         members,
-        actions: await coordinator.listActions(g, { eventIds: events.map((e) => e.id) }),
+        actions: await coordinator.listActions(g, {
+          eventIds: [...events.map((e) => e.id), WEEK_POST_EVENT_ID],
+        }),
       };
     },
   };
@@ -167,6 +189,33 @@ export function createFixtureHost(
     deps: () => deps,
     member: (g, id) => identity.getMember(g, id),
   });
+  // What a tick and the test DMs act through; `run` is the registry below.
+  const tickPorts: TickPorts = {
+    // As apps/api's tickPorts: a tick reads actions from its state, never lists them.
+    store: tickStore(coordinator),
+    source: tickSource,
+    discord,
+    raids: {
+      materialize: async () => {
+        await run(system, 'schedule-materialize', {});
+      },
+      draft: async (_g, eventId) => {
+        await run(system, 'roster-draft', { eventId });
+      },
+      createForRaidNight: async (g, raidNightId, raid, detail) => {
+        const created = await run(system, 'raid-create', raid);
+        if (!created.success) throw new Error(created.error?.message ?? 'raid-create failed');
+        const { id } = created.data as { id: string };
+        await coordinator.updateRaidNight(g, raidNightId, {
+          outcome: 'created',
+          raidEventId: id,
+          detail,
+        });
+        return { id };
+      },
+    },
+    polls: { get: (g, id) => polls.getPoll(g, id) },
+  };
   const deps: FixtureDeps = {
     armory,
     armoryRoster,
@@ -175,6 +224,56 @@ export function createFixtureHost(
     armoryCatalog: createMemoryCatalogStore(),
     // The dev catalog is seeded through armory-catalog-record (seed.ts); there's no Blizzard here.
     armoryCatalogEffects: { sync: async () => {} },
+    armoryBattleNet: createPersistedBattleNetStore(),
+    // No Blizzard redirect in dev: "Connect Battle.net" records every registered character on
+    // the signed-in member at once, plus two alts nobody has registered (one too new for
+    // talents), and sends the page straight back, like a round trip that always succeeds.
+    armoryBattleNetAuth: {
+      authorizeUrl: async (g, memberId) => {
+        const title = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+        const registered = (await identity.listCharacters(g, { memberId }))
+          .map((c) => {
+            const [name, surname] = c.name.split(' ');
+            return surname
+              ? {
+                  name,
+                  surname,
+                  slug: `${name}-${surname}`.toLowerCase(),
+                  level: 42,
+                  className: title(c.class),
+                  activeSpec: title(c.spec),
+                }
+              : null;
+          })
+          .filter((c): c is NonNullable<typeof c> => c !== null);
+        const taken = new Set((await identity.listCharacters(g)).map((c) => c.name));
+        const alts = [
+          { name: 'Ashfen', surname: 'Il', level: 24, className: 'Warrior', activeSpec: 'Fury' },
+          { name: 'Newfen', surname: 'Il', level: 1, className: 'Rogue', activeSpec: null },
+        ]
+          .filter((a) => !taken.has(`${a.name} ${a.surname}`))
+          .map((a) => ({ ...a, slug: `${a.name}-${a.surname}`.toLowerCase() }));
+        const characters = [...registered, ...alts];
+        // Like the real callback: hold it, and come back with a claim id for the page to claim.
+        const claimId = crypto.randomUUID();
+        await registry.execute(
+          {
+            name: 'armory-battlenet-hold',
+            input: {
+              memberId,
+              claimId,
+              // One fake account per member (one Battle.net account verifies one member).
+              bnetAccountId:
+                50000000 + [...memberId].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 1e7, 7),
+              characters,
+            },
+            caller: system,
+          },
+          deps,
+        );
+        return { ok: true, url: `/characters?bnet=${claimId}` };
+      },
+    },
     armoryCharacters: {
       getCharacter: async (g, id) => {
         const c = await identity.getCharacter(g, id);
@@ -198,6 +297,35 @@ export function createFixtureHost(
           role: c.role,
           alsoRoles: c.alsoRoles,
         })),
+    },
+    // Like apps/api: Battle.net add registers through identity's own character-add.
+    armoryCharacterAdd: {
+      add: async (caller, character) => {
+        const result = (await registry.execute(
+          { name: 'character-add', input: character, caller },
+          deps,
+        )) as CommandResult<Character>;
+        if (result.success && result.data) {
+          const c = result.data;
+          return {
+            ok: true,
+            character: {
+              id: c.id,
+              memberId: c.memberId,
+              name: c.name,
+              class: c.class,
+              role: c.role,
+              alsoRoles: c.alsoRoles,
+            },
+          };
+        }
+        return {
+          ok: false,
+          code: result.error?.code ?? 'CHARACTER_ADD_FAILED',
+          message: result.error?.message ?? 'character-add failed',
+          ...(result.error?.suggestion ? { suggestion: result.error.suggestion } : {}),
+        };
+      },
     },
     armoryMembers: {
       listMembers: async (g) =>
@@ -297,6 +425,16 @@ export function createFixtureHost(
           deps,
         )) as CommandResult<KillRecorded>,
     },
+    // Like apps/api: professions from armory-guild-roster.
+    raidArmory: {
+      professionsByCharacter: async (caller) => {
+        const roster = await registry.execute(
+          { name: 'armory-guild-roster', input: {}, caller },
+          deps,
+        );
+        return professionsByCharacterFrom(roster.success ? (roster.data as RosterListing[]) : []);
+      },
+    },
     progress: createMemoryProgressStore(),
     site: createMemorySiteStore(),
     // Applications in dev: no labeling or Discord post; the quarters' desk reads the store.
@@ -340,37 +478,21 @@ export function createFixtureHost(
     coordinator,
     tickSource,
     scheduler: {
-      // apps/api schedules a Convex action; here the tick runs at once against the fake Discord.
+      // apps/api schedules Convex actions; here they run at once against the fake Discord.
       runTickNow: async (g) => {
-        await runTick(
-          {
-            store: coordinator,
-            source: tickSource,
-            discord,
-            raids: {
-              materialize: async () => {
-                await run(system, 'schedule-materialize', {});
-              },
-              lock: async (_g, eventId) => {
-                await run(system, 'roster-lock', { eventId });
-              },
-              createForRaidNight: async (g, raidNightId, raid, detail) => {
-                const created = await run(system, 'raid-create', raid);
-                if (!created.success)
-                  throw new Error(created.error?.message ?? 'raid-create failed');
-                const { id } = created.data as { id: string };
-                await coordinator.updateRaidNight(g, raidNightId, {
-                  outcome: 'created',
-                  raidEventId: id,
-                  detail,
-                });
-                return { id };
-              },
-            },
-            polls: { get: (g, id) => polls.getPoll(g, id) },
-          },
+        await runTick(tickPorts, g, Date.now());
+      },
+      // On the demo's clock, like the command that asked, so it finds the same next raid.
+      sendTestDms: async (g, memberId) => {
+        await sendTestDms(tickPorts, g, memberId, (options.now ?? (() => FIXTURE_NOW))());
+      },
+      sendReminderNow: async (g, eventId, memberId) => {
+        await sendReminderNow(
+          tickPorts,
           g,
-          Date.now(),
+          eventId,
+          memberId,
+          (options.now ?? (() => FIXTURE_NOW))(),
         );
       },
     },

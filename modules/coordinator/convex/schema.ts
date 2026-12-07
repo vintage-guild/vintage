@@ -28,7 +28,7 @@ export const configFields = {
   opsChannelId: v.union(v.string(), v.null()),
   expectedRanks: v.array(guildRank),
   dmReminders: v.boolean(),
-  /** Optional: rows saved before role pings existed read as [] (ping members). */
+  /** Retired 2026-11-28: reminders ping each person. Kept so rows that set it still load. */
   reminderRoleIds: v.optional(v.array(v.string())),
   /** Optional: rows saved before the DM rank filter existed read as null (DM everyone). */
   dmRanks: v.optional(v.union(v.array(guildRank), v.null())),
@@ -38,6 +38,10 @@ export const configFields = {
   weeklyAssessment: v.optional(v.boolean()),
   /** Optional so rows saved before #65 still load; read as false (officers turn it on). */
   postRaidFeedbackSurvey: v.optional(v.boolean()),
+  /** Optional so rows saved before the tentative check still load; read as false. */
+  tentativeCheck: v.optional(v.boolean()),
+  /** Optional so rows saved before the week post still load; read as false. */
+  weekPost: v.optional(v.boolean()),
   paused: v.boolean(),
   updatedAt: v.number(),
 };

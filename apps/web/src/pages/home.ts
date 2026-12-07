@@ -7,7 +7,8 @@ import {
   volatile,
   when,
 } from '@lushly-dev/fast-element';
-import type { CoordinatorAction } from '@vintage/coordinator/contract';
+import { type CoordinatorAction, TEST_RULE_PREFIX } from '@vintage/coordinator/contract';
+import { featureOn } from '@vintage/features';
 import type { Character } from '@vintage/identity/contract';
 import {
   LAUNCH_BOSS_COUNT,
@@ -20,19 +21,18 @@ import {
   type Absence,
   accessOf,
   type CompRole,
-  KIND_LABELS,
-  kindOf,
+  hasRoleTargets,
   type RaidEvent,
   resolveAbsenceCoverage,
   rolesNeeded,
+  SCHEDULE_AHEAD_DAYS,
   type Schedule,
   type Signup,
   type SignupGuess,
   type SignupStatus,
+  targetsOf,
 } from '@vintage/raids/contract';
 import {
-  type AboutSection,
-  type ClassNeed,
   type GuildProfile,
   type Recruiting,
   STARTER_PROFILE,
@@ -44,28 +44,21 @@ import {
   getCommandClient,
   type LedgerKill,
   type LedgerRaid,
-  type RosterMember,
   ruleWords,
   type SignupCounts,
-  titleCase,
   type Unsubscribe,
   watchCommand,
 } from '@vintage/ui-kit';
 import { characterLabel } from '../characters';
-import { classIcon } from '../class-icons';
 import { ART } from '../content/art';
-import {
-  daysUntil,
-  formatMonthDay,
-  formatTime,
-  formatWeekday,
-  LAUNCH_AT,
-  preferredTimeZone,
-  RAIDS_OPEN_AT as RAIDS_OPEN_ISO,
-} from '../dates';
+import { countdown, formatMonthDay, formatTime, formatWeekday, preferredTimeZone } from '../dates';
 import { paragraphs, readGuildProfile } from '../guild-profile';
 import { type PollCardModel, type PollGet, pollCardModel } from '../polls';
-import { raidHref } from '../raids';
+
+/** Polls are off for now (@vintage/features): no poll card, and no `poll-list` read. */
+const POLLS_ON = featureOn('polls');
+
+import { playersLabel, raidHref, signupCounts } from '../raids';
 import { describeNights, describeTimings, lockLabel } from '../schedules';
 import { currentSession } from '../session';
 import {
@@ -76,23 +69,26 @@ import {
   watchSections,
 } from '../site-context';
 import { canSignUp, currentView, type HomeSection, sectionsFor, type View } from '../view';
+import { buttonStyles } from './button-styles';
 import { pageStyles } from './page-styles';
 
-/** How far ahead the calendar looks. */
-const CALENDAR_DAYS = 60;
+/** How far ahead home reads: a one-off is posted as soon as it's made, however far out. */
+const CALENDAR_DAYS = SCHEDULE_AHEAD_DAYS + 1;
 const DAY_MS = 86_400_000;
-
-/** One row of `member-list`. */
-type MemberRow = RosterMember;
 
 /** One row of `raid-list`. */
 interface RaidRow {
   event: RaidEvent;
   counts: Record<SignupStatus, number>;
   myStatus: SignupStatus | null;
-  /** When signups lock (absent from a server older than the field). */
+  /** When the roster is due (absent from a server older than the field). */
   locksAt?: number;
+  /** Whether Vintage has posted its signup on Discord (absent from a server older than the field). */
+  posted?: boolean;
 }
+
+/** The raids Vintage has posted on Discord: the home page lists what the bot lists. */
+const postedOnly = (rows: RaidRow[]) => rows.filter((r) => r.posted !== false);
 
 /** A `signup-list` row: the signup and, while queued, its place in line. */
 type SignupRow = Signup & { queuePosition?: number | null };
@@ -100,18 +96,12 @@ type SignupRow = Signup & { queuePosition?: number | null };
 const weekday = (ms: number) => formatWeekday(ms);
 const monthDay = (ms: number) => formatMonthDay(ms);
 const timeOf = (ms: number) => formatTime(ms);
-/** "40 players" for a raid; other kinds say what they are: "5 players · Dungeon" (#151). */
-const players = (e: RaidEvent) => {
-  const size = e.size === null ? 'Open' : `${e.size} players`;
-  return kindOf(e) === 'raid' ? size : `${size} · ${KIND_LABELS[kindOf(e)]}`;
-};
 
-/** "Warrior, Priest, or Shaman": the classes the band marks high, for the members' one-liner. */
-function highNeeds(band: Recruiting): string {
-  const names = band.needs.filter((n) => n.need === 'high').map((n) => titleCase(n.wowClass));
-  return names.length <= 1
-    ? (names[0] ?? 'raider')
-    : `${names.slice(0, -1).join(', ')}, or ${names.at(-1)}`;
+/** One raid in the visitor hero: bosses down of its total. */
+interface RaidFigure {
+  name: string;
+  down: number;
+  total: number;
 }
 
 /** What a member's answer for the next raid reads as in the hero's figure. */
@@ -147,7 +137,7 @@ const template = html<Page>`
     data-section-eyebrow=""
     data-section-title=""
     data-section-action="${(x) => (x.view === 'visitor' ? 'Apply to raid' : 'Sign up')}"
-    data-section-href="${(x) => (x.view === 'visitor' ? '/#recruiting' : '/#raids')}"
+    data-section-href="${(x) => (x.view === 'visitor' ? '/recruitment' : '/#raids')}"
   >
     ${when(
       (x) => x.view === 'visitor',
@@ -169,24 +159,18 @@ const template = html<Page>`
     )}
     <p slot="standfirst" ?data-pending="${(x) => !x.guild}">${(x) => x.profile.intro}</p>
     <div slot="actions">
-      <a class="btn primary" href="/#recruiting" data-section-link="recruiting">Apply to raid</a>
-      <a class="btn" href="${(x) => x.discordHref}" data-section-link="${(x) => (x.profile.discordInvite ? '' : 'recruiting')}" rel="noopener">Join the Discord</a>
+      <a class="btn primary" href="/recruitment">Apply to raid</a>
+      <a class="btn" href="${(x) => x.discordHref}" rel="noopener">Join the Discord</a>
     </div>
     ${when(
       (x) => x.view === 'visitor',
       html<Page>`
         <div slot="figures">
-          <vintage-figure value="${(x) => x.daysToLaunch}" unit="days" caption="to launch · Wed Nov 4"></vintage-figure>
-          <vintage-figure value="${(x) => x.daysToRaids}" unit="days" caption="to raids · Wed Dec 9"></vintage-figure>
-          <vintage-figure value="${(x) => x.bossesDown}" unit="/ ${(x) => x.bossTotal}" caption="bosses down"></vintage-figure>
-          ${when(
-            (x) => x.memberCount !== null,
-            html<Page>`<vintage-figure value="${(x) => x.memberCountText}" caption="${(x) => x.memberCaption}" tone="good"></vintage-figure>`,
+          ${repeat(
+            (x) => x.raidFigures,
+            html<RaidFigure>`<vintage-figure value="${(r) => r.down}" unit="/ ${(r) => r.total}" caption="${(r) => r.name}"></vintage-figure>`,
           )}
-          ${when(
-            (x) => x.memberCount === null,
-            html<Page>`<vintage-figure value="${(x) => x.highNeedCount}" unit="roles" caption="we need most · recruiting" tone="good"></vintage-figure>`,
-          )}
+          <vintage-figure value="${(x) => x.highNeedCount}" unit="roles" caption="we need most · recruiting" tone="good" href="/recruitment"></vintage-figure>
         </div>
       `,
     )}
@@ -197,117 +181,121 @@ const template = html<Page>`
           <vintage-figure value="${(x) => x.nextDays.value}" unit="${(x) => x.nextDays.unit}" caption="${(x) => x.nextDaysCaption}"></vintage-figure>
           <vintage-figure value="${(x) => x.nextGoing}" unit="going" caption="${(x) => x.myAnswer.caption}" tone="${(x) => x.myAnswer.tone}"></vintage-figure>
           <vintage-figure value="${(x) => x.bossesDown}" unit="/ ${(x) => x.bossTotal}" caption="bosses down"></vintage-figure>
-          ${when(
-            (x) => x.memberCount !== null,
-            html<Page>`<vintage-figure value="${(x) => x.memberCountText}" caption="on the rolls"></vintage-figure>`,
-          )}
-          ${when(
-            (x) => x.memberCount === null,
-            html<Page>`<vintage-figure value="${(x) => x.highNeedCount}" unit="roles" caption="we need most · know anyone?"></vintage-figure>`,
-          )}
+          <vintage-figure value="${(x) => x.highNeedCount}" unit="roles" caption="we need most · know anyone?" href="/recruitment"></vintage-figure>
         </div>
       `,
     )}
-  </vintage-hero>
-
-  ${when(
-    (x) => x.shows('raids'),
-    html<Page>`
-      <section
-        class="sec"
-        id="raids"
-        data-section
-        data-section-eyebrow="Raids"
-        data-section-title="${(x) => x.raidsTitle}"
-        data-section-action="Sign up"
-        aria-labelledby="h-raids"
-      >
-        <div class="wrap">
-          <header>
-            <div class="lead"><span class="eyebrow">Raids</span><h2 id="h-raids">${(x) => x.raidsTitle}</h2></div>
-            <span class="mono">${(x) => x.raidsNote}</span>
-          </header>
-          <div class="two">
-            ${when(
-              (x) => x.next,
-              html<Page>`
-                <vintage-signup-card
-                  event-id="${(x) => x.next?.event.id}"
-                  event-title="${(x) => x.next?.event.name}"
-                  starts-at="${(x) => x.next?.event.startsAt}"
-                  lock-label="${(x) => x.lockLabel}"
-                  queue-position="${(x) => x.mySignup?.queuePosition ?? null}"
-                  status="${(x) => x.next?.myStatus ?? 'none'}"
-                  late-minutes="${(x) => x.mySignup?.lateMinutes ?? null}"
-                  note="${(x) => x.mySignup?.note ?? ''}"
-                  roster-state="${(x) => x.mySignup?.roster ?? ''}"
-                  ?flex-standby-only="${(x) => x.flexStandbyOnly}"
-                  ?roster-approved="${(x) => x.next?.event.rosterApprovedAt != null}"
-                  absence-coverage="${(x) => x.absenceCoverage}"
-                  absence-reason="${(x) => x.absenceReason}"
-                  weekly-late-minutes="${(x) => x.weeklyLateMinutes}"
-                  character-id="${(x) => (x.signUpAllowed ? (x.guess?.characterId ?? x.main?.id ?? '') : '')}"
-                  character-label="${(x) => x.mainLabel}"
-                  spec="${(x) => x.guess?.spec ?? ''}"
-                  reason="${(x) => x.guess?.reason ?? ''}"
-                  play-role="${(x) => (x.mySignup?.rolePicked ? x.mySignup.role : '')}"
-                  :alsoRoles="${(x) => x.mySignup?.alsoRoles ?? []}"
-                  :characters="${(x) => (x.signUpAllowed ? x.characters : [])}"
-                  :needed="${(x) => x.nextNeeded}"
-                  time-zone="${() => preferredTimeZone() ?? ''}"
-                  :counts="${(x) => x.nextCounts}"
-                  @signup-changed="${(x) => x.onSignupChanged()}"
-                >
-                  <p class="note">${(x) => (x.next ? [x.next.event.instance, players(x.next.event)].filter(Boolean).join(' · ') : '')}</p>
-                  <p class="note"><a href="${(x) => raidHref(x.next?.event.id ?? '')}">See who’s coming</a></p>
-                  ${when(
-                    (x) => x.next?.event.notes,
-                    html<Page>`<div class="raid-notes" aria-label="Raid notes">${repeat((x) => paragraphs(x.next?.event.notes ?? ''), html<string>`<p>${(p) => p}</p>`)}</div>`,
-                  )}
-                  ${when(
-                    (x) => !x.signUpAllowed,
-                    html`<p class="note">Signups open to recruits and up. Ask an officer about raiding with us.</p>`,
-                  )}
-                </vintage-signup-card>
-              `,
-            )}
-            ${when(
-              (x) => !x.next,
-              html<Page>`<div class="card empty" aria-busy="${(x) => !x.raidsLoaded}"><span class="eyebrow">Next up</span><p>${(x) => x.nextEmptyText}</p></div>`,
-            )}
-            <div class="card">
-              <span class="eyebrow">Coming up</span>
-              <div class="events">
-                ${repeat(
-                  (x) => x.later,
-                  html<RaidRow>`
-                    <div class="ev">
-                      <time datetime="${(r) => new Date(r.event.startsAt).toISOString()}">
-                        ${(r) => weekday(r.event.startsAt)}<b>${(r) => monthDay(r.event.startsAt)}</b>
-                      </time>
-                      <div class="t">
-                        <b><a href="${(r) => raidHref(r.event.id)}">${(r) => r.event.name}</a></b>
-                        <span>${(r) => timeOf(r.event.startsAt)} · ${(r) => players(r.event)}</span>
+    <!-- Raids is for members only, and sits on the hero's art with the greeting (TJ). -->
+    ${when(
+      (x) => x.shows('raids'),
+      html<Page>`
+        <section
+          slot="after"
+          class="sec"
+          id="raids"
+          data-section
+          data-section-eyebrow="Raids"
+          data-section-title="${(x) => x.raidsTitle}"
+          data-section-action="Sign up"
+          aria-labelledby="h-raids"
+        >
+          <div class="wrap">
+            <header>
+              <div class="lead"><span class="eyebrow">Raids</span><h2 id="h-raids">${(x) => x.raidsTitle}</h2></div>
+              <span class="mono">${(x) => x.raidsNote}</span>
+            </header>
+            <div class="two">
+              ${when(
+                (x) => x.next,
+                html<Page>`
+                  <vintage-signup-card
+                    class="${(x) => (x.nextRosterOk ? 'posted' : '')}"
+                    event-id="${(x) => x.next?.event.id}"
+                    event-title="${(x) => x.next?.event.name}"
+                    starts-at="${(x) => x.next?.event.startsAt}"
+                    lock-label="${(x) => x.lockLabel}"
+                    queue-position="${(x) => x.mySignup?.queuePosition ?? null}"
+                    status="${(x) => x.next?.myStatus ?? 'none'}"
+                    late-minutes="${(x) => x.mySignup?.lateMinutes ?? null}"
+                    note="${(x) => x.mySignup?.note ?? ''}"
+                    roster-state="${(x) => x.mySignup?.roster ?? ''}"
+                    ?roster-approved="${(x) => x.next?.event.rosterApprovedAt != null}"
+                    absence-coverage="${(x) => x.absenceCoverage}"
+                    absence-reason="${(x) => x.absenceReason}"
+                    weekly-late-minutes="${(x) => x.weeklyLateMinutes}"
+                    character-id="${(x) => (x.signUpAllowed ? (x.guess?.characterId ?? x.main?.id ?? '') : '')}"
+                    character-label="${(x) => x.mainLabel}"
+                    spec="${(x) => x.guess?.spec ?? ''}"
+                    reason="${(x) => x.guess?.reason ?? ''}"
+                    play-role="${(x) => (x.mySignup?.rolePicked ? x.mySignup.role : '')}"
+                    :alsoRoles="${(x) => x.mySignup?.alsoRoles ?? []}"
+                    :characters="${(x) => (x.signUpAllowed ? x.characters : [])}"
+                    :needed="${(x) => x.nextNeeded}"
+                    time-zone="${() => preferredTimeZone() ?? ''}"
+                    :counts="${(x) => x.nextCounts}"
+                    @signup-changed="${(x) => x.onSignupChanged()}"
+                  >
+                    <p class="note">${(x) => (x.next ? [x.next.event.instance, playersLabel(x.next.event)].filter(Boolean).join(' · ') : '')} · <a href="${(x) => raidHref(x.next?.event.id ?? '')}">Raid page</a></p>
+                    ${when(
+                      (x) => x.next?.event.notes,
+                      html<Page>`<blockquote class="raid-notes" aria-label="Raid notes">${repeat((x) => paragraphs(x.next?.event.notes ?? ''), html<string>`<p>${(p) => p}</p>`)}</blockquote>`,
+                    )}
+                    ${when(
+                      (x) => x.nextRosterOk,
+                      html<Page>`
+                        <vintage-raid-post
+                          slot="roster"
+                          me="${(x) => x.meId}"
+                          :signups="${(x) => x.nextRows}"
+                          :targets="${(x) => x.nextTargets}"
+                        ></vintage-raid-post>
+                      `,
+                    )}
+                    ${when(
+                      (x) => !x.signUpAllowed,
+                      html`<p class="note">Signups open to recruits and up. Ask an officer about raiding with us.</p>`,
+                    )}
+                  </vintage-signup-card>
+                `,
+              )}
+              ${when(
+                (x) => !x.next,
+                html<Page>`<div class="card empty" aria-busy="${(x) => !x.raidsLoaded}"><span class="eyebrow">Next up</span><p>${(x) => x.nextEmptyText}</p></div>`,
+              )}
+              <div class="card">
+                <span class="eyebrow">Coming up</span>
+                <div class="events">
+                  ${repeat(
+                    (x) => x.later,
+                    html<RaidRow>`
+                      <div class="ev">
+                        <time datetime="${(r) => new Date(r.event.startsAt).toISOString()}">
+                          ${(r) => weekday(r.event.startsAt)}<b>${(r) => monthDay(r.event.startsAt)}</b>
+                        </time>
+                        <div class="t">
+                          <b><a href="${(r) => raidHref(r.event.id)}">${(r) => r.event.name}</a></b>
+                          <span>${(r) => timeOf(r.event.startsAt)} · ${(r) => playersLabel(r.event)}</span>
+                        </div>
+                        <span class="s ${(r) => (r.myStatus ? 'mine' : '')}">${(r) => summarize(r)}</span>
                       </div>
-                      <span class="s ${(r) => (r.myStatus ? 'mine' : '')}">${(r) => summarize(r)}</span>
-                    </div>
-                  `,
-                )}
-                ${when(
-                  (x) => x.later.length === 0,
-                  html<Page>`<p class="muted">${(x) => (!x.raidsLoaded ? 'Loading…' : x.raidsFailed ? 'The calendar is for members.' : 'No other raids in the next two months.')}</p>`,
-                )}
+                    `,
+                  )}
+                  ${when(
+                    (x) => x.later.length === 0,
+                    html<Page>`<p class="muted">${(x) => (!x.raidsLoaded ? 'Loading…' : x.raidsFailed ? 'The calendar is for members.' : 'No other raids posted yet.')}</p>`,
+                  )}
+                </div>
+                <p class="how" ?data-pending="${(x) => !x.schedulesLoaded}">
+                  ${(x) => x.nightsText} ${(x) => x.timingsText} Times are shown in
+                  ${(x) => x.timeZoneLabel}.
+                </p>
               </div>
-              <p class="how" ?data-pending="${(x) => !x.schedulesLoaded}">
-                ${(x) => x.nightsText} ${(x) => x.timingsText} Times are shown in
-                ${(x) => x.timeZoneLabel}.
-              </p>
             </div>
           </div>
-        </div>
-      </section>
-    `,
-  )}
+        </section>
+      `,
+    )}
+  </vintage-hero>
 
   ${when(
     (x) => x.shows('progress'),
@@ -316,32 +304,12 @@ const template = html<Page>`
         class="sec"
         id="progress"
         data-section
-        data-section-eyebrow="Progress"
-        data-section-title="Three raids, twenty-two bosses"
+        data-section-eyebrow=""
+        data-section-title="Raid progress"
         data-section-action="See the ledger"
-        aria-labelledby="h-progress"
+        aria-label="Raid progress"
       >
         <div class="wrap">
-          <header>
-            <div class="lead"><span class="eyebrow">Progress</span><h2 id="h-progress">Three raids, twenty-two bosses</h2></div>
-            <span class="mono">${(x) => x.progressNote}</span>
-          </header>
-          ${when(
-            (x) => !x.ledgerOpen,
-            html<Page>`
-              <div class="callout">
-                <div>
-                  <span class="eyebrow">Opens Wednesday, December 9</span>
-                  <p class="big">${(x) => x.daysToRaids} days until the first pull.</p>
-                </div>
-                <p class="muted">
-                  Barrow Deeps for ten, Hyjal Summit for twenty, Onyxia for forty. Each slot below
-                  is a boss; first kills get dated here. Onyxia needs the Drakefire Amulet chain per
-                  character and fire resistance, so the attunement runs start in November.
-                </p>
-              </div>
-            `,
-          )}
           <vintage-boss-ledger
             :raids="${(x) => x.ledgerRaids}"
             :latest="${(x) => x.latestKill}"
@@ -349,133 +317,6 @@ const template = html<Page>`
             ?open="${(x) => x.ledgerOpen}"
             opens-on="${RAIDS_OPEN_ON}"
           ></vintage-boss-ledger>
-        </div>
-      </section>
-    `,
-  )}
-
-  ${when(
-    (x) => x.shows('about'),
-    html<Page>`
-      <section
-        class="sec about"
-        id="about"
-        data-section
-        data-section-eyebrow="About"
-        data-section-title="About the guild"
-        data-section-action="More about us"
-        data-section-href="/about"
-        aria-labelledby="h-about"
-      >
-        <div class="wrap" ?data-pending="${(x) => !x.guild}">
-          <header>
-            <div class="lead"><span class="eyebrow">About</span><h2 id="h-about">About the guild</h2></div>
-          </header>
-          <p class="about-lead">${(x) => x.profile.aboutLead}</p>
-          <div class="about-grid">
-            ${repeat(
-              (x) => x.profile.aboutSections,
-              html<AboutSection>`
-                <article class="card">
-                  <h3>${(s) => s.heading}</h3>
-                  ${repeat((s) => paragraphs(s.body), html<string>`<p>${(p) => p}</p>`)}
-                </article>
-              `,
-            )}
-          </div>
-          <p class="actions"><a class="btn" href="/about">More about the guild</a></p>
-        </div>
-      </section>
-    `,
-  )}
-
-  ${when(
-    (x) => x.view === 'visitor',
-    html<Page>`
-      <section
-        class="sec cream"
-        id="recruiting"
-        data-section
-        data-section-eyebrow="Recruiting"
-        data-section-title="Open roles"
-        data-section-action="Apply to raid"
-        aria-labelledby="h-recruiting"
-      >
-        <img class="arms" src="${ART.recruiting}" alt="" loading="lazy" decoding="async" />
-        <div class="wrap" ?data-pending="${(x) => !x.recruiting}">
-          <div class="two recruit">
-            <div class="lead">
-              <span class="eyebrow">${(x) => x.recruitingEyebrow}</span>
-              <h2 id="h-recruiting">${(x) => x.band.headline}</h2>
-              <p class="pitch">${(x) => x.band.pitch}</p>
-              <p class="actions">
-                ${when(
-                  (x) => x.profile.discordInvite,
-                  html<Page>`<a class="btn primary" href="${(x) => x.profile.discordInvite ?? ''}" rel="noopener">Join the Discord</a>`,
-                )}
-                <a class="btn ${(x) => (x.profile.discordInvite ? '' : 'primary')}" href="/apply">Apply to raid</a>
-                <a class="btn" href="/about">How we raid</a>
-                <a class="btn" href="/#roster" data-section-link="roster">Who’s in</a>
-              </p>
-              ${when(
-                (x) => !x.profile.discordInvite,
-                html`<p class="muted small">Discord invites come from an officer for now; the public link lands here once the GM sets it.</p>`,
-              )}
-            </div>
-            <table class="needs">
-              <thead><tr><th>Class</th><th>Specs</th><th class="end">Need</th></tr></thead>
-              <tbody>
-                ${repeat(
-                  (x) => x.band.needs,
-                  html<ClassNeed>`
-                    <tr>
-                      <td class="cls">
-                        <img
-                          src="${(n) => classIcon(n.wowClass)}"
-                          alt=""
-                          width="28"
-                          height="28"
-                          loading="lazy"
-                          decoding="async"
-                          referrerpolicy="no-referrer"
-                        />
-                        <span>${(n) => titleCase(n.wowClass)}</span>
-                      </td>
-                      <td class="muted">${(n) => n.specs}</td>
-                      <td class="end"><span class="need ${(n) => n.need}">${(n) => n.need}</span></td>
-                    </tr>
-                  `,
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-    `,
-  )}
-
-  ${when(
-    (x) => x.shows('roster'),
-    html<Page>`
-      <section
-        class="sec"
-        id="roster"
-        data-section
-        data-section-eyebrow="Roster"
-        data-section-title="On the rolls"
-        data-section-action="Find me"
-        aria-labelledby="h-roster"
-      >
-        <div class="wrap">
-          <header>
-            <div class="lead"><span class="eyebrow">Roster</span><h2 id="h-roster">On the rolls</h2></div>
-            <span class="mono">${(x) => x.rosterNote}</span>
-          </header>
-          ${when(
-            (x) => !x.membersFailed,
-            html<Page>`<vintage-roster-wall :members="${(x) => x.members}" me="${(x) => x.meId}"></vintage-roster-wall>`,
-          )}
-          ${when((x) => x.membersFailed, html<Page>`<p class="muted">${(x) => x.rosterRefused}</p>`)}
         </div>
       </section>
     `,
@@ -502,7 +343,7 @@ const template = html<Page>`
             </div>
             <span class="mono">bot activity · raid notices</span>
           </header>
-          <div class="two">
+          <div class="${() => (POLLS_ON ? 'two' : 'two solo')}">
             <div class="card">
               <span class="eyebrow">What Vintage did · newest first</span>
               <div class="feed">
@@ -526,7 +367,7 @@ const template = html<Page>`
               )}
             </div>
             ${when(
-              (x) => x.poll,
+              (x) => POLLS_ON && x.poll,
               html<Page>`
                 <div class="poll">
                   <vintage-poll-card
@@ -555,31 +396,10 @@ const template = html<Page>`
               `,
             )}
             ${when(
-              (x) => !x.poll,
+              (x) => POLLS_ON && !x.poll,
               html<Page>`<div class="card"><span class="eyebrow">The question</span><p class="muted">${(x) => (x.pollFailed ? 'Polls are for members. Sign in with Discord to see the open question and vote.' : 'No open poll. Raid leaders open one with /vintage poll create in Discord.')}</p>${when((x) => !x.pollFailed, html`<p class="muted small"><a href="/polls">Closed polls and results</a></p>`)}</div>`,
             )}
           </div>
-        </div>
-      </section>
-    `,
-  )}
-  ${when(
-    (x) => x.view !== 'visitor',
-    html<Page>`
-      <section
-        class="sec cream slim"
-        id="recruiting"
-        data-section
-        data-section-eyebrow="Recruiting"
-        data-section-title="Open roles"
-        aria-labelledby="h-recruiting"
-      >
-        <div class="wrap" ?data-pending="${(x) => !x.recruiting}">
-          <div class="lead">
-            <span class="eyebrow">${(x) => x.recruitingEyebrow}</span>
-            <h2 id="h-recruiting">${(x) => x.band.headline}</h2>
-          </div>
-          <p class="ask">Know a <b>${(x) => highNeeds(x.band)}</b> who wants a home for Forever? Send them this site: signed out, the front page has the open roles and how to join.</p>
         </div>
       </section>
     `,
@@ -641,6 +461,7 @@ function summarize(row: RaidRow): string {
 
 const styles = css`
   ${pageStyles}
+  ${buttonStyles}
 
   :host {
     padding: 0;
@@ -673,39 +494,6 @@ const styles = css`
     background: color-mix(in srgb, var(--color-surface-canvas) 55%, transparent);
   }
 
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-xs);
-    padding: 0.7rem 1.1rem;
-    border-radius: 0.2rem;
-    border: var(--border-width-thin) solid var(--color-border-strong);
-    background: color-mix(in srgb, var(--color-surface-canvas) 55%, transparent);
-    color: var(--color-text-primary);
-    font-weight: var(--font-weight-bold);
-    font-size: var(--font-size-sm);
-    text-decoration: none;
-    box-shadow: var(--shadow-edge);
-  }
-
-  /* Crisp, not glowing: a solid darker rim, a one-pixel highlight inside the top, and a
-     one-pixel drop. No blur anywhere, so the edge stays sharp. */
-  .btn.primary {
-    border-color: color-mix(in srgb, var(--button-primary-bg) 55%, black);
-    background: var(--button-primary-bg);
-    color: var(--button-primary-text);
-    box-shadow: var(--shadow-button);
-  }
-
-  .btn:hover {
-    border-color: var(--color-text-secondary);
-  }
-
-  .btn.primary:hover {
-    background: var(--color-verdigris-400);
-    border-color: color-mix(in srgb, var(--color-verdigris-400) 55%, black);
-  }
-
   [slot='actions'] {
     display: flex;
     flex-wrap: wrap;
@@ -714,11 +502,17 @@ const styles = css`
 
   /* sections: one rhythm, a rule between them, no bands of empty space */
   /* Block, not the shared page styles' grid: in a grid the centered .wrap shrinks to its
-     content, so a short section (a one-member roster) would sit narrow and centered. */
+     content, so a short section would sit narrow and centered. */
   .sec {
     display: block;
     padding-block: var(--space-xl) var(--space-2xl);
     border-block-start: var(--border-width-thin) solid var(--color-border-default);
+  }
+
+  /* Raids, on the hero's art for members: no rule between it and the greeting. */
+  .sec[slot='after'] {
+    border-block-start: 0;
+    padding-block-start: var(--space-lg);
   }
 
   .small {
@@ -731,28 +525,6 @@ const styles = css`
     border-block-start: var(--border-width-thin) solid var(--color-border-default);
     font-size: var(--font-size-sm);
     color: var(--color-text-secondary);
-  }
-
-  .callout {
-    display: grid;
-    grid-template-columns: minmax(14rem, 1fr) 2fr;
-    gap: var(--space-md);
-    align-items: center;
-    padding: var(--space-md);
-    border-radius: 0.4rem;
-    border: var(--border-width-thin) solid var(--color-border-default);
-    border-inline-start: var(--border-width-thick) solid var(--color-accent-primary);
-    background: var(--color-surface-raised);
-    box-shadow: var(--shadow-raised);
-  }
-
-  .callout .big {
-    margin: 0;
-    font-family: var(--font-family-display);
-    font-weight: var(--font-weight-heavy);
-    font-size: var(--font-size-xl);
-    line-height: 1.1;
-    letter-spacing: var(--font-tracking-tight);
   }
 
   .wrap {
@@ -806,6 +578,11 @@ const styles = css`
     align-items: stretch;
   }
 
+  /* Polls off: the log has the row to itself. */
+  .two.solo {
+    grid-template-columns: 1fr;
+  }
+
   .two > .card {
     grid-template-rows: auto 1fr auto;
   }
@@ -829,10 +606,19 @@ const styles = css`
     color: var(--color-text-secondary);
   }
 
-  /* An officer's notes for the raid (what to bring, when to be on): their line breaks kept. */
+  /* An officer's notes for the raid (what to bring, when to be on): their line breaks kept,
+     set off as a quote the way the Discord post shows them. */
   .raid-notes {
     display: grid;
     gap: var(--space-xs);
+    margin: 0;
+    padding-inline-start: var(--space-sm);
+    border-inline-start: var(--border-width-thick) solid var(--color-border-strong);
+  }
+
+  /* With the signups laid out like the Discord post, its status line replaces the card's counts. */
+  vintage-signup-card.posted::part(counts) {
+    display: none;
   }
 
   .raid-notes p {
@@ -913,211 +699,10 @@ const styles = css`
     max-inline-size: none;
   }
 
-  /* Members get recruiting as one line at the foot of the page: the ask, not the pitch. */
-  .sec.cream.slim {
-    padding-block: var(--space-lg);
-  }
-
-  .sec.cream.slim .wrap {
-    display: grid;
-    grid-template-columns: 1.3fr 1fr;
-    gap: var(--space-sm) var(--space-xl);
-    align-items: end;
-  }
-
-  .sec.cream.slim h2 {
-    font-size: clamp(1.4rem, 2.4vw, 2rem);
-    line-height: 1.1;
-  }
-
-  .sec.cream.slim .ask {
-    margin: 0;
-    max-inline-size: 46ch;
-    color: var(--color-leather-700);
-  }
-
-  .sec.cream.slim .ask b {
-    color: var(--color-text-inverse);
-  }
-
-  /* Until recruiting-get or guild-profile-get answers, the text keeps its place but shows nothing. */
-  .wrap[data-pending],
+  /* Until guild-profile-get answers, the text keeps its place but shows nothing. */
   [slot='standfirst'][data-pending],
   .how[data-pending] {
     visibility: hidden;
-  }
-
-  /* the cream band: recruiting, on the inverse surface tokens */
-  .sec.cream {
-    position: relative;
-    overflow: hidden;
-    background: var(--color-surface-inverse);
-    color: var(--color-text-inverse);
-    border-block-start: 0;
-    box-shadow:
-      inset 0 12px 30px rgb(0 0 0 / 8%),
-      inset 0 -12px 30px rgb(0 0 0 / 6%);
-  }
-
-  .sec.cream h2 {
-    color: var(--color-text-inverse);
-    font-size: clamp(2rem, 4vw, 3.4rem);
-    line-height: 1.02;
-  }
-
-  .sec.cream .eyebrow,
-  .sec.cream .muted,
-  .sec.cream .pitch {
-    color: var(--color-leather-700);
-  }
-
-  .sec.cream .lead .eyebrow {
-    color: var(--color-rose-700);
-  }
-
-  .two.recruit {
-    grid-template-columns: 1fr 1.1fr;
-    align-items: start;
-  }
-
-  /* The shield and staff stand at the band's right edge: in the margin on wide screens, behind
-     the needs table on narrower ones. Multiply keeps the ink in the paper. */
-  .sec.cream .wrap {
-    position: relative;
-    z-index: 1;
-  }
-
-  .arms {
-    position: absolute;
-    inset-block-end: 0;
-    inset-inline-end: max(0px, calc((100% - 80rem) / 2 - 9rem));
-    block-size: 94%;
-    inline-size: auto;
-    opacity: 0.26;
-    mix-blend-mode: multiply;
-    pointer-events: none;
-    user-select: none;
-  }
-
-  .two.recruit .lead {
-    display: grid;
-    gap: var(--space-sm);
-  }
-
-  .pitch {
-    margin: 0;
-    max-inline-size: 52ch;
-  }
-
-  .about-lead {
-    margin: 0;
-    max-inline-size: 60ch;
-    font-size: var(--font-size-lg);
-    text-wrap: pretty;
-  }
-
-  .about-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-    gap: var(--space-md);
-  }
-
-  .about-grid h3 {
-    margin: 0;
-    font-size: var(--font-size-md);
-  }
-
-  .about-grid p {
-    margin: 0;
-    max-inline-size: 60ch;
-    text-wrap: pretty;
-  }
-
-  .sec.cream .btn.primary {
-    background: var(--color-verdigris-700);
-    border-color: color-mix(in srgb, var(--color-verdigris-700) 60%, black);
-    color: var(--color-parchment-50);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 22%),
-      0 1px 0 rgb(0 0 0 / 25%);
-  }
-
-  .needs {
-    inline-size: 100%;
-    border-collapse: collapse;
-    font-size: var(--font-size-sm);
-  }
-
-  .needs th,
-  .needs td {
-    text-align: start;
-    padding-block: 0.6rem;
-    border-block-end: var(--border-width-thin) solid var(--color-border-inverse);
-    vertical-align: top;
-  }
-
-  .needs th {
-    font-family: var(--font-family-mono);
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-medium);
-    letter-spacing: var(--font-tracking-wider);
-    text-transform: uppercase;
-    color: var(--color-leather-700);
-  }
-
-  /* Blizzard's class icon (Wowhead's CDN, as the bot uses), framed like an in-game icon. */
-  .needs .cls {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    font-weight: var(--font-weight-bold);
-  }
-
-  .needs .cls img {
-    flex: none;
-    inline-size: 1.75rem;
-    block-size: 1.75rem;
-    border-radius: 0.3rem;
-    border: var(--border-width-thin) solid color-mix(in srgb, var(--color-leather-900) 55%, transparent);
-    box-shadow: 0 1px 2px var(--color-shadow-soft);
-  }
-
-  .needs td {
-    vertical-align: middle;
-  }
-
-  .needs .end {
-    text-align: end;
-    white-space: nowrap;
-  }
-
-  .needs .cls {
-    font-weight: var(--font-weight-bold);
-  }
-
-  .need {
-    display: inline-block;
-    padding: 0.2rem 0.55rem;
-    border-radius: 0.2rem;
-    font-family: var(--font-family-mono);
-    font-size: var(--font-size-xs);
-    letter-spacing: var(--font-tracking-wider);
-    text-transform: uppercase;
-  }
-
-  .need.high {
-    background: var(--color-verdigris-700);
-    color: var(--color-parchment-50);
-  }
-
-  .need.medium {
-    background: var(--color-parchment-200);
-    color: var(--color-text-inverse);
-  }
-
-  .need.closed {
-    border: var(--border-width-thin) solid var(--color-border-inverse);
-    color: var(--color-leather-700);
   }
 
   /* the coordinator feed, with the raven as its byline */
@@ -1182,19 +767,8 @@ const styles = css`
   }
 
   @media (max-width: 62rem) {
-    .two,
-    .two.recruit,
-    .callout,
-    .sec.cream.slim .wrap {
+    .two {
       grid-template-columns: 1fr;
-    }
-
-    /* Stacked, the lead comes first; the arms drop behind the table, fainter. */
-    .arms {
-      inset-block: auto 0;
-      inset-inline-end: -2rem;
-      block-size: 48%;
-      opacity: 0.16;
     }
 
     .mascot {
@@ -1215,14 +789,13 @@ const styles = css`
 `;
 
 /**
- * The home page: the hero, the next-raid section, and the progression ledger; recruiting, the
- * roster, and the coordinator feed follow (docs/features/proposed/home-page). Everything shown
- * comes through the command client: `member-list`, `raid-list`, `signup-list`,
+ * The home page: the hero, the next-raid section, and the progression ledger; the coordinator
+ * feed follows (docs/features/proposed/home-page). The full roster lives at `/roster` and the
+ * open roles at `/recruitment`.
+ * Everything shown comes through the command client: `member-list`, `raid-list`, `signup-list`,
  * `character-list`, `progress-get`.
  */
 export class Page extends FASTElement {
-  @observable memberCount: number | null = null;
-  @observable members: MemberRow[] = [];
   @observable feed: FeedItem[] = [];
   /** The open poll the member may vote on, as the card shows it. */
   @observable poll: PollCardModel | null = null;
@@ -1237,6 +810,10 @@ export class Page extends FASTElement {
   @observable mySignup: SignupRow | null = null;
   /** Roles the next raid is short of, not counting the member (the card marks them). */
   @observable nextNeeded: CompRole[] = [];
+  /** The next raid's signups, for the Discord-style post in the card. */
+  @observable nextRows: SignupRow[] = [];
+  /** `signup-list` answered for the next raid (recruits and up); otherwise the card keeps its counts. */
+  @observable nextRosterOk = false;
   @observable progress: Progress | null = null;
   /** `recruiting-get`; null until it answers, so the band never shows text it then replaces. */
   @observable recruiting: Recruiting | null = null;
@@ -1245,12 +822,8 @@ export class Page extends FASTElement {
   /** `schedule-list`: the raid nights and their signup timings. */
   @observable schedules: Schedule[] = [];
   @observable schedulesLoaded = false;
-  /** `progress-get` answered with an error: show the empty ledger. */
-  @observable progressFailed = false;
   /** `raid-list` was refused (visitors): the calendar, the counts, and the log say so. */
   @observable raidsFailed = false;
-  /** `member-list` was refused (visitors and `member` tier): the roster says why. */
-  @observable membersFailed = false;
   /** `poll-list` was refused (visitors): the poll card says polls are for members. */
   @observable pollFailed = false;
   /**
@@ -1281,18 +854,6 @@ export class Page extends FASTElement {
   get signUpAllowed(): boolean {
     const next = this.next;
     return canSignUp(currentSession(), next ? accessOf(next.event) : 'guild');
-  }
-
-  /** Flex Raiders start on Standby for guild raids. */
-  @volatile
-  get flexStandbyOnly(): boolean {
-    const e = this.next?.event;
-    return (
-      Boolean(e) &&
-      kindOf(e!) === 'raid' &&
-      accessOf(e!) === 'guild' &&
-      currentSession()?.rank === 'flex-raider'
-    );
   }
 
   private get nextCoverage() {
@@ -1328,22 +889,6 @@ export class Page extends FASTElement {
   private watchedNextId: string | null = null;
   private nextSignups: SignupRow[] = [];
 
-  get daysToLaunch(): string {
-    return String(daysUntil(LAUNCH_AT));
-  }
-
-  get daysToRaids(): string {
-    return String(daysUntil(RAIDS_OPEN_ISO));
-  }
-
-  get memberCountText(): string {
-    return this.memberCount === null ? '—' : String(this.memberCount);
-  }
-
-  get memberCaption(): string {
-    return this.memberCount === null ? 'on the rolls' : 'on the rolls · recruiting';
-  }
-
   get next(): RaidRow | null {
     return this.raids[0] ?? null;
   }
@@ -1363,13 +908,10 @@ export class Page extends FASTElement {
     return rank.charAt(0).toUpperCase() + rank.slice(1);
   }
 
-  /** Days to the member's next raid, as the hero figure shows it: "2 days", "1 day", "Tonight". */
+  /** Time to the member's next raid, as the hero figure shows it: "2 days", "10 hours", "45 min". */
   get nextDays(): { value: string; unit: string } {
     const next = this.next;
-    if (!next) return { value: '—', unit: '' };
-    const days = daysUntil(new Date(next.event.startsAt).toISOString());
-    if (days === 0) return { value: 'Tonight', unit: '' };
-    return { value: String(days), unit: days === 1 ? 'day' : 'days' };
+    return next ? countdown(next.event.startsAt, Date.now()) : { value: '—', unit: '' };
   }
 
   @volatile
@@ -1399,10 +941,12 @@ export class Page extends FASTElement {
       : { caption: 'recruits and up sign up', tone: 'default' };
   }
 
-  get rosterRefused(): string {
-    return this.view === 'visitor'
-      ? 'The roster is for members. Sign in with Discord to see who’s in.'
-      : 'The roster opens to recruits and up. Ask an officer about raiding with us.';
+  /** The next raid's role targets for the post's columns, or null for an event without them. */
+  get nextTargets(): ReturnType<typeof targetsOf> | null {
+    const event = this.next?.event;
+    if (!event) return null;
+    const targets = targetsOf(event);
+    return hasRoleTargets(targets) ? targets : null;
   }
 
   get later(): RaidRow[] {
@@ -1415,14 +959,14 @@ export class Page extends FASTElement {
     if (!this.raidsLoaded) return 'Loading the calendar…';
     return this.raidsFailed
       ? 'Sign in with Discord to see the calendar and answer signups.'
-      : 'Nothing on the calendar yet. Raid nights are posted a week ahead.';
+      : 'No raid posted yet.';
   }
 
   get raidsNote(): string {
     if (!this.raidsLoaded) return 'loading';
     if (this.raidsFailed) return 'members only';
     const n = this.raids.length;
-    return n === 0 ? 'nothing posted yet' : `${n} raid${n === 1 ? '' : 's'} in the next two months`;
+    return n === 0 ? 'nothing posted yet' : `${n} raid${n === 1 ? '' : 's'} posted`;
   }
 
   @volatile
@@ -1461,13 +1005,17 @@ export class Page extends FASTElement {
     return this.progress?.total ?? LAUNCH_BOSS_COUNT;
   }
 
-  get meId(): string {
-    return currentSession()?.memberId ?? '';
+  /** The visitor hero's figures: bosses down in each raid. */
+  get raidFigures(): RaidFigure[] {
+    return this.ledgerRaids.map((raid) => ({
+      name: raid.name,
+      down: raid.bosses.filter((boss) => boss.firstKillAt !== null).length,
+      total: raid.bosses.length,
+    }));
   }
 
-  get rosterNote(): string {
-    if (this.memberCount === null) return '';
-    return `${this.memberCount} members · ranks from Discord`;
+  get meId(): string {
+    return currentSession()?.memberId ?? '';
   }
 
   /** "Eastern Time (your profile)" or "your browser's time zone". */
@@ -1478,13 +1026,6 @@ export class Page extends FASTElement {
       .formatToParts(Date.now())
       .find((p) => p.type === 'timeZoneName')?.value;
     return `${name ?? zone} (your profile)`;
-  }
-
-  @volatile
-  get progressNote(): string {
-    if (!this.progress) return this.progressFailed ? 'couldn’t load progress' : '';
-    if (!this.progress.open) return '';
-    return `${this.progress.killed} of ${this.progress.total} down`;
   }
 
   /** The recruiting band as officers last saved it, or the starter text. */
@@ -1499,18 +1040,11 @@ export class Page extends FASTElement {
     return this.band.needs.filter((n) => n.need === 'high').length;
   }
 
-  @volatile
-  get recruitingEyebrow(): string {
-    const at = this.band.updatedAt;
-    return at === null ? 'Recruiting' : `Recruiting · updated ${formatMonthDay(at)}`;
-  }
-
   connectedCallback(): void {
     super.connectedCallback();
     void this.loadRecruiting();
     void this.loadGuild();
     if (this.shows('raids')) void this.loadSchedules();
-    void this.loadMembers();
     this.watchRaids();
     void this.loadMain();
     void this.loadProgress();
@@ -1562,19 +1096,13 @@ export class Page extends FASTElement {
 
   private applyNextSignups(next: RaidRow, rows: SignupRow[]): void {
     this.nextSignups = rows;
+    this.nextRows = rows;
     this.mySignup = rows.find((s) => s.memberId === this.meId) ?? null;
     this.nextNeeded = rolesNeeded(
       next.event,
       rows.filter((s) => s.memberId !== this.meId),
     );
-    const going = rows.filter((s) => (s.status === 'accepted' || s.status === 'late') && !s.queued);
-    this.nextCounts = {
-      ...next.counts,
-      tank: going.filter((s) => s.role === 'tank').length,
-      healer: going.filter((s) => s.role === 'healer').length,
-      dps: going.filter((s) => s.role === 'melee' || s.role === 'ranged').length,
-      queued: rows.filter((s) => s.queued).length,
-    };
+    this.nextCounts = signupCounts(next.counts, rows);
   }
 
   /** Subscribe live to upcoming raids and the next raid's signups, falling back to one-shot read. */
@@ -1605,7 +1133,7 @@ export class Page extends FASTElement {
       'raid-list',
       { to },
       (list) => {
-        this.raids = list.success ? (list.data ?? []) : [];
+        this.raids = list.success ? postedOnly(list.data ?? []) : [];
         this.raidsFailed = !list.success;
         this.raidsLoaded = true;
         if (firstList) {
@@ -1627,6 +1155,7 @@ export class Page extends FASTElement {
         }
         this.stopWatchingNextRaid();
         this.watchedNextId = next.event.id;
+        this.nextRosterOk = false;
         this.applyNextSignups(next, []);
         const eventId = next.event.id;
         const subs: Unsubscribe[] = [
@@ -1637,11 +1166,13 @@ export class Page extends FASTElement {
             (signups) => {
               const current = this.next;
               if (!current || current.event.id !== eventId) return;
+              this.nextRosterOk = signups.success;
               this.applyNextSignups(current, signups.success ? (signups.data ?? []) : []);
             },
             () => {
               const current = this.next;
               if (!current || current.event.id !== eventId) return;
+              this.nextRosterOk = false;
               this.applyNextSignups(current, []);
             },
           ),
@@ -1723,13 +1254,6 @@ export class Page extends FASTElement {
     this.officerLoaded = true;
   }
 
-  async loadMembers(): Promise<void> {
-    const result = await getCommandClient().read<MemberRow[]>('member-list');
-    this.members = result.success ? (result.data ?? []) : [];
-    this.memberCount = result.success ? this.members.length : null;
-    this.membersFailed = !result.success;
-  }
-
   /** The coordinator's log across the upcoming raids, newest first. */
   async loadFeed(): Promise<void> {
     const client = getCommandClient();
@@ -1739,7 +1263,10 @@ export class Page extends FASTElement {
           eventId: row.event.id,
           limit: 20,
         });
-        return (result.success ? (result.data ?? []) : []).map((a) => describeAction(a, row));
+        // A leader's test DMs belong on the Bot tab, not their home feed.
+        return (result.success ? (result.data ?? []) : [])
+          .filter((a) => !a.rule.startsWith(TEST_RULE_PREFIX))
+          .map((a) => describeAction(a, row));
       }),
     );
     this.feed = logs
@@ -1755,6 +1282,7 @@ export class Page extends FASTElement {
    * server would refuse `poll-list` anyway.
    */
   async loadPoll(): Promise<void> {
+    if (!POLLS_ON) return;
     if (this.view === 'visitor') {
       this.pollFailed = true;
       this.poll = null;
@@ -1779,7 +1307,6 @@ export class Page extends FASTElement {
     this.main = characters.find((c) => c.isMain) ?? characters[0] ?? null;
   }
 
-  /** The recruiting band. A failed read shows the starter text rather than an empty band. */
   /** The guild's schedules, for the raid nights and signup timings under the calendar. */
   async loadSchedules(): Promise<void> {
     const result = await getCommandClient().read<Schedule[]>('schedule-list');
@@ -1787,7 +1314,7 @@ export class Page extends FASTElement {
     this.schedulesLoaded = true;
   }
 
-  /** "Raid nights are Wednesday and Thursday at 8:00 PM EST.", or how one-off raids appear. */
+  /** "Raid nights are Monday and Wednesday at 8:00 PM CST.", or how one-off raids appear. */
   @volatile
   get nightsText(): string {
     return (
@@ -1797,7 +1324,7 @@ export class Page extends FASTElement {
   }
 
   get timingsText(): string {
-    return describeTimings(this.schedules);
+    return describeTimings(this.schedules, Date.now());
   }
 
   /** The hero's facts and intro and the Discord invite. */
@@ -1811,12 +1338,13 @@ export class Page extends FASTElement {
     return this.guild ?? STARTER_PROFILE;
   }
 
-  /** Where "Join the Discord" goes: the invite, or the recruiting band that says how to get one. */
+  /** Where "Join the Discord" goes: the invite, or the Recruitment page that says how to get one. */
   @volatile
   get discordHref(): string {
-    return this.profile.discordInvite ?? '/#recruiting';
+    return this.profile.discordInvite ?? '/recruitment';
   }
 
+  /** The recruiting band, for the hero's "roles we need most". A failed read shows the starter. */
   async loadRecruiting(): Promise<void> {
     const result = await getCommandClient().read<Recruiting>('recruiting-get');
     this.recruiting = result.success && result.data ? result.data : STARTER_RECRUITING;
@@ -1826,7 +1354,6 @@ export class Page extends FASTElement {
   async loadProgress(): Promise<void> {
     const result = await getCommandClient().read<Progress>('progress-get');
     this.progress = result.success ? (result.data ?? null) : null;
-    this.progressFailed = !result.success;
   }
 
   /** The calendar, soonest first, plus the role counts for the next raid. */
@@ -1835,7 +1362,7 @@ export class Page extends FASTElement {
     const list = await client.read<RaidRow[]>('raid-list', {
       to: Date.now() + CALENDAR_DAYS * DAY_MS,
     });
-    this.raids = list.success ? (list.data ?? []) : [];
+    this.raids = list.success ? postedOnly(list.data ?? []) : [];
     this.raidsFailed = !list.success;
     this.raidsLoaded = true;
     const next = this.next;
@@ -1858,19 +1385,14 @@ export class Page extends FASTElement {
     this.guess = guess?.success ? (guess.data ?? null) : null;
     this.absences = absences?.success ? (absences.data?.absences ?? []) : [];
     const rows = signups.success ? (signups.data ?? []) : [];
+    this.nextRows = rows;
+    this.nextRosterOk = signups.success;
     this.mySignup = rows.find((s) => s.memberId === this.meId) ?? null;
     this.nextNeeded = rolesNeeded(
       next.event,
       rows.filter((s) => s.memberId !== this.meId),
     );
-    const going = rows.filter((s) => (s.status === 'accepted' || s.status === 'late') && !s.queued);
-    this.nextCounts = {
-      ...next.counts,
-      tank: going.filter((s) => s.role === 'tank').length,
-      healer: going.filter((s) => s.role === 'healer').length,
-      dps: going.filter((s) => s.role === 'melee' || s.role === 'ranged').length,
-      queued: rows.filter((s) => s.queued).length,
-    };
+    this.nextCounts = signupCounts(next.counts, rows);
   }
 }
 

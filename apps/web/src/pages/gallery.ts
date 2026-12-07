@@ -41,7 +41,6 @@ const GALLERY_SCHEDULES: CalendarSchedule[] = [
     timings: { leadDays: 7, reminderHours: [72, 24], lockHours: 2 },
     roleTargets: null,
     notes: 'Fire resist and flasks. On at 7:45 for buffs.',
-    active: true,
   },
   {
     id: 's2',
@@ -54,7 +53,6 @@ const GALLERY_SCHEDULES: CalendarSchedule[] = [
     timings: { leadDays: 5, reminderHours: [24], lockHours: 1 },
     roleTargets: null,
     notes: null,
-    active: false,
   },
 ];
 
@@ -144,15 +142,30 @@ const GALLERY_COORDINATOR_RAIDS: CoordinatorDeskRaid[] = [
   },
 ];
 
-/** Random's log for those raids: a skip and a failure among the sends, each with its reason. */
+/** Random's log for those raids: who each reminder reached, a cleanup, and a skip and a failure. */
 const GALLERY_COORDINATOR_LOG: CoordinatorDeskEntry[] = [
-  ['post', 'sent', null, 22],
-  ['remind-72h', 'sent', null, 25],
-  ['digest', 'sent', null, 25],
-  ['dm-24h', 'skipped', 'Thistle turned reminder DMs off', 27],
-  ['dm-24h', 'failed', 'Discord refused the DM: Elowen doesn’t accept DMs from server members', 27],
-  ['lock', 'sent', null, 28],
-].map(([rule, status, detail, day], i) => ({
+  ['post', 'sent', null, 22, null],
+  [
+    'remind-72h',
+    'sent',
+    'Pinged Bram, Cade and Pip in #raid-signups, as a reply to the signup post.',
+    25,
+    null,
+  ],
+  ['digest', 'sent', null, 25, null],
+  ['tidy-reminder', 'sent', 'Deleted the 72h reminder because the 24h one went out.', 27, null],
+  ['dm-24h', 'sent', 'Sent to Aeryn with a link to the signup post.', 27, 'Aeryn'],
+  ['dm-24h', 'skipped', 'Thistle turned reminder DMs off', 27, 'Thistle'],
+  [
+    'dm-24h',
+    'failed',
+    'Discord refused the DM: Elowen doesn’t accept DMs from server members',
+    27,
+    'Elowen',
+  ],
+  ['test-dm', 'sent', 'Sent to Aeryn with a link to the signup post.', 27, 'Aeryn'],
+  ['lock', 'sent', null, 28, null],
+].map(([rule, status, detail, day, who], i) => ({
   id: `a${i}`,
   eventId: 'r1',
   raidName: 'Raid night',
@@ -160,6 +173,7 @@ const GALLERY_COORDINATOR_LOG: CoordinatorDeskEntry[] = [
   status: status as string,
   detail: detail as string | null,
   at: nyEvening(9, day as number) - 3 * 3_600_000,
+  who: who as string | null,
 }));
 
 const firstSpec = (c: WowClass) => Object.keys(CLASSES[c])[0] ?? '';
@@ -301,6 +315,12 @@ const GALLERY_RAID_ROSTER: RaidRosterSignup[] = [
   group: group as number | null,
 }));
 
+/** The same ten as the raid post on the home card, with late minutes. */
+const GALLERY_RAID_POST = GALLERY_RAID_ROSTER.map((s) => ({
+  ...s,
+  lateMinutes: s.characterName === 'Morwenna' ? 15 : null,
+}));
+
 const GALLERY_TONIGHT_SIGNUPS: TonightSignup[] = [
   ['Stridulent', 'warrior', 'protection', 'tank', 'accepted', null, 1],
   ['Bloodfen Il', 'warrior', 'protection', 'tank', 'late', 'by 8:30', null],
@@ -387,25 +407,36 @@ const template = html<Page>`
       ></vintage-raid-roster>
     </section>
     <section>
+      <h2>Raid post</h2>
+      <p>The next raid's signups on the home card, laid out like the Discord signup post: the status counts, the role columns with spec icons, Standby, Tentative, what's missing, and who's absent. The viewer's name is marked.</p>
+      <vintage-raid-post
+        me="me"
+        :signups="${() => GALLERY_RAID_POST}"
+        :targets="${() => ({ tank: 2, healer: 3, melee: 2, ranged: 3 })}"
+      ></vintage-raid-post>
+    </section>
+    <section>
       <h2>Calendar</h2>
-      <p>The quarters' Calendar tab, in London on Oct 26: the guild's clock beside the viewer's, the week the clocks disagree, an overlap, a paused schedule, and history folded under Earlier. Actions report the gallery client's refusal.</p>
+      <p>The quarters' Calendar tab, in London on Oct 26. It opens on the month; choose a raid for its card. The agenda below has the guild's clock beside the viewer's, the week the clocks disagree, an overlap, Vintage's progress on the next two raids, and history folded under Earlier. Actions report the gallery client's refusal.</p>
       <vintage-calendar-desk
         can-edit
         time-zone="Europe/London"
         :now="${() => CALENDAR_NOW}"
         :raids="${() => GALLERY_RAIDS}"
         :schedules="${() => GALLERY_SCHEDULES}"
+        :bot="${() => GALLERY_COORDINATOR_RAIDS}"
       ></vintage-calendar-desk>
-      <h3>Month</h3>
+      <h3>Agenda</h3>
       <vintage-calendar-desk
         can-edit
-        view="month"
-        time-zone="America/New_York"
+        view="agenda"
+        time-zone="Europe/London"
         :now="${() => CALENDAR_NOW}"
         :raids="${() => GALLERY_RAIDS}"
         :schedules="${() => GALLERY_SCHEDULES}"
+        :bot="${() => GALLERY_COORDINATOR_RAIDS}"
       ></vintage-calendar-desk>
-      <h3>Before any schedule, read-only</h3>
+      <h3>Before any recurring event, read-only</h3>
       <vintage-calendar-desk time-zone="America/New_York" :now="${() => CALENDAR_NOW}"></vintage-calendar-desk>
       <h3>Month at phone width</h3>
       <div class="phone">
@@ -417,14 +448,13 @@ const template = html<Page>`
       </div>
     </section>
     <section>
-      <h2>Vintage</h2>
-      <p>The quarters' Vintage tab: what the coordinator did and will do for each raid, who it's chasing, its log with the reason for each entry, and its settings. Actions report the gallery client's refusal.</p>
+      <h2>Bot</h2>
+      <p>The quarters' Bot tab: whether the coordinator is running, its settings, then its log with the reason for each entry. Actions report the gallery client's refusal.</p>
       <vintage-coordinator-desk
         can-act
         can-configure
         time-zone="America/New_York"
         :config="${() => GALLERY_COORDINATOR}"
-        :upcoming="${() => GALLERY_COORDINATOR_RAIDS}"
         :entries="${() => GALLERY_COORDINATOR_LOG}"
       ></vintage-coordinator-desk>
       <h3>Paused, as a raid leader sees it</h3>
@@ -524,7 +554,7 @@ const template = html<Page>`
         ${repeat(
           () => SIGNUP_STATUSES,
           html<SignupStatus>`
-            <vintage-signup-card event-id="demo" event-title="Onyxia's Lair" starts-at="2026-12-10T03:00:00Z" lock-label="signups lock 6:00 pm" status="${(s) => s}" character-id="demo" character-label="Bloodfen · Protection"></vintage-signup-card>
+            <vintage-signup-card event-id="demo" event-title="Onyxia's Lair" starts-at="2026-12-10T03:00:00Z" lock-label="sign up by 6:00 pm" status="${(s) => s}" character-id="demo" character-label="Bloodfen · Protection"></vintage-signup-card>
           `,
         )}
       </div>
@@ -545,7 +575,7 @@ const template = html<Page>`
       <div class="figures">
         <vintage-figure value="10" unit="days" caption="to launch"></vintage-figure>
         <vintage-figure value="0" unit="/ 22" caption="bosses down"></vintage-figure>
-        <vintage-figure value="33" caption="on the rolls" tone="good"></vintage-figure>
+        <vintage-figure value="3" unit="roles" caption="we need most · recruiting" tone="good"></vintage-figure>
         <vintage-figure value="7" unit="/ 22" caption="accent tone" tone="accent"></vintage-figure>
       </div>
     </section>
@@ -559,7 +589,7 @@ const template = html<Page>`
         <div slot="actions"><violet-button appearance="primary">Apply to raid</violet-button></div>
         <div slot="figures">
           <vintage-figure value="45" unit="days" caption="to raids"></vintage-figure>
-          <vintage-figure value="33" caption="on the rolls" tone="good"></vintage-figure>
+          <vintage-figure value="3" unit="roles" caption="we need most · recruiting" tone="good"></vintage-figure>
         </div>
       </vintage-hero>
     </section>

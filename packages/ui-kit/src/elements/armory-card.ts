@@ -42,7 +42,14 @@ export interface ArmoryCardEntry {
   error: string | null;
   requestedAt: number;
   checkedAt: number | null;
+  /** Battle.net sign-in confirmed this slug is one of the member's Forever characters. */
+  verified: boolean;
+  /** When the link was last saved. Later than `requestedAt`: saved within the cooldown, no fetch yet. */
+  linkedAt?: number;
 }
+
+/** `armory-refresh`'s cooldown (`ARMORY_REFRESH_COOLDOWN_MS` in `@vintage/armory`, above ui-kit). */
+const REFRESH_COOLDOWN_MS = 10 * 60_000;
 
 const QUALITIES = new Set(['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary']);
 
@@ -112,6 +119,18 @@ const template = html<VintageArmoryCard>`
       <div class="who">
         <h3 style="color: var(--color-class-${(x) => x.character?.class ?? 'warrior'})">
           ${(x) => x.title}
+          ${when(
+            (x) => x.entry?.verified,
+            html<VintageArmoryCard>`<span class="verified" part="verified" title="Battle.net confirmed this is yours"
+              >Verified</span
+            >`,
+            html<VintageArmoryCard>`<span
+              class="unverified"
+              part="unverified"
+              title="Battle.net hasn't confirmed this character is yours. Connect Battle.net to verify it."
+              >Unverified</span
+            >`,
+          )}
         </h3>
         <p class="line">${(x) => x.summary}</p>
       </div>
@@ -131,6 +150,8 @@ const template = html<VintageArmoryCard>`
         registered as a ${(x) => titleCase(x.character?.class ?? '')}. Check the name.
       </p>`,
     )}
+
+    <slot name="raid"></slot>
 
     ${when(
       (x) => x.state === 'found' && (x.entry?.equipment.length ?? 0) > 0,
@@ -171,7 +192,7 @@ const template = html<VintageArmoryCard>`
     ${when(
       (x) => x.state !== 'unlinked',
       html<VintageArmoryCard>`<div class="controls" part="controls">
-        <button type="button" class="btn" ?disabled="${(x) => x.busy || x.state === 'pending'}" @click="${(x) => x.refresh()}">Refresh</button>
+        <button type="button" class="btn" ?disabled="${(x) => x.busy || (x.state === 'pending' && !x.waiting)}" @click="${(x) => x.refresh()}">Refresh</button>
         <button type="button" class="btn danger" ?disabled="${(x) => x.busy}" @click="${(x) => x.unlink()}">Unlink</button>
       </div>`,
     )}
@@ -239,6 +260,30 @@ const styles = css`
     margin: 0;
     font-family: var(--font-family-display);
     font-size: var(--font-size-md);
+  }
+
+  .verified {
+    margin-left: var(--space-xs);
+    padding: 0.05rem 0.4rem;
+    border-radius: 1rem;
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-feedback-success);
+    border: var(--border-width-thin) solid var(--color-feedback-success);
+    vertical-align: middle;
+  }
+
+  .unverified {
+    margin-left: var(--space-xs);
+    padding: 0.05rem 0.4rem;
+    border-radius: 1rem;
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-secondary);
+    border: var(--border-width-thin) dashed var(--color-border-strong);
+    vertical-align: middle;
   }
 
   .line,
@@ -438,13 +483,16 @@ const styles = css`
  * Unlink (`armory-unlink`: the server's preview, then confirm). Unlinked, it offers to find the
  * character (`armory-link`), asking for a surname only when the registered name has none. Feed
  * it the character and its `armory-list` entry; it emits `armory-changed` after a change so the
- * page re-reads (a fetch lands a few seconds later).
+ * page re-reads (a fetch lands a few seconds later). The `raid` slot takes the character's
+ * raid setup (`vintage-raid-setup`), so one card holds what the armory says and how they raid.
  *
  * @tagname vintage-armory-card
  * @summary A character's armory card: level, item level, gear, and link controls.
  * @fires armory-changed - After a link, refresh, or unlink succeeds; `detail` is the character id.
  * @csspart card - The whole card.
  * @csspart avatar - The armory portrait, or the initial without one.
+ * @csspart verified - The "Verified" badge, shown once Battle.net sign-in confirms the link.
+ * @csspart unverified - The "Unverified" badge: added by hand, or not confirmed by Battle.net.
  * @csspart item-level - The equipped item level figure.
  * @csspart note - What the armory said last, or what to do.
  * @csspart mismatch - The armory's class differs from the registered one.
@@ -453,6 +501,7 @@ const styles = css`
  * @csspart controls - Refresh and Unlink.
  * @csspart confirm - An unlink waiting for confirmation.
  * @csspart status - What just happened.
+ * @slot raid - The character's raid setup: main, raid spec, role, and other roles.
  */
 export class VintageArmoryCard extends FASTElement {
   @observable character: ArmoryCardCharacter | null = null;
@@ -465,6 +514,16 @@ export class VintageArmoryCard extends FASTElement {
   @observable statusText = '';
   @observable statusKind: 'idle' | 'error' | 'success' = 'idle';
 
+  /**
+   * FAST's change callback for `entry`. A success line ("Looking up …", "Asked the armory again")
+   * describes a fetch in flight, so it goes once the page brings an entry whose fetch has landed.
+   * Errors stay until the next action.
+   */
+  entryChanged(_prev: ArmoryCardEntry | null, next: ArmoryCardEntry | null): void {
+    const landed = next !== null && next.checkedAt !== null && next.checkedAt >= next.requestedAt;
+    if (landed && this.statusKind === 'success') this.say('idle', '');
+  }
+
   get state(): CardState {
     return this.entry ? this.entry.status : 'unlinked';
   }
@@ -472,6 +531,15 @@ export class VintageArmoryCard extends FASTElement {
   /** The registered name has no last name, so linking needs one typed. */
   get needsSurname(): boolean {
     return !!this.character && registeredLast(this.character.name) === null;
+  }
+
+  /**
+   * Relinked (a corrected surname) within `armory-refresh`'s cooldown: the server saved it but
+   * started no fetch, so nothing is in flight. The hourly sweep or a Refresh looks it up.
+   */
+  get waiting(): boolean {
+    const e = this.entry;
+    return !!e && e.status === 'pending' && (e.linkedAt ?? 0) > e.requestedAt;
   }
 
   get showLinkForm(): boolean {
@@ -499,6 +567,12 @@ export class VintageArmoryCard extends FASTElement {
       return this.needsSurname
         ? 'Not linked. Give its surname to show its level, item level, and gear here.'
         : 'Not linked. Find it on the armory to show its level, item level, and gear here.';
+    }
+    if (this.waiting) {
+      const left = Math.ceil((e.requestedAt + REFRESH_COOLDOWN_MS - this.now) / 60_000);
+      const retry =
+        left > 0 ? `press Refresh in ${left} minute${left === 1 ? '' : 's'}` : 'press Refresh';
+      return `Saved as ${e.name} ${e.surname}. The last lookup was under 10 minutes ago, so this one runs within the hour, or ${retry}.`;
     }
     const asked = e.checkedAt === null || e.requestedAt > e.checkedAt;
     if (e.status === 'pending' || (asked && e.status !== 'found')) {
@@ -535,7 +609,7 @@ export class VintageArmoryCard extends FASTElement {
     const input = this.needsSurname
       ? { characterId: character.id, surname: typed }
       : { characterId: character.id };
-    return this.run('armory-link', input, `Looking up ${character.name} on the armory`);
+    return this.run('armory-link', input, `Linked ${character.name}`);
   }
 
   @command('vintage.armory-refresh', {

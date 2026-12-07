@@ -127,7 +127,7 @@ describe('the Manage button', () => {
       click('aeryn', `manage:confirm:${raid.id}`),
       ports,
     );
-    expect(content(confirm)).toBe(NEEDS_LEADER_MANAGE);
+    expect(confirm).toBeNull();
     expect((await event())?.status).toBe('open');
   });
 

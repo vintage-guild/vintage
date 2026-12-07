@@ -276,6 +276,64 @@ describe('raid cards', () => {
     expect((partyPost.embeds![0] as Embed).title).toContain('Final roster');
   });
 
+  it('splits the party draft and post into sub-raid sections with leader headers and renumbered groups (#418)', () => {
+    const split: RaidEvent = {
+      ...event,
+      size: 40,
+      subRaidCount: 4,
+      subRaidLeaders: [
+        { subRaid: 1, memberId: 'm0' },
+        { subRaid: 3, memberId: 'm2' },
+      ],
+      rosterApprovedAt: 1,
+      rosterApprovedBy: 'rook',
+    };
+    const base = fullRaid();
+    const signups: Signup[] = base.signups.slice(0, 40).map((s, i) => ({
+      ...s,
+      status: 'accepted',
+      roster: 'rostered',
+      group: Math.floor(i / 5) + 1,
+    }));
+    const members = [
+      {
+        memberId: 'm0',
+        discordId: 'd0',
+        displayName: 'Rook',
+        rank: 'raid-leader' as const,
+        dmOptOut: false,
+      },
+      {
+        memberId: 'm2',
+        discordId: 'd2',
+        displayName: 'Vex',
+        rank: 'raid-leader' as const,
+        dmOptOut: false,
+      },
+    ];
+    const tick = { event: split, timings: DEFAULT_TIMINGS, signups };
+
+    const draft = renderPartyDraft(tick, members);
+    expectWithinLimits(draft);
+    const names = (draft.embeds![0] as Embed).fields!.map((f) => f.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'Raid 1 of 4 · Leader: Rook',
+        'Raid 2 of 4',
+        'Raid 3 of 4 · Leader: Vex',
+        'Raid 4 of 4',
+      ]),
+    );
+    // Each sub-raid's groups are renumbered from 1 (two groups of 5 per 10-player sub-raid).
+    expect(names.filter((n) => n === 'Group 1')).toHaveLength(4);
+    expect(names.filter((n) => n === 'Group 2')).toHaveLength(4);
+    expect(names).not.toContain('Group 3');
+
+    const partyPost = renderPartyPost(tick, members, { locked: true });
+    expectWithinLimits(partyPost);
+    expect(messageText(partyPost)).toContain('Raid 1 of 4 · Leader: Rook');
+  });
+
   it('includes the masked short site link on signup, party, and final roster posts when siteUrl is set', () => {
     const coded: TickEvent = {
       event: { ...event, shortCode: 'k3m9qz' },
@@ -347,6 +405,36 @@ describe('raid cards', () => {
     expect(messageText(card)).not.toContain('🔄');
     const melee = (card.embeds![0] as Embed).fields!.find((f) => f.name.includes('Melee'));
     expect(melee?.value).toContain('Isk');
+  });
+
+  it('keeps a leader-benched Accept signup as Going on the signup card (#481)', () => {
+    const sneeki: Signup = {
+      ...fullRaid().signups[0]!,
+      id: 'sneeki',
+      memberId: 'sneeki-member',
+      characterId: 'sneeki-character',
+      characterName: 'Sneeki Boii',
+      status: 'accepted',
+      roster: 'benched',
+    };
+    const tick = { event: { ...event, size: 10 }, timings: DEFAULT_TIMINGS, signups: [sneeki] };
+
+    const card = renderSignupPost(tick, []);
+    const embed = card.embeds![0] as Embed;
+    expect(embed.description).toContain('**1** going');
+    expect(embed.description).toContain('**0** standby');
+    expect(embed.fields!.some((field) => field.value.includes('Sneeki Boii'))).toBe(true);
+
+    const reply = renderRosterReply(tick.event, tick.signups);
+    const replyEmbed = reply.embeds![0] as Embed;
+    expect(replyEmbed.description).toContain('**1** going');
+    expect(replyEmbed.description).toContain('**0** standby');
+
+    const partyDraft = renderPartyDraft(tick, []);
+    const standbyField = (partyDraft.embeds![0] as Embed).fields!.find((field) =>
+      field.name.startsWith('Standby'),
+    );
+    expect(standbyField?.value).toContain('Sneeki Boii');
   });
 
   it('shows a group past five as over and disables Approve and post (#410)', () => {
@@ -577,7 +665,9 @@ describe('event kinds on the card', () => {
     expect(messageText(message)).toContain('**Comp** no gaps');
     expect(messageText(message)).not.toMatch(/null|undefined/);
     const final = renderFinalRoster(tick, []).embeds![0] as Embed;
-    expect(final.description).toMatch(/Signups locked · 3$/);
+    // Only raids lock, so a non-raid's final roster doesn't say so.
+    expect(final.description).toMatch(/ · 3$/);
+    expect(final.description).not.toContain('locked');
   });
 
   it('an "other" event with role targets keeps the columns', () => {

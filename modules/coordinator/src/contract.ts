@@ -46,8 +46,8 @@ export interface CoordinatorConfig {
    */
   tentativeCheck: boolean;
   /**
-   * Keep one "This week's raids" post in the signup channel, edited in place, with a My signups
-   * button. Off until an officer turns it on.
+   * Keep one "Upcoming raids" post in the signup channel (every raid whose signup card is up and
+   * hasn't started), edited in place, with a My signups button. Off until an officer turns it on.
    */
   weekPost: boolean;
   /** Paused: ticks do nothing until resumed. */
@@ -147,8 +147,12 @@ export const WEEK_POST_EVENT_ID = 'week-post';
 export const WEEK_POST_RULE = 'week-post';
 /** One move of the week post below a new signup card, claimed per card (target: its action id). */
 export const WEEK_POST_MOVE_RULE = 'week-post-move';
-/** How many days ahead the week post and the My signups reply look. */
-export const WEEK_POST_DAYS = 7;
+/**
+ * How many days ahead the upcoming raids post (still `weekPost` in config and the log) and the My
+ * signups reply look: longer than any schedule's lead window (28 days max), like apps/api's tick
+ * lookahead, so every raid with a signup card posted is in it.
+ */
+export const UPCOMING_POST_DAYS = 29;
 /** Custom id of the week post's My signups button (apps/api/src/discord-week.ts). */
 export const MY_SIGNUPS_ID = 'my-signups';
 

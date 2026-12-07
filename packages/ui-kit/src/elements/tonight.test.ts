@@ -61,7 +61,16 @@ async function tonight(): Promise<VintageTonight> {
     signup('Nimue', { role: 'ranged', class: 'mage', spec: 'frost', status: 'declined' }),
   ];
   el.targets = { tank: 3, healer: 5, melee: 6, ranged: 6 };
-  el.waiting = ['Brannoch', 'Elowen'];
+  el.waiting = [
+    {
+      memberId: 'm-brannoch',
+      displayName: 'Brannoch',
+      characterId: 'c-brannoch',
+      class: 'warrior',
+      role: 'tank',
+    },
+    { memberId: 'm-elowen', displayName: 'Elowen', characterId: null, class: null, role: null },
+  ];
   await settle();
   return el;
 }
@@ -77,7 +86,22 @@ describe('vintage-tonight', () => {
     expect(text(el, 'comp')).toMatch(
       /^Comp · 1 \/ 20 seated Tanks 1\/3 none waiting Healers 0\/5 \+2 waiting/,
     );
-    expect(text(el, 'waiting')).toBe('Waiting on 2 Brannoch, Elowen');
+    expect(text(el, 'waiting')).toBe('Waiting on 2 Brannoch Elowen');
+    const waitingChips = [...el.shadowRoot!.querySelectorAll('.waiting-chip')];
+    expect(waitingChips.map((c) => c.querySelector('.who b')?.textContent)).toEqual([
+      'Brannoch',
+      'Elowen',
+    ]);
+    // The Remind button is an icon with no visible label, so its tooltip carries the meaning.
+    expect(waitingChips[0]!.querySelector('.icon-btn.remind')?.getAttribute('aria-label')).toBe(
+      'DM a reminder to answer this raid',
+    );
+    // Brannoch has a character on file and a role, so a tank role icon and class color apply.
+    expect(waitingChips[0]!.classList.contains('tank')).toBe(true);
+    expect(waitingChips[0]!.getAttribute('style')).toContain('--color-class-warrior');
+    // Elowen has no character on file: no role icon, unknown styling, can't be dragged to seat.
+    expect(waitingChips[1]!.classList.contains('unknown')).toBe(true);
+    expect(waitingChips[1]!.querySelector('.role-icon')).toBeNull();
     expect(
       [...el.shadowRoot!.querySelectorAll('h3')].map((h) =>
         h.textContent?.replace(/\s+/g, ' ').trim(),
@@ -91,13 +115,13 @@ describe('vintage-tonight', () => {
       'Standby 0',
     ]);
     // Place labels only say something the lane doesn't: queued or over size, in Unassigned.
-    const chips = [...el.shadowRoot!.querySelectorAll('.chip')].map((r) =>
+    const chips = [...el.shadowRoot!.querySelectorAll('.chip:not(.waiting-chip)')].map((r) =>
       r.querySelector('.place')?.textContent?.trim(),
     );
     expect(chips).toEqual([undefined, 'queued', undefined]);
     // A plain "going" isn't repeated on every chip; late and queued are.
     expect(
-      [...el.shadowRoot!.querySelectorAll('.chip')].map((r) =>
+      [...el.shadowRoot!.querySelectorAll('.chip:not(.waiting-chip)')].map((r) =>
         r.querySelector('.answer')?.textContent?.trim(),
       ),
     ).toEqual(['late', 'going · queued', undefined]);
@@ -127,7 +151,7 @@ describe('vintage-tonight', () => {
     const laneAt = vi.spyOn(el as unknown as { laneAt: () => string | null }, 'laneAt');
     laneAt.mockReturnValue('group3');
     const chipOf = (name: string) =>
-      [...el.shadowRoot!.querySelectorAll<HTMLElement>('.chip')].find(
+      [...el.shadowRoot!.querySelectorAll<HTMLElement>('.chip:not(.waiting-chip)')].find(
         (c) => c.querySelector('.who b')?.textContent === name,
       )!;
     const press = (target: Element, type: string, x: number) =>
@@ -190,6 +214,61 @@ describe('vintage-tonight', () => {
     expect(client.run).not.toHaveBeenCalled();
   });
 
+  it('seats a waiting chip dropped on a group by signing them up then moving them', async () => {
+    const client = useClient((name) =>
+      name === 'signup-set'
+        ? { success: true, data: { id: 'Brannoch' } }
+        : { success: true, data: {} },
+    );
+    const el = await tonight();
+    const lane = (label: string) => el.boardLanes.find((l) => l.label === label)!;
+
+    await el.dropOn(lane('Group 2'), 'waiting:m-brannoch');
+    expect(client.run).toHaveBeenNthCalledWith(1, 'signup-set', {
+      eventId: 'e1',
+      characterId: 'c-brannoch',
+      status: 'accepted',
+    });
+    expect(client.run).toHaveBeenNthCalledWith(2, 'roster-move', {
+      signupId: 'Brannoch',
+      group: 2,
+    });
+    expect(el.statusText).toBe('Brannoch signed up and placed in group 2');
+
+    // Elowen has no character on file: nothing to sign up with, so no command runs.
+    vi.mocked(client.run).mockClear();
+    const result = await el.dropOn(lane('Group 2'), 'waiting:m-elowen');
+    expect(result?.success).toBe(false);
+    expect(client.run).not.toHaveBeenCalled();
+
+    // Dropping a waiting chip outside a group (Standby, Unassigned) does nothing.
+    vi.mocked(client.run).mockClear();
+    await el.dropOn(lane('Standby'), 'waiting:m-brannoch');
+    expect(client.run).not.toHaveBeenCalled();
+  });
+
+  it('sends a manual reminder and holds it in a 10-minute cooldown', async () => {
+    const client = useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+
+    expect(el.reminderCooling('m-brannoch')).toBe(false);
+    await el.remindNow('m-brannoch', 'Brannoch');
+    expect(client.run).toHaveBeenCalledWith('coordinator-remind-now', {
+      eventId: 'e1',
+      memberId: 'm-brannoch',
+    });
+    expect(el.statusText).toBe('Reminder sent to Brannoch');
+    expect(el.reminderCooling('m-brannoch')).toBe(true);
+
+    // A second attempt within the cooldown doesn't call the command again.
+    vi.mocked(client.run).mockClear();
+    await el.remindNow('m-brannoch', 'Brannoch');
+    expect(client.run).not.toHaveBeenCalled();
+
+    // The cooldown is per person.
+    expect(el.reminderCooling('m-elowen')).toBe(false);
+  });
+
   it('generates groups with roster-draft and says what it did', async () => {
     const client = useClient(() => ({ success: true, data: {}, reasoning: 'Seated 3 in 1 group' }));
     const el = await tonight();
@@ -202,6 +281,143 @@ describe('vintage-tonight', () => {
     expect(el.statusText).toBe('Seated 3 in 1 group');
   });
 
+  it('opens the convert panel, picks a raid type, and runs raid-convert (#418)', async () => {
+    const client = useClient((name) => {
+      if (name === 'raid-type-list') {
+        return {
+          success: true,
+          data: { types: [{ id: 'zg', name: "Zul'Gurub", size: 20, bosses: 10, builtIn: true }] },
+        };
+      }
+      return { success: true, data: {}, reasoning: "Launch night converted to Zul'Gurub (20)" };
+    });
+    const el = await tonight();
+    const changed = vi.fn();
+    el.addEventListener('tonight-changed', changed);
+    const button = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.actions button')].find(
+      (b) => b.textContent?.trim() === 'Convert raid type',
+    )!;
+    button.click();
+    await settle();
+    const dropdown = el
+      .shadowRoot!.querySelector('vintage-raid-type-select')!
+      .shadowRoot!.querySelector<HTMLSelectElement>('#raid-type')!;
+    dropdown.value = 'zg';
+    dropdown.dispatchEvent(new Event('change'));
+    await settle();
+    expect(client.run).toHaveBeenCalledWith('raid-convert', { eventId: 'e1', raidTypeId: 'zg' });
+    expect(el.statusText).toBe("Launch night converted to Zul'Gurub (20)");
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(el.convertOpen).toBe(false);
+  });
+
+  it('hides Convert raid type once the roster is approved and posted', async () => {
+    useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    el.raid = { ...el.raid!, rosterApprovedAt: Date.UTC(2026, 10, 5) };
+    await settle();
+    const button = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.actions button')].find(
+      (b) => b.textContent?.trim() === 'Convert raid type',
+    );
+    expect(button).toBeUndefined();
+  });
+
+  it('refuses to convert without a raid type id', async () => {
+    const client = useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    const result = await el.convertRaid(42);
+    expect(result.success).toBe(false);
+    expect(client.run).not.toHaveBeenCalled();
+  });
+
+  it('opens the split panel and runs raid-split for 2 raids, then un-splits (#418)', async () => {
+    const client = useClient((name) => ({
+      success: true,
+      data: {},
+      reasoning: name === 'raid-split' ? 'Split' : undefined,
+    }));
+    const el = await tonight();
+    const changed = vi.fn();
+    el.addEventListener('tonight-changed', changed);
+    const button = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.actions button')].find(
+      (b) => b.textContent?.trim() === 'Split into sub-raids',
+    )!;
+    button.click();
+    await settle();
+    const two = [
+      ...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('[part="split"] button'),
+    ].find((b) => b.textContent?.trim() === '2 raids')!;
+    two.click();
+    await settle();
+    expect(client.run).toHaveBeenCalledWith('raid-split', { eventId: 'e1', subRaidCount: 2 });
+    expect(changed).toHaveBeenCalledTimes(1);
+
+    el.raid = { ...el.raid!, subRaidCount: 2 };
+    await settle();
+    const unsplit = [
+      ...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('[part="split"] button'),
+    ].find((b) => b.textContent?.trim() === 'Un-split')!;
+    unsplit.click();
+    await settle();
+    expect(client.run).toHaveBeenCalledWith('raid-split', { eventId: 'e1', subRaidCount: null });
+  });
+
+  it('hides Split into sub-raids once the roster is approved and posted', async () => {
+    useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    el.raid = { ...el.raid!, rosterApprovedAt: Date.UTC(2026, 10, 5) };
+    await settle();
+    const button = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.actions button')].find(
+      (b) => b.textContent?.trim().startsWith('Split'),
+    );
+    expect(button).toBeUndefined();
+  });
+
+  it('assigns a sub-raid leader from the picker, and shows one Copy import button per sub-raid (#418)', async () => {
+    const client = useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    el.raid = { ...el.raid!, subRaidCount: 2 };
+    el.signups = [
+      ...el.signups,
+      signup('leader-char', { memberId: 'member-rook', group: 1, roster: 'rostered' }),
+    ];
+    await settle();
+    el.splitOpen = true;
+    await settle();
+
+    const select = el.shadowRoot!.querySelector<HTMLSelectElement>('[part="split"] select')!;
+    select.value = 'member-rook';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect(client.run).toHaveBeenCalledWith('raid-subraid-leader', {
+      eventId: 'e1',
+      subRaid: 1,
+      memberId: 'member-rook',
+    });
+
+    const importButtons = [
+      ...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.actions button'),
+    ].filter((b) => b.textContent?.trim().startsWith('Copy import · Raid'));
+    expect(importButtons.map((b) => b.textContent?.trim())).toEqual([
+      'Copy import · Raid 1',
+      'Copy import · Raid 2',
+    ]);
+  });
+
+  it("copies one sub-raid's import string with addon-import-get's subRaid (#418)", async () => {
+    const client = useClient(() => ({
+      success: true,
+      data: { importString: 'STRING2', characters: 10 },
+    }));
+    const el = await tonight();
+    el.raid = { ...el.raid!, subRaidCount: 2 };
+    await settle();
+    const result = await el.copyImport(2);
+    expect(result.success).toBe(true);
+    expect(client.read).toHaveBeenCalledWith('addon-import-get', { eventId: 'e1', subRaid: 2 });
+    expect(el.importNote).toContain('Raid 2 · ');
+  });
+
   it('shows a tank, healer, or DPS icon per chip, one icon for melee and ranged', async () => {
     useClient(() => ({ success: true, data: {} }));
     const el = await tonight();
@@ -212,7 +428,7 @@ describe('vintage-tonight', () => {
       signup('Zappy', { role: 'ranged', class: 'mage', spec: 'fire' }),
     ];
     await settle();
-    const icons = [...el.shadowRoot!.querySelectorAll('.chip .role-icon')];
+    const icons = [...el.shadowRoot!.querySelectorAll('.chip:not(.waiting-chip) .role-icon')];
     expect(icons.map((i) => (i.classList.contains('dps') ? 'dps' : i.classList[1]))).toEqual([
       'tank',
       'healer',
@@ -244,7 +460,7 @@ describe('vintage-tonight', () => {
       }),
     ];
     await settle();
-    const chip = el.shadowRoot!.querySelector('.chip')!;
+    const chip = el.shadowRoot!.querySelector('.chip:not(.waiting-chip)')!;
     const toggle = chip.querySelector<HTMLButtonElement>('button.role-icon')!;
     expect(toggle.classList.contains('dps')).toBe(true);
     toggle.click();
@@ -292,7 +508,7 @@ describe('vintage-tonight', () => {
       }),
     ];
     await settle();
-    const chip = el.shadowRoot!.querySelector('.chip')!;
+    const chip = el.shadowRoot!.querySelector('.chip:not(.waiting-chip)')!;
     expect(chip.querySelector('button.role-icon')!.classList.contains('healer')).toBe(true);
     expect(chip.querySelector('.who')!.textContent).toContain('Restoration');
     expect(chip.querySelector('.changed')!.textContent).toContain('🔄 signed up Enhancement');
@@ -305,7 +521,7 @@ describe('vintage-tonight', () => {
   it('takes a player off the roster from the chip menu without deleting their signup', async () => {
     const client = useClient(() => ({ success: true, data: {} }));
     const el = await tonight();
-    const chip = [...el.shadowRoot!.querySelectorAll('.chip')].find((c) =>
+    const chip = [...el.shadowRoot!.querySelectorAll('.chip:not(.waiting-chip)')].find((c) =>
       c.textContent?.includes('Bloodfen Il'),
     )!;
     chip.querySelector<HTMLButtonElement>('.chip-menu')!.click();
@@ -614,7 +830,7 @@ describe('vintage-tonight', () => {
   it('keeps group, bench, and remove behind a chip menu', async () => {
     useClient(() => ({ success: true, data: {} }));
     const el = await tonight();
-    const chip = el.shadowRoot!.querySelector('.chip')!;
+    const chip = el.shadowRoot!.querySelector('.chip:not(.waiting-chip)')!;
     expect(chip.querySelector('.controls')).toBeNull();
     chip.querySelector<HTMLButtonElement>('.chip-menu')!.click();
     await settle();
@@ -813,6 +1029,42 @@ describe('vintage-tonight, checking a raid export', () => {
       success: false,
       error: { code: 'INVALID_PARAMETERS' },
     });
+  });
+
+  it('shows a sub-raid picker for a split raid and passes the pick to raid-export-check (#418)', async () => {
+    const client = useClient(() => ({ success: true, data: check() }));
+    const el = await tonight();
+    el.raid = { ...el.raid!, subRaidCount: 2 };
+    await pasted(el, '!VIN:1!abc');
+    const selects = el.shadowRoot!.querySelectorAll<HTMLSelectElement>('[part="export"] select');
+    expect(selects).toHaveLength(2);
+    const subRaidPicker = selects[1]!;
+    expect([...subRaidPicker.options].map((o) => o.textContent)).toEqual([
+      'Which sub-raid?',
+      'Raid 1',
+      'Raid 2',
+    ]);
+    subRaidPicker.value = '2';
+    subRaidPicker.dispatchEvent(new Event('change'));
+    await settle();
+    await el.checkExport();
+    expect(client.read).toHaveBeenLastCalledWith('raid-export-check', {
+      exportString: '!VIN:1!abc',
+      subRaid: 2,
+    });
+
+    // Picking a different raid in the Raid select clears the sub-raid choice.
+    el.pickExportRaid('e0');
+    expect(el.exportSubRaid).toBeNull();
+  });
+
+  it('shows no sub-raid picker when the raid is not split', async () => {
+    useClient(() => ({ success: true, data: check() }));
+    const el = await tonight();
+    await pasted(el, '!VIN:1!abc');
+    expect(
+      el.shadowRoot!.querySelectorAll<HTMLSelectElement>('[part="export"] select'),
+    ).toHaveLength(1);
   });
 
   it('shows the check’s warnings, who declined but came, and who matched without a realm', async () => {
@@ -1125,6 +1377,19 @@ describe('vintage-tonight, data arriving late', () => {
 });
 
 describe('vintage-tonight, an open event', () => {
+  it('says a raid not yet posted on Discord is not posted, instead of who it is waiting on', async () => {
+    const el = await tonight();
+    el.waiting = [];
+    el.postsLabel = 'Tue, Dec 1, 8:00 PM EST';
+    await settle();
+    expect(text(el, 'waiting')).toBe(
+      'Not posted yet Vintage posts this signup on Discord Tue, Dec 1, 8:00 PM EST. Raiders can still answer early on the website.',
+    );
+    el.postsLabel = '';
+    await settle();
+    expect(text(el, 'waiting')).toBe('Waiting on 0 Everyone expected has answered.');
+  });
+
   it('counts without a cap and offers all eight groups', async () => {
     const el = await tonight();
     el.raid = { ...el.raid!, size: null };
@@ -1173,6 +1438,32 @@ describe('vintage-tonight over-size and out-of-range groups', () => {
     expect(text(el, 'roster')).toContain('group 4 (over size)');
     // Destination group picker stays bounded to valid groups 1..2.
     expect(el.groupNumbers).toEqual([1, 2]);
+  });
+
+  it('warns and blocks approval when the total roster exceeds its seat limit', async () => {
+    const el = await tonight();
+    el.raid = { ...el.raid!, size: 10, rosterApprovedAt: null };
+    el.signups = Array.from({ length: 11 }, (_, i) =>
+      signup(`R${i}`, {
+        role: 'melee',
+        spec: 'fury',
+        roster: 'rostered',
+        group: i < 6 ? 1 : 2,
+      }),
+    );
+    await settle();
+
+    expect(text(el, 'over-size')).toContain(
+      'Over size: 11 seated for 10 seats — move 1 to Standby.',
+    );
+    const approve = [...el.shadowRoot!.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Approve and post',
+    )!;
+    expect(approve.disabled).toBe(true);
+
+    el.signups = el.signups.slice(1);
+    await settle();
+    expect(approve.disabled).toBe(false);
   });
 
   it('lets a group hold a sixth mid-swap, drawn red, with Approve off until it is back to five (#410)', async () => {

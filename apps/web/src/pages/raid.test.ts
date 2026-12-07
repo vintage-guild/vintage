@@ -64,9 +64,10 @@ describe('/raids/<id>', () => {
   it('shows a raider the raid as the home card does, with everyone signed up open below', async () => {
     const { page } = await open('Bloodfen', 'Barrow Deeps, first pull');
     expect(page.shadowRoot?.querySelector('h1')?.textContent).toBe('Barrow Deeps, first pull');
-    // A one-off locks two hours before the start (raid-get's locksAt), said as the home card says it.
+    // A one-off's roster is due two hours before the start (raid-get's locksAt), said as the home
+    // card says it; nothing once that's passed.
     expect(page.locksAt).toBe((page.event?.startsAt ?? 0) - 2 * 3_600_000);
-    expect(page.lockLine).toMatch(/^signups (lock \w+ |close any minute)/);
+    expect(page.lockLine).toMatch(/^(sign up by \w+ |$)/);
     expect(page.facts).toBe(
       `${page.facts.split(' · ')[0]} · Barrow Deeps · 10 players · ${page.lockLine}`,
     );

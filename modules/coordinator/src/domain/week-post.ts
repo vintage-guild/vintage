@@ -1,5 +1,6 @@
-// The week post: one message in the signup channel listing the next WEEK_POST_DAYS of raids, kept
-// up to date in place, with a My signups button. And that button's private reply, which lists one
+// The upcoming raids post (`weekPost`, its name from when it covered a week): one message in the
+// signup channel listing every raid whose signup card is up and that hasn't started, kept up to
+// date in place, with a My signups button. And that button's private reply, which lists one
 // member's answer for each of those raids. Pure: data in, MessageData or text out.
 import { discordColor } from '@vintage/design-tokens';
 import {
@@ -13,18 +14,37 @@ import {
 } from '@vintage/discord-kit';
 import type { LateMinutes, RaidEvent, SignupStatus } from '@vintage/raids/contract';
 import type { CoordinatorAction } from '../contract';
-import { MY_SIGNUPS_ID, WEEK_POST_DAYS } from '../contract';
+import { MY_SIGNUPS_ID, UPCOMING_POST_DAYS } from '../contract';
 import type { TickEvent, TickMember, TickState } from '../store';
-import { cardTitle, countOf } from './kind-words';
+import { emoji } from './card';
+import { cardTitle, countOf, eventTitle } from './kind-words';
 import { visibleRoster } from './render';
 import { type ServerEventLinks, signupLink } from './server-event';
 
 const DAY = 24 * 60 * 60 * 1000;
 const DESCRIPTION_MAX = 4096;
-const NONE = `No raids in the next ${WEEK_POST_DAYS} days.`;
+const NONE = 'No upcoming raids.';
 
-/** The window the week post and the reply cover: from now to WEEK_POST_DAYS ahead. */
-export const weekWindow = (now: number) => ({ from: now, to: now + WEEK_POST_DAYS * DAY });
+/** The window the post and the reply read: from now to UPCOMING_POST_DAYS ahead. */
+export const upcomingWindow = (now: number) => ({
+  from: now,
+  to: now + UPCOMING_POST_DAYS * DAY,
+});
+
+/** The bot's sent signup card for a raid, if it has one. */
+const sentCard = (eventId: string, actions: readonly CoordinatorAction[]) =>
+  actions.find(
+    (a) => a.eventId === eventId && a.rule === 'post' && a.status === 'sent' && a.discordMessageId,
+  );
+
+/** Raids whose signup card is up, by id, from the coordinator's log. */
+export function withCards(actions: readonly CoordinatorAction[]): Set<string> {
+  return new Set(
+    actions
+      .filter((a) => a.rule === 'post' && a.status === 'sent' && a.discordMessageId)
+      .map((a) => a.eventId),
+  );
+}
 
 const when = (ms: number) => discordTimestamp(ms, TimestampStyle.LONG_DATE_TIME);
 
@@ -34,9 +54,7 @@ export function cardLink(
   eventId: string,
   actions: readonly CoordinatorAction[],
 ): string | null {
-  const post = actions.find(
-    (a) => a.eventId === eventId && a.rule === 'post' && a.status === 'sent' && a.discordMessageId,
-  );
+  const post = sentCard(eventId, actions);
   return signupLink(links, {
     channelId: post?.target ?? '',
     messageId: post?.discordMessageId ?? null,
@@ -65,34 +83,31 @@ function liveBlock(tick: TickEvent, state: TickState, links?: ServerEventLinks):
   ].join('\n');
 }
 
-const cancelledBlock = (event: RaidEvent) =>
-  `~~${when(event.startsAt)} · ${cardTitle(event)}~~\n-# Cancelled`;
-
 /**
- * "This week's raids": each raid in the window, soonest first, with its counts and a link to its
- * signup card, and cancelled ones crossed out. No signup buttons; My signups replies privately.
+ * "Upcoming raids": every open or locked raid whose signup card is up and that hasn't started,
+ * soonest first, with its counts and a link to its card. Cancelled raids aren't listed. No signup
+ * buttons; My signups replies privately.
  */
 export function renderWeekPost(
   state: TickState,
   now: number,
   links?: ServerEventLinks,
 ): MessageData {
-  const { to } = weekWindow(now);
-  const inWeek = (t: TickEvent) => t.event.startsAt >= now && t.event.startsAt < to;
-  const blocks = [
-    ...state.events.filter(inWeek).map((t) => ({
-      at: t.event.startsAt,
-      text: liveBlock(t, state, links),
-    })),
-    ...(state.cancelled ?? [])
-      .filter(inWeek)
-      .map((t) => ({ at: t.event.startsAt, text: cancelledBlock(t.event) })),
-  ].sort((a, b) => a.at - b.at);
-  const description = blocks.length ? blocks.map((b) => b.text).join('\n\n') : NONE;
+  const carded = withCards(state.actions);
+  const blocks = state.events
+    .filter(
+      (t) =>
+        t.event.startsAt >= now &&
+        (t.event.status === 'open' || t.event.status === 'locked') &&
+        carded.has(t.event.id),
+    )
+    .sort((a, b) => a.event.startsAt - b.event.startsAt)
+    .map((t) => liveBlock(t, state, links));
+  const description = blocks.length ? blocks.join('\n\n') : NONE;
   return {
     embeds: [
       embed({
-        title: 'This week’s raids',
+        title: 'Upcoming raids',
         description:
           description.length <= DESCRIPTION_MAX
             ? description
@@ -118,31 +133,72 @@ export interface MySignupRow {
   link: string | null;
 }
 
-const ANSWER: Record<SignupStatus, string> = {
-  accepted: 'Going',
-  late: 'Late',
-  tentative: 'Tentative',
-  bench: 'Standby',
-  declined: 'Absent',
+/** Each answer's word and the status icon the signup card uses for it. */
+const ANSWER: Record<SignupStatus, readonly [icon: string, word: string]> = {
+  accepted: ['status_going', 'Going'],
+  late: ['status_late', 'Late'],
+  tentative: ['status_tentative', 'Tentative'],
+  bench: ['status_standby', 'Standby'],
+  declined: ['status_out', 'Absent'],
 };
 
+/** "<icon> **Late 15 min**", "<icon> **Not answered**". */
 function answer(row: MySignupRow): string {
-  if (row.status) {
-    const late = row.status === 'late' && row.lateMinutes ? ` ${row.lateMinutes} min` : '';
-    const who = row.characterName ? ` · ${row.characterName}` : '';
-    return `${ANSWER[row.status]}${late}${who}`;
-  }
-  if (row.away) return 'Absent';
-  return row.link ? `[Not answered](${row.link})` : 'Not answered';
+  const [icon, word] = row.status
+    ? ANSWER[row.status]
+    : row.away
+      ? ANSWER.declined
+      : (['status_queued', 'Not answered'] as const);
+  const late = row.status === 'late' && row.lateMinutes ? ` ${row.lateMinutes} min` : '';
+  return `${emoji(icon)} **${word}${late}**`.trim();
 }
 
-/** The private reply to My signups: each raid in the window and the caller's answer to it. */
-export function renderMySignups(rows: readonly MySignupRow[]): string {
-  if (!rows.length) return NONE;
-  return [
-    `**Your signups for the next ${WEEK_POST_DAYS} days**`,
-    ...[...rows]
-      .sort((a, b) => a.event.startsAt - b.event.startsAt)
-      .map((r) => `${when(r.event.startsAt)} · ${cardTitle(r.event)} · ${answer(r)}`),
-  ].join('\n');
+/**
+ * One raid in the reply: the answer, the instance linked to its card, and their character on top
+ * ("<icon> **Going** · [Molten Core](card) · Bloodfen"), then when and the event's own title
+ * ("<t:…> · Raid night"). An event with no instance puts its title on top instead.
+ */
+function signupBlock(row: MySignupRow): string {
+  const title = eventTitle(row.event);
+  const place = row.event.instance || title;
+  const top = [
+    answer(row),
+    row.link ? `[${place}](${row.link})` : place,
+    ...(row.status && row.characterName ? [row.characterName] : []),
+  ];
+  const below = [when(row.event.startsAt), ...(row.event.instance ? [title] : [])];
+  return [top.join(' · '), below.join(' · ')].join('\n');
+}
+
+/** Whole blocks up to the embed's limit, then how many more didn't fit. */
+function packBlocks(blocks: readonly string[]): string {
+  const kept: string[] = [];
+  let length = 0;
+  for (const [i, block] of blocks.entries()) {
+    const next = length + (kept.length ? 2 : 0) + block.length;
+    const rest = blocks.length - i - 1;
+    const room = rest ? `\n\n+${rest} more`.length : 0;
+    if (next + room > DESCRIPTION_MAX) {
+      return [...kept, `+${blocks.length - i} more`].join('\n\n');
+    }
+    kept.push(block);
+    length = next;
+  }
+  return kept.join('\n\n');
+}
+
+/** The private reply to My signups: each upcoming raid, the caller's answer, and its card. */
+export function renderMySignups(rows: readonly MySignupRow[]): MessageData {
+  if (!rows.length) return { content: NONE, allowed_mentions: { parse: [] } };
+  const blocks = [...rows].sort((a, b) => a.event.startsAt - b.event.startsAt).map(signupBlock);
+  return {
+    embeds: [
+      embed({
+        title: 'Your upcoming signups',
+        description: packBlocks(blocks),
+        color: discordColor('color.accent.secondary'),
+      }),
+    ],
+    allowed_mentions: { parse: [] },
+  };
 }

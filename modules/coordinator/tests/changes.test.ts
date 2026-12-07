@@ -406,15 +406,13 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
       0,
     );
     const discord = createFakeDiscord();
-    let event = makeEvent({
+    const event = makeEvent({
       size: 10,
       roleTargets: { tank: 2, healer: 2, melee: 3, ranged: 3 },
       rosterApprovedAt: RAID_START - 10 * HOUR,
       rosterApprovedBy: 'm_rook',
     });
-    const raids = createFakeRaids(() => {
-      event = { ...event, status: 'locked' };
-    });
+    const raids = createFakeRaids();
     const polls = createFakePolls();
     const signups: Signup[] = [
       makeSignup({
@@ -609,10 +607,8 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
       0,
     );
     const discord = createFakeDiscord();
-    let event = makeEvent({ size: 2, roleTargets: { tank: 1, healer: 1, melee: 0, ranged: 0 } });
-    const raids = createFakeRaids(() => {
-      event = { ...event, status: 'locked' };
-    });
+    const event = makeEvent({ size: 2, roleTargets: { tank: 1, healer: 1, melee: 0, ranged: 0 } });
+    const raids = createFakeRaids();
     const polls = createFakePolls();
     const signups: Signup[] = [
       makeSignup({

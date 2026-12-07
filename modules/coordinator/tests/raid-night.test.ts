@@ -130,7 +130,7 @@ describe('the tick settles raid nights', () => {
     discord = createFakeDiscord();
     ports = {
       store: deps.coordinator,
-      raids: createFakeRaids(undefined, deps.coordinator),
+      raids: createFakeRaids(deps.coordinator),
       discord,
       polls: deps.coordinatorPolls,
       source: createStateSource(() => ({ guildId: G, events: [], members: [] }), deps.coordinator),

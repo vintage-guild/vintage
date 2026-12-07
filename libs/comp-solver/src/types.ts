@@ -51,6 +51,12 @@ export const compSignupSchema = z.object({
   priority: z.number().finite().optional(),
   /** When they signed up, epoch ms. Earlier goes first. */
   signedUpAt: z.number().finite(),
+  /** Professions they have, for needs a profession covers (an Engineer). Unknown when omitted. */
+  professions: z.array(z.string().min(1)).optional(),
+  /** Items they carry, for needs an item covers (fire resistance gear). Unknown when omitted. */
+  items: z.array(z.string().min(1)).optional(),
+  /** A leader put them on Standby: never pulled back in to cover a need (`pullStandby`). */
+  benchedByLeader: z.boolean().optional(),
 });
 export type CompSignup = z.infer<typeof compSignupSchema>;
 
@@ -72,14 +78,30 @@ export type RequirementCategory = (typeof REQUIREMENT_CATEGORIES)[number];
 export const REQUIREMENT_SCOPES = ['raid', 'party'] as const;
 export type RequirementScope = (typeof REQUIREMENT_SCOPES)[number];
 
-/** Something the raid needs from specific classes or specs, e.g. Mark of the Wild ⇒ a druid. */
+/** Matches a signup by something they have rather than their class: a profession or an item. */
+export const holderSchema = z
+  .object({ profession: z.string().min(1).optional(), item: z.string().min(1).optional() })
+  .refine((h) => Boolean(h.profession || h.item), 'Give a profession or an item');
+export type Holder = z.infer<typeof holderSchema>;
+
+/**
+ * Something the raid needs from specific classes or specs (Mark of the Wild ⇒ a druid), or from
+ * whoever has a profession or item (an Engineer, fire resistance gear). Any match counts.
+ */
 export const requirementSchema = z.object({
   id: z.string().min(1),
   /** Shown in gaps: "no Mark of the Wild". */
   label: z.string().min(1),
-  providers: z.array(providerSchema).min(1),
+  providers: z.array(providerSchema),
+  /** Professions or items that also cover it; at least one provider or holder overall. */
+  holders: z.array(holderSchema).optional(),
   /** How many providers the raid needs. Defaults to 1. */
   count: z.number().int().min(1).optional(),
+  /**
+   * A boss need (#421): with the input's `pullStandby`, someone who picked Standby can be seated
+   * for it when nobody going covers it. Standing raid buffs leave it off.
+   */
+  fromStandby: z.boolean().optional(),
   /** `'buff'` (defaults), `'debuff'`, or `'utility'`; read by surfaces that group them. */
   category: z.enum(REQUIREMENT_CATEGORIES).optional(),
   /** `'raid'` (defaults) or `'party'`; read by surfaces, not by `solveComp`. */
@@ -141,6 +163,11 @@ export const compInputSchema = z
     signups: z.array(compSignupSchema),
     /** When true, only accepted/late signups can be seated; bench stays benched, tentative is excluded. */
     goingOnly: z.boolean().optional(),
+    /**
+     * With `goingOnly`: when no going signup can cover a `fromStandby` requirement, seat someone
+     * who picked Standby who can (#421). Never one a leader benched (`benchedByLeader`).
+     */
+    pullStandby: z.boolean().optional(),
   })
   .superRefine((input, ctx) => {
     for (const issue of inputIssues(input)) ctx.addIssue({ code: 'custom', message: issue });
@@ -158,6 +185,11 @@ export function inputIssues(input: CompInput): string[] {
   for (const s of input.signups) {
     if (seen.has(s.id)) issues.push(`duplicate signup id: ${s.id}`);
     seen.add(s.id);
+  }
+  for (const req of input.template.requirements ?? []) {
+    if (req.providers.length === 0 && !req.holders?.length) {
+      issues.push(`requirement ${req.id} has no provider or holder`);
+    }
   }
   return issues;
 }

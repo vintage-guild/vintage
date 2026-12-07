@@ -22,13 +22,13 @@ the recruiting post to the onboarding DM. Automated in
 **When** our needs change, **I (officer) want** to edit the open roles on the site, **so** the
 public recruiting band and the hero's figures change without a deploy.
 - [ ] Before anyone saves, `recruiting-get` as a visitor answers the starter band with
-  `updatedAt: null`. The Recruitment page's eyebrow reads just "Recruiting".
+  `updatedAt: null`.
 - [ ] In the quarters' Recruiting tab, Ana changes the headline, sets Hunter to Medium, adds a
   Druid Healer line at High and a Druid Tank line at Low, and saves. The tab says it saved and
   when; the lines re-sort high, medium, low, closed. The Role menu offers only the roles the
   line's class plays, plus Any.
-- [ ] The Recruitment page (`/recruitment`, in the header nav) shows the new headline and
-  "Recruiting · updated" with today's date, and the table has the new lines (class with its
+- [ ] The Recruitment page (`/recruitment`, in the header nav) shows the new headline under its
+  "Recruitment" title, and the table has the new lines (class with its
   icon, role, special notes, demand). When the member count can't load, the visitor hero's "roles we need most" figure counts
   the high rows.
 - [ ] Ana sets Warrior to Closed and saves. The tab and the Recruitment page list Warrior with the
@@ -62,7 +62,7 @@ I don't have to find a website or an officer first.
 
 Live checklist:
 
-- [ ] `/random apply character:… class:… spec:… role:raider` opens a form for the long answers;
+- [ ] `/vintage apply character:… class:… spec:… role:raider` opens a form for the long answers;
       submitting it says the officers have it.
 - [ ] The recruitment channel (`application-config-set channelId`, officers only) shows the
       application with its labels and Accept, Ask more, and Decline.
@@ -89,7 +89,7 @@ Live checklist:
       `application-check` again). Pressed before joining, it says Discord doesn't show you yet.
 - [ ] With `application-config-set limitCount:1 limitWindowMinutes:5`, a second applicant sees
       "The application limit has been reached. Try again in N minutes." on the site and from
-      `/random apply`, and the recruitment channel gets one "Applications are paused" note.
+      `/vintage apply`, and the recruitment channel gets one "Applications are paused" note.
       Set the limit back afterwards.
 
 ### J34 · Apply as a raider, get accepted, get onboarded
@@ -100,7 +100,7 @@ Automated in `recruiting.jtbd.test.ts` (J34).
 
 Live checklist:
 
-- [ ] `/random recruiting` by a raid leader posts the open needs (`recruiting-get`) with **Apply
+- [ ] `/vintage recruiting` by a raid leader posts the open needs (`recruiting-get`) with **Apply
       as a raider** and **Apply as a flex raider**. A button opens one form: character, spec and
       class ("Restoration Shaman"), about, experience, availability. A spec with no class asks
       again.

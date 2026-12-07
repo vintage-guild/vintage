@@ -94,6 +94,9 @@ describe('rule words', () => {
     expect(ruleWords('mystery-rule')).toBe('Mystery Rule');
     expect(ruleLead('remind-72h')).toBe('72 hours before');
     expect(ruleLead('dm-1h')).toBe('1 hour before');
+    // A rescheduled raid's rules carry its new start time.
+    expect(ruleLead('remind-24h@1793833200000')).toBe('24 hours before');
+    expect(ruleWords('lock@1793833200000')).toBe('Locked the roster');
     expect(ruleLead('lock')).toBe('');
     expect(ruleWords('final-roster', 'todo')).toBe('Post the final roster');
     expect(ruleWords('tentative-check')).toBe('Asked Tentative signups if they can make it');
@@ -255,7 +258,7 @@ describe('vintage-coordinator-desk', () => {
     const client = useClient();
     const el = await desk();
     const box = $$(el, 'label.check')
-      .find((l) => text(l).startsWith('Keep a post of this week'))
+      .find((l) => text(l).startsWith('Keep a post of upcoming raids'))
       ?.querySelector('input') as HTMLInputElement;
     expect(box.checked).toBe(false);
     box.checked = true;

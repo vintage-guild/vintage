@@ -1,6 +1,7 @@
 import type {
   ArmoryLink,
   BattleNetLink,
+  BattleNetPending,
   ProfessionCatalog,
   RecipeDetail,
   RosterEntry,
@@ -9,8 +10,10 @@ import type {
 import type {
   ArmoryBattleNetAuth,
   ArmoryCharacter,
+  ArmoryCharacterAdd,
   ArmoryDeps,
   ArmoryMember,
+  ArmoryNewCharacter,
   ArmoryStore,
   BattleNetStore,
   CatalogStore,
@@ -165,14 +168,33 @@ export function createMemoryCatalogStore(): CatalogStore & {
 /** In-memory BattleNetStore for tests. One row per member, like the component. */
 export function createMemoryBattleNetStore(): BattleNetStore & {
   links: Map<string, BattleNetLink>;
+  pending: Map<string, BattleNetPending>;
 } {
   const links = new Map<string, BattleNetLink>();
+  const pending = new Map<string, BattleNetPending>();
   let seq = 0;
   const key = (guildId: string, memberId: string) => `${guildId}:${memberId}`;
   return {
     links,
+    pending,
     async getLink(guildId, memberId) {
       return links.get(key(guildId, memberId)) ?? null;
+    },
+    async listLinksByAccount(guildId, bnetAccountId) {
+      return [...links.values()].filter(
+        (l) => l.guildId === guildId && l.bnetAccountId === bnetAccountId,
+      );
+    },
+    async holdPending(input, now) {
+      for (const [k, p] of pending) {
+        if (p.guildId === input.guildId && p.expiresAt <= now) pending.delete(k);
+      }
+      pending.set(key(input.guildId, input.claimId), { ...input, id: `pending_${++seq}` });
+    },
+    async takePending(guildId, claimId) {
+      const held = pending.get(key(guildId, claimId)) ?? null;
+      pending.delete(key(guildId, claimId));
+      return held;
     },
     async putLink(input) {
       const existing = links.get(key(input.guildId, input.memberId));
@@ -216,6 +238,9 @@ export interface MemoryArmoryDeps extends ArmoryDeps {
   rosterSyncs: string[];
   /** Every catalog sync asked for, in order. */
   catalogSyncs: string[];
+  armoryCharacterAdd: ArmoryCharacterAdd;
+  /** Every character `armoryCharacterAdd` registered, with the class and spec it was given. */
+  added: (ArmoryNewCharacter & { id: string; memberId: string })[];
 }
 
 export function createMemoryArmoryDeps(): MemoryArmoryDeps {
@@ -224,7 +249,33 @@ export function createMemoryArmoryDeps(): MemoryArmoryDeps {
   const fetches: MemoryArmoryDeps['fetches'] = [];
   const rosterSyncs: MemoryArmoryDeps['rosterSyncs'] = [];
   const catalogSyncs: MemoryArmoryDeps['catalogSyncs'] = [];
+  const added: MemoryArmoryDeps['added'] = [];
   return {
+    added,
+    // Like identity's character-add, just enough: a guild-wide unique name, the caller's own.
+    armoryCharacterAdd: {
+      async add(caller, input) {
+        const list = characters.get(caller.guildId) ?? [];
+        if (!caller.memberId) return { ok: false, code: 'NOT_SIGNED_IN', message: 'No member' };
+        if (list.some((c) => c.name.toLowerCase() === input.name.toLowerCase())) {
+          return {
+            ok: false,
+            code: 'CHARACTER_NAME_TAKEN',
+            message: `${input.name} is already registered`,
+            suggestion: 'Pick another name',
+          };
+        }
+        const character = {
+          id: `c-added-${added.length + 1}`,
+          memberId: caller.memberId,
+          name: input.name,
+          class: input.class,
+        };
+        characters.set(caller.guildId, [...list, character]);
+        added.push({ ...input, id: character.id, memberId: caller.memberId });
+        return { ok: true, character };
+      },
+    },
     armory: createMemoryArmoryStore(),
     armoryRoster: createMemoryRosterStore(),
     armoryCatalog: createMemoryCatalogStore(),

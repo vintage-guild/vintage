@@ -53,10 +53,15 @@ export interface LootDrop {
   /** The raid's loot method when the drop was recorded (PLAN §5.3); null when it has none. */
   lootMethodId: string | null;
   recordedAt: number;
+  /**
+   * The sub-raid whose export recorded this drop, for a raid split into several (#418, #430);
+   * null for an unsplit raid.
+   */
+  subRaid: number | null;
 }
 
-/** A drop to record for a raid; the store adds the id, guild, and raid. */
-export type LootDropInput = Omit<LootDrop, 'id' | 'guildId' | 'eventId'>;
+/** A drop to record for a raid; the store adds the id, guild, raid, and sub-raid. */
+export type LootDropInput = Omit<LootDrop, 'id' | 'guildId' | 'eventId' | 'subRaid'>;
 
 /** One guild-scoped award in the loot ledger (PLAN §5.3: stamps method + versions). */
 export interface LootAward extends LootAwardRecord {

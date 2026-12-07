@@ -17,7 +17,11 @@ import {
 } from '@vintage/armory/testing';
 import { runTick } from '@vintage/coordinator/commands';
 import { TENTATIVE_ANSWER_RULE } from '@vintage/coordinator/contract';
-import { createFakeDiscord, createMemoryCoordinatorStore } from '@vintage/coordinator/testing';
+import {
+  createFakeDiscord,
+  createMemoryCoordinatorStore,
+  tickStore,
+} from '@vintage/coordinator/testing';
 import type { DecisionsPort } from '@vintage/decisions';
 import {
   type CommandInteractionOption,
@@ -188,6 +192,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     scheduler: {
       runTickNow: async (g) => void ticksRequested.push(g),
       sendTestDms: async () => {},
+      sendReminderNow: async () => {},
     },
     polls,
     pollMembers: {
@@ -298,6 +303,35 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           alsoRoles: c.alsoRoles,
         })),
     },
+    // Like apps/api: Battle.net add registers through identity's own character-add.
+    armoryCharacterAdd: {
+      add: async (caller, character) => {
+        const result = (await registry.execute(
+          { name: 'character-add', input: character, caller },
+          deps,
+        )) as CommandResult<Character>;
+        if (result.success && result.data) {
+          const c = result.data;
+          return {
+            ok: true,
+            character: {
+              id: c.id,
+              memberId: c.memberId,
+              name: c.name,
+              class: c.class,
+              role: c.role,
+              alsoRoles: c.alsoRoles,
+            },
+          };
+        }
+        return {
+          ok: false,
+          code: result.error?.code ?? 'CHARACTER_ADD_FAILED',
+          message: result.error?.message ?? 'character-add failed',
+          ...(result.error?.suggestion ? { suggestion: result.error.suggestion } : {}),
+        };
+      },
+    },
     armoryMembers: {
       listMembers: async (g) =>
         (await identity.listMembers(g)).map(({ id, discordId, displayName, rank, inServer }) => ({
@@ -367,14 +401,11 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
   function tick(options: { siteUrl?: string | null } = {}) {
     return runTick(
       {
-        store: coordinator,
+        store: tickStore(coordinator),
         source: tickSource,
         raids: {
           materialize: async () => {
             await ok(system, 'schedule-materialize');
-          },
-          lock: async (_g, eventId) => {
-            await ok(system, 'roster-lock', { eventId });
           },
           draft: async (_g, eventId) => {
             await ok(system, 'roster-draft', { eventId });
@@ -665,7 +696,8 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     discordGuildId: DISCORD_GUILD,
     guildId: GUILD,
     memberByDiscordId,
-    run: (caller, name, input) => registry.execute({ name, input, caller }, deps),
+    run: (caller, name, input, confirmToken) =>
+      registry.execute({ name, input, caller, confirmToken }, deps),
     afterChange: () => deps.scheduler.runTickNow(GUILD),
     now: clock.now,
   };
@@ -684,9 +716,11 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
         ...interaction,
       } as Interaction,
       {
-        ...eventPorts,
-        run: (caller, name, input, confirmToken) =>
-          registry.execute({ name, input, caller, confirmToken }, deps),
+        discordGuildId: DISCORD_GUILD,
+        guildId: GUILD,
+        memberByDiscordId,
+        siteUrl: SITE_URL,
+        run: (caller, name, input) => registry.execute({ name, input, caller }, deps),
       },
     );
 
@@ -791,7 +825,10 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           events: (window) => deps.raids.listEvents(GUILD, window),
           timeZone: async () => {
             const schedules = await deps.raids.listSchedules(GUILD);
-            return (schedules.find((s) => s.active) ?? schedules[0])?.recurrence.timeZone ?? 'UTC';
+            return (
+              (schedules.find((s) => !s.recurrence.endDate) ?? schedules[0])?.recurrence.timeZone ??
+              'UTC'
+            );
           },
           now: clock.now,
         },

@@ -41,7 +41,8 @@ export const guildProfileSet = command({
   name: 'guild-profile-set',
   description:
     'Change the guild profile the public pages show. Give any of: `pills` (short hero facts, ' +
-    'in order), `intro` (the hero paragraph), `aboutLead`, `aboutSections` (the whole list of ' +
+    'in order), `intro` (the hero paragraph), `aboutLead` (stored but no longer shown on any ' +
+    'page), `aboutSections` (the About page: the whole list of ' +
     '{heading, body}; separate paragraphs in a body with a blank line), `discordInvite` (a ' +
     'discord.gg or discord.com/invite link, or null to remove it), `contactEmail` (or null). ' +
     'What you leave out stays as it is. Answers the profile as it now reads.',

@@ -262,8 +262,10 @@ const SCHEDULE_PICK = {
 };
 
 /**
- * `/vintage schedule …` (raid-scheduling.plan.md §2): create, list, edit, pause, and resume
- * recurring raid schedules from Discord. Create and edit use a 2-stage modal + preview form.
+ * `/vintage schedule …` (raid-scheduling.plan.md §2): create, list, edit, and delete recurring
+ * raid schedules from Discord. Create and edit use a 2-stage modal + preview
+ * form; delete previews (what it would cancel) with a Yes/No confirm, like the Manage button's
+ * Cancel event.
  */
 const SCHEDULE_GROUP = {
   type: T.SUB_COMMAND_GROUP,
@@ -289,15 +291,16 @@ const SCHEDULE_GROUP = {
     },
     {
       type: T.SUB_COMMAND,
-      name: 'pause',
-      description: 'Pause a schedule so it stops making new raids',
-      options: [SCHEDULE_PICK],
-    },
-    {
-      type: T.SUB_COMMAND,
-      name: 'resume',
-      description: 'Resume a paused schedule and post its upcoming raids',
-      options: [SCHEDULE_PICK],
+      name: 'delete',
+      description: 'Delete a schedule for good; cancels its upcoming raids',
+      options: [
+        SCHEDULE_PICK,
+        {
+          type: T.BOOLEAN,
+          name: 'delete_past_raids',
+          description: 'Also delete its past raids, instead of keeping them for history',
+        },
+      ],
     },
   ],
 };

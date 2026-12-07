@@ -65,6 +65,7 @@ import {
   renderOvercapApprovalNotice,
   renderOvercommittedNotice,
   renderPromotion,
+  renderRaidTypeChangeNotice,
   renderReminder,
   renderSpecUnseatNotice,
   renderStepFailure,
@@ -238,19 +239,18 @@ async function perform(
       return send(renderApprovalHoldNotice(tick, state.members));
     case 'spec-unseat':
       return send(renderSpecUnseatNotice(tick, action.signup));
+    case 'raid-type-changed':
+      return send(renderRaidTypeChangeNotice(tick));
     case 'overcap-approval':
       return send(renderOvercapApprovalNotice(tick, state.members));
     case 'overcommitted-notice':
       return send(renderOvercommittedNotice(tick, state.members));
     case 'open-seats':
       return send(renderLockOpenSeats(tick, state.members, { reason: action.reason }));
-    case 'lock':
-      await ports.raids.lock(state.guildId, tick.event.id);
-      return { status: 'sent' };
     case 'final-roster':
       return send(renderFinalRoster(tick, state.members, cardOptions(ports)));
     case 'import-string':
-      return send(renderImportString(tick, state.members, state.guildId, now));
+      return send(renderImportString(tick, state.members, state.guildId, now, action.subRaid));
     case 'server-event': {
       // The Discord event id is stored where posts keep their message id.
       const data = serverEventFor(tick, ports);
@@ -423,6 +423,51 @@ export async function sendTestDms(
     outcomes.push({ ...key, status: done.status, ...(done.detail ? { detail: done.detail } : {}) });
   }
   return outcomes;
+}
+
+/**
+ * A leader's manual, one-off reminder DM (`coordinator-remind-now`): the real reminder DM,
+ * outside the schedule, for one non-responder. The command handler checks they haven't answered
+ * and aren't in the 10-minute cooldown before calling this; here it's just the send, logged under
+ * its own `remind-now` rule so it never collides with a scheduled `dm-<h>h`.
+ */
+export async function sendReminderNow(
+  ports: TickPorts,
+  guildId: string,
+  eventId: string,
+  memberId: string,
+  now: number,
+): Promise<TickOutcome> {
+  const state = await ports.source.load(guildId, now);
+  const tick = state.events.find((t) => t.event.id === eventId);
+  const member = state.members.find((m) => m.memberId === memberId);
+  const key = { guildId, eventId, rule: 'remind-now', target: `${memberId}:${now}` };
+  if (!tick || !member)
+    return { ...key, status: 'failed', detail: 'raid or member no longer exists' };
+  const post = state.actions.find(
+    (a) => a.eventId === eventId && a.rule === 'post' && a.status === 'sent',
+  );
+  const link = post ? await postLink(ports, post) : null;
+  const claimed = await ports.store.claimAction(key, now, CLAIM_STALE_MS);
+  if (!claimed) return { ...key, status: 'busy' };
+  let done: Omit<Performed, 'status'> & { status: Performed['status'] | 'failed' };
+  try {
+    done = await dmMember(
+      ports,
+      member,
+      renderDm(tick, member, link),
+      dmDetail(member, !!link?.startsWith(DISCORD_MESSAGE_LINK)),
+    );
+  } catch (err) {
+    done = { status: 'failed', detail: describe(err) };
+  }
+  await ports.store.completeAction(
+    guildId,
+    claimed.action.id,
+    { status: done.status, discordMessageId: done.messageId ?? null, detail: done.detail ?? null },
+    now,
+  );
+  return { ...key, status: done.status, ...(done.detail ? { detail: done.detail } : {}) };
 }
 
 /** Edit the signup post in place; failures are retried next tick and never logged as actions. */
@@ -813,11 +858,12 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
       hashMessage(renderPartyPost(tick, state.members, { locked, ...cardOptions(ports) })),
     (tick) => hashMessage(renderCancelledPost(tick.event)),
   );
-  // In order: a raid's post goes out before its reminders, the lock before the final roster.
+  // In order: a raid's post goes out before its reminders, and before its final roster.
   for (const action of plan) {
     outcomes.push(await runPlannedAction(action, state, ports, now));
   }
-  outcomes.push(...(await runWeekPost(ports, state, config, now)));
+  const postedCard = outcomes.some((o) => o.rule === 'post' && o.status === 'sent');
+  outcomes.push(...(await runWeekPost(ports, state, config, now, postedCard)));
   outcomes.push(...(await runAssessment(ports, state, config, now)));
   outcomes.push(...(await runSurveys(ports, state, config, now)));
   return { outcomes };
@@ -878,19 +924,17 @@ function runPlannedAction(
 }
 
 /** The newest signup card the bot posted in the channel after the week post, which pushed it up. */
-async function cardAfter(
-  ports: TickPorts,
+function cardAfter(
   state: TickState,
   channel: string,
   weekPost: CoordinatorAction,
-): Promise<CoordinatorAction | undefined> {
-  const eventIds = state.events.map((t) => t.event.id);
-  if (!eventIds.length) return undefined;
-  const cards = await ports.store.listActions(state.guildId, { eventIds });
+): CoordinatorAction | undefined {
+  const eventIds = new Set(state.events.map((t) => t.event.id));
   const sentAt = (a: CoordinatorAction) => a.finishedAt ?? a.claimedAt;
-  return cards
+  return state.actions
     .filter(
       (a) =>
+        eventIds.has(a.eventId) &&
         a.rule === 'post' &&
         a.status === 'sent' &&
         a.target === channel &&
@@ -971,7 +1015,7 @@ async function updateWeekPost(
     rule: WEEK_POST_RULE,
     target: current.target,
   };
-  const card = await cardAfter(ports, state, current.target, current);
+  const card = cardAfter(state, current.target, current);
   if (card) {
     const moved = await moveWeekPost(ports, state, current, card, message, renderHash, now);
     return moved ? [{ ...key, status: 'sent', detail: 'moved below the newest signup card' }] : [];
@@ -986,28 +1030,39 @@ async function updateWeekPost(
  * The week post (`weekPost`): posted once in the signup channel, then edited whenever what it
  * shows changes. When the bot posts a new signup card below it, it moves back to the bottom. One
  * deleted in Discord is marked failed, so the next tick posts it again.
+ *
+ * Its own log rows come with the tick's state (every tick source loads `WEEK_POST_EVENT_ID`):
+ * in production a tick can't list actions itself. `postedCard` (this tick posted a signup card)
+ * loads the state again, so the post moves below that card in the same tick.
  */
 async function runWeekPost(
   ports: TickPorts,
-  state: TickState,
+  loaded: TickState,
   config: CoordinatorConfig,
   now: number,
+  postedCard: boolean,
 ): Promise<TickOutcome[]> {
   const channel = config.signupChannelId;
   if (!config.weekPost || !channel) return [];
-  const message = renderWeekPost(state, now, ports.links);
-  const renderHash = hashMessage(message);
   const key = {
-    guildId: state.guildId,
+    guildId: loaded.guildId,
     eventId: WEEK_POST_EVENT_ID,
     rule: WEEK_POST_RULE,
     target: channel,
   };
-  const logged = await ports.store.listActions(state.guildId, { eventIds: [WEEK_POST_EVENT_ID] });
-  const current = logged.find(
-    (a) => a.target === channel && a.status === 'sent' && a.discordMessageId,
-  );
+  let current: CoordinatorAction | undefined;
   try {
+    const state = postedCard ? await ports.source.load(loaded.guildId, now) : loaded;
+    const message = renderWeekPost(state, now, ports.links);
+    const renderHash = hashMessage(message);
+    current = state.actions.find(
+      (a) =>
+        a.eventId === WEEK_POST_EVENT_ID &&
+        a.rule === WEEK_POST_RULE &&
+        a.target === channel &&
+        a.status === 'sent' &&
+        a.discordMessageId,
+    );
     if (current?.discordMessageId) {
       const old = { ...current, discordMessageId: current.discordMessageId };
       return await updateWeekPost(ports, state, old, message, renderHash, now);
@@ -1035,7 +1090,7 @@ async function runWeekPost(
   } catch (err) {
     if (current && err instanceof DiscordRestError && err.code === 10008) {
       await ports.store.completeAction(
-        state.guildId,
+        loaded.guildId,
         current.id,
         { status: 'failed', detail: 'the post was deleted in Discord; reposting' },
         now,

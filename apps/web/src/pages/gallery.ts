@@ -41,7 +41,6 @@ const GALLERY_SCHEDULES: CalendarSchedule[] = [
     timings: { leadDays: 7, reminderHours: [72, 24], lockHours: 2 },
     roleTargets: null,
     notes: 'Fire resist and flasks. On at 7:45 for buffs.',
-    active: true,
   },
   {
     id: 's2',
@@ -54,7 +53,6 @@ const GALLERY_SCHEDULES: CalendarSchedule[] = [
     timings: { leadDays: 5, reminderHours: [24], lockHours: 1 },
     roleTargets: null,
     notes: null,
-    active: false,
   },
 ];
 
@@ -419,7 +417,7 @@ const template = html<Page>`
     </section>
     <section>
       <h2>Calendar</h2>
-      <p>The quarters' Calendar tab, in London on Oct 26. It opens on the month; choose a raid for its card. The agenda below has the guild's clock beside the viewer's, the week the clocks disagree, an overlap, a paused schedule, Vintage's progress on the next two raids, and history folded under Earlier. Actions report the gallery client's refusal.</p>
+      <p>The quarters' Calendar tab, in London on Oct 26. It opens on the month; choose a raid for its card. The agenda below has the guild's clock beside the viewer's, the week the clocks disagree, an overlap, Vintage's progress on the next two raids, and history folded under Earlier. Actions report the gallery client's refusal.</p>
       <vintage-calendar-desk
         can-edit
         time-zone="Europe/London"
@@ -438,7 +436,7 @@ const template = html<Page>`
         :schedules="${() => GALLERY_SCHEDULES}"
         :bot="${() => GALLERY_COORDINATOR_RAIDS}"
       ></vintage-calendar-desk>
-      <h3>Before any schedule, read-only</h3>
+      <h3>Before any recurring event, read-only</h3>
       <vintage-calendar-desk time-zone="America/New_York" :now="${() => CALENDAR_NOW}"></vintage-calendar-desk>
       <h3>Month at phone width</h3>
       <div class="phone">
@@ -556,7 +554,7 @@ const template = html<Page>`
         ${repeat(
           () => SIGNUP_STATUSES,
           html<SignupStatus>`
-            <vintage-signup-card event-id="demo" event-title="Onyxia's Lair" starts-at="2026-12-10T03:00:00Z" lock-label="signups lock 6:00 pm" status="${(s) => s}" character-id="demo" character-label="Bloodfen · Protection"></vintage-signup-card>
+            <vintage-signup-card event-id="demo" event-title="Onyxia's Lair" starts-at="2026-12-10T03:00:00Z" lock-label="sign up by 6:00 pm" status="${(s) => s}" character-id="demo" character-label="Bloodfen · Protection"></vintage-signup-card>
           `,
         )}
       </div>

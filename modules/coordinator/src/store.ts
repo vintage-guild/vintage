@@ -179,6 +179,8 @@ export interface TickScheduler {
   runTickNow(guildId: string): Promise<void>;
   /** Send a member the Bot tab's test DMs (`sendTestDms`). */
   sendTestDms(guildId: string, memberId: string): Promise<void>;
+  /** A leader's manual, one-off reminder DM for one raid and member (`sendReminderNow`). */
+  sendReminderNow(guildId: string, eventId: string, memberId: string): Promise<void>;
 }
 
 /**
@@ -222,7 +224,6 @@ export interface CoordinatorDiscord {
 /** What a tick asks raids to do; apps/api runs these as raids commands with the system caller. */
 export interface CoordinatorRaids {
   materialize(guildId: string): Promise<void>;
-  lock(guildId: string, eventId: string): Promise<void>;
   /**
    * roster-draft as the system caller (#416): save the party draft's comp and groups as the
    * Tonight board's starting point. Seats it places are a suggestion (`rosterDrafted`), and

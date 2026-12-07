@@ -1,7 +1,9 @@
-import { commandsFor } from '@vintage/guild-kit';
+import { type Caller, commandsFor } from '@vintage/guild-kit';
+import type { Role, WowClass } from '@vintage/wow-data';
 import type {
   ArmoryLink,
   BattleNetLink,
+  BattleNetPending,
   ProfessionCatalog,
   RecipeDetail,
   RecipeItem,
@@ -59,6 +61,28 @@ export interface ArmoryMember {
   inServer: boolean;
 }
 
+/** What `armory-battlenet-add` asks identity to register: `character-add`'s input. */
+export interface ArmoryNewCharacter {
+  name: string;
+  class: WowClass;
+  spec: string;
+  role?: Role;
+  isMain: boolean;
+}
+
+export type ArmoryAddResult =
+  | { ok: true; character: ArmoryCharacter }
+  | { ok: false; code: string; message: string; suggestion?: string };
+
+/**
+ * Registers a character through identity's own `character-add`, run as the caller, so identity
+ * keeps its checks (name taken, one main, role from spec). apps/api wires it to the registry,
+ * like raids reaching progress through `kill-record`; armory never writes identity's tables.
+ */
+export interface ArmoryCharacterAdd {
+  add(caller: Caller, character: ArmoryNewCharacter): Promise<ArmoryAddResult>;
+}
+
 /** Read-only member port adapted by apps/api from identity for `roster-rank-audit`. */
 export interface ArmoryMembers {
   listMembers(guildId: string): Promise<ArmoryMember[]>;
@@ -75,9 +99,15 @@ export interface ArmoryEffects {
  */
 export interface BattleNetStore {
   getLink(guildId: string, memberId: string): Promise<BattleNetLink | null>;
+  /** Every sign-in with this Battle.net account (one, normally; more only in older data). */
+  listLinksByAccount(guildId: string, bnetAccountId: number): Promise<BattleNetLink[]>;
   /** Inserts or replaces the member's one row. */
   putLink(link: Omit<BattleNetLink, 'id'>): Promise<BattleNetLink>;
   deleteLink(guildId: string, memberId: string): Promise<void>;
+  /** Holds a sign-in for its claim, dropping the guild's expired ones as it goes. */
+  holdPending(pending: Omit<BattleNetPending, 'id'>, now: number): Promise<void>;
+  /** Removes and answers the held sign-in (single-use), or null. Expired ones are answered too. */
+  takePending(guildId: string, claimId: string): Promise<BattleNetPending | null>;
 }
 
 /**
@@ -143,6 +173,8 @@ export interface CatalogEffects {
 export interface ArmoryDeps {
   armory: ArmoryStore;
   armoryCharacters: ArmoryCharacters;
+  /** Optional: hosts supporting `armory-battlenet-add` wire identity's `character-add`. */
+  armoryCharacterAdd?: ArmoryCharacterAdd;
   /** Optional: hosts supporting `roster-rank-audit` wire identity's synced members (#353). */
   armoryMembers?: ArmoryMembers;
   armoryEffects: ArmoryEffects;

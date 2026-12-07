@@ -126,6 +126,8 @@ export const battleNetCharacter = v.object({
   surname: v.string(),
   slug: v.string(),
   level: nullableNumber,
+  className: v.optional(nullableString),
+  activeSpec: v.optional(nullableString),
 });
 
 export const battleNetLinkFields = {
@@ -134,6 +136,16 @@ export const battleNetLinkFields = {
   bnetAccountId: v.number(),
   characters: v.array(battleNetCharacter),
   linkedAt: v.number(),
+};
+
+/** A sign-in the OAuth callback holds until its member claims it (#454). */
+export const battleNetPendingFields = {
+  guildId: v.string(),
+  memberId: v.string(),
+  claimId: v.string(),
+  bnetAccountId: v.number(),
+  characters: v.array(battleNetCharacter),
+  expiresAt: v.number(),
 };
 
 export const recipeDetailFields = {
@@ -176,8 +188,11 @@ export default defineSchema({
     'profession',
   ]),
   /** One row per member who has signed in to Battle.net; replaced outright on each sign-in. */
-  battleNetLinks: defineTable(battleNetLinkFields).index('by_guild_member', [
-    'guildId',
-    'memberId',
-  ]),
+  battleNetLinks: defineTable(battleNetLinkFields)
+    .index('by_guild_member', ['guildId', 'memberId'])
+    .index('by_guild_account', ['guildId', 'bnetAccountId']),
+  /** Sign-ins waiting for the member who started them to claim them; single-use, short-lived. */
+  battleNetPending: defineTable(battleNetPendingFields)
+    .index('by_guild_claim', ['guildId', 'claimId'])
+    .index('by_guild_expires', ['guildId', 'expiresAt']),
 });

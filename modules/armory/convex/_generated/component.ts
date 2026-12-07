@@ -37,6 +37,8 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         {
           bnetAccountId: number;
           characters: Array<{
+            activeSpec?: string | null;
+            className?: string | null;
             level: number | null;
             name: string;
             slug: string;
@@ -53,6 +55,44 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "mutation",
         "internal",
         { guildId: string; memberId: string },
+        any,
+        Name
+      >;
+      byAccount: FunctionReference<
+        "query",
+        "internal",
+        { bnetAccountId: number; guildId: string },
+        any,
+        Name
+      >;
+      hold: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          now: number;
+          pending: {
+            bnetAccountId: number;
+            characters: Array<{
+              activeSpec?: string | null;
+              className?: string | null;
+              level: number | null;
+              name: string;
+              slug: string;
+              surname: string;
+            }>;
+            claimId: string;
+            expiresAt: number;
+            guildId: string;
+            memberId: string;
+          };
+        },
+        any,
+        Name
+      >;
+      take: FunctionReference<
+        "mutation",
+        "internal",
+        { claimId: string; guildId: string },
         any,
         Name
       >;

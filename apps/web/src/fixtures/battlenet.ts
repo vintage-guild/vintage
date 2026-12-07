@@ -1,29 +1,34 @@
 // Battle.net sign-in in development: "Connect Battle.net" ends in a real browser navigation
 // (window.location.href, same as production's round trip to Blizzard and back), which throws
 // away every other fixture along with it. Nothing else in dev survives that reload either, but
-// losing the one thing the whole flow is about would make it look broken, so this one link is
-// kept in sessionStorage across the jump and gone the moment the tab closes.
+// losing the one thing the whole flow is about would make it look broken, so the link, and the
+// held sign-in the page claims on the way back, are kept in sessionStorage across the jump and
+// gone the moment the tab closes.
 import type { BattleNetStore } from '@vintage/armory/commands';
-import type { BattleNetLink } from '@vintage/armory/contract';
+import type { BattleNetLink, BattleNetPending } from '@vintage/armory/contract';
 import { createMemoryBattleNetStore } from '@vintage/armory/testing';
 
 const STORAGE_KEY = 'vintage-fixtures:battlenet-links';
+const PENDING_KEY = 'vintage-fixtures:battlenet-pending';
 
-function readPersisted(): Record<string, BattleNetLink> {
+function read<T>(storageKey: string): Record<string, T> {
   try {
-    return JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}');
+    return JSON.parse(sessionStorage.getItem(storageKey) ?? '{}');
   } catch {
     return {};
   }
 }
 
-function writePersisted(links: Record<string, BattleNetLink>): void {
+function write<T>(storageKey: string, rows: Record<string, T>): void {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(links));
+    sessionStorage.setItem(storageKey, JSON.stringify(rows));
   } catch {
     // Private tab or storage disabled: the connection just won't survive the redirect.
   }
 }
+
+const readPersisted = () => read<BattleNetLink>(STORAGE_KEY);
+const writePersisted = (links: Record<string, BattleNetLink>) => write(STORAGE_KEY, links);
 
 /** The memory `BattleNetStore`, backed by `sessionStorage` so it survives the connect redirect. */
 export function createPersistedBattleNetStore(): BattleNetStore {
@@ -34,6 +39,20 @@ export function createPersistedBattleNetStore(): BattleNetStore {
   }
   return {
     getLink: memory.getLink,
+    listLinksByAccount: memory.listLinksByAccount,
+    async holdPending(pending, now) {
+      const all = read<BattleNetPending>(PENDING_KEY);
+      for (const [k, p] of Object.entries(all)) if (p.expiresAt <= now) delete all[k];
+      all[key(pending.guildId, pending.claimId)] = { ...pending, id: pending.claimId };
+      write(PENDING_KEY, all);
+    },
+    async takePending(guildId, claimId) {
+      const all = read<BattleNetPending>(PENDING_KEY);
+      const held = all[key(guildId, claimId)] ?? null;
+      delete all[key(guildId, claimId)];
+      write(PENDING_KEY, all);
+      return held;
+    },
     async putLink(link) {
       const saved = await memory.putLink(link);
       const all = readPersisted();

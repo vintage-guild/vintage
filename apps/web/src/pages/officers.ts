@@ -16,6 +16,7 @@ import {
   BUFFS,
   eventTemplate,
   type RaidEvent,
+  SCHEDULE_AHEAD_DAYS,
   type Schedule,
   type Signup,
   targetsOf,
@@ -40,14 +41,17 @@ import {
   type TonightRecentRaid,
   type TonightSignup,
   type TonightTargets,
+  type TonightWaiting,
   type Unsubscribe,
   watchCommand,
 } from '@vintage/ui-kit';
-import { formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
+import { formatDateTime, formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
 import { markCurrentLink } from '../nav';
 import {
   type OfficerSection,
   type OfficerTabId,
+  officerEventFromUrl,
+  officerEventHref,
   officerTabHref,
   sectionFromUrl,
   tabFromUrl as sectionTab,
@@ -108,11 +112,14 @@ type PollRow = Omit<PollsDeskPoll, 'results'> & { results: PollsDeskResults | nu
 interface RaidRow {
   event: RaidEvent;
   counts?: Record<'accepted' | 'late' | 'tentative' | 'bench' | 'declined', number>;
+  /** Whether Vintage has posted its signup on Discord, and when it will (null: a one-off). */
+  posted?: boolean;
+  postsAt?: number | null;
 }
 
-/** How far back and ahead the Calendar tab reads: last month, and the two months after. */
+/** How far back and ahead the Calendar tab reads: last month, and every raid recurring events make. */
 const CALENDAR_BEHIND_MS = 31 * 86_400_000;
-const CALENDAR_AHEAD_MS = 62 * 86_400_000;
+const CALENDAR_AHEAD_MS = (SCHEDULE_AHEAD_DAYS + 1) * 86_400_000;
 
 /** A `raid-list` row as the calendar desk reads it. */
 export function calendarRaid({ event, counts }: RaidRow): CalendarRaid {
@@ -124,6 +131,8 @@ export function calendarRaid({ event, counts }: RaidRow): CalendarRaid {
     kind: event.kind,
     access: accessOf(event),
     size: event.size,
+    raidTypeId: event.raidTypeId ?? null,
+    parts: event.parts ?? null,
     roleTargets: event.roleTargets,
     startsAt: event.startsAt,
     durationMinutes: event.durationMinutes,
@@ -149,12 +158,13 @@ export function calendarSchedule(s: Schedule): CalendarSchedule {
     kind: s.kind,
     access: accessOf(s),
     size: s.size,
+    raidTypeId: s.raidTypeId ?? null,
+    parts: s.parts ?? null,
     roleTargets: s.roleTargets,
     recurrence: { ...s.recurrence, weekdays: [...s.recurrence.weekdays] },
     durationMinutes: s.durationMinutes,
     timings: { ...s.timings, reminderHours: [...s.timings.reminderHours] },
     notes: s.notes ?? null,
-    active: s.active,
   };
 }
 
@@ -190,13 +200,22 @@ export function coordinatorEntry(
 
 /** The slice of `coordinator-status` Tonight reads. */
 interface StatusData {
-  upcoming: { eventId: string; waiting: { displayName: string }[] }[];
+  upcoming: { eventId: string; waiting: { memberId: string; displayName: string }[] }[];
 }
 
 /** The slice of an `armory-guild-roster` entry the Comp card reads: whose professions are whose. */
 interface RosterProfessions {
   characterId: string | null;
   professions: { name: string }[];
+}
+
+/** The slice of a `character-list` entry the waiting card reads: each member's main character. */
+interface CharacterRow {
+  id: string;
+  memberId: string;
+  class: string;
+  role: string | null;
+  isMain: boolean;
 }
 
 /**
@@ -430,6 +449,29 @@ const template = html<Page>`
         )}
 
         ${when(
+          (x) => x.tab === 'tonight' && !!x.raid && x.canLead,
+          html<Page>`
+            <p class="actions" aria-label="Manage this event">
+              <button type="button" @click="${(x) => x.editSelectedEvent()}">Move event</button>
+              <button type="button" class="danger-outline" @click="${(x) => x.cancelSelectedEvent()}">Cancel event</button>
+            </p>
+            ${when(
+              (x) => x.editingEvent,
+              html<Page>`
+                <vintage-raid-form
+                  default-zone="America/Chicago"
+                  :now="${() => Date.now()}"
+                  :raid="${(x) => x.editingEvent}"
+                  @form-submit="${(x, c) => x.saveSelectedEvent((c.event as CustomEvent<{ command: 'raid-update'; input: unknown }>).detail)}"
+                  @form-cancel="${(x) => (x.editingEvent = null)}"
+                ></vintage-raid-form>
+              `,
+            )}
+            ${when((x) => x.eventActionError, html<Page>`<p class="error" role="alert">${(x) => x.eventActionError}</p>`)}
+          `,
+        )}
+
+        ${when(
           (x) => x.tab === 'tonight',
           html<Page>`
             <vintage-tonight
@@ -441,7 +483,8 @@ const template = html<Page>`
               :targets="${(x) => x.targets}"
               :buffs="${(x) => x.buffs}"
               :professions="${(x) => x.professions}"
-              :waiting="${(x) => x.waiting}"
+              :waiting="${(x) => x.waitingRows}"
+              posts-label="${(x) => x.postsLabel}"
               :recentRaids="${(x) => x.recentRaids}"
               ?loading="${(x) => !x.loaded}"
               @tonight-changed="${(x) => x.onTonightChanged()}"
@@ -648,12 +691,19 @@ export class Page extends FASTElement {
   /** Leaders and officers see the room; everyone else gets the sign-in card or a note. */
   readonly allowed = currentView() === 'officer';
   @observable raids: RaidRow[] = [];
-  @observable selectedId = '';
+  readonly eventUrlId = officerEventFromUrl(location.pathname);
+  @observable selectedId = this.eventUrlId ?? '';
   @observable signups: TonightSignup[] = [];
-  @observable waiting: string[] = [];
+  @observable waiting: { memberId: string; displayName: string }[] = [];
   /** Each registered character's professions, by character id, from the guild roster. */
   @observable professions: Record<string, string[]> = {};
   private professionsRead = false;
+  /** Each member's main character (class, role), by member id, for the waiting card's chips. */
+  @observable mainCharacters: Record<
+    string,
+    { characterId: string; class: string; role: string | null }
+  > = {};
+  private mainCharactersRead = false;
   /** Raids an export can be checked against (Tonight's export panel). */
   @observable recentRaids: TonightRecentRaid[] = [];
   @observable loadError = '';
@@ -703,6 +753,8 @@ export class Page extends FASTElement {
   @observable calendarBot: CoordinatorDeskRaid[] = [];
   @observable calendarError = '';
   @observable calendarLoaded = false;
+  @observable editingEvent: CalendarRaid | null = null;
+  @observable eventActionError = '';
   /** Bumped per calendar read, so a slow earlier read never lands over a newer one. */
   private calendarRead = 0;
   @observable coordinatorConfig: CoordinatorDeskConfig | null = null;
@@ -743,7 +795,19 @@ export class Page extends FASTElement {
   get raid(): TonightRaid | null {
     const e = this.raids.find((r) => r.event.id === this.selectedId)?.event;
     return e
-      ? { id: e.id, name: e.name, startsAt: e.startsAt, size: e.size, status: e.status }
+      ? {
+          id: e.id,
+          name: e.name,
+          startsAt: e.startsAt,
+          size: e.size,
+          status: e.status,
+          rosterApprovedAt: e.rosterApprovedAt,
+          raidTypeId: e.raidTypeId ?? null,
+          splitByParts: Boolean(e.parts),
+          runsWhole: Boolean(e.parts?.some((p) => p.groups === 1)),
+          subRaidCount: e.subRaidCount ?? null,
+          subRaidLeaders: e.subRaidLeaders ?? null,
+        }
       : null;
   }
 
@@ -775,6 +839,47 @@ export class Page extends FASTElement {
       if (entry.characterId) byCharacter[entry.characterId] = entry.professions.map((p) => p.name);
     }
     this.professions = byCharacter;
+  }
+
+  /** Reads every member's main character once, for the waiting card's class and role chips. */
+  private async loadMainCharacters(): Promise<void> {
+    if (this.mainCharactersRead) return;
+    this.mainCharactersRead = true;
+    const result = await getCommandClient().read<CharacterRow[]>('character-list', {
+      allGuild: true,
+    });
+    if (!result.success) {
+      this.mainCharactersRead = false;
+      return;
+    }
+    const byMember: Record<string, { characterId: string; class: string; role: string | null }> =
+      {};
+    for (const c of result.data ?? []) {
+      if (c.isMain) byMember[c.memberId] = { characterId: c.id, class: c.class, role: c.role };
+    }
+    this.mainCharacters = byMember;
+  }
+
+  /** When Vintage posts the picked raid's signup on Discord, or empty once it's posted. */
+  @volatile
+  get postsLabel(): string {
+    const row = this.raids.find((r) => r.event.id === this.selectedId);
+    return row?.posted === false && row.postsAt ? formatDateTime(row.postsAt) : '';
+  }
+
+  /** Who hasn't answered, joined with their main character's class and role for the waiting card. */
+  @volatile
+  get waitingRows(): TonightWaiting[] {
+    return this.waiting.map((w) => {
+      const main = this.mainCharacters[w.memberId];
+      return {
+        memberId: w.memberId,
+        displayName: w.displayName,
+        characterId: main?.characterId ?? null,
+        class: main?.class ?? null,
+        role: main?.role ?? null,
+      };
+    });
   }
 
   /** What the panel sends with a question: this tab, and the raid picked on Tonight. */
@@ -834,7 +939,10 @@ export class Page extends FASTElement {
     if (this.tab === 'progress') void this.loadProgress();
     if (this.tab === 'roles') void this.loadRoster();
     // An older `/officers?tab=…` link: show the section's own address, so its header link is marked.
-    const href = officerTabHref(this.section, this.tab);
+    const href =
+      this.eventUrlId && this.section.id === 'events' && this.tab === 'tonight'
+        ? officerEventHref(this.eventUrlId)
+        : officerTabHref(this.section, this.tab);
     if (`${location.pathname}${location.search}` !== href) {
       history.replaceState(history.state, '', `${href}${location.hash}`);
       markCurrentLink(location.pathname);
@@ -861,7 +969,7 @@ export class Page extends FASTElement {
 
   /**
    * Every raid from a month back to two months ahead, whatever its status, with signup counts,
-   * every schedule, paused ones included, and Vintage's progress on the raids coming up
+   * every schedule, and Vintage's progress on the raids coming up
    * (`coordinator-status`; a failed read just leaves it off the rows). Each change on the desk
    * reads again; only the latest read is kept.
    */
@@ -876,7 +984,7 @@ export class Page extends FASTElement {
           to: now + CALENDAR_AHEAD_MS,
           statuses: ['open', 'locked', 'cancelled', 'completed'],
         }),
-        client.read<Schedule[]>('schedule-list', { includeInactive: true }),
+        client.read<Schedule[]>('schedule-list', {}),
         client.read<CoordinatorStatus>('coordinator-status', {}),
       ]);
       if (read !== this.calendarRead) return;
@@ -1046,11 +1154,67 @@ export class Page extends FASTElement {
 
   pick(eventId: string): void {
     this.selectedId = eventId;
+    if (this.section.id === 'events' && this.tab === 'tonight') {
+      history.replaceState(
+        history.state,
+        '',
+        eventId ? officerEventHref(eventId) : this.section.path,
+      );
+      markCurrentLink(location.pathname);
+    }
     if (this.tab === 'tonight' && this.$fastController.isConnected) {
       this.watchTonightDetail(eventId);
     } else {
       void this.load();
     }
+  }
+
+  /** Keep event settings and roster together on the deep-linkable Tonight management screen. */
+  editSelectedEvent(): void {
+    const row = this.raids.find((r) => r.event.id === this.selectedId);
+    if (!row || !this.canLead) return;
+    this.eventActionError = '';
+    this.editingEvent = calendarRaid(row);
+  }
+
+  async saveSelectedEvent(submit: { command: 'raid-update'; input: unknown }): Promise<void> {
+    const result = await getCommandClient().run('raid-update', submit.input);
+    if (!result.success) {
+      this.eventActionError = result.error?.message ?? 'Could not save the event';
+      return;
+    }
+    this.editingEvent = null;
+    this.eventActionError = '';
+    await this.load();
+  }
+
+  async cancelSelectedEvent(): Promise<void> {
+    const row = this.raids.find((r) => r.event.id === this.selectedId);
+    if (!row || !this.canLead) return;
+    this.eventActionError = '';
+    const preview = await getCommandClient().run<{
+      preview?: { signups?: number };
+      confirmToken?: string;
+    }>('raid-cancel', { eventId: row.event.id });
+    if (!preview.success || !preview.data?.confirmToken) {
+      this.eventActionError = preview.error?.message ?? 'Could not prepare cancellation';
+      return;
+    }
+    const count = preview.data.preview?.signups ?? 0;
+    const detail = count
+      ? `${count} signup${count === 1 ? '' : 's'} will stay for history.`
+      : 'Nobody has signed up.';
+    if (!window.confirm(`Cancel ${row.event.name}? ${detail} This cannot be undone.`)) return;
+    const result = await getCommandClient().run(
+      'raid-cancel',
+      { eventId: row.event.id },
+      { confirmToken: preview.data.confirmToken },
+    );
+    if (!result.success) {
+      this.eventActionError = result.error?.message ?? 'Could not cancel the event';
+      return;
+    }
+    await this.load();
   }
 
   /** Live clients push Tonight updates automatically; one-shot clients re-read. */
@@ -1103,9 +1267,7 @@ export class Page extends FASTElement {
         (status) => {
           if (this.watchedTonightId !== eventId) return;
           this.waiting = status.success
-            ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? []).map(
-                (w) => w.displayName,
-              )
+            ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? [])
             : [];
         },
         () => {
@@ -1120,6 +1282,7 @@ export class Page extends FASTElement {
   private watchTonight(): void {
     this.stopWatchingTonight();
     void this.loadProfessions();
+    void this.loadMainCharacters();
     const client = getCommandClient();
     const now = Date.now();
     this.tonightSubs = [
@@ -1137,7 +1300,7 @@ export class Page extends FASTElement {
           this.raids = (list.data ?? []).filter(
             (r) => r.event.status === 'open' || r.event.status === 'locked',
           );
-          if (!this.raids.some((r) => r.event.id === this.selectedId)) {
+          if (!this.eventUrlId && !this.raids.some((r) => r.event.id === this.selectedId)) {
             this.selectedId = this.raids[0]?.event.id ?? '';
           }
           if (!this.selectedId) {
@@ -1211,7 +1374,7 @@ export class Page extends FASTElement {
     this.raids = (list.data ?? []).filter(
       (r) => r.event.status === 'open' || r.event.status === 'locked',
     );
-    if (!this.raids.some((r) => r.event.id === this.selectedId)) {
+    if (!this.eventUrlId && !this.raids.some((r) => r.event.id === this.selectedId)) {
       this.selectedId = this.raids[0]?.event.id ?? '';
     }
     const eventId = this.selectedId;
@@ -1224,12 +1387,11 @@ export class Page extends FASTElement {
       client.read<Signup[]>('signup-list', { eventId }),
       client.read<StatusData>('coordinator-status', {}),
       this.loadProfessions(),
+      this.loadMainCharacters(),
     ]);
     this.signups = signups.success ? (signups.data ?? []).map(asTonightSignup) : [];
     this.waiting = status.success
-      ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? []).map(
-          (w) => w.displayName,
-        )
+      ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? [])
       : [];
   }
 }

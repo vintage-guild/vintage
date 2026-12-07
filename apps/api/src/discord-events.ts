@@ -57,8 +57,13 @@ export const DEFAULT_VOTE_HOURS = 24;
 const HOUR = 60 * 60 * 1000;
 
 export interface EventPorts extends MemberPorts {
-  /** Runs a command through the registry as this caller. */
-  run(caller: Caller, name: string, input: unknown): Promise<CommandResult<unknown>>;
+  /** Runs a command through the registry as this caller (with a confirm token for schedule-delete). */
+  run(
+    caller: Caller,
+    name: string,
+    input: unknown,
+    confirmToken?: string,
+  ): Promise<CommandResult<unknown>>;
   /** A raid was made: start a coordinator tick so its signup card goes up now. */
   afterChange(): Promise<void>;
   now(): number;
@@ -114,8 +119,8 @@ const unreadable = (text: string, zone: string) =>
   );
 
 /**
- * The guild's clock, chosen as the site's calendar does: the first active schedule's zone, else
- * the first schedule's (all paused), else the fallback.
+ * The guild's clock, chosen as the site's calendar does: the first schedule with no end date's
+ * zone, else the first schedule's, else the fallback.
  */
 export async function guildTimeZone(ports: EventPorts, caller: Caller): Promise<string> {
   return (await guildClock(ports, caller)).zone;
@@ -123,10 +128,10 @@ export async function guildTimeZone(ports: EventPorts, caller: Caller): Promise<
 
 /**
  * The guild's clock and usual raid time, resolved by raids' `resolveGuildClock`: the first
- * active schedule, else the first one, else the fallbacks (Chicago, 20:00).
+ * schedule with no end date, else the first one, else the fallbacks (Chicago, 20:00).
  */
 export async function guildClock(ports: EventPorts, caller: Caller): Promise<GuildClock> {
-  const result = await ports.run(caller, 'schedule-list', { includeInactive: true });
+  const result = await ports.run(caller, 'schedule-list', {});
   const schedules = result.success ? ((result.data as Schedule[] | undefined) ?? []) : [];
   return resolveGuildClock(schedules);
 }

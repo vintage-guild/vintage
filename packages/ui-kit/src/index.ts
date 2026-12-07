@@ -123,6 +123,12 @@ export {
   type RaidRosterSignup,
   VintageRaidRoster,
 } from './elements/raid-roster';
+export { type RaidSetupCharacter, VintageRaidSetup } from './elements/raid-setup';
+export {
+  type RaidTypeOption,
+  type RaidTypePicked,
+  VintageRaidTypeSelect,
+} from './elements/raid-type-select';
 export {
   type RecruitingDeskBand,
   type RecruitingNeed,
@@ -169,6 +175,7 @@ export {
   type TonightRecentRaid,
   type TonightSignup,
   type TonightTargets,
+  type TonightWaiting,
   VintageTonight,
 } from './elements/tonight';
 export {

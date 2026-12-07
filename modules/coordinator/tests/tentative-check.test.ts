@@ -109,9 +109,7 @@ describe('the tentative check', () => {
     ];
     store = createMemoryCoordinatorStore();
     discord = createFakeDiscord();
-    const raids = createFakeRaids(() => {
-      event = { ...event, status: 'locked' };
-    });
+    const raids = createFakeRaids();
     const events = (): TickEvent[] => [{ event, timings: DEFAULT_TIMINGS, signups }];
     ports = {
       store,

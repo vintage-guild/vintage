@@ -116,6 +116,12 @@ describe('vintage-logo-header context', () => {
     await settle();
     expect(shadowText(el)).toBe('Raids Next on the calendar Sign up');
     expect(el.shadowRoot!.querySelector('.action')?.getAttribute('href')).toBe('#raids');
+    expect(el.shadowRoot!.querySelector('.action')?.hasAttribute('data-section-link')).toBe(false);
+    el.actionSection = 'raids';
+    await settle();
+    expect(el.shadowRoot!.querySelector('.action')?.getAttribute('data-section-link')).toBe(
+      'raids',
+    );
     expect(el.shadowRoot!.querySelector('.progress')?.getAttribute('style')).toBe(
       'inline-size: 42%',
     );

@@ -98,8 +98,9 @@ export const ARMORY_STALE_MS = 12 * 60 * 60 * 1000;
 
 // Battle.net sign-in (#353 follow-up, armory.plan.md): a member proves which Forever characters
 // are theirs by signing in to Battle.net once (`wow.profile` scope) instead of just claiming a
-// surname. apps/api's OAuth callback is the only caller of `armory-battlenet-record`; the actual
-// Blizzard calls never happen in a command, same as the rest of the armory.
+// surname. apps/api's OAuth callback holds what it found (`armory-battlenet-hold`) for the member
+// who started the sign-in to claim (`armory-battlenet-claim`, #454); the actual Blizzard calls
+// never happen in a command, same as the rest of the armory.
 
 /** One Forever character Battle.net confirmed belongs to the signed-in account. */
 export interface BattleNetCharacter {
@@ -108,6 +109,31 @@ export interface BattleNetCharacter {
   /** `{name}-{surname}`, lowercased: matches `ArmoryLink.slug` and `RosterEntry.slug`. */
   slug: string;
   level: number | null;
+  /**
+   * Blizzard's class name ("Warrior") and talent spec ("Fury"), read at sign-in so adding the
+   * character needs no Blizzard call. Null when the read failed (or a low level has no talents);
+   * absent on sign-ins from before they were read.
+   */
+  className?: string | null;
+  activeSpec?: string | null;
+}
+
+/** A confirmed character as `armory-battlenet-get` answers it, matched to the member's own. */
+export interface BattleNetCharacterView extends BattleNetCharacter {
+  /** The member's registered character this is (linked, or registered by full name), or null. */
+  characterId: string | null;
+  /**
+   * When not registered: the member's character with the same first name, no last name, and no
+   * armory link ("Bloodfen"), which `armory-battlenet-add` links instead of registering another.
+   */
+  linkTo: { characterId: string; name: string } | null;
+  /** `className` as Vintage's class id (`warrior`), or null when Blizzard didn't say. */
+  suggestedClass: string | null;
+  /**
+   * `activeSpec` as that class's spec id (`fury`): what adding registers as the raid spec
+   * unless the member picks another. From talents, so often an off-spec; null when unknown.
+   */
+  suggestedSpec: string | null;
 }
 
 /**
@@ -124,13 +150,33 @@ export interface BattleNetLink {
   linkedAt: number;
 }
 
-/** What the OAuth callback found, as `armory-battlenet-record` takes it. */
+/** A sign-in's result, as `armory-battlenet-record` (system only: seeding and repair) takes it. */
 export type BattleNetFetchResult =
   | { status: 'linked'; bnetAccountId: number; characters: BattleNetCharacter[] }
   | { status: 'error'; error: string };
 
+/**
+ * A sign-in the OAuth callback holds until the member who started it claims it from the
+ * signed-in website (`armory-battlenet-claim`, #454). The callback can't see who's signed in
+ * (the site's session isn't a cookie on the API's domain), so it never writes a sign-in itself:
+ * a link someone else started and you finished is refused at the claim, not recorded.
+ */
+export interface BattleNetPending {
+  id: string;
+  guildId: string;
+  /** The member who started the sign-in (from the signed `state`). */
+  memberId: string;
+  /** Random and single-use; it only ever travels in the redirect back to the site. */
+  claimId: string;
+  bnetAccountId: number;
+  characters: BattleNetCharacter[];
+  expiresAt: number;
+}
+
 /** The signed OAuth `state` a connect link carries is good for this long. */
 export const BNET_STATE_TTL_MS = 10 * 60 * 1000;
+/** A held sign-in can be claimed for this long after Blizzard redirects back. */
+export const BNET_CLAIM_TTL_MS = 10 * 60 * 1000;
 /** A member may ask for a refresh this often per character. */
 export const ARMORY_REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
 /** Links one sweep asks to refresh, so a run stays well inside Blizzard's rate limit. */

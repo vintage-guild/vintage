@@ -62,6 +62,14 @@ export const role = v.union(
 // Optional so rows written before notes existed stay valid; the mappers read a missing one as null.
 export const notes = v.optional(v.union(v.string(), v.null()));
 
+// One raid of a night that runs several back to back: its raid type and how many groups.
+export const raidPart = v.object({
+  raidTypeId: v.string(),
+  name: v.string(),
+  size: v.number(),
+  groups: v.number(),
+});
+
 export const scheduleFields = {
   guildId: v.string(),
   name: v.string(),
@@ -71,7 +79,16 @@ export const scheduleFields = {
   // Optional so rows written before access existed stay valid; read as 'guild'.
   access: v.optional(raidAccess),
   size: eventSize,
-  recurrence: v.object({ weekdays: v.array(weekday), time: v.string(), timeZone: v.string() }),
+  recurrence: v.object({
+    weekdays: v.array(weekday),
+    time: v.string(),
+    timeZone: v.string(),
+    // Optional so rows written before start/end dates existed stay valid; read as unbounded.
+    startDate: v.optional(v.union(v.string(), v.null())),
+    endDate: v.optional(v.union(v.string(), v.null())),
+    // Nights deleted from the calendar (raid-delete); optional, read as none.
+    skipDates: v.optional(v.union(v.array(v.string()), v.null())),
+  }),
   durationMinutes: v.number(),
   timings: v.object({
     leadDays: v.number(),
@@ -83,9 +100,27 @@ export const scheduleFields = {
   roleTargets,
   lootMethodId: v.union(v.string(), v.null()),
   notes,
-  active: v.boolean(),
+  // Legacy: pausing a schedule was removed (2026-12-05). `schedules.endPaused` ends any row
+  // still paused and clears the flag; drop this once no row has it.
+  active: v.optional(v.boolean()),
   configVersion: v.number(),
+  // The raid type (#418) raids are created from, when one was picked; optional so rows from
+  // before raid types existed, or a schedule typed by hand, read as null.
+  raidTypeId: v.optional(v.union(v.string(), v.null())),
+  // The raids each night runs back to back; optional so single-raid schedules read as null.
+  parts: v.optional(v.union(v.array(raidPart), v.null())),
 };
+
+// A raid type change, convert, or split (#418), for the coordinator's one-time signup-channel
+// notice.
+export const raidTypeChange = v.object({
+  at: v.number(),
+  by: v.union(v.string(), v.null()),
+  raidTypeId: v.union(v.string(), v.null()),
+  name: v.string(),
+  size: v.number(),
+  raidsCount: v.number(),
+});
 
 export const eventFields = {
   guildId: v.string(),
@@ -109,9 +144,25 @@ export const eventFields = {
   // Optional so rows written before raid-update tracking existed stay valid; read as null.
   updatedAt: v.optional(v.union(v.number(), v.null())),
   updatedBy: v.optional(v.union(v.string(), v.null())),
+  // Optional so rows written before raid-delete existed stay valid; read as null.
+  cancelledAt: v.optional(v.union(v.number(), v.null())),
   // Optional so rows written before short site links existed stay valid until backfilled.
   shortCode: v.optional(v.union(v.string(), v.null())),
   configVersion: v.number(),
+  // The raid type (#418) this raid is, when one was picked; optional so rows from before raid
+  // types existed, or a raid typed by hand, read as null.
+  raidTypeId: v.optional(v.union(v.string(), v.null())),
+  // The last raid-type change, convert, or split (#418); optional so older rows read as null.
+  raidTypeChange: v.optional(v.union(raidTypeChange, v.null())),
+  // Split into this many sub-raids (#418, one of SUB_RAID_COUNTS); optional so older rows, and
+  // raids never split, read as null.
+  subRaidCount: v.optional(v.union(v.number(), v.null())),
+  // Who leads each sub-raid (#418); optional so older rows, and unsplit raids, read as null.
+  subRaidLeaders: v.optional(
+    v.union(v.array(v.object({ subRaid: v.number(), memberId: v.string() })), v.null()),
+  ),
+  // The raids this night runs back to back; optional so single-raid events read as null.
+  parts: v.optional(v.union(v.array(raidPart), v.null())),
 };
 
 export const signupFields = {
@@ -165,6 +216,8 @@ export const signupFields = {
 export const recordFields = {
   guildId: v.string(),
   eventId: v.string(),
+  // Which sub-raid (#418) this record is for; optional so older, unsplit rows read as null.
+  subRaid: v.optional(v.union(v.number(), v.null())),
   exportKey: v.string(),
   exporter: v.string(),
   exportedAt: v.number(),
@@ -202,6 +255,9 @@ export const attendanceFields = {
   lastSeenAt: v.number(),
   /** Credited for standing by on the bench (#222); in no snapshot. Absent on older rows. */
   stoodBy: v.optional(v.boolean()),
+  // Which sub-raid's export (#418) this attendance came from; optional so older, unsplit rows
+  // read as null.
+  subRaid: v.optional(v.union(v.number(), v.null())),
 };
 
 export const absenceKind = v.union(v.literal('dates'), v.literal('weekly'));
@@ -250,7 +306,8 @@ export default defineSchema({
     .index('by_guild_event_member', ['guildId', 'eventId', 'memberId'])
     // A member's history across raids, for signup-suggest's series guess.
     .index('by_guild_member', ['guildId', 'memberId', 'signedUpAt']),
-  // The export a raid was recorded from (raid-export-record): one per raid.
+  // The export a raid was recorded from (raid-export-record): one per raid, or one per sub-raid
+  // (#418) once it's split.
   raidRecords: defineTable(recordFields).index('by_guild_event', ['guildId', 'eventId']),
   attendance: defineTable(attendanceFields)
     .index('by_guild_event', ['guildId', 'eventId'])

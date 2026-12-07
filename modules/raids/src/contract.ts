@@ -1,6 +1,6 @@
 // Public surface of the raids module. Other modules import only this file.
 
-import type { RoleTargets, SignupStatus } from '@vintage/comp-solver';
+import type { RaidPart, RoleTargets, SignupStatus } from '@vintage/comp-solver';
 import type { RaidId } from '@vintage/progress/contract';
 import type { Role, WowClass } from '@vintage/wow-data';
 import type { EventKind } from './domain/kinds';
@@ -8,15 +8,30 @@ import type { EventKind } from './domain/kinds';
 export {
   BUFFS,
   type CompResult,
+  DEFAULT_PARTY_PRIORITIES,
   dpsTargetOf,
   type GroupDraftResult,
   type GroupMember,
   groupDraft,
   hasSplitDpsTargets,
   type LegacyRoleTargets,
+  type Need,
+  type NeedCoverage,
+  needSchema,
+  needsFor,
+  PART_GROUPS,
+  type PartGroups,
   type PartyGroup,
+  partLabel,
+  partsInvalid,
+  partsLabel,
+  partsSeats,
+  partsSplit,
+  RAID_PARTS_MAX,
+  type RaidPart,
   type RaidSize,
   type RoleTargets,
+  SCHEDULE_AHEAD_DAYS,
   type SignupStatus,
   type SplitRoleTargets,
   type TargetRole,
@@ -41,17 +56,24 @@ export {
   asRostered,
   competingGoingSignups,
   describeOverSizeGroups,
+  draftEventGroups,
+  draftRoster,
+  type EventCompOptions,
   hasRosterDecision,
   isRosterOverCap,
   isRosterOvercommitted,
+  needsProfessions,
   type OverSizeGroup,
   overSizeGroups,
   PARTY_SIZE,
+  professionId,
+  professionsByCharacterFrom,
   RANK_PRIORITY,
   rosterChanged,
   rosteredSignups,
   rosterRoleOf,
   rosterSpecOf,
+  type SignupHoldings,
   solveEventComp,
 } from './domain/comp';
 export {
@@ -86,6 +108,7 @@ export {
 export {
   BUILT_IN_RAID_TYPES,
   findRaidType,
+  findRaidTypeById,
   mergeRaidTypes,
   RAID_TYPE_BOSSES_MAX,
   RAID_TYPE_NAME_MAX,
@@ -103,6 +126,15 @@ export {
   SHORT_CODE_LENGTH,
   SHORT_CODE_MAX_RETRIES,
 } from './domain/short-code';
+export {
+  groupsPerSubRaid,
+  localGroupOf,
+  SUB_RAID_COUNTS,
+  signupsInSubRaid,
+  subRaidGroupRange,
+  subRaidOfGroup,
+  subRaidSplitInvalid,
+} from './domain/sub-raids';
 
 export const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -114,6 +146,21 @@ export interface Recurrence {
   time: string;
   /** IANA zone, e.g. `America/New_York`. */
   timeZone: string;
+  /**
+   * Guild-clock calendar date (`YYYY-MM-DD`) the series begins; no occurrence before it
+   * materializes. Absent or null on rows from before start dates existed (no lower bound).
+   */
+  startDate?: string | null;
+  /**
+   * Guild-clock calendar date (`YYYY-MM-DD`), inclusive, after which the series makes no more
+   * raids. Null (the default) runs indefinitely; set it later with schedule-update.
+   */
+  endDate?: string | null;
+  /**
+   * Guild-clock calendar dates (`YYYY-MM-DD`) whose raid was deleted from the calendar
+   * (raid-delete), so materializing never makes that night again. Absent or null: none.
+   */
+  skipDates?: string[] | null;
 }
 
 export const RAID_ACCESS = ['guild', 'open'] as const;
@@ -125,13 +172,16 @@ export const accessOf = (row: { access?: RaidAccess | null }): RaidAccess => row
 
 /** Coordinator timings (PLAN §6.2). Per schedule, so each raid night can differ. */
 export interface ScheduleTimings {
-  /** How many days ahead events are created and posted. */
+  /**
+   * How many days ahead a recurring event's raids are posted to Discord for signups. They're
+   * created earlier, `SCHEDULE_AHEAD_DAYS` ahead, so they show on the calendar.
+   */
   leadDays: number;
   /** Reminder offsets before start, in hours (e.g. 24). */
   reminderHours: number[];
   /** Officer/leads digest and party draft offset before start, in hours (default 12). */
   digestHours: number;
-  /** Signups lock this many hours before start. */
+  /** The roster is due this many hours before start (`locksAt`); approving it locks a raid. */
   lockHours: number;
 }
 
@@ -155,10 +205,34 @@ export interface Schedule {
   lootMethodId: string | null;
   /** Default notes each new raid copies when it is created; null for none. */
   notes: string | null;
-  /** Inactive schedules create no new events. */
-  active: boolean;
   /** Bumped on every update; events record the version they were created from. */
   configVersion: number;
+  /**
+   * The raid type (#418) its raids are created from, when one was picked in the schedule form;
+   * null for a schedule typed by hand, or one from before raid types existed. Informational only:
+   * `instance` and `size` are what raids actually use.
+   */
+  raidTypeId?: string | null;
+  /**
+   * The raids each night runs back to back (`RaidPart`), when it runs more than one or splits
+   * one; `instance` and `size` are set from them (`partsLabel`, `partsSeats`). Null or absent for
+   * a night of one raid.
+   */
+  parts?: RaidPart[] | null;
+}
+
+/**
+ * A raid type change, convert, or split (#418), kept on the event so the coordinator can tell
+ * the signup channel once per change. `raidsCount` is 1 for a plain type change or a convert,
+ * and the number of sub-raids for a split.
+ */
+export interface RaidTypeChange {
+  at: number;
+  by: string | null;
+  raidTypeId: string | null;
+  name: string;
+  size: number;
+  raidsCount: number;
 }
 
 export const RAID_STATUSES = ['open', 'locked', 'cancelled', 'completed'] as const;
@@ -199,9 +273,36 @@ export interface RaidEvent {
   updatedAt?: number | null;
   /** Member or discord id of the leader who last edited this raid; absent/null on older rows. */
   updatedBy?: string | null;
+  /** When the raid was cancelled (epoch ms); absent/null on older rows and live raids. */
+  cancelledAt?: number | null;
   /** Six-character lowercase short link code (e.g. `k3m9qz`), unique per guild; absent/null on unbackfilled rows. */
   shortCode?: string | null;
   configVersion: number;
+  /**
+   * The raid type (#418) this raid is, when one was picked (create, raid-update, or
+   * raid-convert); null for a raid typed by hand, or one from before raid types existed.
+   * Informational only: `instance` and `size` are what the raid actually uses.
+   */
+  raidTypeId?: string | null;
+  /** The last raid-type change, convert, or split; null until one happens. */
+  raidTypeChange?: RaidTypeChange | null;
+  /**
+   * Split into this many sub-raids (#418), each a contiguous slice of party groups 1..N (2 or
+   * 4, from `SUB_RAID_COUNTS`); null or absent for one raid. `raid-split` sets it; refused once
+   * the roster is approved and posted, same as `raid-convert`.
+   */
+  subRaidCount?: number | null;
+  /**
+   * Who leads each sub-raid (#418), set by `raid-subraid-leader`; absent sub-raids have no
+   * leader yet. Null or absent while the raid isn't split.
+   */
+  subRaidLeaders?: { subRaid: number; memberId: string }[] | null;
+  /**
+   * The raids this night runs back to back ("Onyxia's Lair, then Barrow Deeps ×2"), when more
+   * than one or a split one was picked; `instance`, `size`, and `subRaidCount` come from them.
+   * Null or absent for one raid. Changing the raid type, instance, or size by hand clears them.
+   */
+  parts?: RaidPart[] | null;
 }
 
 /** The longest raid or schedule notes, in characters. */
@@ -272,6 +373,17 @@ export interface Signup {
    */
   rosterDrafted?: boolean;
 }
+
+/**
+ * Whether Discord sees a raid yet: a one-off always, a recurring event's raid only from its
+ * `leadDays` before it starts, as when raids were created that late. The coordinator's tick
+ * source and Discord's raid lists filter by this, so creating raids early changes nothing there.
+ */
+export const onDiscord = (
+  event: Pick<RaidEvent, 'scheduleId' | 'startsAt'>,
+  timings: Pick<ScheduleTimings, 'leadDays'>,
+  now: number,
+): boolean => !event.scheduleId || event.startsAt < now + timings.leadDays * 86_400_000;
 
 /** Coordinator timings for one-off raids that have no schedule. */
 export const DEFAULT_TIMINGS: ScheduleTimings = {
@@ -399,16 +511,26 @@ export interface RaidAttendance {
    * #29): in no snapshot, so `snapshots` is 0. Absent for everyone else.
    */
   stoodBy?: boolean;
+  /**
+   * Which sub-raid's export this came from (#418); null or absent for an unsplit raid's single
+   * record.
+   */
+  subRaid?: number | null;
 }
 
 /** One person's attendance before it is stored. */
 export type RaidAttendanceInput = Omit<RaidAttendance, 'id' | 'guildId' | 'eventId'>;
 
-/** The export a raid's attendance and loot were recorded from; one per raid. */
+/**
+ * The export a raid's attendance and loot were recorded from; one per raid, or one per sub-raid
+ * (#418) once it's split, so recording one sub-raid's export never replaces another's.
+ */
 export interface RaidRecord {
   id: string;
   guildId: string;
   eventId: string;
+  /** Which sub-raid this is (#418); null or absent for an unsplit raid's single record. */
+  subRaid?: number | null;
   /** Who exported and when: the same export pasted again changes nothing. */
   exportKey: string;
   exporter: string;
@@ -513,11 +635,16 @@ export type AbsenceCoverage = 'away' | { type: 'late'; lateMinutes: LateMinutes 
 export const RAIDS_COMMANDS = [
   'schedule-create',
   'schedule-update',
+  'schedule-delete',
   'schedule-list',
   'schedule-materialize',
   'raid-create',
   'raid-update',
+  'raid-convert',
+  'raid-split',
+  'raid-subraid-leader',
   'raid-cancel',
+  'raid-delete',
   'raid-complete',
   'raid-get',
   'raid-list',

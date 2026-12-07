@@ -77,6 +77,30 @@ describe('occurrences', () => {
     expect(occurrences(rec, 10, 10)).toEqual([]);
     expect(occurrences(rec, 10, 5)).toEqual([]);
   });
+
+  it('skips occurrences before startDate or after endDate', () => {
+    const from = Date.UTC(2026, 10, 2); // Mon 2 Nov 2026
+    const to = from + 14 * 24 * 3600 * 1000;
+    const bounded = {
+      ...tueThu,
+      weekdays: [...tueThu.weekdays],
+      startDate: '2026-11-05',
+      endDate: '2026-11-10',
+    };
+    expect(occurrences(bounded, from, to).map(iso)).toEqual([
+      '2026-11-06T01:00:00.000Z', // Thu 5 Nov: on startDate
+      '2026-11-11T01:00:00.000Z', // Tue 10 Nov: on endDate
+    ]);
+  });
+
+  it('treats a missing startDate or endDate as unbounded', () => {
+    const from = Date.UTC(2026, 10, 2);
+    const to = from + 7 * 24 * 3600 * 1000;
+    const noBounds = { ...tueThu, weekdays: [...tueThu.weekdays], startDate: null, endDate: null };
+    expect(occurrences(noBounds, from, to)).toEqual(
+      occurrences({ ...tueThu, weekdays: [...tueThu.weekdays] }, from, to),
+    );
+  });
 });
 
 describe('validation helpers', () => {

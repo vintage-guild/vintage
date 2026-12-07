@@ -67,3 +67,8 @@ export function findRaidType(types: readonly RaidType[], name: string): RaidType
   const key = raidTypeKey(name);
   return types.find((t) => raidTypeKey(t.name) === key) ?? null;
 }
+
+/** The raid type with this id (a progress raid id for a built-in, a stored id otherwise). */
+export function findRaidTypeById(types: readonly RaidType[], id: string): RaidType | null {
+  return types.find((t) => t.id === id) ?? null;
+}

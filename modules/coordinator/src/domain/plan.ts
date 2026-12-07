@@ -3,21 +3,25 @@
 //   post           once, as soon as the raid exists (events exist only inside the lead window)
 //   refresh        edit the post when what it would show has changed (not logged as an action)
 //   promoted-…     when someone moves up from the queue, tell them in the signup channel
-//   remind-<h>h    at each reminder offset before lock, ping only the non-responders, as a reply
-//                  to the signup post
-//   tidy-reminder  delete a sent reminder once a newer one is out, and the last one once signups
-//                  close, so the signup channel keeps only the posts
+//   remind-<h>h    at each reminder offset before the roster is due, ping only the non-responders,
+//                  as a reply to the signup post
+//   tidy-reminder  delete a sent reminder once a newer one is out, and the last one once the
+//                  roster is due or the raid locks, so the signup channel keeps only the posts
 //   dm-<h>h        at the last reminder, DM non-responders who haven't opted out (if enabled)
 //   digest         at the last reminder, comp gaps and non-responders to the officer channel
-//   tentative-check  if `tentativeCheck`, once the party draft is out and before lock: DM each
-//                  member who was Tentative when it went out, asking if they can make it
-//   lock           at the lock offset: signups lock. A raid waits for a leader to approve its
-//                  roster (party draft, Approve and post) first; until then signups stay open
-//   approval-hold  a raid at its lock offset with no approved roster: one notice to the leads
+//   tentative-check  if `tentativeCheck`, once the party draft is out and before the roster is
+//                  due: DM each member who was Tentative when it went out, asking if they can
+//                  make it
+//   (no lock)      the coordinator never locks anything. A raid locks when a leader approves its
+//                  roster (roster-approve); other kinds never lock (TJ, 2026-12-05)
+//   approval-hold  a raid at its roster due time (`lockHours`) with no approved roster: one
+//                  notice to the leads
 //   spec-unseat-<signup>-<at>  a seated player's own spec change took them off the roster: one
 //                  notice to the ops channel per change (#412)
-//   final-roster   after lock, the roster to the signup channel
-//   import-string  after lock, the addon import string to the officer channel
+//   raid-type-changed-<event>-<at>  a raid's type changed, converted, or split (#418): one
+//                  notice to the signup channel per change, with no pings
+//   final-roster   at the roster due time, a non-raid's roster to the signup channel
+//   import-string  at the roster due time once approved, the addon import string to the leads
 //   server-event   if `serverEvents`, once the post is up: a Discord server event for the raid;
 //                  edited when the raid moves or is renamed (not logged, like refresh)
 //   server-event-cancel  the raid was cancelled: its server event is set to CANCELED. A finished
@@ -37,6 +41,7 @@ import {
 import type { AnnouncedMemberState, CoordinatorAction, CoordinatorConfig } from '../contract';
 import type { TickEvent, TickMember, TickRecorded, TickState } from '../store';
 import { type DropoutAlert, diffEventChanges } from './changes';
+import { runsWhole } from './kind-words';
 import { finalRoster, hashJson } from './render';
 import { MAX_SERVER_EVENTS } from './server-event';
 
@@ -89,7 +94,7 @@ export type PlannedAction =
       /** The signup post, so the DM can link straight to it. */
       post: CoordinatorAction;
     }
-  | { kind: 'digest'; tick: TickEvent; rule: 'digest'; target: string; waiting: TickMember[] }
+  | { kind: 'digest'; tick: TickEvent; rule: string; target: string; waiting: TickMember[] }
   | {
       kind: 'tentative-check';
       tick: TickEvent;
@@ -123,10 +128,11 @@ export type PlannedAction =
       partyPost: CoordinatorAction;
       locked: boolean;
     }
-  | { kind: 'approval-hold'; tick: TickEvent; rule: 'approval-hold'; target: string }
+  | { kind: 'approval-hold'; tick: TickEvent; rule: string; target: string }
   | { kind: 'spec-unseat'; tick: TickEvent; rule: string; target: string; signup: Signup }
-  | { kind: 'overcap-approval'; tick: TickEvent; rule: 'overcap-approval'; target: string }
-  | { kind: 'overcommitted-notice'; tick: TickEvent; rule: 'overcommitted-notice'; target: string }
+  | { kind: 'raid-type-changed'; tick: TickEvent; rule: string; target: string }
+  | { kind: 'overcap-approval'; tick: TickEvent; rule: string; target: string }
+  | { kind: 'overcommitted-notice'; tick: TickEvent; rule: string; target: string }
   | {
       kind: 'open-seats';
       tick: TickEvent;
@@ -134,9 +140,15 @@ export type PlannedAction =
       target: string;
       reason?: 'lock' | 'grew';
     }
-  | { kind: 'lock'; tick: TickEvent; rule: 'lock'; target: string }
-  | { kind: 'final-roster'; tick: TickEvent; rule: 'final-roster'; target: string }
-  | { kind: 'import-string'; tick: TickEvent; rule: 'import-string'; target: string }
+  | { kind: 'final-roster'; tick: TickEvent; rule: string; target: string }
+  | {
+      kind: 'import-string';
+      tick: TickEvent;
+      rule: string;
+      target: string;
+      /** Which sub-raid (#418) this import string is for; null for an unsplit raid. */
+      subRaid: number | null;
+    }
   | {
       kind: 'server-event';
       tick: TickEvent;
@@ -181,6 +193,34 @@ function settled(actions: CoordinatorAction[], eventId: string): Set<string> {
   );
 }
 
+/**
+ * The rule to claim for a timed step (a reminder, DM, digest, or a roster-due step), or null when it
+ * already went out for the raid's current start. A record claimed before the step's due time
+ * was for an earlier start: the raid was rescheduled later after it went out, so the step goes
+ * out again for the new time. The plain rule is taken by then, so it's claimed as
+ * `<rule>@<startsAt>`. A raid moved earlier keeps what went out.
+ */
+export function timedRule(
+  actions: CoordinatorAction[],
+  tick: TickEvent,
+  rule: string,
+  target: string,
+  dueAt: number,
+): string | null {
+  const records = actions.filter(
+    (a) =>
+      a.eventId === tick.event.id &&
+      a.target === target &&
+      (a.rule === rule || a.rule.startsWith(`${rule}@`)) &&
+      (a.status === 'sent' || a.status === 'skipped'),
+  );
+  if (records.some((a) => a.claimedAt >= dueAt)) return null;
+  return records.some((a) => a.rule === rule) ? `${rule}@${tick.event.startsAt}` : rule;
+}
+
+/** `remind-72h` or a rescheduled raid's `remind-72h@<startsAt>`. */
+export const REMIND_RULE = /^remind-\d+h(?:@\d+)?$/;
+
 /** Expected members with no signup (and not covered as away by an absence) for the raid. */
 export function nonResponders(state: TickState, tick: TickEvent): TickMember[] {
   const answered = new Set(tick.signups.map((s) => s.memberId));
@@ -204,7 +244,6 @@ const lastReminderHours = (tick: TickEvent) =>
 function planReminders(
   state: TickState,
   tick: TickEvent,
-  done: Set<string>,
   now: number,
   post: CoordinatorAction,
 ): PlannedAction[] {
@@ -216,40 +255,32 @@ function planReminders(
   const lockAt = startsAt - tick.timings.lockHours * HOUR;
   if (now >= lockAt) return [];
   const due = tick.timings.reminderHours
-    .filter((h) => now >= startsAt - h * HOUR && !done.has(`remind-${h}h|${channel}`))
-    .sort((a, b) => a - b);
+    .filter((h) => now >= startsAt - h * HOUR)
+    .map((h) => ({
+      h,
+      rule: timedRule(state.actions, tick, `remind-${h}h`, channel, startsAt - h * HOUR),
+    }))
+    .filter((r): r is { h: number; rule: string } => r.rule !== null)
+    .sort((a, b) => a.h - b.h);
   if (!due.length) return [];
 
   // Only the most recent due reminder goes out; earlier ones it overtook are logged as skipped.
-  const [current, ...overtaken] = due as [number, ...number[]];
+  const [current, ...overtaken] = due as [(typeof due)[number], ...typeof due];
   const waiting = nonResponders(state, tick);
-  const out: PlannedAction[] = overtaken.map((h) => ({
+  const out: PlannedAction[] = overtaken.map(({ rule }) => ({
     kind: 'skip',
     tick,
-    rule: `remind-${h}h`,
+    rule,
     target: channel,
-    reason: `overtaken by the ${current}h reminder`,
+    reason: `overtaken by the ${current.h}h reminder`,
   }));
   out.push(
     waiting.length
-      ? {
-          kind: 'remind',
-          tick,
-          rule: `remind-${current}h`,
-          target: channel,
-          waiting,
-          post,
-        }
-      : {
-          kind: 'skip',
-          tick,
-          rule: `remind-${current}h`,
-          target: channel,
-          reason: 'everyone answered',
-        },
+      ? { kind: 'remind', tick, rule: current.rule, target: channel, waiting, post }
+      : { kind: 'skip', tick, rule: current.rule, target: channel, reason: 'everyone answered' },
   );
-  if (state.config.dmReminders && current === lastReminderHours(tick)) {
-    out.push(...planDms(state, tick, done, current, waiting, post));
+  if (state.config.dmReminders && current.h === lastReminderHours(tick)) {
+    out.push(...planDms(state, tick, current.h, waiting, post));
   }
   return out;
 }
@@ -269,7 +300,7 @@ function planReminderCleanup(
     .filter(
       (a) =>
         a.eventId === tick.event.id &&
-        /^remind-\d+h$/.test(a.rule) &&
+        REMIND_RULE.test(a.rule) &&
         a.status === 'sent' &&
         a.discordMessageId,
     )
@@ -297,28 +328,20 @@ function planReminderCleanup(
 function planDms(
   state: TickState,
   tick: TickEvent,
-  done: Set<string>,
   hours: number,
   waiting: TickMember[],
   post: CoordinatorAction,
 ): PlannedAction[] {
   // A DM rank filter (e.g. officers only while testing) leaves everyone else un-DMed.
   const ranks = state.config.dmRanks ? new Set(state.config.dmRanks) : null;
-  return waiting
-    .filter(
-      (m) =>
-        !m.dmOptOut &&
-        !done.has(`dm-${hours}h|${m.memberId}`) &&
-        (!ranks || (m.rank !== null && ranks.has(m.rank))),
-    )
-    .map((member) => ({
-      kind: 'dm',
-      tick,
-      rule: `dm-${hours}h`,
-      target: member.memberId,
-      member,
-      post,
-    }));
+  const dueAt = tick.event.startsAt - hours * HOUR;
+  const out: PlannedAction[] = [];
+  for (const member of waiting) {
+    if (member.dmOptOut || (ranks && (member.rank === null || !ranks.has(member.rank)))) continue;
+    const rule = timedRule(state.actions, tick, `dm-${hours}h`, member.memberId, dueAt);
+    if (rule) out.push({ kind: 'dm', tick, rule, target: member.memberId, member, post });
+  }
+  return out;
 }
 
 /** Queue auto-promotion was retired in favor of comp-based seating and leader Standby picks. */
@@ -326,19 +349,14 @@ function planPromotions(_state: TickState, _tick: TickEvent, _done: Set<string>)
   return [];
 }
 
-function planDigest(
-  state: TickState,
-  tick: TickEvent,
-  done: Set<string>,
-  now: number,
-): PlannedAction[] {
+function planDigest(state: TickState, tick: TickEvent, now: number): PlannedAction[] {
   const leads = leadsChannelFor(state.config);
   const digestHours = tick.timings.digestHours ?? 12;
   const dueAt = tick.event.startsAt - digestHours * HOUR;
-  if (!leads || now < dueAt || done.has(`digest|${leads}`)) return [];
-  return [
-    { kind: 'digest', tick, rule: 'digest', target: leads, waiting: nonResponders(state, tick) },
-  ];
+  if (!leads || now < dueAt) return [];
+  const rule = timedRule(state.actions, tick, 'digest', leads, dueAt);
+  if (!rule) return [];
+  return [{ kind: 'digest', tick, rule, target: leads, waiting: nonResponders(state, tick) }];
 }
 
 /**
@@ -356,6 +374,20 @@ function planSpecUnseats(state: TickState, tick: TickEvent, done: Set<string>): 
     out.push({ kind: 'spec-unseat', tick, rule, target: ops, signup });
   }
   return out;
+}
+
+/**
+ * One signup-channel notice per raid-type change, convert, or split (#418), keyed by the event
+ * and when it happened, with no pings: everyone in the channel, not just the leads.
+ */
+function planRaidTypeChange(state: TickState, tick: TickEvent, done: Set<string>): PlannedAction[] {
+  const change = tick.event.raidTypeChange;
+  if (!change) return [];
+  const channel = signupChannelFor(state.config, tick.event);
+  if (!channel) return [];
+  const rule = `raid-type-changed-${tick.event.id}-${change.at}`;
+  if (done.has(`${rule}|${channel}`)) return [];
+  return [{ kind: 'raid-type-changed', tick, rule, target: channel }];
 }
 
 function planChanges(
@@ -493,11 +525,9 @@ function planParties(
   partyDraftHash?: (tick: TickEvent, locked: boolean) => string,
   partyPostHash?: (tick: TickEvent, locked: boolean) => string,
 ): PlannedAction[] {
-  const lockAt = tick.event.startsAt - tick.timings.lockHours * HOUR;
-  const pastLock = now >= lockAt;
-  // An unapproved raid stays open past its lock time, so its cards don't say "locked" yet.
-  const waiting = kindOf(tick.event) === 'raid' && tick.event.rosterApprovedAt === null;
-  const locked = tick.event.status === 'locked' || (pastLock && !waiting);
+  const pastLock = now >= tick.event.startsAt - tick.timings.lockHours * HOUR;
+  // Only a raid locks, when a leader approves its roster (TJ, 2026-12-05); never on a timer.
+  const locked = tick.event.status === 'locked';
   return [
     ...planPartyDraft(state, tick, done, now, locked, pastLock, partyDraftHash),
     ...planPartyPost(state, tick, done, locked, partyPostHash),
@@ -519,7 +549,7 @@ function canDm(config: CoordinatorConfig, member: TickMember): boolean {
 
 /**
  * After the leads get the party draft, ask each member who was Tentative then whether they can
- * make it (`tentativeCheck`). Before lock only, since a locked raid refuses their answer. Someone
+ * make it (`tentativeCheck`). Only while signups are open and before the roster is due. Someone
  * who answers Tentative after the draft isn't asked: they just answered. Members who opted out of
  * DMs, and ranks outside `dmRanks` when it's set, are left alone, as with reminder DMs.
  */
@@ -554,21 +584,22 @@ function planTentativeChecks(
   return out;
 }
 
+/** A roster-due step's rule to claim, or null when it went out for this start (`timedRule`). */
+type DueRule = (rule: string, target: string) => string | null;
+
 function planLockHold(
   state: TickState,
   tick: TickEvent,
-  done: Set<string>,
+  dueRule: DueRule,
   leads: string | null,
 ): PlannedAction[] | null {
   if (isOvercommitted(state, tick)) {
-    return leads && !done.has(`overcommitted-notice|${leads}`)
-      ? [{ kind: 'overcommitted-notice', tick, rule: 'overcommitted-notice', target: leads }]
-      : [];
+    const rule = leads && dueRule('overcommitted-notice', leads);
+    return leads && rule ? [{ kind: 'overcommitted-notice', tick, rule, target: leads }] : [];
   }
   if (needsApprovalAtLock(tick)) {
-    return leads && !done.has(`overcap-approval|${leads}`)
-      ? [{ kind: 'overcap-approval', tick, rule: 'overcap-approval', target: leads }]
-      : [];
+    const rule = leads && dueRule('overcap-approval', leads);
+    return leads && rule ? [{ kind: 'overcap-approval', tick, rule, target: leads }] : [];
   }
   return null;
 }
@@ -576,44 +607,50 @@ function planLockHold(
 function planLockLeadsFollowups(
   state: TickState,
   tick: TickEvent,
-  done: Set<string>,
+  dueRule: DueRule,
   leads: string,
 ): PlannedAction[] {
   const { event } = tick;
   const out: PlannedAction[] = [];
-  if (event.size !== null && !done.has(`lock-open-seats|${leads}`)) {
+  const openSeats = event.size !== null && dueRule('lock-open-seats', leads);
+  if (event.size !== null && openSeats) {
     const { going, bench } = finalRoster(tick, state.members);
     if (going.length < event.size && bench.length > 0) {
-      out.push({ kind: 'open-seats', tick, rule: 'lock-open-seats', target: leads });
+      out.push({ kind: 'open-seats', tick, rule: openSeats, target: leads });
     }
   }
-  if (!done.has(`import-string|${leads}`)) {
-    out.push({ kind: 'import-string', tick, rule: 'import-string', target: leads });
+  const imports: [string, number | null][] = [];
+  for (let subRaid = 1; subRaid <= (event.subRaidCount ?? 0); subRaid++) {
+    imports.push([`import-string-${subRaid}`, subRaid]);
+  }
+  // A night that also runs a raid with everyone together (Onyxia, then Barrow Deeps ×2) needs
+  // the whole roster's import as well as each split raid's.
+  if (!event.subRaidCount || runsWhole(event)) imports.push(['import-string', null]);
+  for (const [name, subRaid] of imports) {
+    const rule = dueRule(name, leads);
+    if (rule) out.push({ kind: 'import-string', tick, rule, target: leads, subRaid });
   }
   return out;
 }
 
-function planLock(
-  state: TickState,
-  tick: TickEvent,
-  done: Set<string>,
-  now: number,
-): PlannedAction[] {
+/**
+ * What goes out at the roster due time (`lockHours` before the start). Nothing locks here: a raid
+ * locks when a leader approves its roster, and other kinds never lock (TJ, 2026-12-05).
+ */
+function planRosterDue(state: TickState, tick: TickEvent, now: number): PlannedAction[] {
   const { event, timings } = tick;
-  if (now < event.startsAt - timings.lockHours * HOUR) return [];
+  const dueAt = event.startsAt - timings.lockHours * HOUR;
+  if (now < dueAt) return [];
+  const dueRule: DueRule = (rule, target) => timedRule(state.actions, tick, rule, target, dueAt);
   const leads = leadsChannelFor(state.config);
-  // A raid never locks or posts its roster until a raid leader or officer approves it in the
-  // leads channel (TJ, 2026-11-27). Until then signups stay open and the leads get one notice.
+  // A raid posts its roster only once a raid leader or officer approves it (TJ, 2026-11-27).
+  // Until then signups stay open and the leads get one notice.
   if (kindOf(event) === 'raid' && event.rosterApprovedAt === null) {
-    return leads && !done.has(`approval-hold|${leads}`)
-      ? [{ kind: 'approval-hold', tick, rule: 'approval-hold', target: leads }]
-      : [];
+    const rule = leads && dueRule('approval-hold', leads);
+    return leads && rule ? [{ kind: 'approval-hold', tick, rule, target: leads }] : [];
   }
   const out: PlannedAction[] = [];
-  if (!done.has(`lock|${event.id}`)) {
-    out.push({ kind: 'lock', tick, rule: 'lock', target: event.id });
-  }
-  const held = planLockHold(state, tick, done, leads);
+  const held = planLockHold(state, tick, dueRule, leads);
   if (held !== null) {
     out.push(...held);
     return out;
@@ -621,10 +658,11 @@ function planLock(
   const channel = signupChannelFor(state.config, event);
   const approvedRaid = kindOf(event) === 'raid' && event.rosterApprovedAt !== null;
   // An approved raid's party post becomes the final roster in place; otherwise post 4-column roster.
-  if (channel && !approvedRaid && !done.has(`final-roster|${channel}`)) {
-    out.push({ kind: 'final-roster', tick, rule: 'final-roster', target: channel });
+  const finalRule = channel && !approvedRaid && dueRule('final-roster', channel);
+  if (channel && finalRule) {
+    out.push({ kind: 'final-roster', tick, rule: finalRule, target: channel });
   }
-  if (leads) out.push(...planLockLeadsFollowups(state, tick, done, leads));
+  if (leads) out.push(...planLockLeadsFollowups(state, tick, dueRule, leads));
   return out;
 }
 
@@ -722,14 +760,15 @@ function planEvent(
   if (post.renderHash !== renderHash(tick)) out.push({ kind: 'refresh', tick, post });
   out.push(
     ...planPromotions(state, tick, done),
-    ...planReminders(state, tick, done, now, post),
+    ...planReminders(state, tick, now, post),
     ...planReminderCleanup(tick, state.actions, done, now),
-    ...planDigest(state, tick, done, now),
+    ...planDigest(state, tick, now),
     ...planChanges(state, tick, done, now),
     ...planSpecUnseats(state, tick, done),
+    ...planRaidTypeChange(state, tick, done),
     ...planParties(state, tick, done, now, partyDraftHash, partyPostHash),
     ...planTentativeChecks(state, tick, done, now),
-    ...planLock(state, tick, done, now),
+    ...planRosterDue(state, tick, now),
   );
   return out;
 }

@@ -10,6 +10,7 @@ import {
 import { beforeEach, describe, expect, it } from 'vitest';
 import { raidsCommands } from '../src/commands';
 import { hasRosterDecision, type RaidEvent, type Schedule, type Signup } from '../src/contract';
+import { localDateOf } from '../src/domain/absence';
 import type { RaidsDeps } from '../src/store';
 import { createMemoryRaidsDeps } from '../src/testing';
 
@@ -105,14 +106,73 @@ describe('raids commands', () => {
 
     it('creates a schedule with default timings', async () => {
       const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      expect(schedule).not.toHaveProperty('active');
       expect(schedule).toMatchObject({
-        active: true,
         access: 'guild',
         configVersion: 1,
         durationMinutes: 180,
         timings: { leadDays: 7, reminderHours: [24], digestHours: 12, lockHours: 2 },
         roleTargets: null,
       });
+    });
+
+    it('defaults startDate to today and endDate to indefinite, and both can be set', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      // fixedClock starts Wed 4 Nov 2026 23:00 UTC, which is still Nov 4 in America/New_York.
+      expect(schedule.recurrence).toMatchObject({ startDate: '2026-11-04', endDate: null });
+
+      const dated = await ok<Schedule>(
+        'schedule-create',
+        { ...tueThu, startDate: '2026-12-01', endDate: '2026-12-31' },
+        leader,
+      );
+      expect(dated.recurrence).toMatchObject({ startDate: '2026-12-01', endDate: '2026-12-31' });
+    });
+
+    it('rejects a malformed date or an end date before the start date', async () => {
+      expect(
+        await run('schedule-create', { ...tueThu, startDate: 'not-a-date' }, leader),
+      ).toMatchObject({ error: { code: 'INVALID_DATE' } });
+      expect(
+        await run(
+          'schedule-create',
+          { ...tueThu, startDate: '2026-12-01', endDate: '2026-11-01' },
+          leader,
+        ),
+      ).toMatchObject({ error: { code: 'INVALID_DATE' } });
+    });
+
+    it('schedule-update sets an end date, stopping new raids after it, and can clear it back to indefinite', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      // From Wed 4 Nov 23:00Z for 7 days: Thu 5, Tue 10 Nov.
+      const ended = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: '2026-11-05' },
+        leader,
+      );
+      expect(ended.recurrence.endDate).toBe('2026-11-05');
+      const isoOf = async () =>
+        (await deps.raids.listEvents(G, { scheduleId: schedule.id })).map((e) =>
+          new Date(e.startsAt).toISOString(),
+        );
+      // schedule-update made the raids again: Thu 5 Nov only; Tue 10 Nov is past the end date.
+      expect(await isoOf()).toEqual(['2026-11-06T01:00:00.000Z']);
+      expect(
+        (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
+      ).toEqual([]);
+
+      const reopened = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: null },
+        leader,
+      );
+      expect(reopened.recurrence.endDate).toBeNull();
+      expect((await isoOf()).slice(0, 4)).toEqual([
+        '2026-11-06T01:00:00.000Z', // Thu 5 Nov
+        '2026-11-11T01:00:00.000Z', // Tue 10 Nov
+        '2026-11-13T01:00:00.000Z', // Thu 12 Nov
+        '2026-11-18T01:00:00.000Z', // Tue 17 Nov
+      ]);
     });
 
     it('rejects digestHours smaller than lockHours', async () => {
@@ -141,14 +201,18 @@ describe('raids commands', () => {
       ).toMatchObject({ error: { code: 'ROLE_TARGETS_TOO_BIG' } });
     });
 
-    it('materializes the lead window once, and never recreates a cancelled raid', async () => {
+    it('materializes 90 days once, and never recreates a cancelled raid', async () => {
       const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
       const first = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
-      // From Wed 4 Nov 23:00Z for 7 days: Thu 5, Tue 10 Nov.
-      expect(first.created.map((e) => new Date(e.startsAt).toISOString())).toEqual([
+      // From Wed 4 Nov 23:00Z: Thu 5, Tue 10 Nov, … every Tue and Thu for 90 days.
+      expect(first.created.slice(0, 2).map((e) => new Date(e.startsAt).toISOString())).toEqual([
         '2026-11-06T01:00:00.000Z',
         '2026-11-11T01:00:00.000Z',
       ]);
+      const last = first.created.at(-1)?.startsAt ?? 0;
+      expect(last).toBeLessThan(clock.now() + 90 * DAY);
+      // Thu 28 Jan; Tue 2 Feb at 20:00 New York is 3 Feb UTC, just past the 90 days.
+      expect(new Date(last).toISOString()).toBe('2027-01-29T01:00:00.000Z');
       expect(first.created[0]).toMatchObject({ scheduleId: schedule.id, size: 40, status: 'open' });
 
       const again = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
@@ -163,6 +227,29 @@ describe('raids commands', () => {
       expect(
         (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
       ).toEqual([]);
+    });
+
+    it('says which signups Vintage has posted: a recurring raid from leadDays out, a one-off at once', async () => {
+      await ok<Schedule>('schedule-create', { ...tueThu, leadDays: 3 }, leader);
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      const oneOff = await createRaid({ startsAt: clock.now() + 30 * DAY });
+      const list = await ok<{ event: RaidEvent; posted: boolean; postsAt: number | null }[]>(
+        'raid-list',
+        { to: clock.now() + 31 * DAY },
+        as('aeryn', 'member'),
+      );
+      const row = (id: string | undefined) => list.find((r) => r.event.id === id);
+      const soon = created.find((e) => e.startsAt < clock.now() + 3 * DAY);
+      const later = created.find((e) => e.startsAt > clock.now() + 3 * DAY);
+      expect(row(soon?.id)).toMatchObject({
+        posted: true,
+        postsAt: (soon?.startsAt ?? 0) - 3 * DAY,
+      });
+      expect(row(later?.id)).toMatchObject({
+        posted: false,
+        postsAt: (later?.startsAt ?? 0) - 3 * DAY,
+      });
+      expect(row(oneOff.id)).toMatchObject({ posted: true, postsAt: null });
     });
 
     it("says when signups lock: the schedule's lock hours, or two hours before a one-off", async () => {
@@ -213,25 +300,296 @@ describe('raids commands', () => {
       expect(next?.notes).toBeNull();
     });
 
-    it('skips paused schedules and bumps the config version on update', async () => {
+    it('makes no raids once ended, lists it with no next raid, and bumps the config version', async () => {
       const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      // Ends today, Wed 4 Nov in New York: no Tuesday or Thursday left.
       const updated = await ok<Schedule>(
         'schedule-update',
-        { scheduleId: schedule.id, active: false, time: '19:30' },
+        { scheduleId: schedule.id, endDate: '2026-11-04', time: '19:30' },
         leader,
       );
       expect(updated).toMatchObject({
-        active: false,
         configVersion: 2,
-        recurrence: { time: '19:30', weekdays: ['tue', 'thu'] },
+        recurrence: { time: '19:30', weekdays: ['tue', 'thu'], endDate: '2026-11-04' },
       });
       expect(
         (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
       ).toEqual([]);
-      expect(await ok<Schedule[]>('schedule-list', {}, as('aeryn', 'member'))).toEqual([]);
+      const listed = await ok<(Schedule & { nextStartsAt: number | null })[]>(
+        'schedule-list',
+        {},
+        as('aeryn', 'member'),
+      );
+      expect(listed.map((s) => [s.id, s.nextStartsAt])).toEqual([[schedule.id, null]]);
+    });
+
+    it('asks before an end date leaves posted or signed-up raids behind, then cancels them', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      await ok('schedule-materialize', {}, leader);
+      const raids = await deps.raids.listEvents(G, { scheduleId: schedule.id });
+      const night = (e: RaidEvent) => localDateOf(e.startsAt, 'America/New_York');
+      // Tue 10 Nov is inside lead days (posted); Tue 24 Nov gets a signup; Thu 26 Nov is unseen.
+      const posted = raids.find((e) => night(e) === '2026-11-10')!;
+      const signedUp = raids.find((e) => night(e) === '2026-11-24')!;
+      const unseen = raids.find((e) => night(e) === '2026-11-26')!;
+      await ok(
+        'signup-set',
+        { eventId: signedUp.id, characterId: 'aeryn', status: 'accepted' },
+        as('aeryn'),
+      );
+
+      const refused = await run(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: '2026-11-05' },
+        leader,
+      );
+      expect(refused.success).toBe(false);
+      expect(refused.error?.code).toBe('RAIDS_OUTSIDE_DATES');
+      expect(refused.error?.message).toContain('2 raids');
+      expect(refused.error?.message).toContain('MC nights on 2026-11-10');
+      expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.endDate).toBeNull();
+
+      const saved = await ok<Schedule & { cancelled: number }>(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: '2026-11-05', cancelOutside: true },
+        leader,
+      );
+      expect(saved.cancelled).toBe(2);
+      expect((await deps.raids.getEvent(G, posted.id))?.status).toBe('cancelled');
+      expect((await deps.raids.getEvent(G, signedUp.id))?.status).toBe('cancelled');
+      expect(await deps.raids.listSignups(G, signedUp.id)).toHaveLength(1);
+      expect(await deps.raids.getEvent(G, unseen.id)).toBeNull();
+    });
+
+    it('lets dates change without asking when no raid people can see falls outside them', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      await ok('schedule-materialize', {}, leader);
+      // Ends after the posted raids; every raid it leaves out is still unseen.
+      const saved = await ok<Schedule & { cancelled: number }>(
+        'schedule-update',
+        { scheduleId: schedule.id, endDate: '2026-11-12' },
+        leader,
+      );
+      expect(saved.cancelled).toBe(0);
+    });
+
+    it('ignores the old active input on schedule-update', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      await ok('schedule-update', { scheduleId: schedule.id, active: false, notes: 'x' }, leader);
+      expect(await deps.raids.getSchedule(G, schedule.id)).not.toHaveProperty('active');
+      // Still making raids: the update made them from the schedule as usual.
+      expect((await deps.raids.listEvents(G, { scheduleId: schedule.id })).length).toBeGreaterThan(
+        0,
+      );
+    });
+
+    it('schedule-update makes raids nobody has seen again, and keeps the rest', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      // Thu 5 and Tue 10 Nov are on Discord; Thu 26 Nov gets a signup; Tue 1 Dec an edit.
+      const [posted, tuesday] = created;
+      const signedUp = created.find((e) =>
+        new Date(e.startsAt).toISOString().startsWith('2026-11-27'),
+      );
+      const edited = created.find((e) =>
+        new Date(e.startsAt).toISOString().startsWith('2026-12-02'),
+      );
+      await ok(
+        'signup-set',
+        { eventId: signedUp!.id, characterId: 'aeryn', status: 'accepted' },
+        as('aeryn'),
+      );
+      await ok('raid-update', { eventId: edited!.id, notes: 'Bring fire resist' }, leader);
+
+      await ok('schedule-update', { scheduleId: schedule.id, time: '19:00' }, leader);
+      const after = await deps.raids.listEvents(G, { scheduleId: schedule.id });
+      const at = (id: string | undefined) => after.find((e) => e.id === id)?.startsAt;
+      // Kept as they were: on Discord, signed up for, or edited.
+      const kept = [posted, tuesday, signedUp, edited];
+      for (const raid of kept) expect(at(raid?.id)).toBe(raid?.startsAt);
+      // The rest now start at 19:00 New York (00:00Z), one raid a night as before.
+      const others = after.filter((e) => !kept.some((k) => k?.id === e.id));
+      expect(others.length).toBe(created.length - kept.length);
+      expect(new Set(others.map((e) => new Date(e.startsAt).getUTCHours()))).toEqual(new Set([0]));
+      expect(new Set(after.map((e) => localDateOf(e.startsAt, 'America/New_York'))).size).toBe(
+        after.length,
+      );
+    });
+
+    it('a raid moved to another time keeps its night: no second raid that day', async () => {
+      await ok<Schedule>('schedule-create', tueThu, leader);
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      const [thursday] = created;
+      await ok(
+        'raid-update',
+        { eventId: thursday!.id, startsAt: thursday!.startsAt + HOUR },
+        leader,
+      );
       expect(
-        await ok<Schedule[]>('schedule-list', { includeInactive: true }, as('aeryn', 'member')),
-      ).toHaveLength(1);
+        (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
+      ).toEqual([]);
+    });
+
+    it('a raid rescheduled to another day holds its original night: the schedule never makes it again', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      const thursday = created[2]!;
+      const night = localDateOf(thursday.startsAt, 'America/New_York');
+      await ok(
+        'raid-update',
+        { eventId: thursday.id, startsAt: thursday.startsAt + 2 * DAY },
+        leader,
+      );
+
+      expect(
+        (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
+      ).toEqual([]);
+      expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.skipDates).toEqual([night]);
+    });
+
+    it('deleting a rescheduled raid keeps its original night from coming back', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      const thursday = created[2]!;
+      const night = localDateOf(thursday.startsAt, 'America/New_York');
+      await ok(
+        'raid-update',
+        { eventId: thursday.id, startsAt: thursday.startsAt + 2 * DAY },
+        leader,
+      );
+      await previewAndConfirm(
+        registry,
+        { name: 'raid-cancel', input: { eventId: thursday.id }, caller: leader },
+        deps,
+      );
+      clock.advance(11 * 60 * 1000);
+      const { result } = await previewAndConfirm(
+        registry,
+        { name: 'raid-delete', input: { eventId: thursday.id }, caller: leader },
+        deps,
+      );
+      expect(result.success).toBe(true);
+
+      expect(
+        (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
+      ).toEqual([]);
+      expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.skipDates).toContain(night);
+    });
+
+    describe('schedule-delete', () => {
+      it('cancels upcoming raids, deletes the schedule, and stops future materializing', async () => {
+        const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+        const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+        // Thu 5 and Tue 10 Nov are on Discord (7 days); the rest only on the calendar.
+        const [posted, unseen] = [created.slice(0, 2), created.slice(2)];
+        expect(unseen.length).toBeGreaterThan(0);
+
+        const { preview, result } = await previewAndConfirm(
+          registry,
+          { name: 'schedule-delete', input: { scheduleId: schedule.id }, caller: leader },
+          deps,
+        );
+        expect(preview).toMatchObject({ data: { preview: { raids: 2 } } });
+        expect(result).toMatchObject({ success: true, data: { cancelled: 2 } });
+
+        const list = await ok<Schedule[]>('schedule-list', {}, leader);
+        expect(list.find((s) => s.id === schedule.id)).toBeUndefined();
+        for (const event of posted) {
+          expect(
+            (await ok<{ event: RaidEvent }>('raid-get', { eventId: event.id }, leader)).event
+              .status,
+          ).toBe('cancelled');
+        }
+        // Raids nobody saw yet go with the schedule.
+        for (const event of unseen) {
+          expect(await run('raid-get', { eventId: event.id }, leader)).toMatchObject({
+            error: { code: 'RAID_NOT_FOUND' },
+          });
+        }
+        expect(
+          (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
+        ).toEqual([]);
+      });
+
+      it('leaves past raids and their signups alone by default, and refuses twice', async () => {
+        const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+        const [thursday] = (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader))
+          .created;
+        await ok(
+          'signup-set',
+          { eventId: thursday!.id, characterId: 'aeryn', status: 'accepted' },
+          as('aeryn'),
+        );
+        clock.advance(2 * DAY);
+        await ok('raid-complete', { eventId: thursday!.id }, leader);
+
+        const { result } = await previewAndConfirm(
+          registry,
+          { name: 'schedule-delete', input: { scheduleId: schedule.id }, caller: leader },
+          deps,
+        );
+        expect(result).toMatchObject({ success: true, data: { deletedPastRaids: 0 } });
+        expect(
+          (await ok<{ event: RaidEvent }>('raid-get', { eventId: thursday!.id }, leader)).event
+            .status,
+        ).toBe('completed');
+        expect(await ok<Signup[]>('signup-list', { eventId: thursday!.id }, leader)).toHaveLength(
+          1,
+        );
+        expect(await run('schedule-delete', { scheduleId: schedule.id }, leader)).toMatchObject({
+          error: { code: 'SCHEDULE_NOT_FOUND' },
+        });
+      });
+
+      it('deletePastRaids also deletes the past raids and their signups', async () => {
+        const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+        const [thursday, tuesday] = (
+          await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)
+        ).created;
+        await ok(
+          'signup-set',
+          { eventId: thursday!.id, characterId: 'aeryn', status: 'accepted' },
+          as('aeryn'),
+        );
+        clock.advance(2 * DAY);
+        await ok('raid-complete', { eventId: thursday!.id }, leader);
+
+        const { preview, result } = await previewAndConfirm(
+          registry,
+          {
+            name: 'schedule-delete',
+            input: { scheduleId: schedule.id, deletePastRaids: true },
+            caller: leader,
+          },
+          deps,
+        );
+        // Tue 10 and Thu 12 Nov are inside the 7 days now, on Discord: cancelled, not removed.
+        expect(preview).toMatchObject({
+          success: true,
+          data: { preview: { raids: 2, pastRaids: 1 } },
+        });
+        expect(result).toMatchObject({
+          success: true,
+          data: { cancelled: 2, deletedPastRaids: 1 },
+        });
+
+        expect(await run('raid-get', { eventId: thursday!.id }, leader)).toMatchObject({
+          error: { code: 'RAID_NOT_FOUND' },
+        });
+        expect(await deps.raids.listSignups(G, thursday!.id)).toEqual([]);
+        // Tuesday's raid was upcoming, not past: it's cancelled, never deleted.
+        expect(
+          (await ok<{ event: RaidEvent }>('raid-get', { eventId: tuesday!.id }, leader)).event
+            .status,
+        ).toBe('cancelled');
+      });
+
+      it('is leader-only', async () => {
+        const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+        expect(
+          await run('schedule-delete', { scheduleId: schedule.id }, as('aeryn')),
+        ).toMatchObject({ error: { code: 'COMMAND_NOT_FOUND' } });
+      });
     });
   });
 
@@ -276,6 +634,178 @@ describe('raids commands', () => {
       ).toMatchObject({
         error: { code: 'RAID_CLOSED' },
       });
+    });
+
+    it('locks a raid when its roster is approved, and moving it needs approving again', async () => {
+      const raid = await createRaid({ startsAt: clock.now() + 3 * HOUR });
+      await ok(
+        'signup-set',
+        { eventId: raid.id, characterId: 'cade', status: 'accepted' },
+        as('cade'),
+      );
+      expect(await ok<RaidEvent>('roster-approve', { eventId: raid.id }, leader)).toMatchObject({
+        status: 'locked',
+      });
+      expect(
+        await run(
+          'signup-set',
+          { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
+          as('aeryn'),
+        ),
+      ).toMatchObject({ error: { code: 'RAID_CLOSED' } });
+
+      // A save that keeps the same time isn't a move: it stays locked.
+      expect(
+        await run('raid-update', { eventId: raid.id, startsAt: raid.startsAt }, leader),
+      ).toMatchObject({ success: true, data: { status: 'locked' } });
+
+      // Moved, even inside the 2-hour roster due window: it opens and needs approving again.
+      const result = await run(
+        'raid-update',
+        { eventId: raid.id, startsAt: clock.now() + HOUR },
+        leader,
+      );
+      expect(result).toMatchObject({
+        success: true,
+        data: { status: 'open', rosterApprovedAt: null, rosterApprovedBy: null },
+      });
+      expect(result.success && result.reasoning).toMatch(/needs approving again/);
+      await ok(
+        'signup-set',
+        { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
+        as('aeryn'),
+      );
+      // Seats stay as the starting point.
+      const signups = await ok<Signup[]>('signup-list', { eventId: raid.id }, leader);
+      expect(signups.find((s) => s.memberId === 'cade')?.roster).toBe('rostered');
+      expect(await ok<RaidEvent>('roster-approve', { eventId: raid.id }, leader)).toMatchObject({
+        status: 'locked',
+      });
+    });
+
+    it('never locks a dungeon when its roster is approved', async () => {
+      const run5 = await createRaid({ kind: 'dungeon', size: 5, instance: 'Deadmines' });
+      expect(await ok<RaidEvent>('roster-approve', { eventId: run5.id }, leader)).toMatchObject({
+        status: 'open',
+      });
+    });
+
+    it('renames a raid, trimmed, and refuses a blank or too-long name', async () => {
+      const raid = await createRaid();
+      const renamed = await ok<RaidEvent>(
+        'raid-update',
+        { eventId: raid.id, name: '  Ony and pizza  ' },
+        leader,
+      );
+      expect(renamed).toMatchObject({
+        name: 'Ony and pizza',
+        startsAt: raid.startsAt,
+        instance: raid.instance,
+        updatedBy: 'leader-1',
+      });
+      expect(await run('raid-update', { eventId: raid.id, name: '  ' }, leader)).toMatchObject({
+        error: { code: 'VALIDATION_ERROR' },
+      });
+      expect(
+        await run('raid-update', { eventId: raid.id, name: 'x'.repeat(61) }, leader),
+      ).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+    });
+
+    it('deletes only a cancelled raid, 10 minutes after the cancel, with its signups', async () => {
+      const raid = await createRaid();
+      await ok(
+        'signup-set',
+        { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
+        as('aeryn'),
+      );
+      const remove = { name: 'raid-delete', input: { eventId: raid.id }, caller: leader };
+      expect(await run('raid-delete', { eventId: raid.id }, leader)).toMatchObject({
+        error: { code: 'RAID_NOT_CANCELLED' },
+      });
+      await previewAndConfirm(
+        registry,
+        { name: 'raid-cancel', input: { eventId: raid.id }, caller: leader },
+        deps,
+      );
+      expect((await deps.raids.getEvent(G, raid.id))?.cancelledAt).toBe(clock.now());
+      // Discord's card is still being redrawn as cancelled.
+      clock.advance(9 * 60 * 1000);
+      expect(await run('raid-delete', { eventId: raid.id }, leader)).toMatchObject({
+        error: { code: 'RAID_JUST_CANCELLED', retryable: true },
+      });
+      expect(await run('raid-delete', { eventId: raid.id }, as('aeryn'))).toMatchObject({
+        error: { code: 'COMMAND_NOT_FOUND' },
+      });
+
+      clock.advance(60 * 1000);
+      const { preview, result } = await previewAndConfirm(registry, remove, deps);
+      expect(preview).toMatchObject({ success: true, data: { preview: { signups: 1 } } });
+      expect(result).toMatchObject({ success: true, data: { deleted: { id: raid.id } } });
+      expect(await deps.raids.getEvent(G, raid.id)).toBeNull();
+      expect(await deps.raids.listSignups(G, raid.id)).toEqual([]);
+      expect(await run('raid-delete', { eventId: raid.id }, leader)).toMatchObject({
+        error: { code: 'RAID_NOT_FOUND' },
+      });
+    });
+
+    it('deletes a cancelled raid from before cancelledAt existed right away', async () => {
+      const raid = await createRaid();
+      await deps.raids.updateEvent(G, raid.id, { status: 'cancelled' });
+      await previewAndConfirm(
+        registry,
+        { name: 'raid-delete', input: { eventId: raid.id }, caller: leader },
+        deps,
+      );
+      expect(await deps.raids.getEvent(G, raid.id)).toBeNull();
+    });
+
+    it('keeps a deleted recurring night from being made again, through schedule edits', async () => {
+      const schedule = await ok<Schedule>(
+        'schedule-create',
+        {
+          name: 'MC nights',
+          instance: 'Molten Core',
+          size: 40,
+          weekdays: ['tue', 'thu'],
+          time: '20:00',
+          timeZone: 'America/New_York',
+        },
+        leader,
+      );
+      await ok('schedule-materialize', {}, leader);
+      const nights = await deps.raids.listEvents(G, { scheduleId: schedule.id });
+      const thursday = nights[0]!; // Thu 5 Nov
+      await previewAndConfirm(
+        registry,
+        { name: 'raid-cancel', input: { eventId: thursday.id }, caller: leader },
+        deps,
+      );
+      clock.advance(10 * 60 * 1000);
+      await previewAndConfirm(
+        registry,
+        { name: 'raid-delete', input: { eventId: thursday.id }, caller: leader },
+        deps,
+      );
+      expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.skipDates).toEqual([
+        '2026-11-05',
+      ]);
+      const dates = async () =>
+        (await deps.raids.listEvents(G, { scheduleId: schedule.id })).map((e) =>
+          localDateOf(e.startsAt, 'America/New_York'),
+        );
+      expect(
+        (await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)).created,
+      ).toEqual([]);
+      expect(await dates()).not.toContain('2026-11-05');
+      // An edit makes the unseen raids again from the schedule; the deleted night stays gone.
+      const edited = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, time: '19:30' },
+        leader,
+      );
+      expect(edited.recurrence.skipDates).toEqual(['2026-11-05']);
+      expect(await dates()).not.toContain('2026-11-05');
+      expect(await dates()).toContain('2026-11-10');
     });
 
     it('keeps notes: set on create, changed or cleared on update, capped at 500', async () => {
@@ -467,6 +997,521 @@ describe('raids commands', () => {
           attendees: [{ memberId: 'aeryn', characterId: 'aeryn' }],
         },
       });
+    });
+  });
+
+  describe('raid types on events and schedules (#418)', () => {
+    it('raid-create fills instance and size from raidTypeId, overriding either given', async () => {
+      const raid = await createRaid({
+        raidTypeId: 'hyjal-summit',
+        instance: 'typed by hand',
+        size: 10,
+      });
+      expect(raid).toMatchObject({
+        instance: 'Hyjal Summit',
+        size: 20,
+        raidTypeId: 'hyjal-summit',
+      });
+    });
+
+    it('raid-create refuses an unknown raid type', async () => {
+      expect(
+        await run('raid-create', { ...raidInput(), raidTypeId: 'nope' }, leader),
+      ).toMatchObject({
+        error: { code: 'RAID_TYPE_NOT_FOUND' },
+      });
+    });
+
+    it('raid-update with raidTypeId sets the type and records a change for the coordinator', async () => {
+      const raid = await createRaid({ instance: 'Molten Core', size: 10 });
+      const updated = await ok<RaidEvent>(
+        'raid-update',
+        { eventId: raid.id, raidTypeId: 'onyxias-lair' },
+        leader,
+      );
+      expect(updated).toMatchObject({
+        instance: "Onyxia's Lair",
+        size: 40,
+        raidTypeId: 'onyxias-lair',
+        updatedBy: 'leader-1',
+      });
+      expect(updated.raidTypeChange).toMatchObject({
+        by: 'leader-1',
+        raidTypeId: 'onyxias-lair',
+        name: "Onyxia's Lair",
+        size: 40,
+        raidsCount: 1,
+      });
+    });
+
+    it('raid-update refuses an unknown raid type', async () => {
+      const raid = await createRaid();
+      expect(
+        await run('raid-update', { eventId: raid.id, raidTypeId: 'nope' }, leader),
+      ).toMatchObject({ error: { code: 'RAID_TYPE_NOT_FOUND' } });
+    });
+
+    describe('raid-convert', () => {
+      const seat = (raid: RaidEvent, id: string, group: number): Signup => ({
+        id,
+        guildId: G,
+        eventId: raid.id,
+        memberId: id,
+        characterId: id,
+        characterName: id,
+        class: 'warrior',
+        spec: 'protection',
+        role: 'tank',
+        alsoRoles: [],
+        status: 'accepted',
+        lateMinutes: null,
+        note: null,
+        signedUpAt: 0,
+        updatedAt: 0,
+        updatedBy: null,
+        roster: 'rostered',
+        group,
+        queued: false,
+        promotedAt: null,
+      });
+
+      it('converts to a smaller type, benching anyone whose group no longer exists', async () => {
+        const raid = await createRaid({ instance: 'Hyjal Summit', size: 20 }); // 4 groups
+        for (const [id, group] of [
+          ['a', 1],
+          ['b', 2],
+          ['c', 3],
+          ['d', 4],
+        ] as const) {
+          deps.raids.signups.set(id, seat(raid, id, group));
+        }
+        const converted = await ok<RaidEvent & { benched: Signup[] }>(
+          'raid-convert',
+          { eventId: raid.id, raidTypeId: 'barrow-deeps' },
+          leader,
+        );
+        expect(converted).toMatchObject({
+          instance: 'Barrow Deeps',
+          size: 10,
+          raidTypeId: 'barrow-deeps',
+        });
+        expect(converted.raidTypeChange).toMatchObject({
+          name: 'Barrow Deeps',
+          size: 10,
+          raidsCount: 1,
+        });
+        expect(converted.benched.map((s) => s.id).sort()).toEqual(['c', 'd']);
+        expect(deps.raids.signups.get('a')).toMatchObject({ roster: 'rostered', group: 1 });
+        expect(deps.raids.signups.get('b')).toMatchObject({ roster: 'rostered', group: 2 });
+        expect(deps.raids.signups.get('c')).toMatchObject({ roster: 'benched', group: null });
+        expect(deps.raids.signups.get('d')).toMatchObject({ roster: 'benched', group: null });
+      });
+
+      it('refuses an unknown raid type', async () => {
+        const raid = await createRaid();
+        expect(
+          await run('raid-convert', { eventId: raid.id, raidTypeId: 'nope' }, leader),
+        ).toMatchObject({ error: { code: 'RAID_TYPE_NOT_FOUND' } });
+      });
+
+      it('refuses once the roster is approved and posted', async () => {
+        const raid = await createRaid({ instance: 'Barrow Deeps', size: 10 });
+        await ok('roster-approve', { eventId: raid.id }, leader);
+        expect(
+          await run('raid-convert', { eventId: raid.id, raidTypeId: 'hyjal-summit' }, leader),
+        ).toMatchObject({ error: { code: 'ROSTER_APPROVED' } });
+      });
+
+      it('refuses to convert to a smaller type when its own role targets no longer fit', async () => {
+        const raid = await createRaid({
+          instance: "Onyxia's Lair",
+          size: 40,
+          roleTargets: { tank: 4, healer: 8, melee: 14, ranged: 14 },
+        });
+        expect(
+          await run('raid-convert', { eventId: raid.id, raidTypeId: 'barrow-deeps' }, leader),
+        ).toMatchObject({ error: { code: 'ROLE_TARGETS_TOO_BIG' } });
+      });
+
+      it('is leader-only', async () => {
+        const raid = await createRaid();
+        expect(
+          await run('raid-convert', { eventId: raid.id, raidTypeId: 'hyjal-summit' }, as('aeryn')),
+        ).toMatchObject({ error: { code: 'COMMAND_NOT_FOUND' } });
+      });
+    });
+
+    describe('raid-split', () => {
+      it('splits a 40 into 2 or 4, and a 20 into 2, recording the count for the coordinator', async () => {
+        const forty = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        const split2 = await ok<RaidEvent>(
+          'raid-split',
+          { eventId: forty.id, subRaidCount: 2 },
+          leader,
+        );
+        expect(split2).toMatchObject({ subRaidCount: 2 });
+        expect(split2.raidTypeChange).toMatchObject({
+          name: "Onyxia's Lair",
+          size: 40,
+          raidsCount: 2,
+        });
+
+        const split4 = await ok<RaidEvent>(
+          'raid-split',
+          { eventId: forty.id, subRaidCount: 4 },
+          leader,
+        );
+        expect(split4).toMatchObject({ subRaidCount: 4 });
+
+        const twenty = await createRaid({ instance: 'Hyjal Summit', size: 20 });
+        expect(
+          await ok<RaidEvent>('raid-split', { eventId: twenty.id, subRaidCount: 2 }, leader),
+        ).toMatchObject({ subRaidCount: 2 });
+      });
+
+      it('refuses a split that doesn’t land on a raid size', async () => {
+        const twenty = await createRaid({ instance: 'Hyjal Summit', size: 20 });
+        expect(
+          await run('raid-split', { eventId: twenty.id, subRaidCount: 4 }, leader),
+        ).toMatchObject({ error: { code: 'SUBRAID_SPLIT_INVALID' } });
+
+        const ten = await createRaid({ instance: 'Barrow Deeps', size: 10 });
+        expect(await run('raid-split', { eventId: ten.id, subRaidCount: 2 }, leader)).toMatchObject(
+          { error: { code: 'SUBRAID_SPLIT_INVALID' } },
+        );
+      });
+
+      it('un-splits back to one raid with null, clearing sub-raid leaders', async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        await ok('raid-split', { eventId: raid.id, subRaidCount: 2 }, leader);
+        await ok(
+          'signup-set',
+          { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
+          as('aeryn'),
+        );
+        await ok(
+          'raid-subraid-leader',
+          { eventId: raid.id, subRaid: 1, memberId: 'aeryn' },
+          leader,
+        );
+        const unsplit = await ok<RaidEvent>(
+          'raid-split',
+          { eventId: raid.id, subRaidCount: null },
+          leader,
+        );
+        expect(unsplit).toMatchObject({ subRaidCount: null, subRaidLeaders: null });
+      });
+
+      it('refuses once the roster is approved and posted', async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        await ok('roster-approve', { eventId: raid.id }, leader);
+        expect(
+          await run('raid-split', { eventId: raid.id, subRaidCount: 2 }, leader),
+        ).toMatchObject({ error: { code: 'ROSTER_APPROVED' } });
+      });
+
+      it('is leader-only', async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        expect(
+          await run('raid-split', { eventId: raid.id, subRaidCount: 2 }, as('aeryn')),
+        ).toMatchObject({ error: { code: 'COMMAND_NOT_FOUND' } });
+      });
+    });
+
+    describe('raid-subraid-leader', () => {
+      it('assigns and clears a sub-raid’s leader', async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        await ok('raid-split', { eventId: raid.id, subRaidCount: 2 }, leader);
+        await ok(
+          'signup-set',
+          { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
+          as('aeryn'),
+        );
+
+        const assigned = await ok<RaidEvent>(
+          'raid-subraid-leader',
+          { eventId: raid.id, subRaid: 1, memberId: 'aeryn' },
+          leader,
+        );
+        expect(assigned.subRaidLeaders).toEqual([{ subRaid: 1, memberId: 'aeryn' }]);
+
+        const cleared = await ok<RaidEvent>(
+          'raid-subraid-leader',
+          { eventId: raid.id, subRaid: 1, memberId: null },
+          leader,
+        );
+        expect(cleared.subRaidLeaders).toBeNull();
+      });
+
+      it('refuses a member who isn’t signed up, or a sub-raid the split doesn’t have', async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        await ok('raid-split', { eventId: raid.id, subRaidCount: 2 }, leader);
+        expect(
+          await run(
+            'raid-subraid-leader',
+            { eventId: raid.id, subRaid: 1, memberId: 'ghost' },
+            leader,
+          ),
+        ).toMatchObject({ error: { code: 'MEMBER_NOT_SIGNED_UP' } });
+        expect(
+          await run(
+            'raid-subraid-leader',
+            { eventId: raid.id, subRaid: 3, memberId: null },
+            leader,
+          ),
+        ).toMatchObject({ error: { code: 'SUBRAID_NOT_FOUND' } });
+      });
+
+      it('refuses a raid that isn’t split', async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        expect(
+          await run(
+            'raid-subraid-leader',
+            { eventId: raid.id, subRaid: 1, memberId: null },
+            leader,
+          ),
+        ).toMatchObject({ error: { code: 'SUBRAID_NOT_FOUND' } });
+      });
+    });
+
+    it('schedule-create and schedule-update fill instance and size from raidTypeId', async () => {
+      const schedule = await ok<Schedule>(
+        'schedule-create',
+        {
+          name: 'MC nights',
+          raidTypeId: 'hyjal-summit',
+          weekdays: ['tue', 'thu'],
+          time: '20:00',
+          timeZone: 'America/New_York',
+        },
+        leader,
+      );
+      expect(schedule).toMatchObject({
+        instance: 'Hyjal Summit',
+        size: 20,
+        raidTypeId: 'hyjal-summit',
+      });
+
+      const updated = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, raidTypeId: 'onyxias-lair' },
+        leader,
+      );
+      expect(updated).toMatchObject({
+        instance: "Onyxia's Lair",
+        size: 40,
+        raidTypeId: 'onyxias-lair',
+      });
+    });
+
+    it('schedule-materialize carries the schedule’s raid type onto the raids it creates', async () => {
+      const schedule = await ok<Schedule>(
+        'schedule-create',
+        {
+          name: 'MC nights',
+          raidTypeId: 'barrow-deeps',
+          weekdays: ['tue', 'thu'],
+          time: '20:00',
+          timeZone: 'America/New_York',
+        },
+        leader,
+      );
+      const { created } = await ok<{ created: RaidEvent[] }>(
+        'schedule-materialize',
+        { scheduleId: schedule.id },
+        leader,
+      );
+      expect(created.length).toBeGreaterThan(0);
+      for (const raid of created) {
+        expect(raid).toMatchObject({
+          instance: 'Barrow Deeps',
+          size: 10,
+          raidTypeId: 'barrow-deeps',
+        });
+      }
+    });
+  });
+
+  describe('several raids in one night', () => {
+    const onyThenBd = [{ raidTypeId: 'onyxias-lair' }, { raidTypeId: 'barrow-deeps', groups: 2 }];
+
+    it('raid-create runs the raids back to back on one signup, split by its split raid', async () => {
+      const raid = await createRaid({ parts: onyThenBd, instance: 'ignored', size: 40 });
+      expect(raid).toMatchObject({
+        instance: "Onyxia's Lair, then Barrow Deeps ×2",
+        size: 20,
+        subRaidCount: 2,
+        raidTypeId: 'onyxias-lair',
+        parts: [
+          { raidTypeId: 'onyxias-lair', name: "Onyxia's Lair", size: 40, groups: 1 },
+          { raidTypeId: 'barrow-deeps', name: 'Barrow Deeps', size: 10, groups: 2 },
+        ],
+      });
+    });
+
+    it('raid-create makes Barrow Deeps ×2 a 20 split in two', async () => {
+      const raid = await createRaid({ parts: [{ raidTypeId: 'barrow-deeps', groups: 2 }] });
+      expect(raid).toMatchObject({ instance: 'Barrow Deeps ×2', size: 20, subRaidCount: 2 });
+    });
+
+    it('treats one raid in one group as a plain raid type', async () => {
+      const raid = await createRaid({ parts: [{ raidTypeId: 'hyjal-summit' }] });
+      expect(raid).toMatchObject({ instance: 'Hyjal Summit', size: 20, parts: null });
+      expect(raid.subRaidCount ?? null).toBeNull();
+    });
+
+    it('refuses raids that cannot share a night, an unknown type, other kinds, and both fields', async () => {
+      expect(
+        await run(
+          'raid-create',
+          {
+            ...raidInput(),
+            parts: [
+              { raidTypeId: 'barrow-deeps', groups: 2 },
+              { raidTypeId: 'hyjal-summit', groups: 2 },
+            ],
+          },
+          leader,
+        ),
+      ).toMatchObject({ error: { code: 'PARTS_INVALID' } });
+      expect(
+        await run('raid-create', { ...raidInput(), parts: [{ raidTypeId: 'nope' }] }, leader),
+      ).toMatchObject({ error: { code: 'RAID_TYPE_NOT_FOUND' } });
+      expect(
+        await run(
+          'raid-create',
+          { ...raidInput(), kind: 'dungeon', size: 5, parts: onyThenBd },
+          leader,
+        ),
+      ).toMatchObject({ error: { code: 'PARTS_RAID_ONLY' } });
+      expect(
+        await run(
+          'raid-create',
+          { ...raidInput(), raidTypeId: 'hyjal-summit', parts: onyThenBd },
+          leader,
+        ),
+      ).toMatchObject({ success: false });
+    });
+
+    it('raid-update changes the raids and tells the coordinator, then a type by hand drops them', async () => {
+      const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+      const night = await ok<RaidEvent>(
+        'raid-update',
+        { eventId: raid.id, parts: onyThenBd },
+        leader,
+      );
+      expect(night).toMatchObject({ size: 20, subRaidCount: 2 });
+      expect(night.raidTypeChange).toMatchObject({
+        name: "Onyxia's Lair, then Barrow Deeps ×2",
+        size: 20,
+        raidsCount: 1,
+      });
+      const one = await ok<RaidEvent>(
+        'raid-update',
+        { eventId: raid.id, raidTypeId: 'hyjal-summit' },
+        leader,
+      );
+      expect(one).toMatchObject({
+        instance: 'Hyjal Summit',
+        size: 20,
+        parts: null,
+        subRaidCount: null,
+      });
+    });
+
+    it('raid-update refuses new raids once the roster is approved and posted', async () => {
+      const raid = await createRaid({ parts: onyThenBd });
+      await ok('roster-approve', { eventId: raid.id }, leader);
+      expect(
+        await run(
+          'raid-update',
+          { eventId: raid.id, parts: [{ raidTypeId: 'hyjal-summit' }] },
+          leader,
+        ),
+      ).toMatchObject({ error: { code: 'ROSTER_APPROVED' } });
+    });
+
+    it('raid-split refuses a night split by its raids; raid-convert makes it one raid', async () => {
+      const raid = await createRaid({ parts: onyThenBd });
+      expect(
+        await run('raid-split', { eventId: raid.id, subRaidCount: null }, leader),
+      ).toMatchObject({ error: { code: 'SPLIT_BY_PARTS' } });
+      const converted = await ok<RaidEvent>(
+        'raid-convert',
+        { eventId: raid.id, raidTypeId: 'hyjal-summit' },
+        leader,
+      );
+      expect(converted).toMatchObject({
+        instance: 'Hyjal Summit',
+        parts: null,
+        subRaidCount: null,
+      });
+    });
+
+    it('a schedule copies its raids and split onto every raid it makes', async () => {
+      const schedule = await ok<Schedule>(
+        'schedule-create',
+        {
+          name: 'Wednesday',
+          parts: onyThenBd,
+          weekdays: ['thu', 'sat'],
+          time: '20:00',
+          timeZone: 'America/New_York',
+        },
+        leader,
+      );
+      expect(schedule).toMatchObject({
+        instance: "Onyxia's Lair, then Barrow Deeps ×2",
+        size: 20,
+        parts: [{ groups: 1 }, { groups: 2 }],
+      });
+      const { created } = await ok<{ created: RaidEvent[] }>(
+        'schedule-materialize',
+        { scheduleId: schedule.id },
+        leader,
+      );
+      expect(created.length).toBeGreaterThan(2);
+      for (const raid of created) {
+        expect(raid).toMatchObject({
+          instance: "Onyxia's Lair, then Barrow Deeps ×2",
+          size: 20,
+          subRaidCount: 2,
+          parts: schedule.parts,
+        });
+      }
+    });
+
+    it('schedule-update sets new raids, refuses both fields, and drops them for a hand-typed size', async () => {
+      const schedule = await ok<Schedule>(
+        'schedule-create',
+        {
+          name: 'Wednesday',
+          raidTypeId: 'hyjal-summit',
+          weekdays: ['wed'],
+          time: '20:00',
+          timeZone: 'America/New_York',
+        },
+        leader,
+      );
+      const night = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, parts: [{ raidTypeId: 'barrow-deeps', groups: 4 }] },
+        leader,
+      );
+      expect(night).toMatchObject({ instance: 'Barrow Deeps ×4', size: 40 });
+      expect(
+        await run(
+          'schedule-update',
+          { scheduleId: schedule.id, raidTypeId: 'hyjal-summit', parts: onyThenBd },
+          leader,
+        ),
+      ).toMatchObject({ success: false });
+      const typed = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, instance: 'Molten Core', size: 40 },
+        leader,
+      );
+      expect(typed).toMatchObject({ instance: 'Molten Core', parts: null });
     });
   });
 
@@ -1047,11 +2092,13 @@ describe('raids commands', () => {
         group: 1,
       });
 
-      // New answers after approval stay pending until a leader seats or benches them.
+      // Approving locks the raid, so a late answer comes through a leader, and stays pending
+      // until a leader seats or benches it.
+      expect(approved.status).toBe('locked');
       const lateComer = await ok<Signup>(
         'signup-set',
         { eventId: openRaid.id, characterId: 'aeryn', status: 'accepted' },
-        as('aeryn'),
+        leader,
       );
       expect(lateComer.roster).toBe('pending');
 
@@ -1097,7 +2144,7 @@ describe('raids commands', () => {
       expect(byId.get(daraSignup.id)).toMatchObject({ roster: 'benched', group: null });
     });
 
-    it('roster-approve rejects overcommitted rosters and roster-move blocks seating new players past size (#345)', async () => {
+    it('roster-approve rejects overcommitment while roster-move allows temporary overcapacity (#345, #410)', async () => {
       const event = await createRaid({
         kind: 'other',
         size: 4,
@@ -1147,10 +2194,14 @@ describe('raids commands', () => {
       expect(stillUnapproved.event.rosterApprovedAt).toBeNull();
       expect(stillUnapproved.signups.filter((s) => s.roster === 'rostered')).toHaveLength(3);
 
-      // roster-move refuses seating a 4th (unrostered) player while already at/over size 2.
-      expect(await run('roster-move', { signupId: sBram.id, group: 1 }, leader)).toMatchObject({
+      // A standby player can be seated during a swap, even when that puts the roster over size.
+      await ok<Signup>('roster-bench', { signupId: sBram.id }, leader);
+      expect(
+        await ok<Signup>('roster-move', { signupId: sBram.id, group: 1 }, leader),
+      ).toMatchObject({ roster: 'rostered', group: 1 });
+      expect(await run('roster-approve', { eventId: event.id }, leader)).toMatchObject({
         success: false,
-        error: { code: 'ROSTER_FULL' },
+        error: { code: 'ROSTER_OVERCOMMITTED' },
       });
 
       // Moving an ALREADY-rostered player into a valid group is still allowed.
@@ -1158,8 +2209,9 @@ describe('raids commands', () => {
         await ok<Signup>('roster-move', { signupId: sDara.id, group: 1 }, leader),
       ).toMatchObject({ roster: 'rostered', group: 1 });
 
-      // Bench 1 seated player (now 2/2 seated): roster-approve now succeeds.
+      // Bench 2 seated players to return to 2/2, then approval succeeds.
       await ok<Signup>('roster-bench', { signupId: sDara.id }, leader);
+      await ok<Signup>('roster-bench', { signupId: sBram.id }, leader);
       const approved = await ok<RaidEvent>('roster-approve', { eventId: event.id }, leader);
       expect(approved.rosterApprovedAt).not.toBeNull();
     });
@@ -1275,7 +2327,7 @@ describe('raids commands', () => {
         { scheduleId: schedule.id },
         leader,
       );
-      expect(created.map((e) => e.kind)).toEqual(['dungeon']);
+      expect(new Set(created.map((e) => e.kind))).toEqual(new Set(['dungeon']));
       // Changing the size checks it against the schedule's kind.
       expect(
         await run('schedule-update', { scheduleId: schedule.id, size: 10 }, leader),
@@ -1363,12 +2415,12 @@ describe('raids commands', () => {
       expect(
         await run('schedule-update', { scheduleId: schedule.id, kind: 'raid', size: 10 }, leader),
       ).toMatchObject({ error: { code: 'INSTANCE_REQUIRED' } });
-      const { created } = await ok<{ created: RaidEvent[] }>(
-        'schedule-materialize',
-        { scheduleId: schedule.id },
-        leader,
+      // schedule-update made its raids from the open schedule already.
+      const made = await deps.raids.listEvents(G, { scheduleId: schedule.id });
+      expect(made.length).toBeGreaterThan(0);
+      expect(new Set(made.map((e) => JSON.stringify([e.kind, e.size, e.instance])))).toEqual(
+        new Set([JSON.stringify(['other', null, ''])]),
       );
-      expect(created.map((e) => [e.kind, e.size, e.instance])).toEqual([['other', null, '']]);
     });
 
     it('a battleground has no tank target; other has none at all', async () => {

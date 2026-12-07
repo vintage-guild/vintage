@@ -967,3 +967,163 @@ describe('raid-export-record: boss kills (#221)', () => {
     expect((await savedRecord())!.bosses).toBeNull();
   });
 });
+
+describe('raid-export-check / raid-export-record on a split raid (#418)', () => {
+  let clock: ReturnType<typeof fixedClock>;
+  let registry: ReturnType<typeof testRegistry<RaidsDeps>>;
+  let deps: ReturnType<typeof createMemoryRaidsDeps>;
+  let raid: RaidEvent;
+  const officer = makeCaller('officer', { memberId: 'officer-1' });
+  const leader = makeCaller('leader', { memberId: 'leader-1' });
+  const as = (memberId: string) => makeCaller('raider', { memberId });
+
+  const ok = async <T>(name: string, input: unknown, caller: Caller = leader): Promise<T> => {
+    const result = await registry.execute({ name, input, caller }, deps);
+    if (!result.success) throw new Error(`${name} failed: ${JSON.stringify(result.error)}`);
+    return result.data as T;
+  };
+  const record = (input: unknown) =>
+    previewAndConfirm(registry, { name: 'raid-export-record', input, caller: officer }, deps);
+  const check = (input: unknown) =>
+    registry.execute({ name: 'raid-export-check', input, caller: officer }, deps);
+
+  const seatSignup = (id: string, characterName: string, group: number): Signup => ({
+    id,
+    guildId: G,
+    eventId: raid.id,
+    memberId: id,
+    characterId: id,
+    characterName,
+    class: 'warrior',
+    spec: 'protection',
+    role: 'tank',
+    alsoRoles: [],
+    status: 'accepted',
+    lateMinutes: null,
+    note: null,
+    signedUpAt: 0,
+    updatedAt: 0,
+    updatedBy: null,
+    roster: 'rostered',
+    group,
+    queued: false,
+    promotedAt: null,
+  });
+
+  /** One sub-raid's export: one attendee, no loot. */
+  const subRaidExport = (exporter: string, attendee: string): RaidExport => ({
+    v: 1,
+    kind: 'raid-export',
+    exportedAt: AT_START + 600,
+    addonVersion: '0.1.0',
+    exporter,
+    attendance: [{ at: AT_START + 60, label: 'start', members: members(attendee) }],
+    loot: [],
+    items: [],
+  });
+
+  beforeEach(async () => {
+    clock = fixedClock(RAID_START - 2 * DAY);
+    registry = testRegistry<RaidsDeps>([...raidsCommands], clock);
+    deps = createMemoryRaidsDeps(MEMBERS, CHARACTERS);
+    raid = await ok<RaidEvent>('raid-create', {
+      name: 'Hyjal Summit',
+      instance: 'Hyjal Summit',
+      size: 20,
+      startsAt: RAID_START,
+    });
+    await ok('raid-split', { eventId: raid.id, subRaidCount: 2 });
+    // groupsPerSubRaid(20, 2) = 2: sub-raid 1 is groups 1-2, sub-raid 2 is groups 3-4.
+    deps.raids.signups.set('aeryn', seatSignup('aeryn', 'Aeryn', 1));
+    deps.raids.signups.set('bram', seatSignup('bram', 'Bramble', 2));
+    deps.raids.signups.set('cade', seatSignup('cade', 'Cade', 3));
+    deps.raids.signups.set('dara', seatSignup('dara', 'Dara', 4));
+    clock.advance(2 * DAY + 6 * HOUR);
+  });
+
+  it('raid-export-check requires subRaid once the raid is split', async () => {
+    expect(
+      await check({ exportString: encode(subRaidExport('Aeryn', 'Aeryn')), eventId: raid.id }),
+    ).toMatchObject({ error: { code: 'SUBRAID_REQUIRED' } });
+    expect(
+      await check({
+        exportString: encode(subRaidExport('Aeryn', 'Aeryn')),
+        eventId: raid.id,
+        subRaid: 3,
+      }),
+    ).toMatchObject({ error: { code: 'SUBRAID_NOT_FOUND' } });
+  });
+
+  it('checks a sub-raid’s export against only its own roster', async () => {
+    const result = await check({
+      exportString: encode(subRaidExport('Aeryn', 'Aeryn')),
+      eventId: raid.id,
+      subRaid: 1,
+    });
+    expect(result).toMatchObject({
+      success: true,
+      data: { absent: [{ characterId: 'bram' }] }, // Bramble (sub-raid 1) missing; Cade/Dara aren't expected here.
+    });
+  });
+
+  it('records each sub-raid separately, completing the event only once both are in', async () => {
+    const first = await record({
+      exportString: encode(subRaidExport('Aeryn', 'Aeryn')),
+      eventId: raid.id,
+      subRaid: 1,
+    });
+    expect(first.result).toMatchObject({
+      success: true,
+      reasoning: 'Recorded Hyjal Summit (Raid 1 of 2): 1 attended, 0 drops',
+      data: { event: { status: 'open' } },
+    });
+
+    const second = await record({
+      exportString: encode(subRaidExport('Cade', 'Cade')),
+      eventId: raid.id,
+      subRaid: 2,
+    });
+    expect(second.result).toMatchObject({
+      success: true,
+      reasoning: 'Recorded Hyjal Summit (Raid 2 of 2): 1 attended, 0 drops; completes Hyjal Summit',
+      data: { event: { status: 'completed' } },
+    });
+
+    const records = await ok<{ records: RaidRecord[]; attendance: RaidAttendance[] }>(
+      'attendance-list',
+      { eventId: raid.id },
+      as('aeryn'),
+    );
+    expect(records.records.map((r) => r.subRaid)).toEqual([1, 2]);
+    expect(records.attendance.map((a) => a.name).sort()).toEqual(['Aeryn', 'Cade']);
+  });
+
+  it('hands loot each sub-raid’s drops on their own, so recording one keeps the other’s (#430)', async () => {
+    const withLoot = (exporter: string, itemId: number): RaidExport => ({
+      ...subRaidExport(exporter, exporter),
+      loot: [{ itemId, looter: exporter, at: AT_START + 120 }],
+    });
+    await record({ exportString: encode(withLoot('Aeryn', 101)), eventId: raid.id, subRaid: 1 });
+    await record({ exportString: encode(withLoot('Cade', 202)), eventId: raid.id, subRaid: 2 });
+    expect(deps.raidLoot.drops.get(`${G}/${raid.id}/1`)?.map((d) => d.itemId)).toEqual([101]);
+    expect(deps.raidLoot.drops.get(`${G}/${raid.id}/2`)?.map((d) => d.itemId)).toEqual([202]);
+    expect(deps.raidLoot.drops.has(`${G}/${raid.id}`)).toBe(false);
+  });
+
+  it('is for officers, and refuses a subRaid past the split', async () => {
+    expect(
+      await registry.execute(
+        {
+          name: 'raid-export-record',
+          input: {
+            exportString: encode(subRaidExport('Aeryn', 'Aeryn')),
+            eventId: raid.id,
+            subRaid: 9,
+          },
+          caller: officer,
+        },
+        deps,
+      ),
+    ).toMatchObject({ error: { code: 'SUBRAID_NOT_FOUND' } });
+  });
+});

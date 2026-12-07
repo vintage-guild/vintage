@@ -59,6 +59,11 @@ export class VintageRoutes extends RouterConfiguration {
         element: page(() => import('./pages/oauth-consent')),
       },
       {
+        path: 'officers/events/{eventId}',
+        title: 'Manage event',
+        element: page(() => import('./pages/officers')),
+      },
+      {
         // The router sets the parameter on the page; it reads the section from the address instead.
         path: 'officers/{sectionId?}',
         title: 'Officers’ quarters',

@@ -40,7 +40,6 @@ const schedule: Schedule = {
   roleTargets: null,
   lootMethodId: null,
   notes: null,
-  active: true,
   configVersion: 3,
 };
 
@@ -65,6 +64,8 @@ describe('the Calendar tab’s reads', () => {
       kind: 'raid',
       access: 'guild',
       size: 40,
+      raidTypeId: null,
+      parts: null,
       roleTargets: null,
       startsAt: Date.UTC(2026, 10, 5, 1),
       durationMinutes: 180,

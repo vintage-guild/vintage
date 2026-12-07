@@ -18,7 +18,7 @@ for this raid only.
 | Signup copies of the character | raids `Signup.characterName/class/spec/role` | ✅ posts and comp read the copy |
 | Discord signup buttons | `apps/api/src/discord-signups.ts` | ✅ sign up with `signup-suggest`'s guess and say why; Switch character and Change spec in the reply (#148) |
 | Site signup card | `vintage-signup-card` (ui-kit) on the home page | ✅ the guess and its reason, with the same two menus (#148) |
-| Characters from Discord | `/random character`, `apps/api/src/discord-characters.ts` | ✅ add, list, main, remove, with autocomplete, and **New character…** in the picker (#149) |
+| Characters from Discord | `/vintage character`, `apps/api/src/discord-characters.ts` | ✅ add, list, main, remove, with autocomplete, and **New character…** in the picker (#149) |
 | Spec for one raid | raids `signup-set` `spec` | ✅ on the signup only; the saved character keeps its spec (#148) |
 | Guild agent signups | `modules/agent`, `packages/agent-runtime` | ✅ `signup-suggest` (read-only) and `signup-set` with `spec`/`role` (confirmation-gated); instructions, router `own-change` wording, and J79 (#240) |
 
@@ -57,7 +57,7 @@ guess. Discord, the site and the agent all use it. The guess, in order:
 
 1. **Already signed up for this raid:** that character, spec and role.
 2. **Main:** the character marked `isMain`. Members set it on purpose on the Characters page (or
-   with `/random character main`), so it beats history (Bloodfen, 2026-10-27, #149).
+   with `/vintage character main`), so it beats history (Bloodfen, 2026-10-27, #149).
 3. **Same series, only when there's no main:** the character brought most often in the member's
    last 5 raids from the same schedule (`scheduleId`), newest raid first and declines (without
    attendance) left out. Recorded addon attendance (`listAttendanceByMember`, #185) overrides the
@@ -125,7 +125,7 @@ Role control.
 
 ### 3. Managing characters from Discord
 
-A new `/random character` group is forwarded to Convex like `poll` and `raid`:
+A new `/vintage character` group is forwarded to Convex like `poll` and `raid`:
 
 | Subcommand | Runs | Notes |
 |---|---|---|
@@ -146,7 +146,7 @@ gateway change, and it's what the `spec` and `name` options need.
 
 **As built (#149):**
 
-- `/random character add name class spec [role] [main]`, `list`, `main name`, `remove name`, all
+- `/vintage character add name class spec [role] [main]`, `list`, `main name`, `remove name`, all
   private. `class` and `role` are Discord choices; `spec` and `name` are autocompleted. Names
   match in any capitalization; remove shows a preview with a `char-rm:<character>` button that
   takes a fresh preview and confirms it, like the poll close button.
@@ -208,7 +208,7 @@ None open; the four from the proposal are decisions 5–8.
   Switch character and Change spec, the site's signup form, and J05 and J15 extended plus a new job
   for "brings a different character" (J39).
 - [x] **Characters from Discord** (#149) (gateway, apps/api, identity, raids, web): the
-  `/random character` group, autocomplete forwarding, **➕ New character…** in the picker,
+  `/vintage character` group, autocomplete forwarding, **➕ New character…** in the picker,
   removing `defaultCharacterId` (`breaking-contract`), an optional role on characters and
   signups (Role menu and site control), Edit on the Characters page, the main before history in
   `signup-suggest`, and jobs J40 and J41.

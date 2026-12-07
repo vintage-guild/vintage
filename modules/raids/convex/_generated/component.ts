@@ -96,6 +96,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "internal",
         {
           access?: "guild" | "open";
+          cancelledAt?: number | null;
           configVersion: number;
           durationMinutes: number;
           guildId: string;
@@ -104,6 +105,21 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           lootMethodId: string | null;
           name: string;
           notes?: string | null;
+          parts?: Array<{
+            groups: number;
+            name: string;
+            raidTypeId: string;
+            size: number;
+          }> | null;
+          raidTypeChange?: {
+            at: number;
+            by: string | null;
+            name: string;
+            raidTypeId: string | null;
+            raidsCount: number;
+            size: number;
+          } | null;
+          raidTypeId?: string | null;
           roleTargets:
             | { healer: number; melee: number; ranged: number; tank: number }
             | { dps: number; healer: number; tank: number }
@@ -115,6 +131,8 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           size: number | null;
           startsAt: number;
           status: "open" | "locked" | "cancelled" | "completed";
+          subRaidCount?: number | null;
+          subRaidLeaders?: Array<{ memberId: string; subRaid: number }> | null;
           updatedAt?: number | null;
           updatedBy?: string | null;
         },
@@ -134,6 +152,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         any,
         Name
       >;
+      remove: FunctionReference<
+        "mutation",
+        "internal",
+        { eventId: string; guildId: string },
+        any,
+        Name
+      >;
       update: FunctionReference<
         "mutation",
         "internal",
@@ -142,6 +167,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           guildId: string;
           patch: {
             access?: "guild" | "open";
+            cancelledAt?: number | null;
             configVersion?: number;
             durationMinutes?: number;
             instance?: string;
@@ -149,6 +175,21 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             lootMethodId?: string | null;
             name?: string;
             notes?: string | null;
+            parts?: Array<{
+              groups: number;
+              name: string;
+              raidTypeId: string;
+              size: number;
+            }> | null;
+            raidTypeChange?: {
+              at: number;
+              by: string | null;
+              name: string;
+              raidTypeId: string | null;
+              raidsCount: number;
+              size: number;
+            } | null;
+            raidTypeId?: string | null;
             roleTargets?:
               | { healer: number; melee: number; ranged: number; tank: number }
               | { dps: number; healer: number; tank: number }
@@ -160,6 +201,11 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             size?: number | null;
             startsAt?: number;
             status?: "open" | "locked" | "cancelled" | "completed";
+            subRaidCount?: number | null;
+            subRaidLeaders?: Array<{
+              memberId: string;
+              subRaid: number;
+            }> | null;
             updatedAt?: number | null;
             updatedBy?: string | null;
           };
@@ -209,6 +255,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       get: FunctionReference<
         "query",
         "internal",
+        { eventId: string; guildId: string; subRaid?: number | null },
+        any,
+        Name
+      >;
+      list: FunctionReference<
+        "query",
+        "internal",
         { eventId: string; guildId: string },
         any,
         Name
@@ -227,6 +280,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             name: string;
             snapshots: number;
             stoodBy?: boolean;
+            subRaid?: number | null;
           }>;
           record: {
             addonVersion: string;
@@ -247,6 +301,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             recordedAt: number;
             recordedBy: string;
             snapshots: number;
+            subRaid?: number | null;
           };
         },
         any,
@@ -254,6 +309,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       >;
     };
     schedules: {
+      endPaused: FunctionReference<
+        "mutation",
+        "internal",
+        { guildId: string; now: number },
+        any,
+        Name
+      >;
       get: FunctionReference<
         "query",
         "internal",
@@ -266,7 +328,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "internal",
         {
           access?: "guild" | "open";
-          active: boolean;
+          active?: boolean;
           configVersion: number;
           durationMinutes: number;
           guildId: string;
@@ -275,7 +337,17 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           lootMethodId: string | null;
           name: string;
           notes?: string | null;
+          parts?: Array<{
+            groups: number;
+            name: string;
+            raidTypeId: string;
+            size: number;
+          }> | null;
+          raidTypeId?: string | null;
           recurrence: {
+            endDate?: string | null;
+            skipDates?: Array<string> | null;
+            startDate?: string | null;
             time: string;
             timeZone: string;
             weekdays: Array<
@@ -300,7 +372,14 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       list: FunctionReference<
         "query",
         "internal",
-        { active?: boolean; guildId: string },
+        { guildId: string },
+        any,
+        Name
+      >;
+      remove: FunctionReference<
+        "mutation",
+        "internal",
+        { guildId: string; scheduleId: string },
         any,
         Name
       >;
@@ -319,7 +398,17 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             lootMethodId?: string | null;
             name?: string;
             notes?: string | null;
+            parts?: Array<{
+              groups: number;
+              name: string;
+              raidTypeId: string;
+              size: number;
+            }> | null;
+            raidTypeId?: string | null;
             recurrence?: {
+              endDate?: string | null;
+              skipDates?: Array<string> | null;
+              startDate?: string | null;
               time: string;
               timeZone: string;
               weekdays: Array<
@@ -383,12 +472,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           rosterSpec?: string | null;
           signedUpAt: number;
           spec: string;
-          specUnseat?: null | {
+          specUnseat?: {
             at: number;
             from: string;
             group: number | null;
             to: string;
-          };
+          } | null;
           status: "accepted" | "late" | "tentative" | "bench" | "declined";
           updatedAt: number;
           updatedBy?: string | null;
@@ -440,12 +529,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             rosterSpec?: string | null;
             signedUpAt?: number;
             spec?: string;
-            specUnseat?: null | {
+            specUnseat?: {
               at: number;
               from: string;
               group: number | null;
               to: string;
-            };
+            } | null;
             status?: "accepted" | "late" | "tentative" | "bench" | "declined";
             updatedAt?: number;
             updatedBy?: string | null;

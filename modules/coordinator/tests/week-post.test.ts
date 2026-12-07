@@ -2,6 +2,7 @@ import { DiscordRestError, type MessageData } from '@vintage/discord-kit';
 import { DEFAULT_TIMINGS, type RaidEvent, type Signup } from '@vintage/raids/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { WEEK_POST_EVENT_ID } from '../src/contract';
+import { EMOJI_IDS } from '../src/domain/emoji-ids';
 import { renderMySignups, renderWeekPost } from '../src/domain/week-post';
 import type { TickEvent, TickMember, TickPorts, TickState } from '../src/store';
 import {
@@ -10,6 +11,7 @@ import {
   createFakeRaids,
   createMemoryCoordinatorStore,
   createStateSource,
+  tickStore,
 } from '../src/testing';
 import { runTick } from '../src/tick';
 
@@ -94,17 +96,34 @@ describe('renderWeekPost', () => {
     instance: 'Scarlet Monastery',
     size: 5,
   });
-  const late = raid('later', { startsAt: WED + 9 * DAY });
+  const later = raid('later', { startsAt: WED + 20 * DAY, instance: 'Zul’Gurub' });
+  // Not listed: no signup card yet, already started, or cancelled.
+  const noCard = raid('nocard', { startsAt: WED + 2 * DAY, instance: 'Ruins of Ahn’Qiraj' });
+  const started = raid('started', { startsAt: NOW - HOUR, instance: 'Onyxia’s Lair' });
   const sun = raid('sun', {
     startsAt: WED + 4 * DAY,
     instance: 'Onyxia’s Lair',
     status: 'cancelled',
+  });
+  const card = (eventId: string) => ({
+    id: `post-${eventId}`,
+    guildId: G,
+    eventId,
+    rule: 'post',
+    target: SIGNUPS,
+    status: 'sent' as const,
+    discordMessageId: `msg-${eventId}`,
+    detail: null,
+    renderHash: null,
+    claimedAt: NOW,
+    finishedAt: NOW,
   });
   const state = (over: Partial<TickState> = {}): TickState => ({
     guildId: G,
     config: {} as TickState['config'],
     members: MEMBERS,
     events: [
+      tickOf(later),
       tickOf(wed, [
         signup('wed', 'aeryn'),
         signup('wed', 'bram', { status: 'late', lateMinutes: 15 }),
@@ -112,39 +131,39 @@ describe('renderWeekPost', () => {
       ]),
       tickOf(thu),
       tickOf(sat, [signup('sat', 'aeryn')]),
-      tickOf(late),
+      tickOf(noCard),
+      tickOf(started),
     ],
     cancelled: [tickOf(sun)],
-    actions: [
-      {
-        id: 'a1',
-        guildId: G,
-        eventId: 'wed',
-        rule: 'post',
-        target: SIGNUPS,
-        status: 'sent',
-        discordMessageId: 'msg-wed',
-        detail: null,
-        renderHash: null,
-        claimedAt: NOW,
-        finishedAt: NOW,
-      },
-    ],
+    actions: ['wed', 'thu', 'sat', 'later', 'started', 'sun'].map(card),
     ...over,
   });
+  const link = (id: string) => `https://discord.com/channels/${SERVER}/${SIGNUPS}/msg-${id}`;
 
-  it('lists the next 7 days soonest first, with counts and a link to each card', () => {
+  it('lists every raid with its card up, soonest first, however far out', () => {
     const message = renderWeekPost(state(), NOW, { discordGuildId: SERVER, siteUrl: null });
-    expect(message.embeds?.[0]?.title).toBe('This week’s raids');
+    expect(message.embeds?.[0]?.title).toBe('Upcoming raids');
     expect(description(message).split('\n\n')).toEqual([
-      `**${at(WED)}** · Raid night · Molten Core\n-# 2/40 going · 1 tentative · [Signup card](https://discord.com/channels/${SERVER}/${SIGNUPS}/msg-wed)`,
-      `**${at(WED + DAY)}** · Raid night · Blackwing Lair\n-# 0/40 going · signups locked`,
-      `**${at(WED + 3 * DAY)}** · Dungeon · Cathedral run · Scarlet Monastery\n-# 1/5 going`,
-      `~~${at(WED + 4 * DAY)} · Raid night · Onyxia’s Lair~~\n-# Cancelled`,
+      `**${at(WED)}** · Raid night · Molten Core\n-# 2/40 going · 1 tentative · [Signup card](${link('wed')})`,
+      `**${at(WED + DAY)}** · Raid night · Blackwing Lair\n-# 0/40 going · signups locked · [Signup card](${link('thu')})`,
+      `**${at(WED + 3 * DAY)}** · Dungeon · Cathedral run · Scarlet Monastery\n-# 1/5 going · [Signup card](${link('sat')})`,
+      `**${at(WED + 20 * DAY)}** · Raid night · Zul’Gurub\n-# 0/40 going · [Signup card](${link('later')})`,
     ]);
   });
 
-  it('has only the My signups button, and links to the site before a card is up', () => {
+  it('leaves out cancelled raids, ones already started, and ones with no card yet', () => {
+    const text = description(
+      renderWeekPost(state(), NOW, { discordGuildId: SERVER, siteUrl: null }),
+    );
+    expect(text).not.toContain('Onyxia');
+    expect(text).not.toContain('Cancelled');
+    expect(text).not.toContain('Ruins of Ahn’Qiraj');
+    // A cancelled raid still in the live list (not yet moved to `cancelled`) stays out too.
+    const gone = state({ events: [tickOf({ ...wed, status: 'cancelled' })] });
+    expect(description(renderWeekPost(gone, NOW))).toBe('No upcoming raids.');
+  });
+
+  it('has only the My signups button, and links to the site without a Discord server', () => {
     const message = renderWeekPost(state(), NOW, {
       discordGuildId: null,
       siteUrl: 'https://v.gg/',
@@ -155,9 +174,9 @@ describe('renderWeekPost', () => {
     expect(message.allowed_mentions).toEqual({ parse: [] });
   });
 
-  it('says so when the week has no raids', () => {
+  it('says so when no raid is coming up', () => {
     expect(description(renderWeekPost(state({ events: [], cancelled: [] }), NOW))).toBe(
-      'No raids in the next 7 days.',
+      'No upcoming raids.',
     );
   });
 });
@@ -171,41 +190,119 @@ describe('renderMySignups', () => {
     kind: 'raid' as const,
   });
 
-  it('shows each answer, an absence, and a link where they have not answered', () => {
-    expect(
-      renderMySignups([
-        {
-          event: event(WED + DAY, 'Blackwing Lair'),
-          status: null,
-          characterName: null,
-          lateMinutes: null,
-          away: false,
-          link: 'https://discord.com/x',
-        },
-        {
-          event: event(WED, 'Molten Core'),
-          status: 'late',
-          characterName: 'Bloodfen',
-          lateMinutes: 15,
-          away: false,
-          link: null,
-        },
-        {
-          event: event(WED + 2 * DAY, 'Zul’Gurub'),
-          status: null,
-          characterName: null,
-          lateMinutes: null,
-          away: true,
-          link: null,
-        },
-      ]).split('\n'),
-    ).toEqual([
-      '**Your signups for the next 7 days**',
-      `${at(WED)} · Raid night · Molten Core · Late 15 min · Bloodfen`,
-      `${at(WED + DAY)} · Raid night · Blackwing Lair · [Not answered](https://discord.com/x)`,
-      `${at(WED + 2 * DAY)} · Raid night · Zul’Gurub · Absent`,
+  const icon = (name: string) => `<:${name}:${EMOJI_IDS[name]}>`;
+  const description = (data: MessageData) => data.embeds?.[0]?.description ?? '';
+
+  it('puts each answer on top with its status icon, and links each raid to its card', () => {
+    const data = renderMySignups([
+      {
+        event: event(WED + DAY, 'Blackwing Lair'),
+        status: null,
+        characterName: null,
+        lateMinutes: null,
+        away: false,
+        link: 'https://discord.com/x',
+      },
+      {
+        event: event(WED, 'Molten Core'),
+        status: 'late',
+        characterName: 'Bloodfen',
+        lateMinutes: 15,
+        away: false,
+        link: 'https://discord.com/m',
+      },
+      {
+        event: event(WED + 2 * DAY, 'Zul’Gurub'),
+        status: null,
+        characterName: null,
+        lateMinutes: null,
+        away: true,
+        link: null,
+      },
     ]);
-    expect(renderMySignups([])).toBe('No raids in the next 7 days.');
+    expect(data.embeds?.[0]?.title).toBe('Your upcoming signups');
+    expect(description(data).split('\n\n')).toEqual([
+      `${icon('status_late')} **Late 15 min** · [Molten Core](https://discord.com/m) · Bloodfen\n${at(WED)} · Raid night`,
+      `${icon('status_queued')} **Not answered** · [Blackwing Lair](https://discord.com/x)\n${at(WED + DAY)} · Raid night`,
+      `${icon('status_out')} **Absent** · Zul’Gurub\n${at(WED + 2 * DAY)} · Raid night`,
+    ]);
+    expect(renderMySignups([]).content).toBe('No upcoming raids.');
+  });
+
+  it('keeps the event kind with the time, and puts an event with no instance on top', () => {
+    const rows = [
+      {
+        event: {
+          name: 'Cathedral run',
+          instance: 'Scarlet Monastery',
+          size: 5,
+          startsAt: WED,
+          kind: 'dungeon' as const,
+        },
+        status: 'accepted' as const,
+        characterName: 'Bloodfen',
+        lateMinutes: null,
+        away: false,
+        link: 'https://discord.com/d',
+      },
+      {
+        event: {
+          name: 'Westfall levelling',
+          instance: '',
+          size: 0,
+          startsAt: WED + DAY,
+          kind: 'other' as const,
+        },
+        status: null,
+        characterName: null,
+        lateMinutes: null,
+        away: false,
+        link: 'https://discord.com/o',
+      },
+    ];
+    expect(description(renderMySignups(rows)).split('\n\n')).toEqual([
+      `${icon('status_going')} **Going** · [Scarlet Monastery](https://discord.com/d) · Bloodfen\n${at(WED)} · Dungeon · Cathedral run`,
+      `${icon('status_queued')} **Not answered** · [Event · Westfall levelling](https://discord.com/o)\n${at(WED + DAY)}`,
+    ]);
+  });
+
+  it('gives every answer its own icon', () => {
+    const statuses = ['accepted', 'tentative', 'bench', 'declined'] as const;
+    const lines = description(
+      renderMySignups(
+        statuses.map((status, i) => ({
+          event: event(WED + i * DAY, 'Molten Core'),
+          status,
+          characterName: null,
+          lateMinutes: null,
+          away: false,
+          link: null,
+        })),
+      ),
+    )
+      .split('\n\n')
+      .map((b) => b.split('\n')[0]);
+    expect(lines).toEqual([
+      `${icon('status_going')} **Going** · Molten Core`,
+      `${icon('status_tentative')} **Tentative** · Molten Core`,
+      `${icon('status_standby')} **Standby** · Molten Core`,
+      `${icon('status_out')} **Absent** · Molten Core`,
+    ]);
+  });
+
+  it('stops at the embed limit and says how many more there are', () => {
+    const rows = Array.from({ length: 40 }, (_, i) => ({
+      event: event(WED + i * DAY, 'Molten Core'),
+      status: null,
+      characterName: null,
+      lateMinutes: null,
+      away: false,
+      link: `https://discord.com/channels/${'1'.repeat(18)}/${'2'.repeat(18)}/${'3'.repeat(18)}`,
+    }));
+    const text = description(renderMySignups(rows));
+    expect(text.length).toBeLessThanOrEqual(4096);
+    const blocks = text.split('\n\n');
+    expect(blocks.at(-1)).toBe(`+${40 - (blocks.length - 1)} more`);
   });
 });
 
@@ -217,7 +314,7 @@ describe('runTick: the week post', () => {
   let later: RaidEvent[];
   const tick = (now = NOW) => runTick(ports, G, now);
   const weekPosts = () =>
-    discord.sent.filter((m) => m.message.embeds?.[0]?.title === 'This week’s raids');
+    discord.sent.filter((m) => m.message.embeds?.[0]?.title === 'Upcoming raids');
 
   beforeEach(async () => {
     store = createMemoryCoordinatorStore();
@@ -225,7 +322,8 @@ describe('runTick: the week post', () => {
     signups = [];
     later = [];
     ports = {
-      store,
+      // As production: a tick reads actions from its state, never lists them.
+      store: tickStore(store),
       raids: createFakeRaids(),
       discord,
       polls: createFakePolls(),
@@ -269,8 +367,7 @@ describe('runTick: the week post', () => {
     later = [raid('fri', { startsAt: WED + 2 * DAY, instance: 'Zul’Gurub' })];
     await tick(NOW + 60_000);
     const after = discord.sent.slice(discord.sent.indexOf(first!) + 1);
-    const isWeek = (m: (typeof after)[number]) =>
-      m.message.embeds?.[0]?.title === 'This week’s raids';
+    const isWeek = (m: (typeof after)[number]) => m.message.embeds?.[0]?.title === 'Upcoming raids';
     const moved = after.findIndex(isWeek);
     expect(after.slice(0, moved).some((m) => m.kind === 'post' && m.to === SIGNUPS)).toBe(true);
     expect(after.slice(moved).map((m) => m.kind)).toEqual(['post', 'remove']);

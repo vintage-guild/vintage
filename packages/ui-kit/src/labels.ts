@@ -85,9 +85,12 @@ export function ruleWords(rule: string, form: 'done' | 'todo' = 'done'): string 
   return form === 'done' ? words[1] : words[2];
 }
 
-/** The hours before the raid in `remind-72h` or `dm-24h`; null for a rule with no lead time. */
+/**
+ * The hours before the raid in `remind-72h` or `dm-24h` (or a rescheduled raid's
+ * `remind-72h@<startsAt>`); null for a rule with no lead time.
+ */
 export function ruleHours(rule: string): number | null {
-  const hours = /^(?:remind|dm)-(\d+)h$/.exec(rule)?.[1];
+  const hours = /^(?:remind|dm)-(\d+)h(?:@\d+)?$/.exec(rule)?.[1];
   return hours ? Number(hours) : null;
 }
 

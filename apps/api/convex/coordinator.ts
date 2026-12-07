@@ -6,6 +6,7 @@ import {
   type CoordinatorDiscord,
   renderStepFailure,
   runTick,
+  sendReminderNow,
   sendTestDms,
   type TickPorts,
   type TickReport,
@@ -86,10 +87,17 @@ export const config = internalQuery({
   handler: (ctx, { guildId }) => coordinatorStore(ctx).getConfig(guildId),
 });
 
-/** Raids work runs as raids commands with the system caller, through the same registry. */
+/**
+ * Raids work runs as raids commands with the system caller, through the same registry. A
+ * schedule paused before pausing was removed ends first, so it never makes raids again.
+ */
 export const materialize = internalMutation({
   args: {},
   handler: async (ctx) => {
+    await ctx.runMutation(components.raids.schedules.endPaused, {
+      guildId: GUILD_ID,
+      now: Date.now(),
+    });
     const result = await runSystemCommand(ctx, 'schedule-materialize', {});
     if (!result.success) throw new Error(`schedule-materialize failed: ${result.error?.message}`);
   },
@@ -189,14 +197,6 @@ export const createFeedbackSurvey = internalMutation({
       await ctx.scheduler.runAfter(0, internal.pollPosts.postSurvey, { surveyId: id, channelId });
     }
     return { id };
-  },
-});
-
-export const lock = internalMutation({
-  args: { eventId: v.string() },
-  handler: async (ctx, { eventId }) => {
-    const result = await runSystemCommand(ctx, 'roster-lock', { eventId });
-    if (!result.success) throw new Error(`roster-lock failed: ${result.error?.message}`);
   },
 });
 
@@ -362,9 +362,6 @@ function tickPorts(ctx: ActionCtx, token: string): TickPorts {
       materialize: async () => {
         await ctx.runMutation(internal.coordinator.materialize, {});
       },
-      lock: async (_guildId, eventId) => {
-        await ctx.runMutation(internal.coordinator.lock, { eventId });
-      },
       draft: async (_guildId, eventId) => {
         await ctx.runMutation(internal.coordinator.draft, { eventId });
       },
@@ -423,6 +420,19 @@ export const testDm = internalAction({
       return [];
     }
     return sendTestDms(tickPorts(ctx, token), GUILD_ID, memberId, Date.now());
+  },
+});
+
+/** A leader's manual, one-off reminder DM (coordinator-remind-now), outside the schedule. */
+export const reminderNow = internalAction({
+  args: { eventId: v.string(), memberId: v.string() },
+  handler: async (ctx, { eventId, memberId }) => {
+    const token = process.env.DISCORD_BOT_TOKEN;
+    if (!token) {
+      console.error('Reminder: DISCORD_BOT_TOKEN is not set');
+      return;
+    }
+    return sendReminderNow(tickPorts(ctx, token), GUILD_ID, eventId, memberId, Date.now());
   },
 });
 

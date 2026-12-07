@@ -33,18 +33,52 @@ function useClient(options: {
 const LINK: BattleNetConnectLink = {
   bnetAccountId: 50254467,
   characters: [
-    { name: 'Moist', surname: 'Brisket', slug: 'moist-brisket', level: 2 },
-    { name: 'Strattaca', surname: 'Windfury', slug: 'strattaca-windfury', level: 60 },
+    {
+      name: 'Moist',
+      surname: 'Brisket',
+      slug: 'moist-brisket',
+      level: 2,
+      characterId: 'c-moist',
+      linkTo: null,
+    },
+    {
+      name: 'Strattaca',
+      surname: 'Windfury',
+      slug: 'strattaca-windfury',
+      level: 60,
+      characterId: null,
+      linkTo: null,
+      suggestedClass: 'shaman',
+      suggestedSpec: 'enhancement',
+    },
+    {
+      name: 'Bloodfen',
+      surname: 'Il',
+      slug: 'bloodfen-il',
+      level: 31,
+      characterId: null,
+      linkTo: { characterId: 'c-blood', name: 'Bloodfen' },
+    },
+    {
+      name: 'Newfen',
+      surname: 'Il',
+      slug: 'newfen-il',
+      level: 1,
+      characterId: null,
+      linkTo: null,
+      className: null,
+      suggestedClass: null,
+      suggestedSpec: null,
+    },
   ],
   linkedAt: 1,
 };
 
-async function card(link: BattleNetConnectLink | null, registeredSlugs: string[] = []) {
+async function card(link: BattleNetConnectLink | null) {
   const el = await mount<VintageBattlenetConnect>(
     '<vintage-battlenet-connect></vintage-battlenet-connect>',
   );
   el.link = link;
-  el.registeredSlugs = registeredSlugs;
   await settle();
   return el;
 }
@@ -75,13 +109,95 @@ describe('vintage-battlenet-connect', () => {
   });
 
   it('shows what Battle.net confirmed, and which characters aren’t registered yet', async () => {
-    const el = await card(LINK, ['moist-brisket']);
+    const el = await card(LINK);
     const text = shadowText(el);
     expect(text).toContain('Battle.net confirmed');
-    expect(text).toContain('2');
+    expect(text).toContain('4');
     expect(text).toContain('Not registered yet');
     expect(text).toContain('Strattaca Windfury');
     expect(text).not.toContain('Moist Brisket');
+  });
+
+  it('links a first-name-only character in one click, then asks the page to re-read', async () => {
+    const client = useClient({ run: () => ({ success: true, data: { action: 'linked' } }) });
+    const el = await card(LINK);
+    const changed = vi.fn();
+    el.addEventListener('characters-changed', changed);
+    button(el, 'Link to Bloodfen')!.click();
+    await settle();
+    expect(client.run).toHaveBeenCalledWith('armory-battlenet-add', { slug: 'bloodfen-il' });
+    expect(changed).toHaveBeenCalledOnce();
+  });
+
+  it('opens Add with Blizzard’s class shown and the talents’ spec picked as the raid spec', async () => {
+    const client = useClient({ run: () => ({ success: true, data: { action: 'added' } }) });
+    const el = await card(LINK);
+    const changed = vi.fn();
+    el.addEventListener('characters-changed', changed);
+    const [addStrattaca] = [...el.shadowRoot!.querySelectorAll('li')]
+      .filter((li) => li.textContent?.includes('Strattaca'))
+      .map((li) => li.querySelector('button')!);
+    addStrattaca!.click();
+    await settle();
+    expect(shadowText(el)).toContain('Add Strattaca Windfury');
+    expect(shadowText(el)).toContain('Shaman, from Battle.net');
+    expect(el.addClass).toBe('shaman');
+    expect(el.addSpec).toBe('enhancement');
+    expect(el.specHint).toContain('From your talents');
+
+    el.setAddSpec('restoration');
+    await settle();
+    expect(el.specHint).not.toContain('From your talents');
+    button(el, 'Add character')!.click();
+    await settle();
+    expect(client.run).toHaveBeenCalledWith('armory-battlenet-add', {
+      slug: 'strattaca-windfury',
+      spec: 'restoration',
+    });
+    expect(changed).toHaveBeenCalledOnce();
+    expect(el.adding).toBeNull();
+  });
+
+  it('never asks for a class: says why one can’t be added from Battle.net yet', async () => {
+    const client = useClient({ run: () => ({ success: true, data: { action: 'added' } }) });
+    const el = await card({
+      ...LINK,
+      characters: [
+        ...LINK.characters,
+        // A sign-in from before class was read: no className at all.
+        { name: 'Oldfen', surname: 'Il', slug: 'oldfen-il', level: 30, characterId: null },
+      ],
+    });
+    const row = (name: string) =>
+      [...el.shadowRoot!.querySelectorAll('li')].find((li) => li.textContent?.includes(name))!;
+    expect(row('Newfen').querySelector('button')).toBeNull();
+    expect(row('Newfen').textContent).toContain('Add at level 10');
+    expect(row('Oldfen').querySelector('button')).toBeNull();
+    expect(row('Oldfen').textContent).toContain('Sign in again to add');
+    await el.choose(LINK.characters[3]!);
+    expect(el.adding).toBeNull();
+    expect(client.run).not.toHaveBeenCalled();
+    expect(el.shadowRoot!.querySelector('violet-select[name="class"]')).toBeNull();
+    expect(button(el, 'Sign in again')).toBeDefined();
+  });
+
+  it('keeps the form open and says why when the server refuses', async () => {
+    useClient({
+      run: () => ({
+        success: false,
+        error: {
+          code: 'CHARACTER_NAME_TAKEN',
+          message: 'Strattaca Windfury is already registered',
+        },
+      }),
+    });
+    const el = await card(LINK);
+    await el.choose(LINK.characters[1]!);
+    await settle();
+    button(el, 'Add character')!.click();
+    await settle();
+    expect(shadowText(el)).toContain('already registered');
+    expect(el.adding).not.toBeNull();
   });
 
   it('disconnects through the preview → confirm flow', async () => {

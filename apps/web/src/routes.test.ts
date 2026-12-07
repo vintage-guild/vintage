@@ -104,6 +104,7 @@ describe('site context', () => {
       title: 'Next on the calendar',
       actionLabel: 'Sign up',
       actionHref: '#raids',
+      actionSection: 'raids',
       sectionId: 'raids',
     });
     const seen: Element[] = [];
@@ -118,6 +119,42 @@ describe('site context', () => {
       (a) => a.textContent,
     );
     expect(current).toEqual(['Raids']);
+  });
+
+  // FAST flushes bindings on its own queue; a macrotask runs after it.
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("makes the header's action a section link, so Sign up reaches the shadowed raids section", async () => {
+    await import('@vintage/ui-kit');
+    document.body.innerHTML = `
+      <vintage-logo-header></vintage-logo-header>
+      <section id="top" data-section data-section-action="Sign up" data-section-href="/#raids"></section>
+      <section id="apply" data-section data-section-action="Apply" data-section-href="/recruitment"></section>`;
+    const [hero, apply] = document.querySelectorAll('section');
+    expect(sectionContext(hero!).actionSection).toBe('raids');
+    expect(sectionContext(apply!).actionSection).toBeUndefined();
+
+    const header = document.querySelector('vintage-logo-header')!;
+    setSiteContext(sectionContext(hero!));
+    await settle();
+    const action = () => header.shadowRoot!.querySelector<HTMLAnchorElement>('a.action')!;
+    expect(action().dataset.sectionLink).toBe('raids');
+
+    const stop = installSectionLinks();
+    const event = new MouseEvent('click', {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+      button: 0,
+    });
+    action().dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(consumePendingSection()).toBe('raids');
+    stop();
+
+    setSiteContext(sectionContext(apply!));
+    await settle();
+    expect(action().hasAttribute('data-section-link')).toBe(false);
   });
 
   it('takes section-link clicks before the router and remembers the target', () => {

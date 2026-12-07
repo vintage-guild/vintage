@@ -1,4 +1,4 @@
-# Signup improvements: the card, standby, late minutes, change alerts, other roles
+| 63 | A party group or the overall raid roster may temporarily exceed its seat limit on the Tonight board during a swap (#410). `roster-move` allows seating beyond `event.size` and more than five in a group; the warning shows the roster and group overages, and **Approve and post** stays disabled. `roster-approve` refuses `ROSTER_OVERCOMMITTED` or `GROUP_OVER_SIZE` until the roster is within its size and every group has five or fewer. Public posts stay held; moves save as they are made, and signups can still be locked | Swapping two players between full groups needed a stop in Unassigned; leads want to move people between the raid and Standby without an intermediate limit blocking them | Artraex, 2026-12-06 |
 
 **Status:** active (2026-11-21). Core work landed across PRs #303–#317; remaining bugs and
 follow-ups are tracked in #320, #321, #322, #323, and #324. TJ's product calls and Bloodfen's
@@ -130,7 +130,7 @@ Decided: melee and ranged get their own targets, and targets are suggestions a r
 (TJ, 2026-11-20).
 
 - **`roleTargets`** becomes `{ tank, healer, melee, ranged }` on raids and schedules, set in the
-  event form, `/random event create`, and the quarters, with `tank + healer + melee + ranged`
+  event form, `/vintage event create`, and the quarters, with `tank + healer + melee + ranged`
   at most the size. It lives in three Convex tables (`raids` schedules and raid events,
   `coordinator` raid nights); each accepts the old and new shapes while they migrate
   (Bloodfen).
@@ -206,22 +206,24 @@ This reverses three things built today:
 
 How it works:
 
-- **A sign-up has no cap before a leader acts** (reversed 2026-11-27, row 48): raiders, recruits
+- **A sign-up has no cap before a leader acts** (reversed 2026-11-27, row 48; card clarified in
+  row 67): raiders, recruits
   and above who answer going (in an open raid, everyone who answers going, §3a) all show as
   going on the signup post, however many there are — the role columns just read past their
   target ("12/10") as §1b already does for target overflow. The bot's draft (`comp-solver`: role
   targets, buffs, then rank) still runs continuously underneath, and leads see it at T-12h as the
   party draft and the digest's recommended sits (§1a, §4) — that draft is how leaders and
-  officers review a proposed roster before anyone sits out. Nobody moves to Standby on the card
-  or in their private reply for capacity alone until a leader or officer actually decides: they
-  approve the party draft, they explicitly seat or bench someone (`roster-move`), or (for a kind
-  with no approval step) signups lock. A new answer always stays pending until then. Recruits are
+  officers review a proposed roster before anyone sits out. Capacity and roster decisions don't
+  change a member's answer on the Discord signup card or its private **Roster** reply: both always
+  show the member's original `Signup.status`, role, and spec. An Accept signup remains under Going
+  when a leader benches that member on the website; the bench appears in party and final-roster
+  posts. A new answer always stays pending until then. Recruits are
   seated like raiders and carry the recruit mark (§1) (TJ, 2026-11-20; reversed 2026-11-27).
 - **Other event kinds** (dungeons, battlegrounds, other): the same comp draft underneath, but
   since they get no leader approval step (§1a), the real cutoff is lock: everyone going shows as
-  going on the card up to lock, and only then does the comp decide who's seated and who's on
-  Standby (row 48). A 5-player dungeon's sixth answer shows as going until lock, not on Standby
-  the moment they sign up.
+  going on the card up to lock. At lock the comp decides who is seated and who appears on Standby
+  in the final roster; the signup card continues to show their saved answers (row 67). A 5-player
+  dungeon's sixth answer shows as going until lock, not on Standby the moment they sign up.
 - **Standby** is everyone else who could play: raiders and recruits the comp left out, and
   people who press Standby themselves. It's ordered by rank: Raiders, Recruits, Flex Raiders,
   Members, then Friends (TJ, 2026-11-20). Within a rank, people the comp needs most come first.
@@ -281,7 +283,7 @@ Decided: a raid is either a **guild raid** (usually recurring, the guild's own n
 | Seating, Standby order, parties, leads alerts | Same rules for both: comp draft, Standby ordered Raiders, Recruits, Flex Raiders, Members, Friends, T-24h party draft for leads | Same |
 
 - **`access: 'guild' | 'open'`** on schedules, raids and raid-night polls (`RaidNight`),
-  `guild` by default. The New event form and `/random event create` get an **Open to pugs**
+  `guild` by default. The New event form and `/vintage event create` get an **Open to pugs**
   choice; the quarters' Calendar tab shows and edits it. A schedule's raids copy it, so a
   recurring open night is possible too.
 - **Routing by `access`:** the signup post, party post, final roster, seat mentions and the raid
@@ -490,6 +492,7 @@ calls. Dated rows are decided; "(proposed)" rows wait on their owner.
 | 64 | A leader changes a player's spec for one raid's roster only (#411), never their signup. `roster-spec` stores `rosterSpec`/`rosterRole` on the row; the Tonight board's ▾ lists the class's specs for the roles they signed up for or also play ("Restoration · Healer"), replacing the role picker that rewrote the signup through `signup-set`. The party draft, party post, final roster, comp, and addon import play the roster spec; a changed player reads "🔄 Restoration healer (signed up Enhancement)". The signup card keeps what they chose. A seated player who changes their own spec is taken off the roster, and any spec or character change or dropped seat clears the leader's spec. The ⋯ menu's **Remove** becomes **Remove from roster** (back to Unassigned) | The signup is the source of truth for what a player chose; the posted roster is what goes to the raid, and a player moved to healer must see it on the roster | Artraex, 2026-12-02 |
 | 65 | Leaders hear about signup changes two ways (#412). The ops channel gets one notice when a seated player's own spec change takes them off the roster: "**Isk** changed their spec from Enhancement to Elemental for **Raid night**, …, and is off the roster (was in Group 2)" (raids' `specUnseat`, the coordinator's `spec-unseat-<signup>-<at>` rule). The Tonight board shows a notice that stays until **Dismiss** when anyone but the viewer changes a signup while it's open: answer and late minutes, own spec, character, a new note, a new signup, or a removal ("Isk: Going → Tentative"); group moves and roster spec changes aren't news. The first list after a raid loads is only the starting point | Leads asked to be told, in the ops channel and on the page they're building the roster on, when a raider changes something | Artraex, 2026-12-02 |
 | 66 | Every party and roster change is made on the website (#416). When the coordinator posts the T-12h party draft it first saves it with `roster-draft` as the system, so **Edit on the website** opens the Tonight board on the same groups instead of an empty board. Those seats are marked `rosterDrafted` and aren't a leader's decision (row 48 still holds: the public card gets no cap from the bot's draft) until a leader moves, benches, or Generates groups. The draft's **Redraft** button and the dropout and open-seat alerts' `[Seat X]` buttons are gone; old ones reply that changes are made on the website. **Approve and post** stays in Discord | The website link opened empty parties; leads want one place to change the roster | Artraex, 2026-12-02 |
+| 67 | Supersedes row 48's card behavior: the Discord signup post and its private **Roster** reply always show each member's answer (`Signup.status`), signup role, and signup spec. Website roster decisions, including benching an Accept signup, affect party and final-roster posts only; they never change how the member answered in the original signup listing. `visibleRoster` remains for leader roster views, while signup-card composition gaps are calculated from signup answers | The Discord signup is the source of truth for what each member registered as; a leader's website roster edit must not silently make it look as though the member chose Standby (#481) | Artraex, 2026-12-06 |
 
 ## Open questions
 

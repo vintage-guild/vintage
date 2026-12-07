@@ -1,6 +1,12 @@
 // The quarters' three sections: the header links and the page read the same list.
 import { describe, expect, it } from 'vitest';
-import { OFFICER_SECTIONS, officerTabHref, sectionFromUrl } from './officer-sections';
+import {
+  OFFICER_SECTIONS,
+  officerEventFromUrl,
+  officerEventHref,
+  officerTabHref,
+  sectionFromUrl,
+} from './officer-sections';
 
 describe('the officers’ sections', () => {
   it('splits the tabs into Event Management, Guild, and Bot, with no Roster or Polls tab', () => {
@@ -27,5 +33,13 @@ describe('the officers’ sections', () => {
     expect(officerTabHref(events, 'tonight')).toBe('/officers/events');
     expect(officerTabHref(events, 'calendar')).toBe('/officers/events?tab=calendar');
     expect(officerTabHref(guild, 'roles')).toBe('/officers/guild?tab=roles');
+  });
+
+  it('gives each event a stable deep link', () => {
+    expect(officerEventHref('raid-123')).toBe('/officers/events/raid-123');
+    expect(officerEventHref('raid with space')).toBe('/officers/events/raid%20with%20space');
+    expect(officerEventFromUrl('/officers/events/raid-123')).toBe('raid-123');
+    expect(officerEventFromUrl('/officers/events/raid%20with%20space')).toBe('raid with space');
+    expect(officerEventFromUrl('/officers/guild')).toBeNull();
   });
 });

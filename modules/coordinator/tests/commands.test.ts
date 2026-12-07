@@ -169,6 +169,54 @@ describe('coordinator commands', () => {
     });
   });
 
+  it('scopes addon-import-get to one sub-raid of a split raid, and refuses a missing or bad one (#418)', async () => {
+    const splitEvent: RaidEvent = { ...event, size: 20, subRaidCount: 2 };
+    const signup = (n: number, group: number): Signup => ({
+      id: `signup-${n}`,
+      guildId: 'guild-test',
+      eventId: 'raid-1',
+      memberId: `member-${n}`,
+      characterId: `char-${n}`,
+      characterName: `Raider${n}`,
+      class: 'warrior',
+      spec: 'protection',
+      role: 'tank',
+      alsoRoles: [],
+      status: 'accepted',
+      lateMinutes: null,
+      note: null,
+      signedUpAt: clock.now() - 3600 * 1000,
+      updatedAt: clock.now() - 3600 * 1000,
+      updatedBy: null,
+      roster: 'rostered',
+      group,
+      queued: false,
+      promotedAt: null,
+    });
+    const signups = Array.from({ length: 20 }, (_, i) => signup(i, Math.floor(i / 5) + 1));
+    deps = createMemoryCoordinatorDeps(() => ({
+      guildId: 'guild-test',
+      events: [{ event: splitEvent, timings: DEFAULT_TIMINGS, signups }],
+      members: [],
+    }));
+
+    expect(await run('addon-import-get', { eventId: 'raid-1' })).toMatchObject({
+      error: { code: 'SUBRAID_REQUIRED' },
+    });
+    expect(await run('addon-import-get', { eventId: 'raid-1', subRaid: 3 })).toMatchObject({
+      error: { code: 'SUBRAID_NOT_FOUND' },
+    });
+
+    const got = await run('addon-import-get', { eventId: 'raid-1', subRaid: 2 });
+    expect(got).toMatchObject({ success: true, data: { characters: 10 } });
+    const decoded = decodeRaidImport((got as { data: { importString: string } }).data.importString);
+    expect(decoded).toMatchObject({
+      ok: true,
+      value: { raid: { title: expect.stringContaining('Raid 2 of 2') } },
+    });
+    expect(decoded.ok && decoded.value.groups.map((g) => g.group).sort()).toEqual([1, 2]);
+  });
+
   it("puts the leader's bench in the import, with why each one sits out", async () => {
     const signup = (n: number, patch: Partial<Signup>): Signup => ({
       id: `signup-${n}`,
@@ -335,12 +383,99 @@ describe('coordinator commands', () => {
     });
   });
 
+  describe('coordinator-remind-now', () => {
+    const waiting = {
+      memberId: 'member-waiting',
+      discordId: '200000000000000002',
+      displayName: 'Brannoch',
+      rank: 'raider' as const,
+      dmOptOut: false,
+    };
+
+    beforeEach(() => {
+      deps = createMemoryCoordinatorDeps(() => ({
+        guildId: 'guild-test',
+        events: [{ event, timings: DEFAULT_TIMINGS, signups: [] }],
+        members: [waiting],
+      }));
+    });
+
+    it('reminds a non-responder', async () => {
+      expect(
+        await run('coordinator-remind-now', { eventId: 'raid-1', memberId: 'member-waiting' }),
+      ).toMatchObject({
+        success: true,
+        data: { eventId: 'raid-1', memberId: 'member-waiting', to: 'Brannoch' },
+      });
+      expect(deps.reminders).toEqual([
+        { guildId: 'guild-test', eventId: 'raid-1', memberId: 'member-waiting' },
+      ]);
+    });
+
+    it('refuses someone who has already answered', async () => {
+      deps = createMemoryCoordinatorDeps(() => ({
+        guildId: 'guild-test',
+        events: [
+          {
+            event,
+            timings: DEFAULT_TIMINGS,
+            signups: [{ memberId: 'member-waiting' } as Signup],
+          },
+        ],
+        members: [waiting],
+      }));
+      expect(
+        await run('coordinator-remind-now', { eventId: 'raid-1', memberId: 'member-waiting' }),
+      ).toMatchObject({ error: { code: 'ALREADY_ANSWERED' } });
+      expect(deps.reminders).toEqual([]);
+    });
+
+    it('refuses an unknown member or raid', async () => {
+      expect(
+        await run('coordinator-remind-now', { eventId: 'raid-1', memberId: 'nobody' }),
+      ).toMatchObject({ error: { code: 'MEMBER_NOT_FOUND' } });
+      expect(
+        await run('coordinator-remind-now', { eventId: 'raid-404', memberId: 'member-waiting' }),
+      ).toMatchObject({ error: { code: 'RAID_NOT_UPCOMING' } });
+      expect(deps.reminders).toEqual([]);
+    });
+
+    it('holds off a repeat within 10 minutes, but allows one once it has passed', async () => {
+      const key = {
+        guildId: 'guild-test',
+        eventId: 'raid-1',
+        rule: 'remind-now',
+        target: `member-waiting:${clock.now()}`,
+      };
+      const claimed = await deps.coordinator.claimAction(key, clock.now(), 1000);
+      await deps.coordinator.completeAction(
+        'guild-test',
+        claimed!.action.id,
+        { status: 'sent' },
+        clock.now(),
+      );
+      expect(
+        await run('coordinator-remind-now', { eventId: 'raid-1', memberId: 'member-waiting' }),
+      ).toMatchObject({ error: { code: 'REMINDER_COOLING' } });
+      expect(deps.reminders).toEqual([]);
+
+      clock.advance(11 * 60 * 1000);
+      expect(
+        await run('coordinator-remind-now', { eventId: 'raid-1', memberId: 'member-waiting' }),
+      ).toMatchObject({ success: true });
+      expect(deps.reminders).toEqual([
+        { guildId: 'guild-test', eventId: 'raid-1', memberId: 'member-waiting' },
+      ]);
+    });
+  });
+
   it('keeps control commands from raiders', async () => {
     for (const name of [
       'coordinator-status',
       'coordinator-pause',
       'coordinator-run',
       'coordinator-test-dm',
+      'coordinator-remind-now',
     ]) {
       expect(await run(name, {}, makeCaller('raider'))).toMatchObject({
         error: { code: 'COMMAND_NOT_FOUND' },

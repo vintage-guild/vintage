@@ -25,6 +25,7 @@ import {
   type RaidEvent,
   resolveAbsenceCoverage,
   rolesNeeded,
+  SCHEDULE_AHEAD_DAYS,
   type Schedule,
   type Signup,
   type SignupGuess,
@@ -32,7 +33,6 @@ import {
   targetsOf,
 } from '@vintage/raids/contract';
 import {
-  type AboutSection,
   type GuildProfile,
   type Recruiting,
   STARTER_PROFILE,
@@ -51,7 +51,7 @@ import {
 } from '@vintage/ui-kit';
 import { characterLabel } from '../characters';
 import { ART } from '../content/art';
-import { daysUntil, formatMonthDay, formatTime, formatWeekday, preferredTimeZone } from '../dates';
+import { countdown, formatMonthDay, formatTime, formatWeekday, preferredTimeZone } from '../dates';
 import { paragraphs, readGuildProfile } from '../guild-profile';
 import { type PollCardModel, type PollGet, pollCardModel } from '../polls';
 
@@ -72,8 +72,8 @@ import { canSignUp, currentView, type HomeSection, sectionsFor, type View } from
 import { buttonStyles } from './button-styles';
 import { pageStyles } from './page-styles';
 
-/** How far ahead the calendar looks. */
-const CALENDAR_DAYS = 60;
+/** How far ahead home reads: a one-off is posted as soon as it's made, however far out. */
+const CALENDAR_DAYS = SCHEDULE_AHEAD_DAYS + 1;
 const DAY_MS = 86_400_000;
 
 /** One row of `raid-list`. */
@@ -81,9 +81,14 @@ interface RaidRow {
   event: RaidEvent;
   counts: Record<SignupStatus, number>;
   myStatus: SignupStatus | null;
-  /** When signups lock (absent from a server older than the field). */
+  /** When the roster is due (absent from a server older than the field). */
   locksAt?: number;
+  /** Whether Vintage has posted its signup on Discord (absent from a server older than the field). */
+  posted?: boolean;
 }
+
+/** The raids Vintage has posted on Discord: the home page lists what the bot lists. */
+const postedOnly = (rows: RaidRow[]) => rows.filter((r) => r.posted !== false);
 
 /** A `signup-list` row: the signup and, while queued, its place in line. */
 type SignupRow = Signup & { queuePosition?: number | null };
@@ -277,7 +282,7 @@ const template = html<Page>`
                   )}
                   ${when(
                     (x) => x.later.length === 0,
-                    html<Page>`<p class="muted">${(x) => (!x.raidsLoaded ? 'Loading…' : x.raidsFailed ? 'The calendar is for members.' : 'No other raids in the next two months.')}</p>`,
+                    html<Page>`<p class="muted">${(x) => (!x.raidsLoaded ? 'Loading…' : x.raidsFailed ? 'The calendar is for members.' : 'No other raids posted yet.')}</p>`,
                   )}
                 </div>
                 <p class="how" ?data-pending="${(x) => !x.schedulesLoaded}">
@@ -312,41 +317,6 @@ const template = html<Page>`
             ?open="${(x) => x.ledgerOpen}"
             opens-on="${RAIDS_OPEN_ON}"
           ></vintage-boss-ledger>
-        </div>
-      </section>
-    `,
-  )}
-
-  ${when(
-    (x) => x.shows('about'),
-    html<Page>`
-      <section
-        class="sec about"
-        id="about"
-        data-section
-        data-section-eyebrow="About"
-        data-section-title="About the guild"
-        data-section-action="More about us"
-        data-section-href="/about"
-        aria-labelledby="h-about"
-      >
-        <div class="wrap" ?data-pending="${(x) => !x.guild}">
-          <header>
-            <div class="lead"><span class="eyebrow">About</span><h2 id="h-about">About the guild</h2></div>
-          </header>
-          <p class="about-lead">${(x) => x.profile.aboutLead}</p>
-          <div class="about-grid">
-            ${repeat(
-              (x) => x.profile.aboutSections,
-              html<AboutSection>`
-                <article class="card">
-                  <h3>${(s) => s.heading}</h3>
-                  <vintage-markdown :text="${(s) => s.body}"></vintage-markdown>
-                </article>
-              `,
-            )}
-          </div>
-          <p class="actions"><a class="btn" href="/about">More about the guild</a></p>
         </div>
       </section>
     `,
@@ -730,34 +700,9 @@ const styles = css`
   }
 
   /* Until guild-profile-get answers, the text keeps its place but shows nothing. */
-  .wrap[data-pending],
   [slot='standfirst'][data-pending],
   .how[data-pending] {
     visibility: hidden;
-  }
-
-  .about-lead {
-    margin: 0;
-    max-inline-size: 60ch;
-    font-size: var(--font-size-lg);
-    text-wrap: pretty;
-  }
-
-  .about-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-    gap: var(--space-md);
-  }
-
-  .about-grid h3 {
-    margin: 0;
-    font-size: var(--font-size-md);
-  }
-
-  .about-grid p {
-    margin: 0;
-    max-inline-size: 60ch;
-    text-wrap: pretty;
   }
 
   /* the coordinator feed, with the raven as its byline */
@@ -963,13 +908,10 @@ export class Page extends FASTElement {
     return rank.charAt(0).toUpperCase() + rank.slice(1);
   }
 
-  /** Days to the member's next raid, as the hero figure shows it: "2 days", "1 day", "Tonight". */
+  /** Time to the member's next raid, as the hero figure shows it: "2 days", "10 hours", "45 min". */
   get nextDays(): { value: string; unit: string } {
     const next = this.next;
-    if (!next) return { value: '—', unit: '' };
-    const days = daysUntil(new Date(next.event.startsAt).toISOString());
-    if (days === 0) return { value: 'Tonight', unit: '' };
-    return { value: String(days), unit: days === 1 ? 'day' : 'days' };
+    return next ? countdown(next.event.startsAt, Date.now()) : { value: '—', unit: '' };
   }
 
   @volatile
@@ -1017,14 +959,14 @@ export class Page extends FASTElement {
     if (!this.raidsLoaded) return 'Loading the calendar…';
     return this.raidsFailed
       ? 'Sign in with Discord to see the calendar and answer signups.'
-      : 'Nothing on the calendar yet. Raid nights are posted a week ahead.';
+      : 'No raid posted yet.';
   }
 
   get raidsNote(): string {
     if (!this.raidsLoaded) return 'loading';
     if (this.raidsFailed) return 'members only';
     const n = this.raids.length;
-    return n === 0 ? 'nothing posted yet' : `${n} raid${n === 1 ? '' : 's'} in the next two months`;
+    return n === 0 ? 'nothing posted yet' : `${n} raid${n === 1 ? '' : 's'} posted`;
   }
 
   @volatile
@@ -1191,7 +1133,7 @@ export class Page extends FASTElement {
       'raid-list',
       { to },
       (list) => {
-        this.raids = list.success ? (list.data ?? []) : [];
+        this.raids = list.success ? postedOnly(list.data ?? []) : [];
         this.raidsFailed = !list.success;
         this.raidsLoaded = true;
         if (firstList) {
@@ -1382,7 +1324,7 @@ export class Page extends FASTElement {
   }
 
   get timingsText(): string {
-    return describeTimings(this.schedules);
+    return describeTimings(this.schedules, Date.now());
   }
 
   /** The hero's facts and intro and the Discord invite. */
@@ -1420,7 +1362,7 @@ export class Page extends FASTElement {
     const list = await client.read<RaidRow[]>('raid-list', {
       to: Date.now() + CALENDAR_DAYS * DAY_MS,
     });
-    this.raids = list.success ? (list.data ?? []) : [];
+    this.raids = list.success ? postedOnly(list.data ?? []) : [];
     this.raidsFailed = !list.success;
     this.raidsLoaded = true;
     const next = this.next;

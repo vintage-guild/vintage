@@ -160,6 +160,44 @@ describe('buildImportString', () => {
   });
 });
 
+describe('buildImportString / renderImportString for a split raid (#418)', () => {
+  const split: RaidEvent = { ...event, size: 20, subRaidCount: 2 };
+
+  it('scopes going players to their sub-raid and renumbers groups from 1', () => {
+    const signups = Array.from({ length: 20 }, (_, i) =>
+      signup('mage', 'frost', 'ranged', { roster: 'rostered', group: Math.floor(i / 5) + 1 }),
+    );
+    const tick: TickEvent = { event: split, timings: DEFAULT_TIMINGS, signups };
+
+    const sub1 = buildImportString(tick, [], 'guild-test', NOW, { subRaid: 1 });
+    expect(sub1.characters).toBe(10);
+    const decoded1 = decodeRaidImport(sub1.encoded.ok ? sub1.encoded.value : '');
+    if (!decoded1.ok) throw new Error(decoded1.error.message);
+    expect(decoded1.value.groups.map((g) => g.group).sort()).toEqual([1, 2]);
+    expect(decoded1.value.raid.title).toContain('Raid 1 of 2');
+
+    const sub2 = buildImportString(tick, [], 'guild-test', NOW, { subRaid: 2 });
+    expect(sub2.characters).toBe(10);
+    const decoded2 = decodeRaidImport(sub2.encoded.ok ? sub2.encoded.value : '');
+    if (!decoded2.ok) throw new Error(decoded2.error.message);
+    expect(decoded2.value.groups.map((g) => g.group).sort()).toEqual([1, 2]);
+    expect(decoded2.value.raid.title).toContain('Raid 2 of 2');
+
+    const ids1 = new Set(decoded1.value.roster.map((r) => r.characterId));
+    const ids2 = new Set(decoded2.value.roster.map((r) => r.characterId));
+    expect([...ids1].some((id) => ids2.has(id))).toBe(false);
+  });
+
+  it("renderImportString's header names which sub-raid it's for", () => {
+    const signups = Array.from({ length: 20 }, (_, i) =>
+      signup('mage', 'frost', 'ranged', { roster: 'rostered', group: Math.floor(i / 5) + 1 }),
+    );
+    const tick: TickEvent = { event: split, timings: DEFAULT_TIMINGS, signups };
+    const message = renderImportString(tick, [], 'guild-test', NOW, 1);
+    expect(message.content).toContain('Raid 1 of 2');
+  });
+});
+
 describe('reminder notes and replies', () => {
   const who = (name: string): TickMember => ({
     memberId: name,

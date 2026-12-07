@@ -149,6 +149,15 @@ export const update = mutation({
   },
 });
 
+export const remove = mutation({
+  args: { guildId: v.string(), eventId: v.string() },
+  handler: async (ctx, { guildId, eventId }) => {
+    const id = ctx.db.normalizeId('raidEvents', eventId);
+    const doc = id ? await ctx.db.get(id) : null;
+    if (doc && doc.guildId === guildId) await ctx.db.delete(doc._id);
+  },
+});
+
 /** One-time backfill: assign a unique 6-char shortCode to older raids that lack one. */
 export const backfillShortCodes = mutation({
   args: { guildId: v.optional(v.string()), limit: v.optional(v.number()) },

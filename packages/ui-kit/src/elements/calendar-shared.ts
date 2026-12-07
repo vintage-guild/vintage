@@ -1,7 +1,13 @@
 // What the officers' calendar reads (the raids module's `RaidEvent` and `Schedule`, the slices
 // the elements use) and the wording they share. ui-kit can't import modules, so the shapes are
 // restated here; the page maps `raid-list` and `schedule-list` onto them.
-import { type EventKind, KIND_LABELS, RAID_SIZES, type RoleTargets } from '@vintage/comp-solver';
+import {
+  type EventKind,
+  KIND_LABELS,
+  RAID_SIZES,
+  type RaidPart,
+  type RoleTargets,
+} from '@vintage/comp-solver';
 import { offsetMinutes, type WallWeekday, wallClock } from '../zoned';
 
 export type CalendarRaidStatus = 'open' | 'locked' | 'cancelled' | 'completed';
@@ -23,6 +29,10 @@ export interface CalendarRaid {
   /** Guild raid or open to pugs; missing reads as `guild`. */
   access?: CalendarRaidAccess;
   size: CalendarRaidSize;
+  /** The raid type (#418) this raid is linked to, from raid-type-list; null for none. */
+  raidTypeId?: string | null;
+  /** The raids it runs back to back, when more than one or a split one; null for one raid. */
+  parts?: RaidPart[] | null;
   /** The raid's own comp; null means the kind's default for the size. */
   roleTargets?: RoleTargets | null;
   /** Epoch ms. */
@@ -43,16 +53,26 @@ export interface CalendarSchedule {
   /** Guild raid or open to pugs; missing reads as `guild`. */
   access?: CalendarRaidAccess;
   size: CalendarRaidSize;
+  /** The raid type (#418) this schedule is linked to, from raid-type-list; null for none. */
+  raidTypeId?: string | null;
+  /** The raids each night runs back to back, when more than one or a split one. */
+  parts?: RaidPart[] | null;
   /** The schedule's own comp; null means the kind's default for the size. */
   roleTargets: RoleTargets | null;
-  recurrence: { weekdays: WallWeekday[]; time: string; timeZone: string };
+  recurrence: {
+    weekdays: WallWeekday[];
+    time: string;
+    timeZone: string;
+    /** Guild-clock `YYYY-MM-DD`; missing or null on schedules from before start dates existed. */
+    startDate?: string | null;
+    /** Guild-clock `YYYY-MM-DD`, inclusive; null runs indefinitely. */
+    endDate?: string | null;
+  };
   durationMinutes: number;
   /** `digestHours`: when the roster goes to the leads channel; missing reads as 12. */
   timings: { leadDays: number; reminderHours: number[]; digestHours?: number; lockHours: number };
   /** Default notes each new raid copies; null for none. */
   notes: string | null;
-  /** Paused schedules create no new raids. */
-  active: boolean;
 }
 
 /** Sunday first, as the guild's calendar reads in the US. */
@@ -132,21 +152,33 @@ const list = (items: string[]) =>
 /** Hours before the pull the roster goes to the leads channel, as raids' `DEFAULT_TIMINGS`. */
 export const DEFAULT_ROSTER_HOURS = 12;
 
-/** "Monday and Wednesday at 20:00 Chicago time". */
+/** "December 31" from a guild-clock `YYYY-MM-DD` date. */
+function formatCalendarDate(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year!, month! - 1, day!)).toLocaleDateString(undefined, {
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/** "Monday and Wednesday at 20:00 Chicago time", with ", through December 31" when it ends. */
 export function describeRecurrence(s: CalendarSchedule): string {
   const days = WEEK.filter((w) => s.recurrence.weekdays.includes(w.day)).map((w) => w.long);
   const city = s.recurrence.timeZone.split('/').at(-1)?.replaceAll('_', ' ') ?? '';
-  return `${list(days)} at ${s.recurrence.time} ${city} time`;
+  const base = `${list(days)} at ${s.recurrence.time} ${city} time`;
+  const { endDate } = s.recurrence;
+  return endDate ? `${base}, through ${formatCalendarDate(endDate)}` : base;
 }
 
-/** "Signups post 7 days ahead and lock 2h before; reminders at 72h and 24h; roster to leads at 12h". */
+/** "Signups post 7 days ahead; reminders at 72h and 24h; roster to leads at 12h, due at 2h". */
 export function describeScheduleTimings(s: CalendarSchedule): string {
   const t = s.timings;
   const reminders = t.reminderHours.length
     ? `; reminders at ${list(t.reminderHours.map((h) => `${h}h`))}`
     : '; no reminders';
-  const roster = `; roster to leads at ${t.digestHours ?? DEFAULT_ROSTER_HOURS}h`;
-  return `Signups post ${t.leadDays} day${t.leadDays === 1 ? '' : 's'} ahead and lock ${t.lockHours}h before${reminders}${roster}`;
+  const roster = `; roster to leads at ${t.digestHours ?? DEFAULT_ROSTER_HOURS}h, due at ${t.lockHours}h`;
+  return `Signups post ${t.leadDays} day${t.leadDays === 1 ? '' : 's'} ahead${reminders}${roster}`;
 }
 
 /**

@@ -20,6 +20,8 @@ import {
 } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
 import { roleLabel, titleCase } from '../labels';
+import type { RaidTypePicked } from './raid-type-select';
+import './raid-type-select';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
 /** The raid the Tonight view is about: the slice of `raid-get` / `raid-list` it shows. */
@@ -33,6 +35,16 @@ export interface TonightRaid {
   status: string;
   /** Epoch ms when drafted parties were approved, or null while unapproved. */
   rosterApprovedAt?: number | null;
+  /** The raid type (#418) this raid is linked to, from raid-type-list; null for none. */
+  raidTypeId?: string | null;
+  /** Split into this many sub-raids (#418, 2 or 4); null or absent for one raid. */
+  subRaidCount?: number | null;
+  /** Who leads each sub-raid (#418); null or absent for none assigned. */
+  subRaidLeaders?: { subRaid: number; memberId: string }[] | null;
+  /** True for a night of several raids: its split comes from them, not the Split buttons. */
+  splitByParts?: boolean;
+  /** True when that night also runs a raid with everyone together, so it needs a whole import. */
+  runsWhole?: boolean;
 }
 
 /** One signup as the Tonight view shows it: the slice of `signup-list`. */
@@ -62,6 +74,16 @@ export interface TonightSignup {
   updatedBy?: string | null;
   updatedAt?: number;
   lateMinutes?: number | null;
+}
+
+/** One member among the expected ranks who hasn't answered yet, from `coordinator-status`. */
+export interface TonightWaiting {
+  memberId: string;
+  displayName: string;
+  /** Their main character, for the class/role badge and to drag-seat them; null with none on file. */
+  characterId: string | null;
+  class: string | null;
+  role: string | null;
 }
 
 /** Tank, healer, or DPS: the icon a chip shows. Melee and ranged share one; the spec says which. */
@@ -97,6 +119,9 @@ const ROLE_ICONS = {
   healer: html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z"/></svg>`,
   dps: html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2h4v4l-9 9-4-4zM5 11.5 6.5 10l7.5 7.5-1.5 1.5zM7.5 15 9 16.5l-4 4 .5.5L4 22.5l-2-2L3.5 19l.5.5z"/></svg>`,
 };
+
+/** A bell, for the waiting card's Remind button: a compact stand-in for its text label. */
+const REMIND_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>`;
 
 /** Seats in a party group; a leader may go past it mid-swap, but approving waits (#410). */
 const PARTY_SEATS = 5;
@@ -138,6 +163,13 @@ const laneKey = (l: Pick<GroupLane, 'kind' | 'group'>) => `${l.kind}${l.group ??
 
 /** Pixels a press must move before it's a drag, so a click on a chip stays a click. */
 const DRAG_THRESHOLD = 5;
+
+/** Marks a dragged id as a waiting (non-responder) chip rather than a signup's. */
+const WAITING_PREFIX = 'waiting:';
+const waitingDragId = (w: TonightWaiting) => `${WAITING_PREFIX}${w.memberId}`;
+
+/** A leader can't re-send a manual reminder to the same person within this window. */
+const REMINDER_COOLDOWN_MS = 10 * 60 * 1000;
 
 /** A raid's role targets: split into melee and ranged, or one DPS count from before the split. */
 export interface TonightTargets {
@@ -334,6 +366,8 @@ export interface TonightRecentRaid {
   name: string;
   /** Epoch ms. */
   startsAt: number;
+  /** Split into this many sub-raids (#418); null or absent for one raid. */
+  subRaidCount?: number | null;
 }
 
 /** What `raid-export-check` returns, as far as Tonight shows it (raids' ExportCheck). */
@@ -425,6 +459,19 @@ interface PendingExportRecord {
   token: string;
   preview: TonightExportRecordPreview;
   summary: string;
+}
+
+/** A leader candidate for a sub-raid picker (#418): everyone still playing, deduped by member. */
+interface SubRaidLeaderOption {
+  memberId: string;
+  name: string;
+  selected: boolean;
+}
+
+/** One sub-raid's leader picker, its options pre-marked with who's currently assigned (#418). */
+interface SubRaidLeaderRow {
+  subRaid: number;
+  options: SubRaidLeaderOption[];
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -578,15 +625,57 @@ const template = html<VintageTonight>`
           html<VintageTonight>`
             <button
               class="btn primary"
-              title="${(x) => (x.overSizeGroups.length ? `Move someone out first: ${x.overSizeGroupsText}` : '')}"
-              ?disabled="${(x) => !x.canAct || x.overSizeGroups.length > 0}"
+              title="${(x) => x.approvalOverLimitText}"
+              ?disabled="${(x) => !x.canAct || x.approvalOverLimitText.length > 0}"
               @click="${(x) => x.approveRoster()}"
             >Approve and post</button>
           `,
         )}
-        <button class="btn" ?disabled="${(x) => !x.canAct}" @click="${(x) => x.copyImport()}">
-          Copy addon import
-        </button>
+        ${when(
+          (x) => x.raid && x.raid.rosterApprovedAt == null,
+          html<VintageTonight>`
+            <button
+              class="btn"
+              aria-expanded="${(x) => String(x.convertOpen)}"
+              ?disabled="${(x) => !x.canAct}"
+              @click="${(x) => x.toggleConvert()}"
+            >Convert raid type</button>
+          `,
+        )}
+        ${when(
+          (x) => x.raid && x.raid.rosterApprovedAt == null,
+          html<VintageTonight>`
+            <button
+              class="btn"
+              aria-expanded="${(x) => String(x.splitOpen)}"
+              ?disabled="${(x) => !x.canAct}"
+              @click="${(x) => x.toggleSplit()}"
+            >${(x) => (x.raid?.subRaidCount ? 'Split raid' : 'Split into sub-raids')}</button>
+          `,
+        )}
+        ${when(
+          (x) => !x.raid?.subRaidCount || x.raid?.runsWhole,
+          html<VintageTonight>`
+            <button class="btn" ?disabled="${(x) => !x.canAct}" @click="${(x) => x.copyImport()}">
+              Copy addon import
+            </button>
+          `,
+        )}
+        ${when(
+          (x) => Boolean(x.raid?.subRaidCount),
+          html<VintageTonight>`
+            ${repeat(
+              (x) => x.subRaidNumbers,
+              html<number, VintageTonight>`
+                <button
+                  class="btn"
+                  ?disabled="${(_, c) => !c.parent.canAct}"
+                  @click="${(n, c) => c.parent.copyImport(n)}"
+                >Copy import · Raid ${(n) => n}</button>
+              `,
+            )}
+          `,
+        )}
         <button
           class="btn"
           aria-expanded="${(x) => String(x.exportOpen)}"
@@ -639,6 +728,79 @@ const template = html<VintageTonight>`
     )}
 
     ${when(
+      (x) => x.convertOpen,
+      html<VintageTonight>`
+        <div class="export" part="convert">
+          <vintage-raid-type-select
+            label="Convert to"
+            value="${(x) => x.raid?.raidTypeId ?? null}"
+            @raid-type-picked="${(x, c) => x.pickConvertType((c.event as CustomEvent<RaidTypePicked>).detail)}"
+          ></vintage-raid-type-select>
+          <small>Signups keep their spot; anyone whose group no longer fits moves to Standby.</small>
+        </div>
+      `,
+    )}
+
+    ${when(
+      (x) => x.splitOpen,
+      html<VintageTonight>`
+        <div class="export" part="split">
+          ${when(
+            (x) => !x.raid?.splitByParts,
+            html<VintageTonight>`
+              <div class="split-choices">
+                <button
+                  class="btn small"
+                  ?disabled="${(x) => !x.canAct || x.raid?.subRaidCount === 2}"
+                  @click="${(x) => x.splitRaid(2)}"
+                >2 raids</button>
+                <button
+                  class="btn small"
+                  ?disabled="${(x) => !x.canAct || x.raid?.subRaidCount === 4}"
+                  @click="${(x) => x.splitRaid(4)}"
+                >4 raids</button>
+                <button
+                  class="btn small"
+                  ?disabled="${(x) => !x.canAct || !x.raid?.subRaidCount}"
+                  @click="${(x) => x.splitRaid(null)}"
+                >Un-split</button>
+              </div>
+            `,
+          )}
+          <small>${(x) =>
+            x.raid?.splitByParts
+              ? 'Its raids set the split. Change them from the calendar.'
+              : 'Each sub-raid is run and recorded separately: its own leader, import string, and export.'}</small>
+          ${repeat(
+            (x) => x.subRaidLeaderRows,
+            html<SubRaidLeaderRow, VintageTonight>`
+              <label class="import">
+                <span>Raid ${(row) => row.subRaid} leader</span>
+                <select
+                  ?disabled="${(_, c) => c.parent.busy}"
+                  @change="${(row, c) =>
+                    c.parent.setSubRaidLeader(
+                      row.subRaid,
+                      (c.event.target as HTMLSelectElement).value || null,
+                    )}"
+                >
+                  <option value="" ?selected="${(row) => !row.options.some((o) => o.selected)}">No leader</option>
+                  ${repeat(
+                    (row) => row.options,
+                    html<SubRaidLeaderOption>`<option
+                      value="${(o) => o.memberId}"
+                      ?selected="${(o) => o.selected}"
+                    >${(o) => o.name}</option>`,
+                  )}
+                </select>
+              </label>
+            `,
+          )}
+        </div>
+      `,
+    )}
+
+    ${when(
       (x) => x.exportOpen,
       html<VintageTonight>`
         <div class="export" part="export">
@@ -673,6 +835,32 @@ const template = html<VintageTonight>`
                 )}
               </select>
             </label>
+            ${when(
+              (x) => x.exportSubRaidNumbers.length > 0,
+              html<VintageTonight>`
+                <label class="import">
+                  <span>Sub-raid</span>
+                  <select
+                    ?disabled="${(x) => x.busy}"
+                    @change="${(x, c) =>
+                      x.pickExportSubRaid(
+                        Number((c.event.target as HTMLSelectElement).value) || null,
+                      )}"
+                  >
+                    <option value="">Which sub-raid?</option>
+                    ${repeat(
+                      (x) => x.exportSubRaidNumbers,
+                      html<number, VintageTonight>`
+                        <option
+                          value="${(n) => n}"
+                          ?selected="${(n, c) => c.parent.exportSubRaid === n}"
+                        >Raid ${(n) => n}</option>
+                      `,
+                    )}
+                  </select>
+                </label>
+              `,
+            )}
             <button
               class="btn primary"
               ?disabled="${(x) => x.busy || !x.exportText.trim()}"
@@ -804,13 +992,63 @@ const template = html<VintageTonight>`
         )}
       </div>
       <div class="card" part="waiting">
-        <span class="eyebrow">Waiting on ${(x) => (x.loading ? '…' : x.waiting.length)}</span>
-        ${when((x) => x.loading, html`<p class="muted">Checking…</p>`)}
         ${when(
-          (x) => !x.loading && x.waiting.length === 0,
-          html`<p class="ok">Everyone expected has answered.</p>`,
+          (x) => x.postsLabel,
+          html<VintageTonight>`
+            <span class="eyebrow">Not posted yet</span>
+            <p class="muted">Vintage posts this signup on Discord ${(x) => x.postsLabel}. Raiders can still answer early on the website.</p>
+          `,
         )}
-        <p class="names">${(x) => x.waiting.join(', ')}</p>
+        ${when(
+          (x) => !x.postsLabel,
+          html<VintageTonight>`
+            <span class="eyebrow">Waiting on ${(x) => (x.loading ? '…' : x.waiting.length)}</span>
+            ${when((x) => x.loading, html`<p class="muted">Checking…</p>`)}
+            ${when(
+              (x) => !x.loading && x.waiting.length === 0,
+              html`<p class="ok">Everyone expected has answered.</p>`,
+            )}
+          `,
+        )}
+        <ul class="waiting-grid">
+          ${repeat(
+            (x) => x.waiting,
+            html<TonightWaiting, VintageTonight>`
+              <li
+                class="chip waiting-chip ${(w) => (w.role ? roleKind(w.role) : 'unknown')} ${(w, c) => (c.parent.draggingId === waitingDragId(w) ? 'dragging' : '')}"
+                style="border-inline-start-color: var(--color-class-${(w) => w.class ?? 'unknown'})"
+                title="${(w) => (w.characterId ? `Drag to a group to sign up and seat ${w.displayName}` : `${w.displayName} has no character on file`)}"
+                @pointerdown="${(w, c) => c.parent.onChipPointerDown(waitingDragId(w), c.event as PointerEvent)}"
+                @pointermove="${(_, c) => c.parent.onChipPointerMove(c.event as PointerEvent)}"
+                @pointerup="${(_, c) => c.parent.onChipPointerUp(c.event as PointerEvent)}"
+                @pointercancel="${(_, c) => c.parent.onChipPointerUp(c.event as PointerEvent, true)}"
+              >
+                <span class="chip-top">
+                  ${when(
+                    (w) => Boolean(w.role),
+                    html<TonightWaiting>`<span
+                      class="role-icon ${(w) => roleKind(w.role ?? 'dps')}"
+                      role="img"
+                      title="${(w) => roleLabel(w.role ?? '')}"
+                      aria-label="${(w) => roleLabel(w.role ?? '')}"
+                    >${(w) => ROLE_ICONS[roleKind(w.role ?? 'dps')]}</span>`,
+                  )}
+                  <span class="who">
+                    <b style="color: var(--color-class-${(w) => w.class ?? 'unknown'})">${(w) => w.displayName}</b>
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  class="icon-btn remind"
+                  ?disabled="${(w, c) => !c.parent.canAct || c.parent.reminderCooling(w.memberId)}"
+                  title="${(w, c) => c.parent.remindTitle(w.memberId)}"
+                  aria-label="${(w, c) => c.parent.remindTitle(w.memberId)}"
+                  @click="${(w, c) => c.parent.remindNow(w.memberId, w.displayName)}"
+                >${REMIND_ICON}</button>
+              </li>
+            `,
+          )}
+        </ul>
       </div>
       <div class="card" part="buffs">
         <span class="eyebrow">Buffs</span>
@@ -1095,12 +1333,14 @@ const styles = css`
   }
 
   .btn:disabled,
+  .icon-btn:disabled,
   select:disabled {
     opacity: 0.45;
     cursor: not-allowed;
   }
 
   .btn:focus-visible,
+  .icon-btn:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
     outline: var(--border-width-thin) solid var(--color-focus-ring);
@@ -1350,6 +1590,64 @@ const styles = css`
 
   .names:empty {
     display: none;
+  }
+
+  .waiting-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem;
+    margin: var(--space-xs) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .chip.waiting-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    background: var(--color-surface-raised);
+  }
+
+  .waiting-chip.unknown {
+    cursor: default;
+  }
+
+  .waiting-chip .chip-top {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1.6rem;
+    block-size: 1.6rem;
+    padding: 0;
+    border: var(--border-width-thin) solid var(--color-border-strong);
+    border-radius: 0.3rem;
+    background: var(--color-surface-raised);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+  }
+
+  .icon-btn svg {
+    inline-size: 0.95rem;
+    block-size: 0.95rem;
+    fill: currentColor;
+  }
+
+  .icon-btn:hover:not(:disabled) {
+    color: var(--color-text-primary);
+    border-color: var(--color-border-default);
+  }
+
+  @media (width < 32rem) {
+    .waiting-grid {
+      grid-template-columns: 1fr;
+    }
   }
 
   .buff-group + .buff-group {
@@ -1855,13 +2153,16 @@ const styles = css`
  * `roster-bench`. Generate groups, approve and post, remove a signup (preview and confirm), copy
  * the addon import string, or check a raid export from the addon. Feed it `raid-list` /
  * `raid-get`, `signup-list`, the raid's `targets`, comp-solver's `BUFFS`, each character's
- * `professions` from the guild roster, `coordinator-status` waiting, and `recentRaids` (the last
- * week's raids, for the export check); it emits `tonight-changed` after every change so the page
- * re-reads.
+ * `professions` from the guild roster, `coordinator-status` waiting (each with their main
+ * character's class and role, as a two-column card of draggable chips), and `recentRaids` (the
+ * last week's raids, for the export check); it emits `tonight-changed` after every change so the
+ * page re-reads. Dragging a waiting chip into a group signs them up and seats them in one step
+ * (`signup-set` then `roster-move`); its **Remind** button sends a one-off reminder DM
+ * (`coordinator-remind-now`), disabled for 10 minutes per person after it's sent.
  *
  * @tagname vintage-tonight
  * @summary The raid-night view for leaders: a drag-and-drop roster board, comp, buffs, and actions.
- * @fires tonight-changed - After a move, bench, draft, approval, removal, or export record succeeds.
+ * @fires tonight-changed - After a move, bench, draft, approval, removal, export record, or waiting-chip seat succeeds.
  * @csspart tonight - The whole view.
  * @csspart header - Raid, counts, and the raid-wide actions.
  * @csspart actions - Generate groups, approve and post, and copy the import.
@@ -1889,7 +2190,14 @@ export class VintageTonight extends FASTElement {
   /** comp-solver's `BUFFS`, checked against who's seated; empty for a non-raid event. */
   @observable buffs: TonightBuff[] = [];
   /** Who among the expected ranks hasn't answered, from `coordinator-status`. */
-  @observable waiting: string[] = [];
+  @observable waiting: TonightWaiting[] = [];
+  /**
+   * When Vintage will post this raid's signup on Discord ("Tue, Dec 1, 8:00 PM EST"), or empty
+   * once it's posted. Until then nobody is chased, so the waiting card says so instead.
+   */
+  @attr({ attribute: 'posts-label' }) postsLabel = '';
+  /** When a manual reminder (`coordinator-remind-now`) was last sent to each memberId this session. */
+  @observable reminderSentAt: Record<string, number> = {};
   /** The signup being dragged, for the `.dragging` style; null once it's dropped or cancelled. */
   @observable draggingId: string | null = null;
   /** The press being tracked on a chip, from pointerdown until it's released. */
@@ -1928,6 +2236,10 @@ export class VintageTonight extends FASTElement {
   @observable pending: PendingRemoval | null = null;
   @observable importString = '';
   @observable importNote = '';
+  /** The convert panel (#418) is open. */
+  @observable convertOpen = false;
+  /** The split panel (#418) is open. */
+  @observable splitOpen = false;
   /** The export panel is open. */
   @observable exportOpen = false;
   @observable exportText = '';
@@ -1950,6 +2262,8 @@ export class VintageTonight extends FASTElement {
   @observable exportRaidId = '';
   /** The leader picked a raid themselves, so new data doesn't move the choice. */
   private exportRaidPicked = false;
+  /** Which sub-raid (#418) the export is for; null until the picker's raid is split and chosen. */
+  @observable exportSubRaid: number | null = null;
 
   recentRaidsChanged(): void {
     const ids = this.exportRaidOptions.map((o) => o.id);
@@ -1958,10 +2272,60 @@ export class VintageTonight extends FASTElement {
     this.exportRaidId = ids[0] ?? '';
   }
 
+  /** How many sub-raids (#418) the export panel's picked raid is split into, or null for one. */
+  @volatile
+  get exportSubRaidCount(): number | null {
+    const id = this.exportRaidId || this.raid?.id;
+    if (!id) return null;
+    if (id === this.raid?.id) return this.raid?.subRaidCount ?? null;
+    return this.recentRaids.find((r) => r.id === id)?.subRaidCount ?? null;
+  }
+
+  /** 1..N for the export panel's picked raid, or empty when it isn't split. */
+  @volatile
+  get exportSubRaidNumbers(): number[] {
+    const count = this.exportSubRaidCount;
+    return count ? Array.from({ length: count }, (_, i) => i + 1) : [];
+  }
+
   /**
    * The raid picker's choices: raids that have started, latest first (the one just finished
    * leads), then upcoming ones, soonest first; then the raid the export names.
    */
+  /** 1..N for the raid's sub-raids (#418), or empty when it isn't split. */
+  @volatile
+  get subRaidNumbers(): number[] {
+    const count = this.raid?.subRaidCount;
+    return count ? Array.from({ length: count }, (_, i) => i + 1) : [];
+  }
+
+  /** Leader candidates for a sub-raid picker (#418): everyone still playing, deduped by member. */
+  @volatile
+  get subRaidLeaderOptions(): { memberId: string; name: string }[] {
+    const byId = new Map<string, string>();
+    for (const s of this.signups) {
+      if (!s.memberId || !playing(s) || byId.has(s.memberId)) continue;
+      byId.set(s.memberId, s.characterName);
+    }
+    return [...byId.entries()]
+      .map(([memberId, name]) => ({ memberId, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** One leader-picker row per sub-raid (#418), options pre-marked with who's assigned now. */
+  @volatile
+  get subRaidLeaderRows(): SubRaidLeaderRow[] {
+    const options = this.subRaidLeaderOptions;
+    const current = new Map((this.raid?.subRaidLeaders ?? []).map((l) => [l.subRaid, l.memberId]));
+    return this.subRaidNumbers.map((subRaid) => {
+      const currentId = current.get(subRaid) ?? null;
+      return {
+        subRaid,
+        options: options.map((o) => ({ ...o, selected: o.memberId === currentId })),
+      };
+    });
+  }
+
   @volatile
   get exportRaidOptions(): { id: string; label: string }[] {
     const now = Date.now();
@@ -2325,6 +2689,9 @@ export class VintageTonight extends FASTElement {
    * them out of their group or Standby. Dropping back where they already are does nothing.
    */
   async dropOn(lane: GroupLane, signupId: string): Promise<ElementResult<unknown> | null> {
+    if (signupId.startsWith(WAITING_PREFIX)) {
+      return this.seatWaiting(signupId.slice(WAITING_PREFIX.length), lane);
+    }
     const s = this.signups.find((x) => x.id === signupId);
     if (!s) return null;
     if (lane.kind === 'group' && lane.group !== null) {
@@ -2334,6 +2701,87 @@ export class VintageTonight extends FASTElement {
     if (lane.kind === 'standby') return s.roster === 'benched' ? null : this.bench(signupId);
     const placed = s.roster === 'benched' || (s.group !== null && s.group <= this.maxGroup);
     return placed ? this.move(signupId, null) : null;
+  }
+
+  /**
+   * Dragging a non-responder into a group signs them up (their main character, Going) and seats
+   * them there in one step, so a leader can fill a gap without the member having answered first.
+   * Dropping on Unassigned or Standby does nothing: there's no signup yet to move or bench.
+   */
+  async seatWaiting(memberId: string, lane: GroupLane): Promise<ElementResult<unknown> | null> {
+    const w = this.waiting.find((x) => x.memberId === memberId);
+    if (!w || lane.kind !== 'group' || lane.group === null) return null;
+    if (!w.characterId) {
+      this.say('error', `${w.displayName} has no character on file to sign up with`);
+      return failure({ code: 'NO_CHARACTER', message: 'No character to seat' });
+    }
+    if (!this.canAct) return failure({ code: 'COMMAND_DISABLED', message: 'Busy, or no raid' });
+    this.busy = true;
+    try {
+      const signed = toElementResult(
+        await getCommandClient().run<{ id: string }>('signup-set', {
+          eventId: this.raid?.id,
+          characterId: w.characterId,
+          status: 'accepted',
+        }),
+      );
+      if (!signed.success) {
+        this.say('error', describeError(signed));
+        return signed;
+      }
+      const moved = toElementResult(
+        await getCommandClient().run('roster-move', {
+          signupId: signed.data?.id,
+          group: lane.group,
+        }),
+      );
+      this.say(
+        moved.success ? 'success' : 'error',
+        moved.success
+          ? `${w.displayName} signed up and placed in group ${lane.group}`
+          : describeError(moved),
+      );
+      if (moved.success) this.$emit('tonight-changed');
+      return moved;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Whether a manual reminder to this member is still in its 10-minute cooldown. */
+  reminderCooling(memberId: string): boolean {
+    const at = this.reminderSentAt[memberId];
+    return at !== undefined && Date.now() - at < REMINDER_COOLDOWN_MS;
+  }
+
+  /** The Remind button's title: what it does, or why it's disabled. */
+  remindTitle(memberId: string): string {
+    return this.reminderCooling(memberId)
+      ? 'Already reminded in the last 10 minutes'
+      : 'DM a reminder to answer this raid';
+  }
+
+  /** A leader's manual, one-off reminder DM (`coordinator-remind-now`), outside the schedule. */
+  async remindNow(memberId: string, displayName: string): Promise<ElementResult<unknown> | null> {
+    if (!this.canAct || this.reminderCooling(memberId)) return null;
+    this.busy = true;
+    try {
+      const result = toElementResult(
+        await getCommandClient().run('coordinator-remind-now', {
+          eventId: this.raid?.id,
+          memberId,
+        }),
+      );
+      if (!result.success) {
+        this.say('error', describeError(result));
+        return result;
+      }
+      this.reminderSentAt = { ...this.reminderSentAt, [memberId]: Date.now() };
+      this.say('success', `Reminder sent to ${displayName}`);
+      return result;
+    } finally {
+      this.busy = false;
+    }
   }
 
   /** Opens or closes a chip's group/bench/remove menu; only one menu is open at a time. */
@@ -2468,6 +2916,17 @@ export class VintageTonight extends FASTElement {
       parts.push(`${this.overSizeGroupsText} — move someone out before approving.`);
     }
     return parts.join(' ');
+  }
+
+  /** Limits that must be cleared before approval; shown as warnings while building the roster. */
+  get approvalOverLimitText(): string {
+    const parts: string[] = [];
+    if (this.raid?.size !== null && this.raid?.size !== undefined) {
+      const seated = this.signups.filter((s) => s.roster === 'rostered' && playing(s)).length;
+      if (seated > this.raid.size) parts.push(`${seated} seated for ${this.raid.size} seats`);
+    }
+    if (this.overSizeGroups.length > 0) parts.push(this.overSizeGroupsText);
+    return parts.length ? `Move someone out first: ${parts.join('; ')}` : '';
   }
 
   /** Groups 1..N holding more than 5 seated players, lowest first (#410). */
@@ -2658,16 +3117,25 @@ export class VintageTonight extends FASTElement {
 
   @command('vintage.addon-import-get', {
     label: 'Copy the addon import',
-    description: 'Get tonight’s addon import string and copy it for pasting in game.',
+    description:
+      'Get tonight’s addon import string and copy it for pasting in game. For a split raid ' +
+      '(#418), give which sub-raid.',
     category: 'Officers',
+    parameters: {
+      type: 'object',
+      properties: { subRaid: { type: 'number' } },
+    },
   })
-  async copyImport(): Promise<ElementResult<unknown>> {
+  async copyImport(subRaid?: unknown): Promise<ElementResult<unknown>> {
     if (!this.raid) return failure({ code: 'COMMAND_DISABLED', message: 'No raid' });
+    if (subRaid !== undefined && typeof subRaid !== 'number') {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'subRaid must be a number' });
+    }
     this.busy = true;
     try {
       const raw = await getCommandClient().read<{ importString: string; characters: number }>(
         'addon-import-get',
-        { eventId: this.raid.id },
+        { eventId: this.raid.id, ...(subRaid ? { subRaid } : {}) },
       );
       const result = toElementResult(raw);
       if (!result.success || !raw.success || !raw.data) {
@@ -2680,7 +3148,8 @@ export class VintageTonight extends FASTElement {
         await navigator.clipboard.writeText(raw.data.importString);
         copied = true;
       } catch {}
-      this.importNote = `${raw.data.characters} characters${copied ? ', copied' : ', select and copy'}`;
+      const label = subRaid ? `Raid ${subRaid} · ` : '';
+      this.importNote = `${label}${raw.data.characters} characters${copied ? ', copied' : ', select and copy'}`;
       this.say(
         'success',
         copied ? 'Import copied. Paste it into the Vintage addon.' : 'Import ready below.',
@@ -2695,6 +3164,93 @@ export class VintageTonight extends FASTElement {
     this.exportOpen = !this.exportOpen;
   }
 
+  toggleConvert(): void {
+    this.convertOpen = !this.convertOpen;
+  }
+
+  toggleSplit(): void {
+    this.splitOpen = !this.splitOpen;
+  }
+
+  @command('vintage.raid-split', {
+    label: 'Split into sub-raids',
+    description:
+      "Split tonight's raid into sub-raids (#418), each a contiguous slice of party groups, run " +
+      'and recorded separately. Give null to un-split it back to one raid.',
+    category: 'Officers',
+    parameters: {
+      type: 'object',
+      properties: { subRaidCount: { type: ['number', 'null'] } },
+      required: ['subRaidCount'],
+    },
+  })
+  async splitRaid(subRaidCount: unknown): Promise<ElementResult<unknown>> {
+    if (subRaidCount !== null && subRaidCount !== 2 && subRaidCount !== 4) {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'subRaidCount must be 2, 4, or null' });
+    }
+    return this.change(
+      'raid-split',
+      { eventId: this.raid?.id, subRaidCount },
+      subRaidCount ? `Split into ${subRaidCount} raids` : 'Un-split',
+    );
+  }
+
+  @command('vintage.raid-subraid-leader', {
+    label: 'Set a sub-raid leader',
+    description: "Assign or clear who leads one of tonight's sub-raids (#418).",
+    category: 'Officers',
+    parameters: {
+      type: 'object',
+      properties: {
+        subRaid: { type: 'number' },
+        memberId: { type: ['string', 'null'] },
+      },
+      required: ['subRaid', 'memberId'],
+    },
+  })
+  async setSubRaidLeader(subRaid: unknown, memberId: unknown): Promise<ElementResult<unknown>> {
+    if (typeof subRaid !== 'number') {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'subRaid must be a number' });
+    }
+    if (memberId !== null && typeof memberId !== 'string') {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'memberId must be a string or null' });
+    }
+    return this.change(
+      'raid-subraid-leader',
+      { eventId: this.raid?.id, subRaid, memberId },
+      memberId ? `Raid ${subRaid} leader set` : `Raid ${subRaid} leader cleared`,
+    );
+  }
+
+  pickConvertType(detail: RaidTypePicked): void {
+    void this.convertRaid(detail.raidTypeId);
+  }
+
+  @command('vintage.raid-convert', {
+    label: 'Convert raid type',
+    description:
+      "Convert tonight's raid to another raid type (#418): updates its instance and size. Anyone " +
+      'placed in a group the new size no longer has moves to Standby.',
+    category: 'Officers',
+    parameters: {
+      type: 'object',
+      properties: { raidTypeId: { type: 'string' } },
+      required: ['raidTypeId'],
+    },
+  })
+  async convertRaid(raidTypeId: unknown): Promise<ElementResult<unknown>> {
+    if (typeof raidTypeId !== 'string' || !raidTypeId) {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a raid type id' });
+    }
+    const result = await this.change(
+      'raid-convert',
+      { eventId: this.raid?.id, raidTypeId },
+      'Raid type converted',
+    );
+    if (result.success) this.convertOpen = false;
+    return result;
+  }
+
   setExportText(value: string): void {
     this.exportText = value;
     this.pendingRecord = null;
@@ -2703,13 +3259,20 @@ export class VintageTonight extends FASTElement {
   pickExportRaid(eventId: string): void {
     this.exportRaidPicked = true;
     this.exportRaidId = eventId;
+    this.exportSubRaid = null;
+    this.pendingRecord = null;
+  }
+
+  pickExportSubRaid(subRaid: number | null): void {
+    this.exportSubRaid = subRaid;
     this.pendingRecord = null;
   }
 
   /**
    * Checks the pasted export against `eventId`, or the raid picked in the panel (the one that
    * started last, until the leader picks another). An empty `eventId` leaves it to the raid the
-   * export names, which is set when the addon imported the raid first.
+   * export names, which is set when the addon imported the raid first. For a split raid (#418),
+   * the panel's sub-raid picker says which sub-raid it's for.
    */
   @command('vintage.raid-export-check', {
     label: 'Check a raid export',
@@ -2738,6 +3301,7 @@ export class VintageTonight extends FASTElement {
       const raw = await getCommandClient().read<TonightExportCheck>('raid-export-check', {
         exportString,
         ...(target ? { eventId: target } : {}),
+        ...(this.exportSubRaid ? { subRaid: this.exportSubRaid } : {}),
       });
       const result = toElementResult(raw);
       if (!result.success || !raw.success || !raw.data) {
@@ -2789,6 +3353,7 @@ export class VintageTonight extends FASTElement {
       >('raid-export-record', {
         exportString,
         ...(target ? { eventId: target } : {}),
+        ...(this.exportSubRaid ? { subRaid: this.exportSubRaid } : {}),
       });
       const result = toElementResult(raw);
       if (!result.success || !raw.success || !raw.data) {

@@ -7,7 +7,7 @@
 // - Tentative names without public reasons (reasons stay leader-only in the digest and quarters);
 //   Missing going-only + subtext if tentative or standby would change it; Absent names below Missing.
 // - T-24h party draft in #leads (Approve and post / Edit on the website) and approved party
-//   post that promotes in place into the Final Roster at lock.
+//   post, which is the Final Roster once approving locks the raid.
 // Pure: data in, MessageData out.
 import {
   type CompGap,
@@ -31,11 +31,11 @@ import type { GuildRank } from '@vintage/identity/contract';
 import {
   asRostered,
   competingGoingSignups,
-  DEFAULT_TIMINGS,
   describeOverSizeGroups,
   hasRoleTargets,
   isRosterOvercommitted,
   kindOf,
+  localGroupOf,
   MAX_EVENT_SIZE,
   type OverSizeGroup,
   overSizeGroups,
@@ -45,13 +45,14 @@ import {
   rosterRoleOf,
   rosterSpecOf,
   type Signup,
+  signupsInSubRaid,
   targetsOf,
 } from '@vintage/raids/contract';
 import type { Role } from '@vintage/wow-data';
 import type { TickAway, TickEvent, TickMember } from '../store';
 import { EMOJI_IDS } from './emoji-ids';
-import { cardTitle, countOf, eventTitle, noun, sizeWords } from './kind-words';
-import { compFor, finalRoster, recommendedSitsFromBench, visibleRoster } from './render';
+import { cardTitle, countOf, eventTitle, noun, sizeWords, subRaidTitle } from './kind-words';
+import { compFor, finalRoster, recommendedSitsFromBench } from './render';
 
 const ROLE_ROWS: readonly (readonly [Role, string][])[] = [
   [
@@ -217,17 +218,14 @@ function missing(event: RaidEvent, gaps: CompGap[]): string {
     .join(' · ');
 }
 
-/** Partition signups into going, explicit/decided `standby`, and unseated `maybe`. */
-function partitionSignups(
-  tick: TickEvent,
-  members: TickMember[],
+/** Partition the signup answer card by what members answered, not their leader-set roster spot. */
+function partitionSignupAnswers(
+  signups: readonly Signup[],
   ranks: ReadonlyMap<string, GuildRank | null>,
 ): { going: Signup[]; standby: Signup[]; maybe: Signup[] } {
-  const { going, bench } = visibleRoster(tick, members);
-  const standby = [...bench].sort(byStandbyOrder(ranks));
-  const maybe = tick.signups
-    .filter((s) => s.status === 'tentative' && s.roster !== 'rostered')
-    .sort(byClassThenName);
+  const going = signups.filter((s) => s.status === 'accepted' || s.status === 'late');
+  const standby = signups.filter((s) => s.status === 'bench').sort(byStandbyOrder(ranks));
+  const maybe = signups.filter((s) => s.status === 'tentative').sort(byClassThenName);
   return { going, standby, maybe };
 }
 
@@ -343,16 +341,29 @@ function buildRoleColumns(
 }
 
 function buildMissingValue(tick: TickEvent, members: TickMember[]): string {
-  const compGoing = compFor(tick, members, { goingOnly: true });
+  // The signup card describes answers. Ignore leader roster placement/spec overrides here;
+  // those belong in the party and final-roster posts.
+  const answerTick: TickEvent = {
+    ...tick,
+    signups: tick.signups.map((s) => ({
+      ...s,
+      roster: 'pending',
+      group: null,
+      rosterSpec: null,
+      rosterRole: null,
+      rosterDrafted: false,
+    })),
+  };
+  const compGoing = compFor(answerTick, members, { goingOnly: true });
   const mainText = compGoing.gaps.length
     ? `${emoji('info_missing')} **Missing** ${missing(tick.event, compGoing.gaps)}`
     : '**Comp** no gaps';
   if (!compGoing.gaps.length) return mainText;
   const hasMaybeOrStandby = tick.signups.some(
-    (s) => s.status === 'tentative' || s.status === 'bench' || s.roster === 'benched',
+    (s) => s.status === 'tentative' || s.status === 'bench',
   );
   if (!hasMaybeOrStandby) return mainText;
-  const compAll = compFor(tick, members, { goingOnly: false });
+  const compAll = compFor(answerTick, members, { goingOnly: false });
   const goingStr = missing(tick.event, compGoing.gaps);
   const allStr = missing(tick.event, compAll.gaps);
   if (allStr === goingStr) return mainText;
@@ -401,15 +412,15 @@ export function renderSignupPost(
   members: TickMember[],
   options: CardOptions = {},
 ): MessageData {
-  const { event, signups, timings } = tick;
+  const { event, signups } = tick;
   const locked = event.status === 'locked';
   const targets = targetsOf(event);
   const ranks = rankMap(members);
-  const { going, standby, maybe } = partitionSignups(tick, members, ranks);
+  const { going, standby, maybe } = partitionSignupAnswers(signups, ranks);
 
   const lock = locked
     ? `${emoji('info_locked')} Signups locked`
-    : `${emoji('info_open')} Signups open · lock ${timings.lockHours}h before`;
+    : `${emoji('info_open')} Signups open`;
 
   const { fields, hidden: columnHidden } = buildRoleColumns(going, targets, ranks, event);
   let hidden = columnHidden;
@@ -508,7 +519,7 @@ export function renderCancelledPost(event: TickEvent['event']): MessageData {
 export function cardHidesSomeone(tick: TickEvent, members: TickMember[] = []): boolean {
   const targets = targetsOf(tick.event);
   const ranks = rankMap(members);
-  const { going, standby, maybe } = partitionSignups(tick, members, ranks);
+  const { going, standby, maybe } = partitionSignupAnswers(tick.signups, ranks);
   const { hidden } = buildRoleColumns(going, targets, ranks, tick.event);
   if (hidden > 0) return true;
   if (
@@ -566,11 +577,7 @@ export function renderRosterReply(
   away: readonly Pick<TickAway, 'displayName'>[] = [],
 ): MessageData {
   const ranks = rankMap(members);
-  const { going, standby, maybe } = partitionSignups(
-    { event, timings: DEFAULT_TIMINGS, signups },
-    members,
-    ranks,
-  );
+  const { going, standby, maybe } = partitionSignupAnswers(signups, ranks);
   const fields = ALL_ROLES.flatMap(([role, label]) => {
     const inRole = going.filter((s) => s.role === role).sort(byClassThenName);
     return chunkFields(
@@ -615,15 +622,12 @@ export function renderRosterReply(
   };
 }
 
-/** Build Group 1..N embed fields for a raid's drafted or approved parties. */
-function partyFields(
-  event: RaidEvent,
+/** Group 1..N embed fields for a raid's (or one sub-raid's, #418) drafted or approved parties. */
+function groupDraftFields(
+  raidSize: number,
   going: readonly Signup[],
-  bench: readonly Signup[],
   ranks: ReadonlyMap<string, GuildRank | null>,
-  recommendedSit: readonly Signup[] = [],
 ): EmbedField[] {
-  const raidSize = event.size ?? MAX_EVENT_SIZE;
   const draft = groupDraft(
     going.map((s) => ({
       id: s.id,
@@ -664,6 +668,55 @@ function partyFields(
       ).text,
     });
   }
+  return fields;
+}
+
+/** Display name for each sub-raid's assigned leader (#418), keyed by sub-raid number. */
+function subRaidLeaderNames(
+  event: Pick<RaidEvent, 'subRaidLeaders'>,
+  members: readonly TickMember[],
+): Map<number, string> {
+  const byId = new Map(members.map((m) => [m.memberId, m.displayName]));
+  const out = new Map<number, string>();
+  for (const { subRaid, memberId } of event.subRaidLeaders ?? []) {
+    const name = byId.get(memberId);
+    if (name) out.set(subRaid, name);
+  }
+  return out;
+}
+
+/**
+ * Build Group 1..N embed fields for a raid's drafted or approved parties: one section when it
+ * isn't split, or one per sub-raid (#418) with a "Raid N of M · Leader: …" header and groups
+ * renumbered from 1 within that sub-raid, matching the addon import string. Standby and
+ * recommended sits are shared across sub-raids (nobody's assigned to one yet), so they stay at
+ * the bottom, not split per section.
+ */
+function partyFields(
+  event: RaidEvent,
+  going: readonly Signup[],
+  bench: readonly Signup[],
+  ranks: ReadonlyMap<string, GuildRank | null>,
+  recommendedSit: readonly Signup[] = [],
+  subRaidLeaders: ReadonlyMap<number, string> | null = null,
+): EmbedField[] {
+  const { subRaidCount } = event;
+  const size = event.size ?? MAX_EVENT_SIZE;
+  const fields: EmbedField[] = subRaidCount
+    ? Array.from({ length: subRaidCount }, (_, i) => i + 1).flatMap((subRaid) => {
+        const subGoing = signupsInSubRaid(going, size, subRaidCount, subRaid).map((s) =>
+          s.group === null ? s : { ...s, group: localGroupOf(s.group, size, subRaidCount) },
+        );
+        const leader = subRaidLeaders?.get(subRaid);
+        return [
+          {
+            name: `${subRaidTitle(event, subRaid)}${leader ? ` · Leader: ${leader}` : ''}`,
+            value: BLANK,
+          },
+          ...groupDraftFields(Math.ceil(size / subRaidCount), subGoing, ranks),
+        ];
+      })
+    : groupDraftFields(size, going, ranks);
   if (recommendedSit.length) {
     const sortedSit = [...recommendedSit].sort(byStandbyOrder(ranks));
     fields.push({
@@ -764,7 +817,14 @@ export function renderPartyDraft(
   const recSit = approved ? [] : recommendedSitsFromBench(tick.event, bench);
   const recSitIds = new Set(recSit.map((s) => s.id));
   const otherBench = bench.filter((s) => !recSitIds.has(s.id));
-  const fields = partyFields(tick.event, going, otherBench, ranks, recSit);
+  const fields = partyFields(
+    tick.event,
+    going,
+    otherBench,
+    ranks,
+    recSit,
+    subRaidLeaderNames(tick.event, members),
+  );
   const buttons = [
     button(`party-approve:${tick.event.id}`, 'Approve and post', ButtonStyle.SUCCESS, {
       disabled: approved || overcommitted,
@@ -799,8 +859,8 @@ export function renderPartyDraft(
 }
 
 /**
- * Approved party post in the signup channel; edited in place when leaders move people or at lock
- * (where `locked: true` turns it into the Final Roster with Standby mentions).
+ * Approved party post in the signup channel; edited in place when leaders move people. A locked
+ * raid (`locked: true`, which approving does) gets the Final Roster with Standby mentions.
  */
 export function renderPartyPost(
   tick: TickEvent,
@@ -809,7 +869,14 @@ export function renderPartyPost(
 ): MessageData {
   const ranks = rankMap(members);
   const { going, bench } = finalRoster(tick, members);
-  const fields = partyFields(tick.event, going, bench, ranks);
+  const fields = partyFields(
+    tick.event,
+    going,
+    bench,
+    ranks,
+    [],
+    subRaidLeaderNames(tick.event, members),
+  );
   const memberById = new Map(members.map((m) => [m.memberId, m]));
   const standbyUsers = locked
     ? bench
@@ -843,8 +910,8 @@ export function renderPartyPost(
 }
 
 /**
- * Fallback Final Roster at lock when nobody approved the party draft (or for non-raid events):
- * 4 role columns, Standby, and Standby mentions.
+ * A non-raid event's Final Roster at its roster due time: 4 role columns, Standby, and Standby
+ * mentions. Its signups stay open, since only raids lock.
  */
 export function renderFinalRoster(
   tick: TickEvent,
@@ -883,7 +950,7 @@ export function renderFinalRoster(
     embeds: [
       embed({
         title: `Final roster · ${eventTitle(tick.event)}`,
-        description: `${emoji('info_calendar')} ${when(tick.event.startsAt)}  ${emoji('info_locked')} Signups locked · ${countOf(going.length, tick.event)}${openSuffix}${linkSuffix}`,
+        description: `${emoji('info_calendar')} ${when(tick.event.startsAt)} · ${countOf(going.length, tick.event)}${openSuffix}${linkSuffix}`,
         color: discordColor('color.border.strong'),
         fields,
       }),

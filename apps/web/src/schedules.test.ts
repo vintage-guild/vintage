@@ -19,7 +19,6 @@ const schedule = (over: Partial<Schedule> = {}): Schedule => ({
   roleTargets: null,
   lootMethodId: null,
   notes: null,
-  active: true,
   configVersion: 1,
   ...over,
 });
@@ -40,7 +39,7 @@ describe('describeNights', () => {
     );
   });
 
-  it('keeps different start times apart, and skips inactive schedules', () => {
+  it('keeps different start times apart, and skips schedules that have ended', () => {
     const late = schedule({
       id: 's2',
       name: 'Sunday Onyxia',
@@ -48,8 +47,7 @@ describe('describeNights', () => {
     });
     const off = schedule({
       id: 's3',
-      active: false,
-      recurrence: { ...schedule().recurrence, weekdays: ['mon'] },
+      recurrence: { ...schedule().recurrence, weekdays: ['mon'], endDate: '2026-01-01' },
     });
     expect(describeNights([schedule(), late, off], NOW, 'America/New_York')).toBe(
       'Raid nights are Wednesday and Thursday at 8:00 PM EST and Sunday at 9:30 PM EST.',
@@ -60,8 +58,8 @@ describe('describeNights', () => {
 
 describe('describeTimings', () => {
   it('says the shared timings once', () => {
-    expect(describeTimings([schedule(), schedule({ id: 's2', name: 'Sunday' })])).toBe(
-      'Signups post 7 days ahead and lock 2 hours before the pull; anyone who hasn’t answered is reminded at 72h and 24h.',
+    expect(describeTimings([schedule(), schedule({ id: 's2', name: 'Sunday' })], NOW)).toBe(
+      'Signups post 7 days ahead and stay open until leaders set the roster; anyone who hasn’t answered is reminded at 72h and 24h.',
     );
   });
 
@@ -71,24 +69,24 @@ describe('describeTimings', () => {
       name: 'Sunday Onyxia',
       timings: { leadDays: 3, reminderHours: [24], digestHours: 24, lockHours: 1 },
     });
-    expect(describeTimings([schedule(), quick])).toBe(
-      'For Raid night, signups post 7 days ahead and lock 2 hours before the pull; anyone who hasn’t answered is reminded at 72h and 24h. ' +
-        'For Sunday Onyxia, signups post 3 days ahead and lock 1 hour before the pull; anyone who hasn’t answered is reminded at 24h.',
+    expect(describeTimings([schedule(), quick], NOW)).toBe(
+      'For Raid night, signups post 7 days ahead and stay open until leaders set the roster; anyone who hasn’t answered is reminded at 72h and 24h. ' +
+        'For Sunday Onyxia, signups post 3 days ahead and stay open until leaders set the roster; anyone who hasn’t answered is reminded at 24h.',
     );
   });
 
   it('falls back to the one-off raid timings with no schedule', () => {
-    expect(describeTimings([])).toContain('Signups post 7 days ahead');
+    expect(describeTimings([], NOW)).toContain('Signups post 7 days ahead');
   });
 });
 
 describe('lockLabel', () => {
   const locks = Date.UTC(2026, 10, 7, 23); // Sat 7 Nov, 6:00 PM EST
-  it('says when signups lock, in the viewer’s zone', () => {
-    expect(lockLabel('open', locks, NOW, 'America/New_York')).toBe('signups lock Sat 6:00 PM EST');
+  it('says when to sign up by, in the viewer’s zone', () => {
+    expect(lockLabel('open', locks, NOW, 'America/New_York')).toBe('sign up by Sat 6:00 PM EST');
   });
-  it('says they close any minute once the time has passed, and locked after', () => {
-    expect(lockLabel('open', locks, locks + 1, 'UTC')).toBe('signups close any minute');
+  it('says nothing once the roster is due, and locked once approved', () => {
+    expect(lockLabel('open', locks, locks + 1, 'UTC')).toBe('');
     expect(lockLabel('locked', locks, locks + 1, 'UTC')).toBe('locked · roster posted');
   });
   it('says nothing without a lock time', () => {

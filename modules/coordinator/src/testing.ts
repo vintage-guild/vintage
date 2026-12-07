@@ -14,6 +14,7 @@ import {
   type CoordinatorConfig,
   defaultConfig,
   type RaidNight,
+  WEEK_POST_EVENT_ID,
 } from './contract';
 import type {
   CoordinatorDeps,
@@ -243,10 +244,7 @@ export function createFakeDiscord(): CoordinatorDiscord & {
  */
 type RaidNightRequest = Parameters<CoordinatorRaids['createForRaidNight']>[2];
 
-export function createFakeRaids(
-  onLock?: (eventId: string) => void,
-  store?: CoordinatorStore,
-): CoordinatorRaids & {
+export function createFakeRaids(store?: CoordinatorStore): CoordinatorRaids & {
   calls: string[];
   created: { id: string; name: string; startsAt: number }[];
   /** Everything each create asked raids for: kind, size, role targets, and the rest. */
@@ -274,14 +272,21 @@ export function createFakeRaids(
     async materialize() {
       calls.push('materialize');
     },
-    async lock(_guildId, eventId) {
-      calls.push(`lock:${eventId}`);
-      onLock?.(eventId);
-    },
     async draft(_guildId, eventId) {
       calls.push(`draft:${eventId}`);
     },
   };
+}
+
+/**
+ * The store as a tick sees it in production (apps/api's `tickPorts`): listing actions is refused,
+ * since a tick reads them from its state. Tests that run ticks use this, so a rule that lists
+ * actions itself fails here as it would in production.
+ */
+export function tickStore(store: CoordinatorStore): CoordinatorStore {
+  return Object.assign(Object.create(store) as CoordinatorStore, {
+    listActions: () => Promise.reject(new Error('a tick reads actions through state')),
+  });
 }
 
 /** A TickSource over a mutable state object, with the store's actions merged in on each load. */
@@ -301,7 +306,10 @@ export function createStateSource(
         ...base,
         guildId,
         config: await store.getConfig(guildId),
-        actions: await store.listActions(guildId, { eventIds }),
+        // The week post's rows too, as apps/api's tick source loads them.
+        actions: await store.listActions(guildId, {
+          eventIds: [...eventIds, WEEK_POST_EVENT_ID],
+        }),
         ...(store.listAnnouncedState
           ? { announced: await store.listAnnouncedState(guildId, eventIds) }
           : {}),
@@ -370,14 +378,17 @@ export function createMemoryCoordinatorDeps(
   coordinatorPolls: ReturnType<typeof createFakePolls>;
   ticks: string[];
   testDms: { guildId: string; memberId: string }[];
+  reminders: { guildId: string; eventId: string; memberId: string }[];
 } {
   const coordinator = createMemoryCoordinatorStore();
   const ticks: string[] = [];
   const testDms: { guildId: string; memberId: string }[] = [];
+  const reminders: { guildId: string; eventId: string; memberId: string }[] = [];
   return {
     coordinator,
     ticks,
     testDms,
+    reminders,
     tickSource: createStateSource(state, coordinator),
     coordinatorPolls: createFakePolls(),
     scheduler: {
@@ -386,6 +397,9 @@ export function createMemoryCoordinatorDeps(
       },
       sendTestDms: async (guildId, memberId) => {
         testDms.push({ guildId, memberId });
+      },
+      sendReminderNow: async (guildId, eventId, memberId) => {
+        reminders.push({ guildId, eventId, memberId });
       },
     },
   };

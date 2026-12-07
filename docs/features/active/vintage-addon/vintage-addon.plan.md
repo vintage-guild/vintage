@@ -53,7 +53,8 @@ shows, and what `libs/bridge-format` already fixed. Forever is the only target.
 **Out:** addon-to-addon messages (trial accounts can't send them, and nothing needs them;
 revisited for members in [addon-for-members](../addon-for-members/addon-for-members.plan.md)), the
 companion app (PLAN "Later"), any loot method logic in Lua (the website precomputes candidates;
-PLAN §5.3), DKP or standings, automatic hand-outs, Retail support, translations beyond `enUS`
+PLAN §5.3; revisited 2026-12-07: the loot council's round runs in the addon,
+[loot-council](../loot-council/loot-council.plan.md) LC5), DKP or standings, automatic hand-outs, Retail support, translations beyond `enUS`
 (the structure is there), boss strategy, and a raid-leader cooldown tracker.
 
 ## Decisions

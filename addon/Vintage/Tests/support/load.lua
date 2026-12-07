@@ -20,6 +20,7 @@ Load.CORE = {
 	"Core/Hash.lua",
 	"Core/Share.lua",
 	"Core/Sync.lua",
+	"Core/Tokens.lua",
 }
 
 -- The bridge string libraries, as embeds.xml loads them (LibStub first).

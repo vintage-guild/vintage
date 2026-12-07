@@ -7,6 +7,13 @@ export {
   type LootTableQuality,
   type LootTableSlot,
 } from './contract';
+export {
+  FOREVER_TIER_TOKENS,
+  findTierToken,
+  TIER_TOKEN_SETS,
+  type TierToken,
+  type TierTokenSet,
+} from './tokens';
 
 import type { LootTableEntry } from './contract';
 import { LOOT_TABLE_DATA } from './data';

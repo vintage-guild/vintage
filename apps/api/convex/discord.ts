@@ -73,43 +73,10 @@ async function lookupReply(
   );
 }
 
-async function tentativeReply(
-  ctx: MutationCtx,
-  incoming: Interaction,
-  discordGuildId: string | undefined,
-  memberByDiscordId: (discordId: string) => Promise<Member | null>,
-  raids: ReturnType<typeof raidsStore>,
-) {
-  return handleTentativeInteraction(incoming, {
-    discordGuildId,
-    guildId: GUILD_ID,
-    memberByDiscordId,
-    event: (eventId) => raids.getEvent(GUILD_ID, eventId),
-    signup: (eventId, memberId) => raids.getSignupByMember(GUILD_ID, eventId, memberId),
-    signupSet: (caller: Caller, input) =>
-      runCommandAs(ctx, caller, 'signup-set', input) as Promise<CommandResult<Signup>>,
-    afterChange: () => coordinatorScheduler(ctx).runTickNow(GUILD_ID),
-    logAnswer: async (eventId, memberId, detail) => {
-      const at = Date.now();
-      const claim = await coordinatorStore(ctx).claimAction(
-        { guildId: GUILD_ID, eventId, rule: TENTATIVE_ANSWER_RULE, target: memberId },
-        at,
-        0,
-      );
-      if (claim)
-        await coordinatorStore(ctx).completeAction(
-          GUILD_ID,
-          claim.action.id,
-          { status: 'sent', detail },
-          at,
-        );
-    },
-  });
-}
-
+// This is the central router; splitting its ordered dispatch can obscure which handler owns a click.
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: ordered Discord interaction routing
 export const interaction = internalMutation({
   args: { interaction: v.any() },
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: ordered dispatch across Discord interaction handlers
   handler: async (ctx, args) => {
     const incoming = args.interaction as Interaction;
     const discordGuildId = process.env.DISCORD_GUILD_ID;
@@ -117,31 +84,32 @@ export const interaction = internalMutation({
     const memberByDiscordId = (discordId: string) =>
       people.getMemberByDiscordId(GUILD_ID, discordId);
 
-    const helpOrAgent =
-      (await handleHelpInteraction(incoming, {
-        discordGuildId,
-        guildId: GUILD_ID,
-        memberByDiscordId,
-        run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
-      })) ??
-      (await handleAgentInteraction(incoming, {
-        discordGuildId,
-        guildId: GUILD_ID,
-        memberByDiscordId,
-        ask: (caller, input, delivery) => askAs(ctx, caller, input, delivery),
-        run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
-      }));
-    const helpAgentOrApplication =
-      helpOrAgent ??
-      (await handleApplicationInteraction(incoming, {
-        discordGuildId,
-        guildId: GUILD_ID,
-        siteUrl: process.env.VINTAGE_SITE_URL ?? null,
-        memberByDiscordId,
-        run: (caller, name, input, confirmToken) =>
-          runCommandAs(ctx, caller, name, input, confirmToken),
-      }));
-    if (helpAgentOrApplication) return helpAgentOrApplication;
+    const help = await handleHelpInteraction(incoming, {
+      discordGuildId,
+      guildId: GUILD_ID,
+      memberByDiscordId,
+      run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
+    });
+    if (help) return help;
+
+    const agent = await handleAgentInteraction(incoming, {
+      discordGuildId,
+      guildId: GUILD_ID,
+      memberByDiscordId,
+      ask: (caller, input, delivery) => askAs(ctx, caller, input, delivery),
+      run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
+    });
+    if (agent) return agent;
+
+    const application = await handleApplicationInteraction(incoming, {
+      discordGuildId,
+      guildId: GUILD_ID,
+      siteUrl: process.env.VINTAGE_SITE_URL ?? null,
+      memberByDiscordId,
+      run: (caller, name, input, confirmToken) =>
+        runCommandAs(ctx, caller, name, input, confirmToken),
+    });
+    if (application) return application;
 
     const character = await handleCharacterInteraction(incoming, {
       discordGuildId,
@@ -191,7 +159,31 @@ export const interaction = internalMutation({
     if (leadOrManage) return leadOrManage;
 
     // The tentative-check DM's buttons; clicked in a DM, so they carry no guild id.
-    const tentative = await tentativeReply(ctx, incoming, discordGuildId, memberByDiscordId, raids);
+    const tentative = await handleTentativeInteraction(incoming, {
+      discordGuildId,
+      guildId: GUILD_ID,
+      memberByDiscordId,
+      event: (eventId) => raids.getEvent(GUILD_ID, eventId),
+      signup: (eventId, memberId) => raids.getSignupByMember(GUILD_ID, eventId, memberId),
+      signupSet: (caller: Caller, input) =>
+        runCommandAs(ctx, caller, 'signup-set', input) as Promise<CommandResult<Signup>>,
+      afterChange: () => coordinatorScheduler(ctx).runTickNow(GUILD_ID),
+      logAnswer: async (eventId, memberId, detail) => {
+        const at = Date.now();
+        const claim = await coordinatorStore(ctx).claimAction(
+          { guildId: GUILD_ID, eventId, rule: TENTATIVE_ANSWER_RULE, target: memberId },
+          at,
+          0,
+        );
+        if (claim)
+          await coordinatorStore(ctx).completeAction(
+            GUILD_ID,
+            claim.action.id,
+            { status: 'sent', detail },
+            at,
+          );
+      },
+    });
     if (tentative) return tentative;
 
     const signup = await handleSignupInteraction(incoming, {

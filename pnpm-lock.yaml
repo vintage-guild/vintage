@@ -10,8 +10,8 @@ catalogs:
       specifier: ^2.4.0
       version: 2.4.0
     '@lushly-dev/afd-core':
-      specifier: ^2.4.0
-      version: 2.4.0
+      specifier: ^3.1.0
+      version: 3.1.0
     '@lushly-dev/afd-server':
       specifier: ^2.4.0
       version: 2.4.0
@@ -192,7 +192,7 @@ importers:
     dependencies:
       '@lushly-dev/afd-core':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 3.1.0
       '@lushly-dev/afd-server':
         specifier: 'catalog:'
         version: 2.4.0
@@ -836,7 +836,7 @@ importers:
     dependencies:
       '@lushly-dev/afd-core':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 3.1.0
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1593,6 +1593,10 @@ packages:
 
   '@lushly-dev/afd-core@2.4.0':
     resolution: {integrity: sha512-QPA7qv4TW175d0dwNspHYZacxCh2DFLB08ptawyIXOQ810OoYAt5kz6uUMH9OPbqLszQw0EaKXMOIa9oacPdNQ==}
+    engines: {node: '>=22.12.0'}
+
+  '@lushly-dev/afd-core@3.1.0':
+    resolution: {integrity: sha512-k7xFhb1ltzl6u7weJ7OP2HxvrGerd4R7TvsKVIiThxU6f5Vy7bfOI9b73smRYcFwU+m3pJNhRqwlRnrvRYie4w==}
     engines: {node: '>=22.12.0'}
 
   '@lushly-dev/afd-server@2.4.0':
@@ -3681,6 +3685,8 @@ snapshots:
       eventsource: 5.1.5
 
   '@lushly-dev/afd-core@2.4.0': {}
+
+  '@lushly-dev/afd-core@3.1.0': {}
 
   '@lushly-dev/afd-server@2.4.0':
     dependencies:

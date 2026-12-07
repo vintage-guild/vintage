@@ -7,8 +7,8 @@ settings:
 catalogs:
   default:
     '@lushly-dev/afd-cli':
-      specifier: ^2.4.0
-      version: 2.4.0
+      specifier: ^3.1.0
+      version: 3.1.0
     '@lushly-dev/afd-core':
       specifier: ^2.4.0
       version: 2.4.0
@@ -173,7 +173,7 @@ importers:
     dependencies:
       '@lushly-dev/afd-cli':
         specifier: 'catalog:'
-        version: 2.4.0(vitest@5.1.2)
+        version: 3.1.0(vitest@5.1.2)
     devDependencies:
       '@types/node':
         specifier: ^24.10.0
@@ -1582,28 +1582,39 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@lushly-dev/afd-cli@2.4.0':
-    resolution: {integrity: sha512-AvVxHLfbSQGeOo6tOsZOlRwzNRNlbruBgLiz5U3GX1S6EgKeoYYcwRFNANa9UdAKL/aQ3ybYNUvxHajfrrqz6g==}
+  '@lushly-dev/afd-cli@3.1.0':
+    resolution: {integrity: sha512-dlRFZXqgkjwV3Pd34XHDgv65b7glj7+YtQZ1v/vQvt/DavnK8KqeFJHoJg8Onn/ywvZio5Hq4WkVem3jRkMwgw==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  '@lushly-dev/afd-client@2.4.0':
-    resolution: {integrity: sha512-lEbVKFt258sSkj6nMOwLmFF3yPnMkkuGZzk9vw4I7kPymNHiU53xJD0Skuptt9eb6i2IDTxPDtsogLsHqB8l/A==}
+  '@lushly-dev/afd-client@3.1.0':
+    resolution: {integrity: sha512-0JhbVBalbkNWzgVeZGJWzsG0jBaeLMsbUHBzAHQVhTG0KFZfruOfKu7JTCd89ZytODUuJC7wdtMDlBaOuRVp8w==}
     engines: {node: '>=22.12.0'}
 
   '@lushly-dev/afd-core@2.4.0':
     resolution: {integrity: sha512-QPA7qv4TW175d0dwNspHYZacxCh2DFLB08ptawyIXOQ810OoYAt5kz6uUMH9OPbqLszQw0EaKXMOIa9oacPdNQ==}
     engines: {node: '>=22.12.0'}
 
+  '@lushly-dev/afd-core@3.1.0':
+    resolution: {integrity: sha512-k7xFhb1ltzl6u7weJ7OP2HxvrGerd4R7TvsKVIiThxU6f5Vy7bfOI9b73smRYcFwU+m3pJNhRqwlRnrvRYie4w==}
+    engines: {node: '>=22.12.0'}
+
   '@lushly-dev/afd-server@2.4.0':
     resolution: {integrity: sha512-jUjHz2ahP0OqUDRhM5N5PVwbJaL5yDHFuMiyanWy6NjJw/L2YpiWhTg7QNgww2I7+GUHdHqfBsYZR8ahBv9crA==}
     engines: {node: '>=22.12.0'}
 
-  '@lushly-dev/afd-testing@2.4.0':
-    resolution: {integrity: sha512-s/rP/PeM9Tev68gG232H6XjoyGRFJah0FsnCNSZQQ2ZWxOj5ykPO88b8HHgCM3zONbecVxLWRKyB52O17zwL8w==}
+  '@lushly-dev/afd-server@3.1.0':
+    resolution: {integrity: sha512-8I8ox23lLyzGVB+sTW9KDn3Gg23q5yjkZBXGQRniyUmLb7cUCvYsTljbJ4mlC3snHJA905p8WeyYkJpS89QgXA==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      zod: ^4.6.6
+
+  '@lushly-dev/afd-testing@3.1.0':
+    resolution: {integrity: sha512-kkF8pfwyUJrblS1QFDLbuFyw0TOPHtATWQA2xI+FSMb3iiuouZsDIz20D3H1w3RfMrbW5ssVkBLiQc/vTKXGyw==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
       vitest: '>=1.0.0'
+      zod: ^4.6.6
     peerDependenciesMeta:
       vitest:
         optional: true
@@ -2582,6 +2593,9 @@ packages:
 
   jose@6.2.15:
     resolution: {integrity: sha512-qdF6ewcZARtef63fJ9AKKZPgxw+t7USH6HLXYcD4CrdmSvDp79rpJSPFEKc90QBeGS63u1KQtN2MZQHC0yDIzA==}
+
+  jose@6.2.19:
+    resolution: {integrity: sha512-NnThKzdK4dJTUQOBoMB0bF3Xmw4EtbFTo4xzeLaoBwcuOdBVDQcKB3/86DUTWjVMXkZOdaqZVo2OU6DllhS+9Q==}
 
   js-tokens@10.0.2:
     resolution: {integrity: sha512-DXL98F5NsFBwDz7kcb4UUlrg9ePDgBCPjK4inUYi5gahxsTrKNW8Oh6F3WAuh7hntbP41EL/DkUYccRsDfLQLQ==}
@@ -3660,27 +3674,30 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@lushly-dev/afd-cli@2.4.0(vitest@5.1.2)':
+  '@lushly-dev/afd-cli@3.1.0(vitest@5.1.2)':
     dependencies:
-      '@lushly-dev/afd-client': 2.4.0
-      '@lushly-dev/afd-core': 2.4.0
-      '@lushly-dev/afd-server': 2.4.0
-      '@lushly-dev/afd-testing': 2.4.0(vitest@5.1.2)
+      '@lushly-dev/afd-client': 3.1.0
+      '@lushly-dev/afd-core': 3.1.0
+      '@lushly-dev/afd-server': 3.1.0(zod@4.6.7)
+      '@lushly-dev/afd-testing': 3.1.0(vitest@5.1.2)(zod@4.6.7)
       chalk: 6.0.1
       commander: 15.1.0
       conf: 16.0.0
       glob: 14.0.6
       ora: 10.0.0
+      zod: 4.6.7
     transitivePeerDependencies:
       - vitest
 
-  '@lushly-dev/afd-client@2.4.0':
+  '@lushly-dev/afd-client@3.1.0':
     dependencies:
-      '@lushly-dev/afd-core': 2.4.0
+      '@lushly-dev/afd-core': 3.1.0
       '@modelcontextprotocol/client': 2.4.0
       eventsource: 5.1.5
 
   '@lushly-dev/afd-core@2.4.0': {}
+
+  '@lushly-dev/afd-core@3.1.0': {}
 
   '@lushly-dev/afd-server@2.4.0':
     dependencies:
@@ -3691,10 +3708,21 @@ snapshots:
       yaml: 2.9.1
       zod: 4.6.7
 
-  '@lushly-dev/afd-testing@2.4.0(vitest@5.1.2)':
+  '@lushly-dev/afd-server@3.1.0(zod@4.6.7)':
     dependencies:
-      '@lushly-dev/afd-core': 2.4.0
+      '@lushly-dev/afd-core': 3.1.0
+      '@modelcontextprotocol/node': 2.1.2(@modelcontextprotocol/server@2.4.0)
+      '@modelcontextprotocol/server': 2.4.0
+      jose: 6.2.19
       yaml: 2.9.1
+      zod: 4.6.7
+
+  '@lushly-dev/afd-testing@3.1.0(vitest@5.1.2)(zod@4.6.7)':
+    dependencies:
+      '@lushly-dev/afd-core': 3.1.0
+      '@lushly-dev/afd-server': 3.1.0(zod@4.6.7)
+      yaml: 2.9.1
+      zod: 4.6.7
     optionalDependencies:
       vitest: 5.1.2(@types/node@24.19.2)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
@@ -4186,7 +4214,7 @@ snapshots:
       dot-prop: 10.2.0
       env-paths: 4.0.0
       json-schema-typed: 8.0.2
-      semver: 7.8.5
+      semver: 7.8.6
       uint8array-extras: 1.6.0
 
   conventional-changelog-angular@9.4.0:
@@ -4473,6 +4501,8 @@ snapshots:
   jiti@2.7.0: {}
 
   jose@6.2.15: {}
+
+  jose@6.2.19: {}
 
   js-tokens@10.0.2: {}
 

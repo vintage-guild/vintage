@@ -13,7 +13,7 @@ import { raidsCommands } from '@vintage/raids/commands';
 import type { RaidEvent } from '@vintage/raids/contract';
 import { createMemoryRaidsDeps } from '@vintage/raids/testing';
 import { fixedClock, testRegistry } from '@vintage/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   handleManageInteraction,
   type ManagePorts,
@@ -112,10 +112,16 @@ describe('the Manage button', () => {
   });
 
   it('tells a raider privately that it needs a raid leader', async () => {
+    const run = vi.spyOn(ports, 'run');
     const r = await handleManageInteraction(click('aeryn', `manage:${raid.id}`), ports);
-    expect(r?.type).toBe(InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE);
-    expect(dataOf(r)?.flags).toBe(MessageFlags.EPHEMERAL);
-    expect(content(r)).toBe(NEEDS_LEADER_MANAGE);
+    expect(r).toMatchObject({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        flags: MessageFlags.EPHEMERAL,
+        content: NEEDS_LEADER_MANAGE,
+      },
+    });
+    expect(run).not.toHaveBeenCalled();
     // A raider can't reach a later step by crafting its id either.
     const confirm = await handleManageInteraction(
       click('aeryn', `manage:confirm:${raid.id}`),

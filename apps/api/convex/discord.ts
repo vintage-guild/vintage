@@ -130,17 +130,17 @@ export const interaction = internalMutation({
         ask: (caller, input, delivery) => askAs(ctx, caller, input, delivery),
         run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
       }));
-    if (helpOrAgent) return helpOrAgent;
-
-    const application = await handleApplicationInteraction(incoming, {
-      discordGuildId,
-      guildId: GUILD_ID,
-      siteUrl: process.env.VINTAGE_SITE_URL ?? null,
-      memberByDiscordId,
-      run: (caller, name, input, confirmToken) =>
-        runCommandAs(ctx, caller, name, input, confirmToken),
-    });
-    if (application) return application;
+    const helpAgentOrApplication =
+      helpOrAgent ??
+      (await handleApplicationInteraction(incoming, {
+        discordGuildId,
+        guildId: GUILD_ID,
+        siteUrl: process.env.VINTAGE_SITE_URL ?? null,
+        memberByDiscordId,
+        run: (caller, name, input, confirmToken) =>
+          runCommandAs(ctx, caller, name, input, confirmToken),
+      }));
+    if (helpAgentOrApplication) return helpAgentOrApplication;
 
     const character = await handleCharacterInteraction(incoming, {
       discordGuildId,

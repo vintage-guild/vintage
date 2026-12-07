@@ -161,7 +161,7 @@ function layout(
   for (const m of ofRole('tank')) place(m, 0, true);
   for (const m of ofRole('melee')) place(m, 0, true);
   const firstFree = anchored.indexOf(false);
-  const healerStart = fixedHealerStart ?? (firstFree >= 0 ? firstFree : 0);
+  const healerStart = fixedHealerStart ?? Math.max(firstFree, 0);
   for (const m of ofRole('healer')) place(m, healerStart);
   for (const m of ofRole('ranged')) place(m);
   return { buckets, assignments, overflow, healerStart };

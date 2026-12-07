@@ -360,11 +360,16 @@ local function seenItems(seen, known)
 	return items
 end
 
+-- Said when the export had to leave RCLootCouncil's awards out.
+RaidActions.AWARDS_LEFT_OUT = " RCLootCouncil's awards were left out: its history has an entry the export can't carry."
+
 --- raid-export: the night as a string for the website. Carries the import's guild and raid
 --- when there is one, so the website matches it without being told. In a raid, it first
---- records who is here at the end (replacing the last "end" when exporting again).
----@param context table { session, codec, now, exporter, addonVersion, members, inRaid, items }
----@return table ActionResult { session, exportString, snapshots, loot, items }
+--- records who is here at the end (replacing the last "end" when exporting again). With
+--- RCLootCouncil's history, it carries the loot council's awards from this raid too.
+---@param context table { session, codec, now, exporter, addonVersion, members, inRaid, items,
+---   rclcHistory, unknownBoss }
+---@return table ActionResult { session, exportString, snapshots, loot, items, awards }
 function RaidActions.Export(context)
 	local session = context.session
 	if type(session) ~= "table" then
@@ -378,6 +383,11 @@ function RaidActions.Export(context)
 		return Result.error("NOTHING_TO_EXPORT", "No attendance recorded yet", "Take a snapshot first")
 	end
 	local import = session.import
+	local awards = Core.Awards.FromRCLootCouncil({
+		session = with(session, { attendance = attendance }),
+		history = context.rclcHistory,
+		unknownBoss = context.unknownBoss,
+	})
 	local payload = {
 		v = 1,
 		kind = "raid-export",
@@ -392,8 +402,17 @@ function RaidActions.Export(context)
 		standby = stoodBy(session, attendance),
 		-- Left out when none were recorded, so such exports keep their older shape.
 		encounters = session.encounters and #session.encounters > 0 and session.encounters or nil,
+		-- Left out without RCLootCouncil's awards, for the same reason.
+		awards = #awards > 0 and awards or nil,
 	}
 	local encoded = context.codec:Encode(payload)
+	local awardsLeftOut = false
+	if not encoded.success and payload.awards then
+		-- RCLootCouncil's history is another addon's data that any client can write to. Whatever
+		-- slipped past Core.Awards, it must never stop the night's own export.
+		payload.awards, awards, awardsLeftOut = nil, {}, true
+		encoded = context.codec:Encode(payload)
+	end
 	if not encoded.success then
 		return encoded
 	end
@@ -409,11 +428,15 @@ function RaidActions.Export(context)
 			snapshots = #attendance,
 			loot = #payload.loot,
 			items = #payload.items,
+			awards = #awards,
 		},
 		string.format(
-			"Exported %s and %s. Copy the string into the website.",
+			"Exported %s%s and %s.%s Copy the string into the website.",
 			Core.Plural(#attendance, "snapshot", "snapshots"),
-			Core.Plural(#payload.loot, "drop", "drops")
+			#awards > 0 and (", " .. Core.Plural(#payload.loot, "drop", "drops")) or "",
+			#awards > 0 and Core.Plural(#awards, "RCLootCouncil award", "RCLootCouncil awards")
+				or Core.Plural(#payload.loot, "drop", "drops"),
+			awardsLeftOut and RaidActions.AWARDS_LEFT_OUT or ""
 		)
 	)
 end

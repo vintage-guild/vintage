@@ -128,6 +128,7 @@ local ABOUT = {
 		lines = {
 			L["Stood by (Export tab): everyone on the bench is ticked. Untick anyone who didn't stand by; standing by counts as full attendance."],
 			L["Make export string (Export tab): copy it into the website's Check an export to record attendance, kills, and loot."],
+			L["RCLootCouncil: when it runs the loot council, the export string also carries its awards from this raid (who got each item, their answer, the votes), for the website."],
 		},
 	},
 	{

@@ -157,6 +157,8 @@ function Context:BuildRaidContext(params)
 	context.now = time()
 	context.exporter = self.FullName(Secrets.Public((UnitName("player")))) or "Unknown"
 	context.addonVersion = C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version") or "0.0.0"
+	context.rclcHistory = ns.RCLootCouncil and ns.RCLootCouncil:History() or nil
+	context.unknownBoss = rawget(_G, "UNKNOWN")
 	return context
 end
 

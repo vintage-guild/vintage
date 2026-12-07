@@ -399,6 +399,7 @@ local registry = {
 				snapshots = result.data.snapshots,
 				loot = result.data.loot,
 				items = result.data.items,
+				awards = result.data.awards,
 			}, result.reasoning)
 		end,
 	},

@@ -145,6 +145,52 @@ describe("The raid actions through the executor", function()
 		assert.are.equal(C_AddOns.GetAddOnMetadata("Vintage", "Version"), decoded.data.addonVersion)
 	end)
 
+	it("exports the loot council's awards from RCLootCouncil's history when it is loaded", function()
+		local host, ns = start()
+		inParty({ { name = "Brann", class = "PRIEST", online = true } })
+		ns.Executor:Execute("attendance-snapshot")
+		local at = host.clock + 60
+		_G.RCLootCouncil = {
+			GetHistoryDB = function(self)
+				assert.are.equal(_G.RCLootCouncil, self)
+				return {
+					Brann = {
+						{
+							lootWon = "|cffa335ee|Hitem:16800::::::::60:::::::::|h[Arcanist Boots]|h|r",
+							id = string.format("%d-1", at),
+							response = "Mainspec/Need",
+							responseID = 1,
+						},
+					},
+				}
+			end,
+		}
+		host.clock = host.clock + 600
+		local exported = ns.Executor:Execute("raid-export")
+		_G.RCLootCouncil = nil
+		assert.is_true(exported.success)
+		assert.are.equal(1, exported.data.awards)
+		local awards = ns.BridgeCodec:DecodeKind(exported.data.exportString, "raid-export").data.awards
+		assert.are.equal("Brann", awards[1].winner)
+		assert.are.equal(16800, awards[1].itemId)
+		assert.are.equal("rclc", awards[1].source)
+	end)
+
+	it("exports without awards when RCLootCouncil's history can't be read", function()
+		local _, ns = start()
+		inParty({})
+		ns.Executor:Execute("attendance-snapshot")
+		_G.RCLootCouncil = {
+			GetHistoryDB = function()
+				error("lootDB is nil")
+			end,
+		}
+		local exported = ns.Executor:Execute("raid-export")
+		_G.RCLootCouncil = nil
+		assert.is_true(exported.success)
+		assert.are.equal(0, exported.data.awards)
+	end)
+
 	it("says how many the game hid when it takes a snapshot", function()
 		local host, ns = start()
 		inRaid({

@@ -13,6 +13,7 @@ const raidImportWithBench = FIXTURES['raid-import-bench.v1']?.payload as RaidImp
 const raidExport = FIXTURES['raid-export.v1']?.payload as RaidExport;
 const raidExportWithStandby = FIXTURES['raid-export-standby.v1']?.payload as RaidExport;
 const raidExportWithEncounters = FIXTURES['raid-export-encounters.v1']?.payload as RaidExport;
+const raidExportWithAwards = FIXTURES['raid-export-awards.v1']?.payload as RaidExport;
 
 function errorCode<T>(result: BridgeResult<T>): BridgeErrorCode | 'ok' {
   return result.ok ? 'ok' : result.error.code;
@@ -252,6 +253,24 @@ describe('import references', () => {
     expect(errorCode(encodeBridge(attempt({ name: '' })))).toBe('INVALID_PAYLOAD');
     expect(errorCode(encodeBridge(attempt({ size: 41 })))).toBe('INVALID_PAYLOAD');
     expect(errorCode(encodeBridge(attempt({ killed: 1 }) as never))).toBe('INVALID_PAYLOAD');
+  });
+
+  it('decodes an export without loot council awards, as older strings are', () => {
+    const { awards: _, ...withoutAwards } = raidExportWithAwards;
+    const decoded = decodeRaidExport(encoded(encodeBridge(withoutAwards)));
+    expect(decoded).toEqual({ ok: true, value: withoutAwards });
+    expect(decoded.ok && 'awards' in decoded.value).toBe(false);
+  });
+
+  it('refuses an award from an unknown source, without an id, or not marked verified or not', () => {
+    const [first] = raidExportWithAwards.awards ?? [];
+    const award = (over: object) => ({ ...raidExportWithAwards, awards: [{ ...first!, ...over }] });
+    expect(errorCode(encodeBridge(award({ source: 'dkp' }) as never))).toBe('INVALID_PAYLOAD');
+    expect(errorCode(encodeBridge(award({ ref: '' })))).toBe('INVALID_PAYLOAD');
+    expect(errorCode(encodeBridge(award({ verified: undefined }) as never))).toBe(
+      'INVALID_PAYLOAD',
+    );
+    expect(errorCode(encodeBridge(award({ votes: 101 })))).toBe('INVALID_PAYLOAD');
   });
 
   it('refuses loot candidates who are not rostered', () => {

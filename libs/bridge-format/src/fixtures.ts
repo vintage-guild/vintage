@@ -242,6 +242,52 @@ const raidExportWithEncounters: RaidExport = {
   ],
 };
 
+/**
+ * An export with RCLootCouncil's awards: one the game saw drop, one it didn't (traded), and one
+ * given for a reason, with RCLootCouncil's string response id.
+ */
+const raidExportWithAwards: RaidExport = {
+  ...raidExport,
+  awards: [
+    {
+      itemId: 16_800,
+      winner: 'Doran-Stonemaul',
+      at: 1_793_056_000,
+      source: 'rclc',
+      ref: '1793056000-1',
+      verified: true,
+      response: 'Mainspec/Need',
+      responseId: '1',
+      votes: 3,
+      note: 'Upgrade over my T1 boots',
+      boss: 'Lucifron',
+    },
+    {
+      itemId: 18_203,
+      winner: 'Brann',
+      at: 1_793_056_400,
+      source: 'rclc',
+      ref: '1793056400-2',
+      verified: false,
+      response: 'Offspec/Greed',
+      responseId: '2',
+      votes: 0,
+      boss: 'Lucifron',
+    },
+    {
+      itemId: 17_011,
+      winner: 'Brann',
+      at: 1_793_056_500,
+      source: 'rclc',
+      ref: '1793056500-3',
+      verified: true,
+      response: 'Disenchant',
+      responseId: 'DISENCHANT',
+      awardReason: true,
+    },
+  ],
+};
+
 /** The fixture the jobs suite checks on every surface (raid-export-check). */
 export const RAID_NIGHT_EXPORT_FIXTURE = 'raid-export-night.v1';
 
@@ -271,6 +317,11 @@ export const FIXTURES: Record<string, Fixture> = {
     description:
       'An export with its boss attempts: a wipe and a kill on one boss, a wipe on the next',
     payload: raidExportWithEncounters,
+  },
+  'raid-export-awards.v1': {
+    description:
+      'An export with loot council awards from RCLootCouncil: verified, unverified, and a reason',
+    payload: raidExportWithAwards,
   },
   [RAID_NIGHT_EXPORT_FIXTURE]: {
     description: 'A raid night with no event id: two signed-up raiders, one no-show, a pick-up',

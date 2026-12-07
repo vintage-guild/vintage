@@ -57,6 +57,12 @@ LibDeflate pick different matches), so compare decoded values, not encoded strin
   `{ encounterId?, name, startedAt, endedAt, killed, size? }`. The id is the game's encounter id,
   left out when the game kept it secret. Exports without it still decode
   (`raid-export-encounters.v1` is the fixture).
+- An export's optional `awards` lists who a loot council gave each item to (up to 1000), each
+  `{ itemId, winner, at, source, ref, verified, response?, responseId?, awardReason?, votes?,
+  note?, boss? }`. `source` is `rclc` (RCLootCouncil's history) or `vintage` (the addon's own
+  council); `ref` is the source's id for the award, for de-duplication; `verified` says the game
+  also recorded the item dropping in the raid. Exports without it still decode
+  (`raid-export-awards.v1` is the fixture; [loot-council](../../docs/features/active/loot-council/loot-council.plan.md)).
 
 ## The share
 

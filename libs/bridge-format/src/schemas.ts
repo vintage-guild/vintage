@@ -255,6 +255,39 @@ export const encounterAttemptSchema = z.object({
   size: z.number().int().min(1).max(40).optional(),
 });
 
+/** Where a loot council award came from: RCLootCouncil's history, or Vintage's own council. */
+export const AWARD_SOURCES = ['rclc', 'vintage'] as const;
+export type AwardSource = (typeof AWARD_SOURCES)[number];
+
+/** The most awards an export carries. */
+export const AWARDS_MAX = 1000;
+
+/**
+ * Who a loot council gave an item to, and why
+ * (docs/features/active/loot-council). `verified` says the game also recorded the item dropping
+ * in the raid: RCLootCouncil's history can be written by any client, and a traded item never
+ * shows as a drop to its winner, so an unverified award is kept but marked.
+ */
+export const awardSchema = z.object({
+  itemId,
+  winner: unitName,
+  at: unixSeconds,
+  source: z.enum(AWARD_SOURCES),
+  /** The source's own id for the award, so a re-recorded export doesn't double it. */
+  ref: id,
+  verified: z.boolean(),
+  /** The winner's answer as the source shows it ("Mainspec/Need"). */
+  response: z.string().min(1).max(64).optional(),
+  /** The source's id for that answer; RCLootCouncil's are numbers or words such as `PL`. */
+  responseId: z.string().min(1).max(32).optional(),
+  /** Set when the master looter gave it for a reason (Disenchant, Bank) instead of an answer. */
+  awardReason: z.boolean().optional(),
+  votes: z.number().int().min(0).max(100).optional(),
+  note: z.string().min(1).max(200).optional(),
+  /** The boss it dropped from, as the source recorded it. */
+  boss: z.string().min(1).max(100).optional(),
+});
+
 /** Game → web: what happened in the raid, plus item data seen along the way. */
 export const raidExportV1Schema = z.object({
   v: z.literal(1),
@@ -272,6 +305,8 @@ export const raidExportV1Schema = z.object({
   standby: z.array(standbyEntrySchema).max(BENCH_MAX).optional(),
   /** Optional, so exports from before boss attempts were recorded still decode. */
   encounters: z.array(encounterAttemptSchema).max(ENCOUNTERS_MAX).optional(),
+  /** Optional, so exports from before loot council awards were carried still decode. */
+  awards: z.array(awardSchema).max(AWARDS_MAX).optional(),
 });
 
 export type RaidImport = z.output<typeof raidImportV1Schema>;

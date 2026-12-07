@@ -269,6 +269,8 @@ local role = OneOf(unpack(Schema.ROLES))
 
 -- Why a bench character isn't rostered (schemas.ts BENCH_REASONS).
 Schema.BENCH_REASONS = { "standby", "queued", "benched" }
+-- Where a loot council award came from (schemas.ts AWARD_SOURCES).
+Schema.AWARD_SOURCES = { "rclc", "vintage" }
 
 -- The pieces an import and a share have in common.
 local raidInfo = Object({ { "eventId", id }, { "title", String(1, 100) }, { "startsAt", unixSeconds } })
@@ -413,6 +415,28 @@ local raidExport = Object({
 				{ "size", Integer(1, 40), OPTIONAL },
 			}),
 			200
+		),
+		OPTIONAL,
+	},
+	-- Optional, so exports from before loot council awards were carried still decode.
+	{
+		"awards",
+		Array(
+			Object({
+				{ "itemId", itemId },
+				{ "winner", unitName },
+				{ "at", unixSeconds },
+				{ "source", OneOf(unpack(Schema.AWARD_SOURCES)) },
+				{ "ref", id },
+				{ "verified", Boolean },
+				{ "response", String(1, 64), OPTIONAL },
+				{ "responseId", String(1, 32), OPTIONAL },
+				{ "awardReason", Boolean, OPTIONAL },
+				{ "votes", Integer(0, 100), OPTIONAL },
+				{ "note", String(1, 200), OPTIONAL },
+				{ "boss", String(1, 100), OPTIONAL },
+			}),
+			1000
 		),
 		OPTIONAL,
 	},

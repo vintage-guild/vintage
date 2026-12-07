@@ -8,7 +8,7 @@
 ## X-License: GPL-3.0
 ## X-Curse-Project-ID: 1790620
 ## SavedVariables: VintageDB
-## OptionalDeps: !Mechanic, WTFix
+## OptionalDeps: !Mechanic, WTFix, RCLootCouncil
 ## X-WTFix-Managed: 1
 
 embeds.xml
@@ -29,6 +29,7 @@ Core\Hash.lua
 Core\Share.lua
 Core\Sync.lua
 Core\Tokens.lua
+Core\Awards.lua
 
 # Bridge: the only layer that calls WoW APIs
 Bridge\Secrets.lua
@@ -41,6 +42,7 @@ Bridge\Forming.lua
 Bridge\Items.lua
 Bridge\Recorder.lua
 Bridge\LootWindow.lua
+Bridge\RCLootCouncil.lua
 Bridge\Executor.lua
 
 # Theme generated from libs/design-tokens (pnpm tokens:build)

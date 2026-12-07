@@ -164,6 +164,107 @@ describe("raid-export", function()
 		assert.are.equal(2, #decoded.data.attendance[1].members)
 	end)
 
+	it("carries RCLootCouncil's awards from this raid, checked against the drops", function()
+		local session = Raid.Snapshot({
+			session = Session.New(),
+			members = { member("Aeryn"), member("Brann") },
+			now = NOW,
+		}).data.session
+		session.loot = { { itemId = 16800, looter = "Aeryn", at = NOW + 60 } }
+		local function won(itemId, at, response)
+			return {
+				lootWon = string.format("|cffa335ee|Hitem:%d::::::::60:::::::::|h[Item]|h|r", itemId),
+				id = string.format("%d-1", at),
+				response = response,
+				responseID = 1,
+				votes = 2,
+				boss = "Lucifron",
+			}
+		end
+		local result = Raid.Export({
+			session = session,
+			codec = codec,
+			now = NOW + 3600,
+			exporter = "Aeryn",
+			addonVersion = "0.1.0",
+			rclcHistory = {
+				Aeryn = { won(16800, NOW + 120, "Mainspec/Need") },
+				Brann = { won(17011, NOW + 240, "Offspec/Greed") },
+				Kol = { won(18203, NOW + 300, "Mainspec/Need") }, -- not in this raid
+			},
+		})
+		assert.is_true(result.success, result.error and result.error.message)
+		assert.are.equal(2, result.data.awards)
+		assert.are.equal(
+			"Exported 1 snapshot, 1 drop and 2 RCLootCouncil awards. Copy the string into the website.",
+			result.reasoning
+		)
+		local decoded = codec:DecodeKind(result.data.exportString, "raid-export")
+		assert.is_true(decoded.success)
+		local awards = decoded.data.awards
+		assert.are.equal(2, #awards)
+		assert.are.equal("Aeryn", awards[1].winner)
+		assert.is_true(awards[1].verified)
+		assert.are.equal("Brann", awards[2].winner)
+		assert.is_false(awards[2].verified)
+	end)
+
+	it("still exports when RCLootCouncil's history holds bytes and numbers the export would refuse", function()
+		local session =
+			Raid.Snapshot({ session = Session.New(), members = { member("Aeryn") }, now = NOW }).data.session
+		local id = string.format("%d-1", NOW + 120)
+		local result = Raid.Export({
+			session = session,
+			codec = codec,
+			now = NOW + 3600,
+			exporter = "Aeryn",
+			addonVersion = "0.1.0",
+			rclcHistory = {
+				Aeryn = {
+					{ lootWon = "|Hitem:16800|h[Boots]|h", id = id, note = "\255", response = "\192", responseID = 1e300 },
+					{ lootWon = "|Hitem:99999999999999999999|h[Huge]|h", id = string.format("%d-2", NOW + 130) },
+					{ lootWon = "|Hitem:17011|h[Stone]|h", id = string.format("%d-\255", NOW + 140) },
+				},
+				["Aeryn-\255"] = { { lootWon = "|Hitem:18203|h[Fang]|h", id = string.format("%d-3", NOW + 150) } },
+			},
+		})
+		assert.is_true(result.success, result.error and result.error.message)
+		assert.are.equal(1, result.data.awards)
+		local award = codec:DecodeKind(result.data.exportString, "raid-export").data.awards[1]
+		assert.are.same(
+			{ itemId = 16800, winner = "Aeryn", at = NOW + 120, source = "rclc", ref = id, verified = false },
+			award
+		)
+	end)
+
+	it("exports without the awards when one slips past Core.Awards", function()
+		local session =
+			Raid.Snapshot({ session = Session.New(), members = { member("Aeryn") }, now = NOW }).data.session
+		local awards = ns.Core.Awards
+		local fromRCLootCouncil = awards.FromRCLootCouncil
+		awards.FromRCLootCouncil = function()
+			return { { itemId = 16800, winner = "Aeryn", at = NOW + 120, source = "gargul", ref = "x", verified = false } }
+		end
+		local result = exportOf(session)
+		awards.FromRCLootCouncil = fromRCLootCouncil
+		assert.is_true(result.success, result.error and result.error.message)
+		assert.are.equal(0, result.data.awards)
+		assert.are.equal(
+			"Exported 1 snapshot and 0 drops." .. Raid.AWARDS_LEFT_OUT .. " Copy the string into the website.",
+			result.reasoning
+		)
+		assert.is_nil(codec:DecodeKind(result.data.exportString, "raid-export").data.awards)
+	end)
+
+	it("leaves awards out of the export without RCLootCouncil's history", function()
+		local session =
+			Raid.Snapshot({ session = Session.New(), members = { member("Aeryn") }, now = NOW }).data.session
+		local result = exportOf(session)
+		assert.are.equal(0, result.data.awards)
+		assert.are.equal("Exported 1 snapshot and 0 drops. Copy the string into the website.", result.reasoning)
+		assert.is_nil(codec:DecodeKind(result.data.exportString, "raid-export").data.awards)
+	end)
+
 	it("exports a pick-up raid without a guild or raid id", function()
 		local session =
 			Raid.Snapshot({ session = Session.New(), members = { member("Aeryn") }, now = NOW }).data.session

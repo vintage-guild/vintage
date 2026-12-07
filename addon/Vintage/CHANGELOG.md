@@ -7,6 +7,11 @@ All notable changes to the Vintage addon. The version is the `## Version` line i
 
 ### Added
 
+- The export string carries the loot council's awards from **RCLootCouncil** when it runs the
+  loot: who got each item, their answer, the votes, and the note, for the raid's window and the
+  people in it. Each award says whether the game also saw the item drop. Nothing changes
+  without RCLootCouncil, and Vintage never writes to it.
+
 - `/vintage names` (not in `/vintage help`): prints which form of your name each game API
   returns, and sends one test message to the guild to show the name it arrives from. It answers
   a question the coming raid sync depends on; paste its output to the officers.

@@ -10,8 +10,8 @@ Load the `vintage-addon` skill before changing anything here.
 
 | Folder | Holds | Rule |
 |---|---|---|
-| `Core/` | Session reducer, migrations, actions returning ActionResult; `BridgeFormat/`: the `!VIN:1!` codec and payload schemas, the Lua twin of `libs/bridge-format`; `Hash` (SHA-256, the raid sync's fingerprint); `Share` (an import's `raid-share`, the members' view, as `libs/bridge-format`'s `raidShareFromImport` makes it); `Sync` (the raid sync's wire format and decisions: whom to ask, what to keep, what to answer; the Bridge supplies the clock, the sends, and who counts as an officer) | Pure Lua 5.1. No WoW API, no `LibStub`; runs in busted and Mechanic's sandbox |
-| `Bridge/` | `Secrets`, `BridgeStrings` (`ns.BridgeCodec` over the embedded LibSerialize and LibDeflate), `Context` (every game read), `Events`, `Executor` (the action registry), `Game` (every call that changes the group or the loot), `Forming` (the invite and arrange queue), `Recorder` (events into actions), `Items` (item data), `LootWindow` (whether a loot window is open), `Diagnostics` (`/vintage names`: which name form each API returns on Forever, for [addon-for-members](../../docs/features/active/addon-for-members/addon-for-members.plan.md) Q6) | The only layer that calls WoW APIs. Every returned field passes `Secrets.Public` |
+| `Core/` | Session reducer, migrations, actions returning ActionResult; `BridgeFormat/`: the `!VIN:1!` codec and payload schemas, the Lua twin of `libs/bridge-format`; `Hash` (SHA-256, the raid sync's fingerprint); `Share` (an import's `raid-share`, the members' view, as `libs/bridge-format`'s `raidShareFromImport` makes it); `Sync` (the raid sync's wire format and decisions: whom to ask, what to keep, what to answer; the Bridge supplies the clock, the sends, and who counts as an officer); `Tokens` (Forever's tier tokens and their slots); `Awards` (loot council awards for the export, from RCLootCouncil's history) | Pure Lua 5.1. No WoW API, no `LibStub`; runs in busted and Mechanic's sandbox |
+| `Bridge/` | `Secrets`, `BridgeStrings` (`ns.BridgeCodec` over the embedded LibSerialize and LibDeflate), `Context` (every game read), `Events`, `Executor` (the action registry), `Game` (every call that changes the group or the loot), `Forming` (the invite and arrange queue), `Recorder` (events into actions), `Items` (item data), `LootWindow` (whether a loot window is open), `RCLootCouncil` (its loot history, read for the export), `Diagnostics` (`/vintage names`: which name form each API returns on Forever, for [addon-for-members](../../docs/features/active/addon-for-members/addon-for-members.plan.md) Q6) | The only layer that calls WoW APIs. Every returned field passes `Secrets.Public` |
 | `View/` | FenUI raid window, loot popup, theme registration, minimap button | Calls `ns.Executor:Execute(name, params)`; never Core or WoW game state directly |
 | `Theme/VintageTokens.lua` | FenUI theme generated from `libs/design-tokens` | Never edit; `pnpm tokens:build` writes it |
 | `Vintage.lua`, `Config.lua`, `Settings.lua` | AceAddon lifecycle and slash commands, AceDB (`VintageDB`), AceConfig | Slash commands are Executor actions plus a printed result |
@@ -109,7 +109,10 @@ the last kill within 5 minutes is the drop's `source`), `ENCOUNTER_END` becomes
 `encounter-record` (every attempt goes in the export's `encounters`, from the pull
 `encounter-start` remembered to its end; a kill takes a snapshot labelled with the boss), and the first pull
 (`ENCOUNTER_START`) or a finished Arrange takes the one "start" snapshot. `raid-export` in a
-raid records "end" first. Nothing is recorded automatically outside a raid group, so a party
+raid records "end" first. With RCLootCouncil loaded, the export also carries its awards from the
+raid (`Bridge/RCLootCouncil.lua` reads its history, `Core/Awards.lua` picks the raid's window and
+people and marks each award verified when a recorded drop matches it;
+[loot-council](../../docs/features/active/loot-council/loot-council.plan.md) Part A). Nothing is recorded automatically outside a raid group, so a party
 the next day can't land in the imported raid's export.
 Item data goes to `VintageDB.global.items` through `Bridge/Items.lua`, which asks the client
 to load an unknown item once per session and records it on `ITEM_DATA_LOAD_RESULT`.

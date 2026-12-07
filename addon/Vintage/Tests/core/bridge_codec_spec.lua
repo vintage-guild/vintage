@@ -417,6 +417,22 @@ describe("Bridge payload schema", function()
 		)
 	end)
 
+	it("checks the export's loot council awards: optional, a known source, an id, verified or not", function()
+		local awarded = copy(F.fixtures["raid-export-awards.v1"].payload)
+		assert.is_true(check(awarded).success)
+		assert.is_nil(export.awards) -- an export from before awards were carried
+		assert.is_true(check(export).success)
+
+		awarded.awards[1].source = "dkp"
+		awarded.awards[2].ref = ""
+		awarded.awards[3].verified = nil
+		awarded.awards[3].votes = 101
+		assert.are.same(
+			{ "awards.0.source", "awards.1.ref", "awards.2.verified", "awards.2.votes" },
+			issuePaths(check(awarded))
+		)
+	end)
+
 	it("checks the export's snapshots, loot, and items", function()
 		export.attendance[1].members[1].group = 9
 		export.attendance[1].members[2].online = "yes"

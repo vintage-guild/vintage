@@ -189,6 +189,8 @@ L["Stood by (Export tab): everyone on the bench is ticked. Untick anyone who did
 	true
 L["Make export string (Export tab): copy it into the website's Check an export to record attendance, kills, and loot."] =
 	true
+L["RCLootCouncil: when it runs the loot council, the export string also carries its awards from this raid (who got each item, their answer, the votes), for the website."] =
+	true
 L["What you need"] = true
 L["Raid leader or assistant to invite and arrange groups."] = true
 L["Raid leader to set the loot method, and master looter for the loot popup and Give."] = true

@@ -73,8 +73,40 @@ async function lookupReply(
   );
 }
 
-// This is the central router; splitting its ordered dispatch can obscure which handler owns a click.
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: ordered Discord interaction routing
+async function tentativeReply(
+  ctx: MutationCtx,
+  incoming: Interaction,
+  discordGuildId: string | undefined,
+  memberByDiscordId: (discordId: string) => Promise<Member | null>,
+  raids: ReturnType<typeof raidsStore>,
+) {
+  return handleTentativeInteraction(incoming, {
+    discordGuildId,
+    guildId: GUILD_ID,
+    memberByDiscordId,
+    event: (eventId) => raids.getEvent(GUILD_ID, eventId),
+    signup: (eventId, memberId) => raids.getSignupByMember(GUILD_ID, eventId, memberId),
+    signupSet: (caller: Caller, input) =>
+      runCommandAs(ctx, caller, 'signup-set', input) as Promise<CommandResult<Signup>>,
+    afterChange: () => coordinatorScheduler(ctx).runTickNow(GUILD_ID),
+    logAnswer: async (eventId, memberId, detail) => {
+      const at = Date.now();
+      const claim = await coordinatorStore(ctx).claimAction(
+        { guildId: GUILD_ID, eventId, rule: TENTATIVE_ANSWER_RULE, target: memberId },
+        at,
+        0,
+      );
+      if (claim)
+        await coordinatorStore(ctx).completeAction(
+          GUILD_ID,
+          claim.action.id,
+          { status: 'sent', detail },
+          at,
+        );
+    },
+  });
+}
+
 export const interaction = internalMutation({
   args: { interaction: v.any() },
   handler: async (ctx, args) => {
@@ -159,31 +191,7 @@ export const interaction = internalMutation({
     if (leadOrManage) return leadOrManage;
 
     // The tentative-check DM's buttons; clicked in a DM, so they carry no guild id.
-    const tentative = await handleTentativeInteraction(incoming, {
-      discordGuildId,
-      guildId: GUILD_ID,
-      memberByDiscordId,
-      event: (eventId) => raids.getEvent(GUILD_ID, eventId),
-      signup: (eventId, memberId) => raids.getSignupByMember(GUILD_ID, eventId, memberId),
-      signupSet: (caller: Caller, input) =>
-        runCommandAs(ctx, caller, 'signup-set', input) as Promise<CommandResult<Signup>>,
-      afterChange: () => coordinatorScheduler(ctx).runTickNow(GUILD_ID),
-      logAnswer: async (eventId, memberId, detail) => {
-        const at = Date.now();
-        const claim = await coordinatorStore(ctx).claimAction(
-          { guildId: GUILD_ID, eventId, rule: TENTATIVE_ANSWER_RULE, target: memberId },
-          at,
-          0,
-        );
-        if (claim)
-          await coordinatorStore(ctx).completeAction(
-            GUILD_ID,
-            claim.action.id,
-            { status: 'sent', detail },
-            at,
-          );
-      },
-    });
+    const tentative = await tentativeReply(ctx, incoming, discordGuildId, memberByDiscordId, raids);
     if (tentative) return tentative;
 
     const signup = await handleSignupInteraction(incoming, {

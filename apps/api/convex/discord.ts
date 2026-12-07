@@ -116,22 +116,21 @@ export const interaction = internalMutation({
     const memberByDiscordId = (discordId: string) =>
       people.getMemberByDiscordId(GUILD_ID, discordId);
 
-    const help = await handleHelpInteraction(incoming, {
-      discordGuildId,
-      guildId: GUILD_ID,
-      memberByDiscordId,
-      run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
-    });
-    if (help) return help;
-
-    const agent = await handleAgentInteraction(incoming, {
-      discordGuildId,
-      guildId: GUILD_ID,
-      memberByDiscordId,
-      ask: (caller, input, delivery) => askAs(ctx, caller, input, delivery),
-      run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
-    });
-    if (agent) return agent;
+    const helpOrAgent =
+      (await handleHelpInteraction(incoming, {
+        discordGuildId,
+        guildId: GUILD_ID,
+        memberByDiscordId,
+        run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
+      })) ??
+      (await handleAgentInteraction(incoming, {
+        discordGuildId,
+        guildId: GUILD_ID,
+        memberByDiscordId,
+        ask: (caller, input, delivery) => askAs(ctx, caller, input, delivery),
+        run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
+      }));
+    if (helpOrAgent) return helpOrAgent;
 
     const application = await handleApplicationInteraction(incoming, {
       discordGuildId,

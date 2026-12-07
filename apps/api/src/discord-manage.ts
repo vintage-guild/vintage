@@ -1,11 +1,11 @@
 // A signup card's Manage button always directs leaders to the website event workspace.
 import {
   actionRow,
+  type Interaction,
+  type InteractionResponse,
   InteractionType,
   linkButton,
   reply,
-  type Interaction,
-  type InteractionResponse,
 } from '@vintage/discord-kit';
 import { type Caller, type CommandResult, tierAllows } from '@vintage/guild-kit';
 import type { RaidEvent } from '@vintage/raids/contract';

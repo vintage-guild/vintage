@@ -73,6 +73,8 @@ async function lookupReply(
   );
 }
 
+// This is the central router; splitting its ordered dispatch can obscure which handler owns a click.
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: ordered Discord interaction routing
 export const interaction = internalMutation({
   args: { interaction: v.any() },
   handler: async (ctx, args) => {

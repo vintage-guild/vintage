@@ -7,6 +7,12 @@ updates:
       dev-tooling:
         patterns: ["@biomejs/*", "@commitlint/*", "lefthook", "turbo", "vitest", "@vitest/*", "tsx"]
     commit-message: { prefix: "chore", include: scope }
+    # Vendored FAST-AF output changes only on a re-sync (vendor/VENDORED.md).
+    exclude-paths: ["vendor/**"]
+    ignore:
+      # Node is pinned to 24 (.nvmrc, engines); its types follow the runtime's major.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

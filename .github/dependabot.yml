@@ -6,6 +6,9 @@ updates:
     groups:
       dev-tooling:
         patterns: ["@biomejs/*", "@commitlint/*", "lefthook", "turbo", "vitest", "@vitest/*", "tsx"]
+      # The AFD packages pin each other's exact version, so they move together.
+      afd:
+        patterns: ["@lushly-dev/afd-*"]
     commit-message: { prefix: "chore", include: scope }
     # Vendored FAST-AF output changes only on a re-sync (vendor/VENDORED.md).
     exclude-paths: ["vendor/**"]

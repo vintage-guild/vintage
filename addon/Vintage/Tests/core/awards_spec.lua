@@ -219,11 +219,51 @@ describe("Core.Awards.FromRCLootCouncil", function()
 		assert.are.equal("Bloodfen Il", awards[2].winner)
 	end)
 
+	it("still matches Name-Realm and First Last winners across several snapshots", function()
+		local multi = {
+			attendance = {
+				{
+					at = START,
+					label = "start",
+					members = { member("Doran"), member("Bloodfen"), member("Cyra-Stonemaul"), member("Kael") },
+				},
+				{
+					at = START + 1800,
+					label = "Lucifron",
+					members = {
+						member("Doran"),
+						member("bloodfen"),
+						member("Cyra-Stonemaul"),
+						member("Kael-Stonemaul"),
+					},
+				},
+			},
+			loot = {},
+		}
+		local awards = Awards.FromRCLootCouncil({
+			session = multi,
+			history = {
+				["Doran-Stonemaul"] = { entry(16800, START + 600) },
+				["Bloodfen Il"] = { entry(17011, START + 700) },
+				Cyra = { entry(17012, START + 800) },
+				-- Kael and Kael-Stonemaul are two distinct names sharing a first/base name.
+				["Kael Il"] = { entry(17013, START + 900) },
+				["Kael-Other"] = { entry(17014, START + 1000) },
+			},
+			unknownBoss = "Unknown",
+		})
+		assert.are.equal(3, #awards)
+		assert.are.equal("Doran-Stonemaul", awards[1].winner)
+		assert.are.equal("Bloodfen Il", awards[2].winner)
+		assert.are.equal("Cyra", awards[3].winner)
+	end)
+
 	it("never matches a full name by first name alone when two raiders share it", function()
 		local inRaid = Awards.RaiderLookup({ "Bloodfen", "Bloodfen-Stonemaul" })
 		assert.is_false(inRaid("Bloodfen Il"))
 		assert.is_false(Awards.RaiderLookup({ "Bloodfen Xy" })("Bloodfen Il"))
 		assert.is_true(Awards.RaiderLookup({ "Bloodfen Il" })("bloodfen il"))
+		assert.is_true(Awards.RaiderLookup({ "Bloodfen", "bloodfen" })("Bloodfen Il"))
 	end)
 
 	it("keeps RCLootCouncil's word response ids and award reasons", function()

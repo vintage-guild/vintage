@@ -111,13 +111,23 @@ end
 ---@param names string[] everyone in the night's snapshots
 ---@return function inRaid(winner) → boolean
 function Awards.RaiderLookup(names)
-	local exact = Core.Roster.GroupLookup(names)
+	local unique, seen = {}, {}
+	for _, name in ipairs(names or {}) do
+		if type(name) == "string" then
+			local lower = string.lower(name)
+			if not seen[lower] then
+				seen[lower] = true
+				unique[#unique + 1] = name
+			end
+		end
+	end
+	local exact = Core.Roster.GroupLookup(unique)
 	-- "Bloodfen Il", "Bloodfen-Stonemaul", and "Bloodfen" all have the first name "bloodfen".
 	local function firstName(name)
 		return string.lower(string.match(name, "^([^%s%-]+)") or name)
 	end
 	local firstNames, oneWord = {}, {}
-	for _, name in ipairs(names) do
+	for _, name in ipairs(unique) do
 		local first = firstName(name)
 		firstNames[first] = (firstNames[first] or 0) + 1
 		if not string.find(name, "[%s%-]") then

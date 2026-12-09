@@ -54,6 +54,10 @@ export interface AgendaRow {
   what: string;
   source: string;
   counts: string;
+  /** "Not on Discord yet · posts Fri, Dec 11, 8:00 PM EST" while Vintage hasn't posted it; else empty. */
+  posting: string;
+  /** Its raid page, from the desk's `raid-href`; empty for none. */
+  href: string;
   warnings: string[];
   status: string;
   canChange: boolean;
@@ -150,8 +154,10 @@ const agendaRow = html<AgendaRow, AgendaDay>`
       ${when((r) => r.guildTime, html<AgendaRow>`<small>${(r) => r.guildTime}</small>`)}
     </div>
     <div class="what">
-      <strong>${(r) => r.raid.name}</strong>
+      ${when((r) => r.href, html<AgendaRow>`<strong><a href="${(r) => r.href}">${(r) => r.raid.name}</a></strong>`)}
+      ${when((r) => !r.href, html<AgendaRow>`<strong>${(r) => r.raid.name}</strong>`)}
       <span class="badge ${(r) => r.raid.status}">${(r) => r.status}</span>
+      ${when((r) => r.posting, html<AgendaRow>`<span class="badge unposted">${(r) => r.posting}</span>`)}
       <p class="meta">${(r) => r.what} · ${(r) => r.source}</p>
       ${when((r) => r.counts, html<AgendaRow>`<p class="meta">${(r) => r.counts}</p>`)}
       ${repeat(
@@ -389,6 +395,9 @@ const template = html<VintageCalendarDesk>`
       `,
     )}
 
+    ${when(
+      (x) => !x.hideSchedules,
+      html<VintageCalendarDesk>`
     <section class="schedules" aria-labelledby="sched-title">
       <header class="top">
         <h3 id="sched-title">Recurring Events</h3>
@@ -409,6 +418,8 @@ const template = html<VintageCalendarDesk>`
         html`<p class="note">Raid leaders and officers change the calendar.</p>`,
       )}
     </section>
+      `,
+    )}
   </section>
 `;
 
@@ -565,6 +576,20 @@ const styles = css`
     color: var(--color-accent-primary);
   }
 
+  .badge.unposted {
+    color: var(--color-text-accent);
+  }
+
+  .what a {
+    color: inherit;
+    text-decoration-color: var(--color-accent-secondary);
+    text-underline-offset: 0.2em;
+  }
+
+  .what a:hover {
+    color: var(--color-text-accent);
+  }
+
   .warning {
     color: var(--color-text-accent);
     font-size: var(--font-size-sm);
@@ -678,6 +703,10 @@ const DAY_MS = 86_400_000;
  * the coordinator bot, did, what is due, and who hasn't answered, with Replace the signup post
  * for leaders.
  *
+ * Read-only (no `can-edit`), it is the members' calendar: `raid-href` links each raid to its page,
+ * `hide-schedules` leaves Recurring Events off, and a raid `raid-list` says isn't posted yet
+ * shows when it will be. The month's `month-changed` bubbles out, so a page can read that month.
+ *
  * Times show in the viewer's zone, with the guild's clock alongside when they differ, and a note
  * when a raid lands an hour off from usual because the two zones change clocks on different
  * dates. Overlapping live raids are flagged, not blocked.
@@ -689,6 +718,13 @@ export class VintageCalendarDesk extends FASTElement {
   @attr({ attribute: 'time-zone' }) timeZone = '';
   /** Leaders and officers change the calendar; anyone else reads it. */
   @attr({ attribute: 'can-edit', mode: 'boolean' }) canEdit = false;
+  /**
+   * Where a raid's page is, with `{id}` for its id (`/raids/{id}`): each raid's name links there.
+   * Empty: names are plain text.
+   */
+  @attr({ attribute: 'raid-href' }) raidHref = '';
+  /** Leave the Recurring Events list off, for readers who don't get `schedule-list`. */
+  @attr({ attribute: 'hide-schedules', mode: 'boolean' }) hideSchedules = false;
   @attr({ mode: 'boolean' }) loading = false;
   /** Why the calendar couldn't be read, from the page. */
   @attr error = '';
@@ -765,6 +801,7 @@ export class VintageCalendarDesk extends FASTElement {
 
   @volatile
   get emptyLine(): string {
+    if (!this.canEdit) return 'No raids coming up on the calendar.';
     if (this.schedules.length === 0) {
       return 'Nothing on the calendar. Add a recurring event below, or a one-off raid.';
     }
@@ -813,6 +850,8 @@ export class VintageCalendarDesk extends FASTElement {
       what: `${describeWhat(raid)} · ${formatDuration(raid.durationMinutes)}`,
       source: raid.scheduleId ? (schedule?.name ?? 'Recurring') : 'One-off',
       counts: describeCounts(raid),
+      posting: live && !started ? this.postingLine(raid) : '',
+      href: this.raidHref ? this.raidHref.replace('{id}', encodeURIComponent(raid.id)) : '',
       warnings,
       status: STATUS_LABEL[raid.status],
       canChange: live && !started,
@@ -821,6 +860,14 @@ export class VintageCalendarDesk extends FASTElement {
       canComplete: live && started,
       bot: this.botLine(raid.id),
     };
+  }
+
+  /** While Vintage hasn't posted a raid on Discord: when it will. */
+  private postingLine(raid: CalendarRaid): string {
+    if (raid.posted !== false) return '';
+    return raid.postsAt != null && raid.postsAt > this.now
+      ? `Not on Discord yet · posts ${formatWhen(raid.postsAt, this.viewerZone)}`
+      : 'Not on Discord yet';
   }
 
   private botLine(eventId: string): BotLine | null {

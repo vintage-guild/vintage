@@ -39,6 +39,7 @@ export class VintageRoutes extends RouterConfiguration {
         element: page(() => import('./pages/professions')),
       },
       { path: 'surveys/{id?}', title: 'Surveys', element: page(() => import('./pages/surveys')) },
+      { path: 'calendar', title: 'Calendar', element: page(() => import('./pages/calendar')) },
       { path: 'raids/{id}', title: 'Raid', element: page(() => import('./pages/raid')) },
       { path: 'r/{code}', title: 'Raid', element: page(() => import('./pages/raid')) },
       {

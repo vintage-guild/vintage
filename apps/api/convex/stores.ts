@@ -294,6 +294,10 @@ export function lootStore(ctx: Ctx): LootStore {
     upsertMethodConfig: (record) => writable(ctx).runMutation(loot.configs.upsert, record),
     listAwards: (guildId, filter = {}) => ctx.runQuery(loot.awards.list, { guildId, ...filter }),
     insertAward: (award) => writable(ctx).runMutation(loot.awards.insert, award),
+    listImportedAwards: (guildId, filter = {}) =>
+      ctx.runQuery(loot.importedAwards.list, { guildId, ...filter }),
+    replaceImportedAwards: (guildId, eventId, awards, subRaid = null) =>
+      writable(ctx).runMutation(loot.importedAwards.replace, { guildId, eventId, subRaid, awards }),
   };
 }
 

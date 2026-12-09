@@ -430,6 +430,31 @@ export interface ExportLoot {
   source: string | null;
 }
 
+/**
+ * A loot decision the export brought in from an addon's loot council (loot-council plan, Part
+ * A): RCLootCouncil's award, with the winner matched to a signup when the site can.
+ */
+export interface ExportAward {
+  itemId: number;
+  /** From the item data the client revealed, when the export carries it. */
+  itemName: string | null;
+  /** As the source wrote it: `Name`, `Name-Realm`, or Forever's `First Last`. */
+  winner: string;
+  characterId: string | null;
+  /** Unix seconds. */
+  at: number;
+  source: 'rclc' | 'vintage';
+  ref: string;
+  /** The game also reported the item dropping in the raid (LC8 keeps unverified ones). */
+  verified: boolean;
+  response: string | null;
+  responseId: string | null;
+  awardReason: boolean;
+  votes: number | null;
+  note: string | null;
+  boss: string | null;
+}
+
 /** Something about the export that makes the match doubtful, said plainly. */
 export interface ExportWarning {
   /** OTHER_GUILD: the export names another guild. OTHER_RAID: the addon made it for another
@@ -466,6 +491,8 @@ export interface ExportCheck {
   snapshots: ExportSnapshot[];
   attendees: ExportAttendee[];
   loot: ExportLoot[];
+  /** The loot council's awards the export carries; empty for an export without them. */
+  awards: ExportAward[];
   itemsSeen: number;
   /** Seen in the raid but not signed up for it (empty when no raid matched). */
   unknownNames: string[];

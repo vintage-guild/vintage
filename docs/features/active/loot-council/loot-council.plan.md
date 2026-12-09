@@ -1,7 +1,7 @@
 # Loot council in the Vintage addon, and RCLootCouncil import
 
-> Status: active (2026-12-07): PR 1 (this plan and the Forever tier-token table) merged (#492);
-> PR 2 (the RCLC import, addon side) built · Owner:
+> Status: active (2026-12-08): PR 1 (this plan and the Forever tier-token table) merged (#492);
+> PR 2 (the RCLC import, addon side) merged (#493); PR 3 (its site side) built · Owner:
 > Bloodfen · Area: addon, loot
 > Related: [the Vintage addon](../vintage-addon/vintage-addon.plan.md),
 > [the addon for everyone](../addon-for-members/addon-for-members.plan.md) (the sync and trust
@@ -79,9 +79,10 @@ The guild needs this now, and runs outside the guild will need it later.
   `standby` and `encounters` did.
 - **The site.** `raid-export-record` passes the awards to the loot module through the
   `RaidsLoot` port. They replace that raid's imported awards, as drops are replaced, so
-  pasting an export twice doesn't double them. An imported award stamps `methodId` with its
-  source and skips the method's `validateAward`, since it records a decision already made.
-  `loot-history` shows them.
+  pasting an export twice doesn't double them. Imported awards have their own table, apart
+  from the method ledger (LC10): no method validates them and they don't count toward any
+  method's standings. `loot-history` returns them as `imported`, and the raid page lists them
+  under **Loot council**, with unverified ones marked.
 
 ## Part B: the Vintage council (behind a setting)
 
@@ -161,7 +162,8 @@ known yet. A test keeps the TS and Lua copies the same.
 | LC6 | **The council is a separate rank list,** `COUNCIL_RANKS` in `Config.lua`, starting as `{ "Officer" }`, checked against the master looter's guild roster each round (2026-12-07, Q1) | Council membership can differ from the officers who run imports, and a list re-read each round never goes stale |
 | LC7 | **Raiders answer Mainspec, Offspec, or Pass, with an optional note.** Disenchant and Bank stay the master looter's award reasons; Transmog is added only if Forever has it (2026-12-07, Q2) | Matches the loot module's intents, without asking raiders for reasons only the master looter decides |
 | LC8 | **An RCLC award with no matching game drop is kept and marked unverified** on the site (2026-12-07, Q8) | A traded item never shows as a game drop to its winner; dropping the award would lose it |
-| LC9 | **An outside run's export is recorded by an officer against an event made for it;** the details are settled in PR 3, the RCLC import's site side (2026-12-07, Q6) | `raid-export-record` stays tied to an event, and an officer vouches for a run the guild didn't schedule |
+| LC9 | **An outside run's export is recorded by an officer against an event made for it** (2026-12-07, Q6). Settled in PR 3 (2026-12-08): an officer may create an **open** event (`access: open`) with a start that has passed, then records the export against it with `eventId`, as usual (attendance, drops, kills, awards). Leaders and guild events still refuse a past start | `raid-export-record` stays tied to an event, and an officer vouches for a run the guild didn't schedule. An open event expects nobody and sends no reminders, and one whose start has passed gets no signup post and members can't sign up (a leader still can, until it's recorded, to match the guildmates who went). Once recorded it is a completed raid like any other: Random posts its raid summary (who came, what dropped), and, when the guild has post-raid surveys on (off by default), opens a feedback survey for it |
+| LC10 | **Imported awards get their own table** in the loot module, not the method ledger (2026-12-08) | They record decisions made elsewhere, some unverified or with no matched character; kept apart, they can't skew a method's standings, and counting them later stays possible |
 
 ## Open questions
 
@@ -182,7 +184,7 @@ known yet. A test keeps the TS and Lua copies the same.
 |---|---|---|
 | **1 Plan and tier tokens** | This plan; `FOREVER_TIER_TOKENS` in `libs/loot-table`, `Core/Tokens.lua` in the addon, and the parity test | **Built 2026-12-07.** The TS tests pass, and the parity test was watched failing on a changed slot. The busted spec didn't run locally (no Lua 5.1 or busted here); the same checks passed on a Lua 5.4 stand-in, and CI's addon lane is the spec's first run |
 | **2 RCLC import, addon side** | `Bridge/RCLootCouncil.lua`, the Core selection and checks, the export's `awards` on both sides of `libs/bridge-format` with fixtures | An export made with RCLC history in the fake client carries the raid's awards and drops others; a fixture from a real `RCLootCouncilLootDB` after a raid. **Built 2026-12-07:** `Core/Awards.lua` (`FromRCLootCouncil`: the raid's window from its first snapshot or pull, less 10 minutes for the server's clock, to its last snapshot, pull or drop plus 30 minutes, so an export made the next day leaves out the runs in between; winners matched to the snapshots, and a Forever "First Last" winner to a one-word snapshot name while Q6 of addon-for-members is open; one recorded drop verifies one award; capped at 1000 awards and 20,000 entries read; RCLC's history is writable by any group or guild client, so a winner, id or text field that isn't valid UTF-8, or an item or response id past 2^31−1, is dropped rather than exported), `raid-export` exports without the awards (and says so) if one still fails the schema, `Bridge/RCLootCouncil.lua` (a guarded `GetHistoryDB` call), `## OptionalDeps: RCLootCouncil`, the export's `awards` on both sides with the `raid-export-awards.v1` fixture, and an About line. **Not yet:** a fixture from a real `RCLootCouncilLootDB` (none recorded yet; the shape is from RCLC 3.26.1's source). The busted specs ran on a Lua 5.4 stand-in only; the Lua-made string came from the same stand-in, which reproduces all 12 committed Lua 5.1 strings byte for byte |
-| **3 RCLC import, site side** | `raid-export-record` records awards (source, response, votes, note, verified, optional character), `loot-history` shows them, the manifest | A JTBD case: an export with awards records them, and a second paste replaces them |
+| **3 RCLC import, site side** | `raid-export-record` records awards (source, response, votes, note, verified, optional character), `loot-history` shows them, the manifest | A JTBD case: an export with awards records them, and a second paste replaces them. **Built 2026-12-08:** the loot module's `importedAwards` table (LC10) with `listImportedAwards` and `replaceImportedAwards` (per raid and sub-raid, like drops); `raid-export-check` lists the awards with each winner matched through the attendee they were: that exact name, else the one same-name attendee with or without a realm (never another realm), else a Forever "First Last" winner's first name, else a signup of that name; winners never change attendance, and `raid-export-record` records them, unverified ones too; `loot-history` returns them as `imported`; the raid page's **Loot council** card marks unverified ones; officers may create a past open event for an outside run (LC9). JTBD J87 (awards recorded, a later export replaces them) and J88 (an outside run) |
 | **4 Council logic** | `Core/Council.lua`: the round, wire format, and trust rules in pure Lua; several clients on an in-memory bus | Every Trust row has a passing spec, including reloads. Needs addon-for-members PR 3b for the game side |
 | **5 Council in the game** | The setting, the Bridge comms, the raider window, the council view, the award through the loot popup, About tab lines | Lifecycle specs for a raider, a council member, and the master looter; tried in the game with two characters |
 | **6 Live verification** | A raid run with the setting on | The officers agree it worked; then Q7 |

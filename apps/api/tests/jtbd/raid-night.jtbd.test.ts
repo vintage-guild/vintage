@@ -617,6 +617,136 @@ describe('JTBD: raid night', () => {
     ).toHaveLength(1);
   });
 
+  /** The night's export with RCLootCouncil's awards, as the addon makes it with RCLC loaded. */
+  function exportWithAwards(over: Partial<RaidExport> = {}) {
+    const base = decodeRaidExport(luaMade.strings[RAID_NIGHT_EXPORT]!);
+    if (!base.ok) throw new Error(base.error.message);
+    const at = base.value.attendance[0]!.at + 600;
+    const award = (itemId: number, winner: string, n: number, verified: boolean) => ({
+      itemId,
+      winner,
+      at: at + n,
+      source: 'rclc' as const,
+      ref: `${at + n}-${n}`,
+      verified,
+      response: 'Mainspec/Need',
+      responseId: '1',
+      votes: 3,
+    });
+    const encoded = encodeBridge({
+      ...base.value,
+      awards: [
+        award(16800, 'Bramble', 1, true),
+        award(17011, 'Doran-Stonemaul', 2, true),
+        // Traded after the raid: the game never showed it dropping to her, so it's unverified.
+        { ...award(18203, 'Aeryn', 3, false), note: 'Traded from the bank alt' },
+      ],
+      ...over,
+    });
+    if (!encoded.ok) throw new Error(encoded.error.message);
+    return encoded.value;
+  }
+
+  interface Imported {
+    itemId: number;
+    winner: string;
+    characterId: string | null;
+    verified: boolean;
+    votes: number | null;
+    note: string | null;
+  }
+
+  it('J87 · an officer records an export carrying RCLootCouncil’s awards, and members see who got what', async () => {
+    const { wed } = await scheduleRaidNights(g);
+    for (const key of ['aeryn', 'bram'] as const) {
+      await answer(g, g[key], key, wed.id, 'accepted');
+    }
+    g.host.clock.advance(WED + 4 * HOUR - g.host.clock.now()); // the raid is over
+
+    const input = { exportString: exportWithAwards(), eventId: wed.id };
+    const preview = await g.host.preview<{ awards: unknown[] }>(g.ana, 'raid-export-record', input);
+    expect(preview.awards).toHaveLength(3);
+    expect(await g.host.run(g.ana, 'raid-export-record', input)).toMatchObject({
+      success: true,
+      reasoning: expect.stringContaining('2 drops, 3 loot council awards (1 unverified)'),
+    });
+
+    // Any member sees the awards beside the drops: the winner matched to a character when the
+    // site can, the votes and note, and which the game didn't see drop.
+    const history = await g.host.ok<{ awards: unknown[]; imported: Imported[] }>(
+      g.pip,
+      'loot-history',
+      { eventId: wed.id },
+    );
+    expect(history.awards).toEqual([]);
+    expect(
+      history.imported.map((a) => [a.itemId, a.winner, a.characterId, a.verified, a.votes]),
+    ).toEqual([
+      [18203, 'Aeryn', g.chars.aeryn, false, 3],
+      [17011, 'Doran-Stonemaul', null, true, 3],
+      [16800, 'Bramble', g.chars.bram, true, 3],
+    ]);
+    expect(history.imported[0]!.note).toBe('Traded from the bank alt');
+
+    // A later export of the night replaces them, never doubles them.
+    const later = exportWithAwards({ exportedAt: 1_800_000_000, awards: undefined });
+    await g.host.run(g.ana, 'raid-export-record', { exportString: later, eventId: wed.id });
+    expect(
+      (await g.host.ok<{ imported: Imported[] }>(g.pip, 'loot-history', { eventId: wed.id }))
+        .imported,
+    ).toEqual([]);
+  });
+
+  it('J88 · an officer records an outside run’s export against an open event made after it', async () => {
+    await scheduleRaidNights(g); // the coordinator posts to the guild's channels
+    g.host.clock.advance(WED + 4 * HOUR - g.host.clock.now());
+    // A pick-up Molten Core the guild didn't schedule, run in RCLootCouncil, over by now.
+    const fields = {
+      name: 'Pick-up MC',
+      instance: 'Molten Core',
+      size: 40,
+      access: 'open',
+      startsAt: WED,
+    };
+    expect(await g.host.run(g.rook, 'raid-create', fields)).toMatchObject({
+      success: false,
+      error: { code: 'RAID_IN_PAST' },
+    });
+    const outside = await g.host.ok<RaidEvent>(g.ana, 'raid-create', fields);
+    // Open, before it's recorded: its start has passed, so no signup card goes up.
+    await g.host.tick();
+    expect(
+      g.host.sentTo(SIGNUP_CHANNEL).filter((m) => messageText(m.message).includes('Pick-up MC')),
+    ).toEqual([]);
+
+    const pickUp = exportWithAwards({ guildId: undefined, eventId: undefined });
+    expect(await g.host.run(g.ana, 'raid-export-record', { exportString: pickUp })).toMatchObject({
+      success: false,
+      error: { code: 'RAID_NOT_MATCHED' },
+    });
+    expect(
+      await g.host.run(g.ana, 'raid-export-record', { exportString: pickUp, eventId: outside.id }),
+    ).toMatchObject({ success: true });
+    const { imported } = await g.host.ok<{ imported: Imported[] }>(g.pip, 'loot-history', {
+      eventId: outside.id,
+    });
+    // Nobody signed up for a run the guild didn't schedule, so no winner matches a character.
+    expect(imported.map((a) => [a.winner, a.characterId])).toEqual([
+      ['Aeryn', null],
+      ['Doran-Stonemaul', null],
+      ['Bramble', null],
+    ]);
+    // Like any event whose start has passed, it gets no signup post; recorded, it gets the usual
+    // raid summary.
+    await g.host.tick();
+    const posts = g.host
+      .sentTo(SIGNUP_CHANNEL)
+      .map((m) => messageText(m.message))
+      .filter((text) => text.includes('Pick-up MC'));
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatch(/^Raid summary/);
+  });
+
   it('J08 · an officer cancels one night; it stays cancelled and nobody is chased for it', async () => {
     const { thu } = await scheduleRaidNights(g);
     await g.host.ok(g.ana, 'raid-cancel', { eventId: thu.id });

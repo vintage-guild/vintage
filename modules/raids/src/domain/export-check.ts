@@ -5,6 +5,7 @@
 import type { RaidExport } from '@vintage/bridge-format';
 import type {
   ExportAttendee,
+  ExportAward,
   ExportBoss,
   ExportCheck,
   ExportLoot,
@@ -69,6 +70,51 @@ export function signupMatcher(
     if (!name.includes('-') || plain.has(base) || (realms.get(base)?.size ?? 0) > 1) return null;
     const loose = byName.get(base);
     return loose ? { signup: loose, withoutRealm: true } : null;
+  };
+}
+
+/** The realm of `Name-Realm`, lower-cased, or null for a bare name. */
+const realmKey = (name: string) => {
+  const dash = name.indexOf('-');
+  return dash < 0 ? null : key(name.slice(dash + 1));
+};
+
+/**
+ * A loot council winner's character, through the attendee they were in the raid as (the addon
+ * only exports winners it saw in a snapshot): the attendee of that exact name; else the one
+ * attendee written with the same name but with or without a realm (never two different realms);
+ * else, for a Forever `First Last` winner, the one single-word attendee with that first name, as
+ * the addon matches while addon-for-members' Q6 (which name form the game gives) is open; else a
+ * signup of that name. Winners never take part in matching attendees, so an award can't change
+ * anyone's attendance.
+ */
+function winnerMatcher(
+  match: (name: string) => Match | null,
+  attendees: ExportAttendee[],
+): (winner: string) => string | null {
+  const byName = new Map(attendees.map((a) => [key(a.name), a]));
+  const byBase = new Map<string, ExportAttendee[]>();
+  for (const a of attendees) {
+    if (a.name.includes(' ')) continue; // a "First Last" attendee only matches by its full name
+    byBase.set(baseKey(a.name), [...(byBase.get(baseKey(a.name)) ?? []), a]);
+  }
+  const onlyOne = (base: string): ExportAttendee | null => {
+    const named = byBase.get(base) ?? [];
+    return named.length === 1 ? (named[0] ?? null) : null;
+  };
+  return (winner) => {
+    const exact = byName.get(key(winner));
+    if (exact) return exact.characterId;
+    const space = winner.indexOf(' ');
+    if (space > 0) return onlyOne(baseKey(winner.slice(0, space)))?.characterId ?? null;
+    const same = onlyOne(baseKey(winner));
+    const realm = realmKey(winner);
+    // The same name on another realm is another person: neither them nor a looser signup match.
+    if (same && realm !== null && realmKey(same.name) !== null && realmKey(same.name) !== realm) {
+      return null;
+    }
+    if (same) return same.characterId;
+    return match(winner)?.signup.characterId ?? null;
   };
 }
 
@@ -183,6 +229,23 @@ export function checkExport(
   }));
 
   const seen = [...attendees.values()];
+  const winnerOf = winnerMatcher(match, seen);
+  const awards: ExportAward[] = (exported.awards ?? []).map((award) => ({
+    itemId: award.itemId,
+    itemName: itemNames.get(award.itemId) ?? null,
+    winner: award.winner,
+    characterId: winnerOf(award.winner),
+    at: award.at,
+    source: award.source,
+    ref: award.ref,
+    verified: award.verified,
+    response: award.response ?? null,
+    responseId: award.responseId ?? null,
+    awardReason: award.awardReason ?? false,
+    votes: award.votes ?? null,
+    note: award.note ?? null,
+    boss: award.boss ?? null,
+  }));
   const seenCharacters = new Set(
     seen.map((a) => a.characterId).filter((id): id is string => id !== null),
   );
@@ -209,6 +272,7 @@ export function checkExport(
     snapshots,
     attendees: seen,
     loot,
+    awards,
     itemsSeen: exported.items.length,
     // Without a raid there's no signup list to be missing from.
     unknownNames: event ? seen.filter((a) => a.characterId === null).map((a) => a.name) : [],
@@ -262,6 +326,15 @@ function bossesNote(bosses: ExportBoss[]): string {
   return `${killed} boss${killed === 1 ? '' : 'es'} killed, ${wipes} wipe${wipes === 1 ? '' : 's'}`;
 }
 
+/** "3 loot council awards (1 unverified)". */
+function awardsPart(awards: ExportAward[]): string {
+  const unverified = awards.filter((a) => !a.verified).length;
+  return (
+    `${awards.length} loot council award${awards.length === 1 ? '' : 's'}` +
+    (unverified ? ` (${unverified} unverified)` : '')
+  );
+}
+
 /** One line for a person: "Molten Core: 3 people over 3 snapshots, 2 drops; 1 not signed up". */
 export function summarize(check: ExportCheck): string {
   const where = check.event ? check.event.name : 'No raid matched';
@@ -270,6 +343,7 @@ export function summarize(check: ExportCheck): string {
     `${where}: ${people} over ${check.snapshots.length} snapshot${check.snapshots.length === 1 ? '' : 's'}`,
     `${check.loot.length} drop${check.loot.length === 1 ? '' : 's'}`,
   ];
+  if (check.awards.length) parts.push(awardsPart(check.awards));
   if (check.standby.length) parts.push(`${check.standby.length} stood by`);
   if (check.bosses.length) parts.push(bossesNote(check.bosses));
   const notes: string[] = [];

@@ -11,6 +11,7 @@
 import type * as awards from "../awards.js";
 import type * as configs from "../configs.js";
 import type * as drops from "../drops.js";
+import type * as importedAwards from "../importedAwards.js";
 
 import type {
   ApiFromModules,
@@ -23,6 +24,7 @@ const fullApi: ApiFromModules<{
   awards: typeof awards;
   configs: typeof configs;
   drops: typeof drops;
+  importedAwards: typeof importedAwards;
 }> = anyApi as any;
 
 /**

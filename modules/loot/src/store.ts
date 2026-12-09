@@ -6,6 +6,8 @@ import type {
   LootAwardInput,
   LootDrop,
   LootDropInput,
+  LootImportedAward,
+  LootImportedAwardInput,
   LootMethodConfigInput,
   LootMethodConfigRecord,
 } from './contract';
@@ -41,6 +43,19 @@ export interface LootStore {
   listAwards(guildId: string, filter?: LootAwardFilter): Promise<LootAward[]>;
   /** Records one loot award on the ledger. */
   insertAward(award: LootAwardInput): Promise<LootAward>;
+  /** Awards a raid export brought in, newest first, filtered like `listAwards`. */
+  listImportedAwards(guildId: string, filter?: LootAwardFilter): Promise<LootImportedAward[]>;
+  /**
+   * Replaces the awards a raid's export brought in (a re-recorded export), like `replaceDrops`:
+   * for a split raid (#430) only `subRaid`'s, keeping the other sub-raids'. Returns the count kept
+   * for the raid.
+   */
+  replaceImportedAwards(
+    guildId: string,
+    eventId: string,
+    awards: LootImportedAwardInput[],
+    subRaid?: number | null,
+  ): Promise<number>;
 }
 
 /** Raid metadata and attendees needed by loot commands, read through a port (never raids tables). */

@@ -17,6 +17,7 @@ import { checkExport, expectedSignups, summarize } from '../domain/export-check'
 import {
   attendanceFrom,
   attendeesOf,
+  awardsFrom,
   dropsFrom,
   exportKey,
   killsFrom,
@@ -236,16 +237,27 @@ async function othersRecorded(
   return records.every((r) => r !== null);
 }
 
+/** "3 loot council awards (1 unverified)", or '' for none. */
+function awardsNote(awards: { verified: boolean }[]): string {
+  if (!awards.length) return '';
+  const unverified = awards.filter((a) => !a.verified).length;
+  return (
+    `, ${plural(awards.length, 'loot council award')}` +
+    (unverified ? ` (${unverified} unverified)` : '')
+  );
+}
+
 /** "12 attended, 2 drops; replaces the export recorded before; completes MC nights". */
 function describeRecord(
   eventName: string,
   attendedCount: number,
   dropCount: number,
+  awards: { verified: boolean }[],
   replacesPrevious: boolean,
   completes: boolean,
 ): string {
   return (
-    `${attendedCount} attended, ${plural(dropCount, 'drop')}` +
+    `${attendedCount} attended, ${plural(dropCount, 'drop')}${awardsNote(awards)}` +
     (replacesPrevious ? '; replaces the export recorded before' : '') +
     (completes ? `; completes ${eventName}` : '')
   );
@@ -278,7 +290,9 @@ export const raidExportRecord = command({
   name: 'raid-export-record',
   description:
     'Record a raid export string from the Vintage addon: who attended (anyone in a snapshot) and ' +
-    'what dropped, under the raid’s loot method. Completes the raid if it isn’t already. For a ' +
+    'what dropped, under the raid’s loot method, and the loot council’s awards when the export ' +
+    'carries them (RCLootCouncil’s, for loot-history; an award the game saw no drop for is kept ' +
+    'as unverified). Completes the raid if it isn’t already. For a ' +
     'raid, each boss killed goes on the progress ledger (kill-record), matched by encounter id or ' +
     'name; a kill that matches no boss is listed. Shows the check first; confirm to record. A different ' +
     'export for the same raid replaces the earlier one; the same export again changes nothing. ' +
@@ -313,6 +327,7 @@ export const raidExportRecord = command({
     const recordedAt = now();
     const attendance = attendanceFrom(exported, check, signups);
     const drops = dropsFrom(check, event, signups, recordedAt);
+    const awards = awardsFrom(check, signups, recordedAt);
     // Split (#418): the event completes only once every sub-raid is recorded, this one included.
     const completes = isLive(event) && (await othersRecorded(event, subRaid, guildId, deps));
     // Only raids have a progress ledger; a dungeon's bosses aren't on it.
@@ -321,6 +336,7 @@ export const raidExportRecord = command({
       event.name,
       attendance.length,
       drops.length,
+      awards,
       previous !== null,
       completes,
     );
@@ -334,6 +350,7 @@ export const raidExportRecord = command({
           completes,
           attendance,
           drops,
+          awards,
           kills,
           check,
         },
@@ -363,6 +380,9 @@ export const raidExportRecord = command({
     );
     // Like the record and attendance, a split raid's drops are replaced per sub-raid (#430).
     await deps.raidLoot.replaceDrops(guildId, event.id, drops, subRaid);
+    // Replaced the same way, so a second paste never doubles them; an export without awards
+    // clears what an earlier one of this raid brought in.
+    await deps.raidLoot.replaceImportedAwards(guildId, event.id, awards, subRaid);
     const ledger = await recordKills(kills, event, caller, deps);
     const attendees = attendeesOf(attendance);
     if (completes) {
@@ -388,6 +408,7 @@ export const raidExportRecord = command({
         record,
         attendance,
         drops,
+        awards,
         ledger,
         warnings: check.warnings,
       },

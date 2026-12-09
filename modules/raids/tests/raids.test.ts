@@ -606,6 +606,26 @@ describe('raids commands', () => {
       expect(new Date(raid.startsAt).toISOString()).toBe('2026-11-11T01:00:00.000Z');
     });
 
+    it('lets an officer make an open event after an outside run, to record its export (LC9)', async () => {
+      const outside = {
+        name: 'Pick-up MC',
+        instance: 'Molten Core',
+        size: 40,
+        access: 'open',
+        startsAt: clock.now() - DAY,
+      };
+      const officer = as('officer-1', 'officer');
+      const event = await ok<RaidEvent>('raid-create', outside, officer);
+      expect(event).toMatchObject({ access: 'open', status: 'open', startsAt: outside.startsAt });
+      // Only an officer, and only an open event: a guild night in the past is still refused.
+      expect(await run('raid-create', outside, leader)).toMatchObject({
+        error: { code: 'RAID_IN_PAST' },
+      });
+      expect(await run('raid-create', { ...outside, access: 'guild' }, officer)).toMatchObject({
+        error: { code: 'RAID_IN_PAST' },
+      });
+    });
+
     it('updates a raid keeping signups, and cancels through the confirm flow', async () => {
       const raid = await createRaid();
       await ok(

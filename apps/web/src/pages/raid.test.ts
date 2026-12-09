@@ -60,6 +60,67 @@ const post = (page: Page) =>
 const card = (page: Page) =>
   page.shadowRoot?.querySelector('vintage-signup-card') as VintageSignupCard | null;
 
+/** `loot-history` with two imported awards, newest first as the command lists them. */
+const COUNCIL_HISTORY = {
+  success: true,
+  data: {
+    awards: [],
+    // Newest first, as loot-history lists them; the page shows them oldest first.
+    imported: [
+      {
+        id: 'ia9',
+        guildId: 'g',
+        eventId: 'r_done',
+        subRaid: null,
+        source: 'rclc',
+        ref: '9-1',
+        itemId: 18203,
+        itemName: null,
+        winner: 'Bram',
+        characterId: null,
+        memberId: null,
+        awardedAt: 9,
+        verified: false,
+        response: 'Mainspec/Need',
+        responseId: '1',
+        awardReason: false,
+        votes: 3,
+        note: 'Traded after',
+        boss: 'Chillhowl',
+        recordedAt: 4,
+      },
+      {
+        id: 'ia3',
+        guildId: 'g',
+        eventId: 'r_done',
+        subRaid: null,
+        source: 'rclc',
+        ref: '3-1',
+        itemId: 17011,
+        itemName: 'Arcanist Boots',
+        winner: 'Aeryn',
+        characterId: null,
+        memberId: null,
+        awardedAt: 3,
+        verified: true,
+        response: 'Mainspec/Need',
+        responseId: '1',
+        awardReason: false,
+        votes: 3,
+        note: null,
+        boss: 'Chillhowl',
+        recordedAt: 4,
+      },
+    ],
+  },
+};
+
+/** A mock `read` that also answers `loot-history` with the loot council's awards. */
+const withCouncilHistory =
+  (read: (name: string) => Promise<unknown>) =>
+  async (name: string): Promise<unknown> =>
+    name === 'loot-history' ? COUNCIL_HISTORY : read(name);
+
 describe('/raids/<id>', () => {
   it('shows a raider the raid as the home card does, with everyone signed up open below', async () => {
     const { page } = await open('Bloodfen', 'Barrow Deeps, first pull');
@@ -343,7 +404,7 @@ describe('/raids/<id> without fixtures', () => {
     };
     const counts = { accepted: 2, late: 0, tentative: 0, bench: 1, declined: 0 };
     restore = setCommandClient({
-      read: (async (name: string) => {
+      read: withCouncilHistory(async (name: string) => {
         if (name === 'raid-get')
           return { success: true, data: { event: completedEvent, counts, mine: null } };
         if (name === 'signup-list') return { success: true, data: [] };
@@ -450,6 +511,10 @@ describe('/raids/<id> without fixtures', () => {
     expect(reportText).toContain('Bram');
     expect(reportText).toContain('Loot · 1');
     expect(reportText).toContain('Arcanist Boots → Aeryn (Chillhowl)');
+    expect(reportText).toContain('Loot council · 2');
+    expect(reportText).toContain(
+      'Arcanist Boots → Aeryn (Mainspec/Need, 3 votes, Chillhowl) Item #18203 → Bram (Mainspec/Need, 3 votes, Chillhowl): Traded after Unverified',
+    );
   });
 
   it('shows recorded loot to a member when attendance-list is unavailable', async () => {

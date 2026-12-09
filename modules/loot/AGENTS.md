@@ -8,11 +8,11 @@ methods, candidate ranking, awards, and history (#26). Pure method logic lives i
 
 | Path | Holds |
 |---|---|
-| `src/contract.ts` | Public types (`LootDrop`, `LootAward`, `LootMethodConfigRecord`, re-exported `libs/loot-core` contract types), command names, events. The only import other modules may use |
+| `src/contract.ts` | Public types (`LootDrop`, `LootAward`, `LootImportedAward`, `LootMethodConfigRecord`, re-exported `libs/loot-core` contract types), command names, events. The only import other modules may use |
 | `src/store.ts` | `LootStore` and `LootRaidReader` ports, `LootDeps`, and `command = commandsFor<LootDeps>()` |
 | `src/commands/` | `loot-list` (member), `loot-methods-list` (member), `loot-method-configure` (officer), `loot-candidates` (leader), `loot-award` (officer, `destructive: true`), `loot-history` (member), exported as `lootCommands` |
 | `src/testing.ts` | Memory store and raid reader with the same behavior contract as the component |
-| `convex/` | The `loot` Convex component: `drops`, `methodConfigs`, and `awards` tables |
+| `convex/` | The `loot` Convex component: `drops`, `methodConfigs`, `awards`, and `importedAwards` tables |
 
 ## Rules
 
@@ -34,4 +34,10 @@ methods, candidate ranking, awards, and history (#26). Pure method logic lives i
   doubles them. For a split raid it replaces only the given sub-raid's drops (`subRaid`, #430);
   rows without one are an unsplit raid's (`subRaid: null`). `listDrops` stays raid-wide. Drops
   are listed oldest first (`at`, then insertion order).
+- **Imported awards are not the ledger** (loot-council LC10): the loot council decisions a raid
+  export brings in (RCLootCouncil's today) live in `importedAwards`, written by
+  `raid-export-record` through `RaidsLoot.replaceImportedAwards` and replaced per raid and
+  sub-raid like drops. No method validates them, `buildMethodContext` never reads them, and
+  `loot-history` returns them apart, as `imported`. `characterId` is null when the winner matched
+  no signup; `verified` is false when the game saw no such drop (LC8), and those are kept.
 - **Times are UTC epoch ms**. Nullable fields use `null`, not `undefined`.

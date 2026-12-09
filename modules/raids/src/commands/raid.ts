@@ -1,5 +1,5 @@
 import { roleTargetsSchema, type SignupStatus } from '@vintage/comp-solver';
-import { error, success, tierAllows } from '@vintage/guild-kit';
+import { error, success, type Tier, tierAllows } from '@vintage/guild-kit';
 import { z } from 'zod';
 import {
   accessOf,
@@ -8,6 +8,7 @@ import {
   onDiscord,
   RAID_ACCESS,
   RAID_STATUSES,
+  type RaidAccess,
   type RaidEvent,
   type RaidType,
   type Schedule,
@@ -47,6 +48,16 @@ const inPast = () =>
     retryable: false,
   });
 
+/**
+ * An outside run (loot-council LC9): an officer records a run the guild didn't schedule, so its
+ * event is made after it happened. Only an open event, which expects nobody and sends no
+ * reminders; since its start has passed it gets no signup post and members can't sign up (a
+ * leader still can, until it's recorded, to match the guildmates who went). Once its
+ * export is recorded it gets the usual raid summary, like any recorded raid.
+ */
+const outsideRun = (access: RaidAccess, tier: Tier) =>
+  access === 'open' && tierAllows(tier, 'officer');
+
 /** Signup counts by status, for summaries anyone in the guild may see. */
 function countByStatus(signups: Signup[]): Record<SignupStatus, number> {
   const counts = { accepted: 0, late: 0, tentative: 0, bench: 0, declined: 0 };
@@ -67,7 +78,9 @@ export const raidCreate = command({
     'and the night seats its largest split raid. roleTargets default to the kind: raid comps by ' +
     'size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes ' +
     '(up to 500 characters) say what to bring and when to be on; members see them on the ' +
-    'signup card.',
+    'signup card. An officer may give an open event (access open) a start that has passed, to ' +
+    'record an outside run’s addon export against it (raid-export-record), e.g. a pick-up raid ' +
+    'run in RCLootCouncil (loot-council LC9).',
   tier: 'leader',
   mutation: true,
   input: z
@@ -91,7 +104,7 @@ export const raidCreate = command({
       notes: notesSchema.default(null),
     })
     .superRefine(kindRulesOrRaidType),
-  handler: async ({ raidTypeId, parts: partsInput, ...input }, { guildId, deps, now }) => {
+  handler: async ({ raidTypeId, parts: partsInput, ...input }, { caller, guildId, deps, now }) => {
     const typed = await resolveTyped(deps, guildId, input.kind, {
       raidTypeId,
       parts: partsInput,
@@ -105,7 +118,7 @@ export const raidCreate = command({
       instanceForKind(input.kind, instance) ??
       targetsTooBig(size, input.roleTargets);
     if (invalid) return invalid;
-    if (input.startsAt <= now()) return inPast();
+    if (input.startsAt <= now() && !outsideRun(input.access, caller.tier)) return inPast();
     const event = await deps.raids.insertEvent({
       guildId,
       scheduleId: null,

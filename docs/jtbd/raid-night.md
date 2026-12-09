@@ -359,6 +359,35 @@ can** see how the night went without anyone typing it up.
 - Matching is by name until the Forever spike (Nov 4–6) reads the encounter ids into
   `LAUNCH_RAIDS`.
 
+### J87 · See who the loot council gave each item to
+**When** the raid ran loot council in RCLootCouncil and the officer's export carries its awards
+([loot-council](../features/active/loot-council/loot-council.plan.md) Part A), **I (member)
+want** to see who got each item, with their answer, the votes, and the note, **so I can** trust
+the loot without asking around.
+- [ ] Ana records Wednesday's export, which carries three awards: Arcanist Boots → Bramble and
+  Lava Core → Doran-Stonemaul (both seen dropping), and item 18203 → Aeryn with the note
+  "Traded from the bank alt" (never seen dropping). The preview lists the three; confirming says
+  "… 2 drops, 3 loot council awards (1 unverified) …".
+- [ ] `loot-history` for the raid (Pip, a member) returns them under `imported`, newest first:
+  Aeryn's and Bramble's matched to their characters, Doran-Stonemaul's to none, Aeryn's marked
+  unverified, each with 3 votes. The method ledger (`awards`) is empty: imported awards never
+  count toward a loot method's standings.
+- [ ] A later export of the night without awards leaves the raid with none.
+- On the website, `/raids/<id>` shows a **Loot council** card under the loot: item → winner
+  (answer, votes, boss): note, and an **Unverified** tag on awards the game didn't see drop.
+
+### J88 · Record an outside run's export
+**When** some of us ran a pick-up raid in RCLootCouncil that the guild didn't schedule, **I
+(officer) want** to record its export, **so I can** keep its loot and awards on the site (LC9).
+- [ ] After the run, Rook (Raid Leader) can't make an event with a start that has passed
+  (`RAID_IN_PAST`). Ana (Officer) creates **Pick-up MC** as an open event (`access: open`) at the
+  run's start.
+- [ ] Recording the export alone says it names no raid in this guild (`RAID_NOT_MATCHED`); with
+  Pick-up MC's `eventId` it records, and `loot-history` for the event lists the three awards,
+  none matched to a character, since nobody signed up.
+- [ ] The next tick posts no signup card for Pick-up MC (its start has passed), only the usual
+  **Raid summary** for it, as for any recorded raid.
+
 ### J31 · Run a dungeon with the same signups
 **When** a few of us want a dungeon, **I (raid leader) want** the same signup card with a
 dungeon's comp, **so I can** fill five spots without a raid's rules getting in the way.

@@ -3,7 +3,7 @@
 // decided 2026-10-30, #222); how much of the night someone was there for is kept alongside, so a
 // loot method can weigh it.
 import type { RaidExport } from '@vintage/bridge-format';
-import type { LootDropInput } from '@vintage/loot/contract';
+import type { LootDropInput, LootImportedAwardInput } from '@vintage/loot/contract';
 import { findBoss } from '@vintage/progress/contract';
 import type {
   ExportCheck,
@@ -108,6 +108,33 @@ export function dropsFrom(
     at: drop.at * 1000,
     source: drop.source,
     lootMethodId: event.lootMethodId,
+    recordedAt,
+  }));
+}
+
+/** The loot council's awards, with the winner's member when their character matched a signup. */
+export function awardsFrom(
+  check: ExportCheck,
+  signups: Signup[],
+  recordedAt: number,
+): LootImportedAwardInput[] {
+  const memberOf = new Map(signups.map((s) => [s.characterId, s.memberId]));
+  return check.awards.map((award) => ({
+    source: award.source,
+    ref: award.ref,
+    itemId: award.itemId,
+    itemName: award.itemName,
+    winner: award.winner,
+    characterId: award.characterId,
+    memberId: award.characterId ? (memberOf.get(award.characterId) ?? null) : null,
+    awardedAt: award.at * 1000,
+    verified: award.verified,
+    response: award.response,
+    responseId: award.responseId,
+    awardReason: award.awardReason,
+    votes: award.votes,
+    note: award.note,
+    boss: award.boss,
     recordedAt,
   }));
 }

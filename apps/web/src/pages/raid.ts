@@ -9,7 +9,7 @@ import {
 } from '@lushly-dev/fast-element';
 import type { CommandResult } from '@vintage/guild-kit';
 import type { Character } from '@vintage/identity/contract';
-import type { LootDrop } from '@vintage/loot/contract';
+import type { LootDrop, LootImportedAward } from '@vintage/loot/contract';
 import {
   type Absence,
   accessOf,
@@ -62,6 +62,27 @@ export const SIGNUPS_NOTE =
   'Who’s signed up opens to recruits and up. Ask an officer about raiding with us.';
 /** Said in place of the comp below `raider` tier (`comp-suggest` is raider tier). */
 export const COMP_NOTE = 'The comp and its gaps are for raiders and up.';
+
+/** The most loot council awards one raid shows: `loot-history`'s own cap. */
+const COUNCIL_AWARDS_SHOWN = 200;
+
+/** `loot-history`'s imported awards, oldest first like the drops; none when it can't be read. */
+function councilAwardsOf(
+  history: CommandResult<{ imported: LootImportedAward[] }>,
+): LootImportedAward[] {
+  const imported = history.success ? (history.data?.imported ?? []) : [];
+  return [...imported].sort((a, b) => a.awardedAt - b.awardedAt);
+}
+
+/** " (Mainspec/Need, 3 votes, Lucifron): Upgrade over my boots", or '' with none of them. */
+function councilDetail(award: LootImportedAward): string {
+  const parts = [
+    award.response,
+    award.votes === null ? null : `${award.votes} vote${award.votes === 1 ? '' : 's'}`,
+    award.boss,
+  ].filter((p): p is string => p !== null);
+  return `${parts.length ? ` (${parts.join(', ')})` : ''}${award.note ? `: ${award.note}` : ''}`;
+}
 
 /** "Bosses: 6/8, 14 wipes, 2h 41m" or "Bosses: 3 killed, 1 wipe, 45m". */
 function bossesSummary(bosses: RecordBosses): string {
@@ -230,6 +251,33 @@ const template = html<Page>`
                     `,
                   )}
                 </div>
+                ${when(
+                  (x) => x.councilAwards.length > 0,
+                  html<Page>`
+                    <div class="report-card">
+                      <span class="eyebrow">Loot council · ${(x) => x.councilAwards.length}</span>
+                      <ul class="drops">
+                        ${repeat(
+                          (x) => x.councilAwards,
+                          html<LootImportedAward>`
+                            <li>
+                              <b>${(a) => a.itemName ?? `Item #${a.itemId}`}</b>
+                              <span class="arrow">→</span> ${(a) => a.winner}${(a) => councilDetail(a)}
+                              ${when(
+                                (a) => !a.verified,
+                                html`<span
+                                  class="unverified"
+                                  title="The game didn't show this item dropping in the raid: it may have been traded, or the record is wrong"
+                                  >Unverified</span
+                                >`,
+                              )}
+                            </li>
+                          `,
+                        )}
+                      </ul>
+                    </div>
+                  `,
+                )}
               </div>
             </section>
           `,
@@ -346,6 +394,17 @@ const styles = css`
     color: var(--color-text-secondary);
   }
 
+  /* An imported loot council award the game never showed dropping (loot-council LC8). */
+  .unverified {
+    margin-inline-start: var(--space-xs);
+    padding-inline: var(--space-xs);
+    border: var(--border-width-thin) solid var(--color-border-strong);
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+    letter-spacing: var(--font-tracking-wider);
+    text-transform: uppercase;
+  }
+
   /* With the signups laid out like the Discord post, its status line replaces the card's counts. */
   vintage-signup-card.posted::part(counts) {
     display: none;
@@ -431,6 +490,8 @@ export class Page extends FASTElement {
   @observable attendance: RaidAttendance[] = [];
   /** Recorded loot drops (`loot-list`), when completed and recorded. */
   @observable drops: LootDrop[] = [];
+  /** The loot council's awards the export brought in (`loot-history`'s `imported`). */
+  @observable councilAwards: LootImportedAward[] = [];
   /** Bumped per read, so an older read that finishes last doesn't overwrite a newer one. */
   private reads = 0;
   /** Active live-query subscriptions for this raid, cleared on unmount or raid change. */
@@ -522,7 +583,7 @@ export class Page extends FASTElement {
 
   @volatile
   get hasReport(): boolean {
-    return this.record !== null || this.drops.length > 0;
+    return this.record !== null || this.drops.length > 0 || this.councilAwards.length > 0;
   }
 
   @volatile
@@ -646,6 +707,19 @@ export class Page extends FASTElement {
         () => {
           if (this.watchedReportId !== eventId) return;
           this.drops = [];
+        },
+      ),
+      watchCommand<{ imported: LootImportedAward[] }>(
+        client,
+        'loot-history',
+        { eventId, limit: COUNCIL_AWARDS_SHOWN },
+        (history) => {
+          if (this.watchedReportId !== eventId) return;
+          this.councilAwards = councilAwardsOf(history);
+        },
+        () => {
+          if (this.watchedReportId !== eventId) return;
+          this.councilAwards = [];
         },
       ),
     ];
@@ -922,20 +996,26 @@ export class Page extends FASTElement {
     this.record = null;
     this.attendance = [];
     this.drops = [];
+    this.councilAwards = [];
   }
 
   private async loadReport(eventId: string, read: number): Promise<void> {
     const client = getCommandClient();
-    const [att, loot] = await Promise.all([
+    const [att, loot, history] = await Promise.all([
       client.read<{ record: RaidRecord | null; attendance: RaidAttendance[] }>('attendance-list', {
         eventId,
       }),
       client.read<LootDrop[]>('loot-list', { eventId }),
+      client.read<{ imported: LootImportedAward[] }>('loot-history', {
+        eventId,
+        limit: COUNCIL_AWARDS_SHOWN,
+      }),
     ]);
     if (read !== this.reads) return;
     this.record = att.success ? (att.data?.record ?? null) : null;
     this.attendance = att.success ? (att.data?.attendance ?? []) : [];
     this.drops = loot.success ? (loot.data ?? []) : [];
+    this.councilAwards = councilAwardsOf(history);
   }
 
   async loadCharacters(): Promise<void> {

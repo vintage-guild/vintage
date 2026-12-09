@@ -8,7 +8,14 @@ import { fixedClock, makeCaller, TEST_GUILD_ID, testRegistry } from '@vintage/te
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { lootCommands } from '../src/commands';
-import type { LootAward, LootDropInput, RaidAttendee, RankedCandidate } from '../src/contract';
+import type {
+  LootAward,
+  LootDropInput,
+  LootImportedAward,
+  LootImportedAwardInput,
+  RaidAttendee,
+  RankedCandidate,
+} from '../src/contract';
 import type { LootDeps } from '../src/store';
 import { createMemoryLootDeps } from '../src/testing';
 
@@ -396,5 +403,103 @@ describe('loot methods, candidates, awards, and history (#26)', () => {
     });
     const cfg = await deps.loot.getMethodConfig(TEST_GUILD_ID, 'flat-test');
     expect(cfg?.state).toEqual({ total: 1 });
+  });
+});
+
+describe('imported awards (loot-council plan, Part A)', () => {
+  const registry = testRegistry<LootDeps>([...lootCommands], fixedClock(1_700_000_000_000));
+  const exec = (
+    deps: LootDeps,
+    name: string,
+    input: unknown,
+    tier: 'member' | 'leader' = 'member',
+  ) => registry.execute({ name, input, caller: makeCaller(tier) }, deps);
+
+  const imported = (
+    itemId: number,
+    awardedAt: number,
+    fields: Partial<LootImportedAwardInput> = {},
+  ): LootImportedAwardInput => ({
+    source: 'rclc',
+    ref: `${awardedAt}-${itemId}`,
+    itemId,
+    itemName: null,
+    winner: 'Bramble',
+    characterId: 'c_melee',
+    memberId: 'm_melee',
+    awardedAt,
+    verified: true,
+    response: 'Mainspec/Need',
+    responseId: '1',
+    awardReason: false,
+    votes: 2,
+    note: null,
+    boss: null,
+    recordedAt: 0,
+    ...fields,
+  });
+
+  it('shows them in loot-history beside the ledger, unverified ones too, filtered the same way', async () => {
+    const deps = createMemoryLootDeps();
+    await deps.loot.replaceImportedAwards(TEST_GUILD_ID, 'raid_1', [
+      imported(18832, 100),
+      imported(19138, 200, {
+        winner: 'Stranger',
+        characterId: null,
+        memberId: null,
+        verified: false,
+      }),
+    ]);
+    await deps.loot.replaceImportedAwards(TEST_GUILD_ID, 'raid_2', [imported(17011, 300)]);
+
+    const all = await exec(deps, 'loot-history', {});
+    expect(all).toMatchObject({
+      success: true,
+      data: { awards: [] },
+      reasoning: '3 imported awards (1 unverified)',
+    });
+    const { imported: newestFirst } = all.data as { imported: LootImportedAward[] };
+    expect(newestFirst.map((a) => a.itemId)).toEqual([17011, 19138, 18832]);
+
+    const raid = await exec(deps, 'loot-history', { eventId: 'raid_1' });
+    expect((raid.data as { imported: LootImportedAward[] }).imported).toHaveLength(2);
+    const mine = await exec(deps, 'loot-history', { characterId: 'c_melee' });
+    expect((mine.data as { imported: LootImportedAward[] }).imported.map((a) => a.itemId)).toEqual([
+      17011, 18832,
+    ]);
+  });
+
+  it('replaces a raid’s imported awards, one sub-raid at a time (#430)', async () => {
+    const deps = createMemoryLootDeps();
+    await deps.loot.replaceImportedAwards(TEST_GUILD_ID, 'raid_1', [imported(1, 100)], 1);
+    await deps.loot.replaceImportedAwards(TEST_GUILD_ID, 'raid_1', [imported(2, 200)], 2);
+    expect(
+      await deps.loot.replaceImportedAwards(TEST_GUILD_ID, 'raid_1', [imported(3, 300)], 1),
+    ).toBe(2);
+    const left = await deps.loot.listImportedAwards(TEST_GUILD_ID, { eventId: 'raid_1' });
+    expect(left.map((a) => [a.itemId, a.subRaid])).toEqual([
+      [3, 1],
+      [2, 2],
+    ]);
+  });
+
+  it('never counts toward a loot method’s standings', async () => {
+    const deps = createMemoryLootDeps();
+    seedRaid(deps);
+    const rank = async () => {
+      const res = await exec(
+        deps,
+        'loot-candidates',
+        { eventId: 'raid_1', itemId: 18832, roles: ['melee'], classes: ['warrior', 'rogue'] },
+        'leader',
+      );
+      return (res.data as { candidates: RankedCandidate[] }).candidates;
+    };
+    const before = await rank();
+    await deps.loot.replaceImportedAwards(TEST_GUILD_ID, 'raid_1', [
+      imported(18832, 100),
+      imported(19138, 200),
+    ]);
+    expect(await rank()).toEqual(before);
   });
 });

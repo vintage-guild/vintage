@@ -234,7 +234,10 @@ export const lootHistory = command({
   name: 'loot-history',
   description:
     'Read recorded loot awards for this guild, newest first, optionally filtered by raid or ' +
-    'character.',
+    'character: `awards` made on the site under a loot method, and `imported`, the decisions a ' +
+    'raid export brought in from the game (RCLootCouncil today), each with its response, votes, ' +
+    'note, and whether the game also saw the item drop (verified). Imported awards never count ' +
+    'toward a loot method’s standings.',
   tier: 'member',
   input: z.object({
     eventId: z.string().min(1).optional(),
@@ -242,19 +245,29 @@ export const lootHistory = command({
     limit: z.number().int().min(1).max(200).optional(),
   }),
   handler: async ({ eventId, characterId, limit }, { guildId, deps }) => {
-    const effectiveLimit = limit ?? 50;
-    const awards = await deps.loot.listAwards(guildId, {
+    const filter = {
       ...(eventId ? { eventId } : {}),
       ...(characterId ? { characterId } : {}),
-      limit: effectiveLimit,
-    });
+      limit: limit ?? 50,
+    };
+    const [awards, imported] = await Promise.all([
+      deps.loot.listAwards(guildId, filter),
+      deps.loot.listImportedAwards(guildId, filter),
+    ]);
+    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const unverified = imported.filter((a) => !a.verified).length;
+    const parts = [
+      ...(awards.length ? [`${plural(awards.length, 'award')} recorded`] : []),
+      ...(imported.length
+        ? [
+            `${plural(imported.length, 'imported award')}` +
+              (unverified ? ` (${unverified} unverified)` : ''),
+          ]
+        : []),
+    ];
     return success(
-      { awards },
-      {
-        reasoning: awards.length
-          ? `${awards.length} award${awards.length === 1 ? '' : 's'} recorded`
-          : 'No loot awards recorded',
-      },
+      { awards, imported },
+      { reasoning: parts.length ? parts.join(', ') : 'No loot awards recorded' },
     );
   },
 });

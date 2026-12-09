@@ -225,6 +225,21 @@ directly. Maturity: **core**.
   export with no snapshots (`EXPORT_EMPTY`). Standby counts as attended once the export carries
   it (#222). `attendance-list` (recruit) reads it back. Decisions:
   [post-raid-record](../../docs/features/active/post-raid-record/post-raid-record.plan.md).
+- **Loot council awards from the export** ([loot-council](../../docs/features/active/loot-council/loot-council.plan.md)
+  Part A): `raid-export-check` lists the export's `awards` (RCLootCouncil's) with each winner
+  matched through the attendee they were (`winnerMatcher`): the attendee of that exact name, else
+  the one same-name attendee with or without a realm (never another realm), else for a Forever
+  `First Last` winner the one single-word attendee with that first name, else a signup of that
+  name. Winners never take part in matching attendees, so an award can't change attendance.
+  `raid-export-record` hands them to loot through `RaidsLoot.replaceImportedAwards`, unverified
+  ones too (LC8), replaced per raid and sub-raid like the drops. An export without awards clears
+  what an earlier export of the raid brought in.
+- **An outside run** (loot-council LC9): `raid-create` lets an officer give an open event
+  (`access: open`) a start that has passed, so a run the guild didn't schedule can be recorded
+  against it. Everyone else, and a guild event, still gets `RAID_IN_PAST`. It gets no signup
+  post, and members can't sign up (its start has passed), though a leader still can until it's
+  recorded, which is how the guildmates who went get matched; once recorded it gets the usual
+  raid summary.
 - **Boss kills from the export** (#221): for a `raid` (not a dungeon or other kind), each boss
   killed is matched to a launch boss with progress's `findBoss` (by name until the encounter
   ids are filled in after the Forever spike) and sent through `RaidsProgress.recordKill`, which

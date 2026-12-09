@@ -3042,7 +3042,7 @@
     },
     {
       "name": "loot-history",
-      "description": "Read recorded loot awards for this guild, newest first, optionally filtered by raid or character.",
+      "description": "Read recorded loot awards for this guild, newest first, optionally filtered by raid or character: `awards` made on the site under a loot method, and `imported`, the decisions a raid export brought in from the game (RCLootCouncil today), each with its response, votes, note, and whether the game also saw the item drop (verified). Imported awards never count toward a loot method’s standings.",
       "tier": "member",
       "mutation": false,
       "destructive": false,
@@ -3817,7 +3817,7 @@
     },
     {
       "name": "raid-create",
-      "description": "Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. parts (instead of raidTypeId) runs several raids back to back on one signup, e.g. [{raidTypeId: onyxias-lair}, {raidTypeId: barrow-deeps, groups: 2}] for \"Onyxia's Lair, then Barrow Deeps ×2\": groups 2 or 4 splits that raid into sub-raids, and the night seats its largest split raid. roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring and when to be on; members see them on the signup card.",
+      "description": "Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. parts (instead of raidTypeId) runs several raids back to back on one signup, e.g. [{raidTypeId: onyxias-lair}, {raidTypeId: barrow-deeps, groups: 2}] for \"Onyxia's Lair, then Barrow Deeps ×2\": groups 2 or 4 splits that raid into sub-raids, and the night seats its largest split raid. roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring and when to be on; members see them on the signup card. An officer may give an open event (access open) a start that has passed, to record an outside run’s addon export against it (raid-export-record), e.g. a pick-up raid run in RCLootCouncil (loot-council LC9).",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4073,7 +4073,7 @@
     },
     {
       "name": "raid-export-record",
-      "description": "Record a raid export string from the Vintage addon: who attended (anyone in a snapshot) and what dropped, under the raid’s loot method. Completes the raid if it isn’t already. For a raid, each boss killed goes on the progress ledger (kill-record), matched by encounter id or name; a kill that matches no boss is listed. Shows the check first; confirm to record. A different export for the same raid replaces the earlier one; the same export again changes nothing. Pass eventId when the export names no raid. Pass subRaid (#418) once the raid is split; each sub-raid keeps its own record, so recording one never replaces another’s, and the event completes only once every sub-raid is recorded.",
+      "description": "Record a raid export string from the Vintage addon: who attended (anyone in a snapshot) and what dropped, under the raid’s loot method, and the loot council’s awards when the export carries them (RCLootCouncil’s, for loot-history; an award the game saw no drop for is kept as unverified). Completes the raid if it isn’t already. For a raid, each boss killed goes on the progress ledger (kill-record), matched by encounter id or name; a kill that matches no boss is listed. Shows the check first; confirm to record. A different export for the same raid replaces the earlier one; the same export again changes nothing. Pass eventId when the export names no raid. Pass subRaid (#418) once the raid is split; each sub-raid keeps its own record, so recording one never replaces another’s, and the event completes only once every sub-raid is recorded.",
       "tier": "officer",
       "mutation": true,
       "destructive": true,

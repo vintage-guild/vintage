@@ -482,6 +482,58 @@ parity('lootStore', createMemoryLootStore, lootStore, (setup) => {
       expect(await s.listAwards(GUILD_B, { eventId: 'ev1' })).toEqual([]);
     });
   });
+
+  it('replaces imported awards per raid and sub-raid, scoped by guildId (loot-council Part A)', async () => {
+    const { run } = await setup();
+    const imported = (itemId: number, awardedAt: number, characterId: string | null = 'c1') => ({
+      source: 'rclc' as const,
+      ref: `${awardedAt}-1`,
+      itemId,
+      itemName: null,
+      winner: 'Bramble',
+      characterId,
+      memberId: characterId ? 'm1' : null,
+      awardedAt,
+      verified: characterId !== null,
+      response: 'Mainspec/Need',
+      responseId: '1',
+      awardReason: false,
+      votes: 2,
+      note: null,
+      boss: null,
+      recordedAt: 4000,
+    });
+
+    await run(async (s) => {
+      expect(
+        await s.replaceImportedAwards(GUILD_A, 'ev1', [imported(1, 10), imported(2, 20, null)]),
+      ).toBe(2);
+      expect(await s.listImportedAwards(GUILD_B, { eventId: 'ev1' })).toEqual([]);
+      // Replacing in GUILD_B never clears GUILD_A's.
+      await s.replaceImportedAwards(GUILD_B, 'ev1', []);
+      const listed = await s.listImportedAwards(GUILD_A, { eventId: 'ev1' });
+      expect(listed.map((a) => [a.itemId, a.subRaid, a.characterId])).toEqual([
+        [2, null, null],
+        [1, null, 'c1'],
+      ]);
+      expect(
+        (await s.listImportedAwards(GUILD_A, { characterId: 'c1' })).map((a) => a.itemId),
+      ).toEqual([1]);
+
+      // A second paste replaces, never doubles; a split raid's sub-raids are replaced on their own.
+      await s.replaceImportedAwards(GUILD_A, 'ev1', [imported(3, 30)]);
+      expect((await s.listImportedAwards(GUILD_A)).map((a) => a.itemId)).toEqual([3]);
+      await s.replaceImportedAwards(GUILD_A, 'ev2', [imported(4, 40)], 1);
+      await s.replaceImportedAwards(GUILD_A, 'ev2', [imported(5, 50)], 2);
+      expect(await s.replaceImportedAwards(GUILD_A, 'ev2', [imported(6, 60)], 1)).toBe(2);
+      expect(
+        (await s.listImportedAwards(GUILD_A, { eventId: 'ev2' })).map((a) => [a.itemId, a.subRaid]),
+      ).toEqual([
+        [6, 1],
+        [5, 2],
+      ]);
+    });
+  });
 });
 
 parity('progressStore', createMemoryProgressStore, progressStore, (setup) => {

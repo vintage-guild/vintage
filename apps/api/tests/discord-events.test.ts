@@ -449,6 +449,7 @@ const exportCheck = (over: Partial<ExportCheck> = {}): ExportCheck => ({
     },
   ],
   loot: [],
+  awards: [],
   itemsSeen: 0,
   unknownNames: [],
   absent: [],

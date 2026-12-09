@@ -1,5 +1,5 @@
 import type { LootMethodRegistry } from '@vintage/loot-core';
-import type { LootAward, LootDrop, LootMethodConfigRecord } from './contract';
+import type { LootAward, LootDrop, LootImportedAward, LootMethodConfigRecord } from './contract';
 import type { LootDeps, LootRaidContext, LootRaidReader, LootStore } from './store';
 
 /** In-memory LootStore for tests. Same behavior contract as the Convex component. */
@@ -7,10 +7,12 @@ export function createMemoryLootStore(): LootStore & {
   drops: Map<string, LootDrop>;
   methodConfigs: Map<string, LootMethodConfigRecord>;
   awards: Map<string, LootAward>;
+  importedAwards: Map<string, LootImportedAward>;
 } {
   const drops = new Map<string, LootDrop>();
   const methodConfigs = new Map<string, LootMethodConfigRecord>();
   const awards = new Map<string, LootAward>();
+  const importedAwards = new Map<string, LootImportedAward>();
   let seq = 0;
 
   const forRaid = (guildId: string, eventId: string) =>
@@ -24,6 +26,7 @@ export function createMemoryLootStore(): LootStore & {
     drops,
     methodConfigs,
     awards,
+    importedAwards,
     async listDrops(guildId, eventId) {
       return forRaid(guildId, eventId);
     },
@@ -69,6 +72,31 @@ export function createMemoryLootStore(): LootStore & {
       const award: LootAward = { ...input, id: `award_${++seq}` };
       awards.set(award.id, award);
       return award;
+    },
+    async listImportedAwards(guildId, filter = {}) {
+      return [...importedAwards.values()]
+        .filter(
+          (a) =>
+            a.guildId === guildId &&
+            (!filter.eventId || a.eventId === filter.eventId) &&
+            (!filter.characterId || a.characterId === filter.characterId),
+        )
+        .sort((a, b) => b.awardedAt - a.awardedAt || b.id.localeCompare(a.id))
+        .slice(0, filter.limit ?? 50);
+    },
+    async replaceImportedAwards(guildId, eventId, inputs, subRaid = null) {
+      for (const a of [...importedAwards.values()]) {
+        if (a.guildId === guildId && a.eventId === eventId && a.subRaid === subRaid) {
+          importedAwards.delete(a.id);
+        }
+      }
+      for (const input of inputs) {
+        const award = { ...input, id: `imported_${++seq}`, guildId, eventId, subRaid };
+        importedAwards.set(award.id, award);
+      }
+      return [...importedAwards.values()].filter(
+        (a) => a.guildId === guildId && a.eventId === eventId,
+      ).length;
     },
   };
 }

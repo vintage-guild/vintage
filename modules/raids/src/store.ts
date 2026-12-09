@@ -1,6 +1,6 @@
 import { type Caller, type CommandResult, commandsFor } from '@vintage/guild-kit';
 import type { Character, Member } from '@vintage/identity/contract';
-import type { LootDropInput } from '@vintage/loot/contract';
+import type { LootDropInput, LootImportedAwardInput } from '@vintage/loot/contract';
 import type { KillRecorded, RaidId } from '@vintage/progress/contract';
 import type {
   Absence,
@@ -129,6 +129,16 @@ export interface RaidsLoot {
     guildId: string,
     eventId: string,
     drops: LootDropInput[],
+    subRaid: number | null,
+  ): Promise<unknown>;
+  /**
+   * Replaces the loot council awards an export brought in (loot-council plan, Part A), per
+   * sub-raid like the drops.
+   */
+  replaceImportedAwards(
+    guildId: string,
+    eventId: string,
+    awards: LootImportedAwardInput[],
     subRaid: number | null,
   ): Promise<unknown>;
 }

@@ -124,4 +124,47 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         Name
       >;
     };
+    importedAwards: {
+      list: FunctionReference<
+        "query",
+        "internal",
+        {
+          characterId?: string;
+          eventId?: string;
+          guildId: string;
+          limit?: number;
+        },
+        any,
+        Name
+      >;
+      replace: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          awards: Array<{
+            awardReason: boolean;
+            awardedAt: number;
+            boss: string | null;
+            characterId: string | null;
+            itemId: number;
+            itemName: string | null;
+            memberId: string | null;
+            note: string | null;
+            recordedAt: number;
+            ref: string;
+            response: string | null;
+            responseId: string | null;
+            source: "rclc" | "vintage";
+            verified: boolean;
+            votes: number | null;
+            winner: string;
+          }>;
+          eventId: string;
+          guildId: string;
+          subRaid?: number | null;
+        },
+        any,
+        Name
+      >;
+    };
   };

@@ -709,6 +709,171 @@ describe('raid-export-record', () => {
     });
   });
 
+  describe('loot council awards (loot-council plan, Part A)', () => {
+    const award = (fields: Partial<NonNullable<RaidExport['awards']>[number]>) => ({
+      itemId: 16_800,
+      winner: 'Bramble',
+      at: 1_793_063_060,
+      source: 'rclc' as const,
+      ref: '1793063060-1',
+      verified: true,
+      ...fields,
+    });
+    const withAwards = (overrides: Partial<RaidExport> = {}) =>
+      nightExport({
+        awards: [
+          award({ response: 'Mainspec/Need', responseId: '1', votes: 3, boss: 'Lucifron' }),
+          // Forever's "First Last": matched to the one attendee with that first name.
+          award({ itemId: 17_011, winner: 'Cade Ashford', ref: '1793063160-2', verified: false }),
+          award({
+            itemId: 18_203,
+            winner: 'Stranger',
+            ref: '1793063260-3',
+            verified: false,
+            response: 'Disenchant',
+            responseId: 'DISENCHANT',
+            awardReason: true,
+            note: 'Nobody needed it',
+          }),
+        ],
+        attendance: [
+          ...nightExport().attendance,
+          { at: 1_793_067_000, label: 'end', members: members('Aeryn', 'Bramble', 'Cade') },
+        ],
+        ...overrides,
+      });
+
+    it('lists them in the check with each winner matched, and says how many are unverified', async () => {
+      const check = await ok<ExportCheck>(
+        'raid-export-check',
+        { exportString: encode(withAwards()), eventId: raid.id },
+        officer,
+      );
+      expect(check.awards.map((a) => [a.winner, a.characterId, a.verified])).toEqual([
+        ['Bramble', 'bram', true],
+        ['Cade Ashford', 'cade', false],
+        ['Stranger', null, false],
+      ]);
+      expect(check.awards[0]).toMatchObject({ itemName: 'Arcanist Boots', votes: 3 });
+      const result = await registry.execute(
+        {
+          name: 'raid-export-check',
+          input: { exportString: encode(withAwards()), eventId: raid.id },
+          caller: officer,
+        },
+        deps,
+      );
+      expect(result.reasoning).toContain('3 loot council awards (2 unverified)');
+    });
+
+    it('matches a winner through who they were in the raid, and never changes attendance', async () => {
+      /** The check for one snapshot of `names`, with an award to each of `winners`. */
+      const checkOf = (names: string[], winners: string[]) =>
+        ok<ExportCheck>(
+          'raid-export-check',
+          {
+            exportString: encode(
+              nightExport({
+                attendance: [{ at: 1_793_059_300, label: 'start', members: members(...names) }],
+                loot: [],
+                awards: winners.map((winner, i) => award({ winner, ref: `1793063060-${i}` })),
+              }),
+            ),
+            eventId: raid.id,
+          },
+          officer,
+        );
+      const winners = async (names: string[], awarded: string[]) =>
+        (await checkOf(names, awarded)).awards.map((a) => a.characterId);
+
+      // A bare winner keeps the realm-written attendee matched to her signup, and matches her.
+      const bare = await checkOf(['Aeryn-Stonemaul', 'Bramble'], ['Aeryn']);
+      expect(bare.attendees.map((a) => [a.name, a.characterId])).toEqual([
+        ['Aeryn-Stonemaul', 'aeryn'],
+        ['Bramble', 'bram'],
+      ]);
+      expect(bare.awards[0]?.characterId).toBe('aeryn');
+      // RCLootCouncil writing the realm for someone the game showed without it.
+      expect(await winners(['Aeryn', 'Bramble'], ['Bramble-Stonemaul'])).toEqual(['bram']);
+      // The same name on another realm is someone else.
+      expect(await winners(['Aeryn-Stonemaul'], ['Aeryn-Doomhowl'])).toEqual([null]);
+      // A "First Last" winner when two attendees share the first name: nobody.
+      expect(await winners(['Cade', 'Cade-Doomhowl'], ['Cade Ashford'])).toEqual([null]);
+    });
+
+    it('records them for loot, unverified ones too, and a second paste replaces them', async () => {
+      const { preview, result } = await record({
+        exportString: encode(withAwards()),
+        eventId: raid.id,
+      });
+      expect(preview.data).toMatchObject({ preview: { awards: [{ winner: 'Bramble' }, {}, {}] } });
+      expect(result).toMatchObject({
+        success: true,
+        reasoning: expect.stringContaining('2 drops, 3 loot council awards (2 unverified)'),
+      });
+      const stored = deps.raidLoot.awards.get(`${G}/${raid.id}`) ?? [];
+      expect(stored).toHaveLength(3);
+      expect(stored[0]).toEqual({
+        source: 'rclc',
+        ref: '1793063060-1',
+        itemId: 16_800,
+        itemName: 'Arcanist Boots',
+        winner: 'Bramble',
+        characterId: 'bram',
+        memberId: 'bram',
+        awardedAt: 1_793_063_060_000,
+        verified: true,
+        response: 'Mainspec/Need',
+        responseId: '1',
+        awardReason: false,
+        votes: 3,
+        note: null,
+        boss: 'Lucifron',
+        recordedAt: clock.now(),
+      });
+      expect(stored[2]).toMatchObject({
+        winner: 'Stranger',
+        characterId: null,
+        memberId: null,
+        awardReason: true,
+        responseId: 'DISENCHANT',
+      });
+
+      // A later export of the same night, without RCLootCouncil, leaves the raid with none.
+      await record({
+        exportString: encode(withAwards({ exportedAt: 1_793_071_000, awards: undefined })),
+        eventId: raid.id,
+      });
+      expect(deps.raidLoot.awards.get(`${G}/${raid.id}`)).toEqual([]);
+    });
+
+    it('records an outside run’s export against the open event an officer made for it (LC9)', async () => {
+      // A pick-up run in RCLootCouncil: the export names no guild or raid, and nobody signed up.
+      const outside = await ok<RaidEvent>(
+        'raid-create',
+        {
+          name: 'Pick-up MC',
+          instance: 'Molten Core',
+          size: 40,
+          access: 'open',
+          startsAt: RAID_START,
+        },
+        officer,
+      );
+      const { result } = await record({ exportString: encode(withAwards()), eventId: outside.id });
+      expect(result).toMatchObject({
+        success: true,
+        data: { event: { id: outside.id, status: 'completed' } },
+      });
+      const stored = deps.raidLoot.awards.get(`${G}/${outside.id}`) ?? [];
+      expect(stored.map((a) => [a.winner, a.characterId])).toEqual([
+        ['Bramble', null],
+        ['Cade Ashford', null],
+        ['Stranger', null],
+      ]);
+    });
+  });
+
   it('refuses an export it cannot place on a raid that happened', async () => {
     const run = async (input: unknown) => (await record(input)).result;
     expect(await run({ exportString: encode(nightExport()) })).toMatchObject({

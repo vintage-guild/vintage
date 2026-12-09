@@ -1,6 +1,6 @@
 import { type Caller, error, success } from '@vintage/guild-kit';
 import type { Character, Member } from '@vintage/identity/contract';
-import type { LootDropInput } from '@vintage/loot/contract';
+import type { LootDropInput, LootImportedAwardInput } from '@vintage/loot/contract';
 import { RAIDS_OPEN_AT } from '@vintage/progress/contract';
 import {
   type Absence,
@@ -333,12 +333,22 @@ export function createMemoryRaidsProgress(): RaidsProgress & {
  * Keeps the drops raids hands to loot so tests can read them back, keyed `guild/event` for an
  * unsplit raid and `guild/event/subRaid` for one sub-raid of a split raid (#430).
  */
-export function createMemoryRaidsLoot(): RaidsLoot & { drops: Map<string, LootDropInput[]> } {
+export function createMemoryRaidsLoot(): RaidsLoot & {
+  drops: Map<string, LootDropInput[]>;
+  awards: Map<string, LootImportedAwardInput[]>;
+} {
   const drops = new Map<string, LootDropInput[]>();
+  const awards = new Map<string, LootImportedAwardInput[]>();
+  const keyOf = (guildId: string, eventId: string, subRaid: number | null) =>
+    `${guildId}/${eventId}${subRaid === null ? '' : `/${subRaid}`}`;
   return {
     drops,
+    awards,
     async replaceDrops(guildId, eventId, list, subRaid) {
-      drops.set(`${guildId}/${eventId}${subRaid === null ? '' : `/${subRaid}`}`, list);
+      drops.set(keyOf(guildId, eventId, subRaid), list);
+    },
+    async replaceImportedAwards(guildId, eventId, list, subRaid) {
+      awards.set(keyOf(guildId, eventId, subRaid), list);
     },
   };
 }

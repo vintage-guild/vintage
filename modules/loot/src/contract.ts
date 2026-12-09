@@ -71,6 +71,58 @@ export interface LootAward extends LootAwardRecord {
 /** An award to persist; the store assigns its id. */
 export type LootAwardInput = Omit<LootAward, 'id'>;
 
+/** Where an imported award was decided: RCLootCouncil, or (later) the Vintage addon's council. */
+export const IMPORTED_AWARD_SOURCES = ['rclc', 'vintage'] as const;
+export type ImportedAwardSource = (typeof IMPORTED_AWARD_SOURCES)[number];
+
+/**
+ * A loot decision made in the game and brought in by a raid export (loot-council plan, Part A):
+ * who an addon's loot council gave an item to. Kept apart from the method ledger (`LootAward`):
+ * it records a decision already made, so no loot method validates it, and it doesn't count
+ * toward any method's standings (decided 2026-12-08). Recorded by raid-export-record, which
+ * replaces a raid's imported awards as it replaces its drops.
+ */
+export interface LootImportedAward {
+  id: string;
+  guildId: string;
+  eventId: string;
+  /** The sub-raid whose export recorded it (#430); null for an unsplit raid. */
+  subRaid: number | null;
+  source: ImportedAwardSource;
+  /** The source's own id for the award, unique per winner. */
+  ref: string;
+  itemId: number;
+  /** From the item data the client revealed, when the export carries it. */
+  itemName: string | null;
+  /** As the source wrote it: `Name`, `Name-Realm`, or Forever's `First Last`. */
+  winner: string;
+  /** The raid signup the winner matched; null for someone the site couldn't match. */
+  characterId: string | null;
+  memberId: string | null;
+  /** UTC epoch ms. */
+  awardedAt: number;
+  /**
+   * The game also reported the item dropping in the raid. An unverified award is kept (LC8): a
+   * traded item never shows as a drop to its winner, but any client can write the source's data.
+   */
+  verified: boolean;
+  /** The winner's answer as the source showed it ("Mainspec/Need"), and its id. */
+  response: string | null;
+  responseId: string | null;
+  /** Given for a master-looter reason (Disenchant, Bank), not a raider's answer. */
+  awardReason: boolean;
+  votes: number | null;
+  note: string | null;
+  boss: string | null;
+  recordedAt: number;
+}
+
+/** An imported award to record for a raid; the store adds the id, guild, raid, and sub-raid. */
+export type LootImportedAwardInput = Omit<
+  LootImportedAward,
+  'id' | 'guildId' | 'eventId' | 'subRaid'
+>;
+
 /** Per-guild configuration and opaque method state for one loot method. */
 export interface LootMethodConfigRecord {
   id: string;

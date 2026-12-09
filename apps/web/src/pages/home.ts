@@ -285,6 +285,7 @@ const template = html<Page>`
                     html<Page>`<p class="muted">${(x) => (!x.raidsLoaded ? 'Loading…' : x.raidsFailed ? 'The calendar is for members.' : 'No other raids posted yet.')}</p>`,
                   )}
                 </div>
+                <p class="more"><a href="/calendar">The full calendar</a>, with the raids not posted yet</p>
                 <p class="how" ?data-pending="${(x) => !x.schedulesLoaded}">
                   ${(x) => x.nightsText} ${(x) => x.timingsText} Times are shown in
                   ${(x) => x.timeZoneLabel}.
@@ -517,6 +518,11 @@ const styles = css`
 
   .small {
     font-size: var(--font-size-xs);
+  }
+
+  .more {
+    margin: 0;
+    font-size: var(--font-size-sm);
   }
 
   .how {

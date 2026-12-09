@@ -214,6 +214,38 @@ describe('vintage-calendar-desk agenda', () => {
     expect(shadowText(el)).toContain('Raid leaders and officers change the calendar');
   });
 
+  it('links each raid to its page with raid-href, and leaves names plain without it', async () => {
+    const el = await desk({ canEdit: false });
+    expect($(el, '#raid-r1 a')).toBeNull();
+    el.raidHref = '/raids/{id}';
+    await settle();
+    expect($(el, '#raid-r1 strong a')?.getAttribute('href')).toBe('/raids/r1');
+  });
+
+  it('marks a raid Vintage hasn’t posted yet with when it posts', async () => {
+    const postsAt = Date.UTC(2026, 9, 29, 0); // Wed 28 Oct, 20:00 New York (EDT)
+    const el = await desk({
+      canEdit: false,
+      raids: [
+        raid({ id: 'r1', posted: false, postsAt }),
+        raid({ id: 'r2', startsAt: Date.UTC(2026, 10, 6, 1), posted: true, postsAt: NOW - 1 }),
+      ],
+    });
+    const marker = text($(el, '#raid-r1 .badge.unposted'));
+    expect(marker).toContain('Not on Discord yet');
+    expect(marker).toContain('Wed, Oct 28');
+    expect($(el, '#raid-r2 .badge.unposted')).toBeNull();
+  });
+
+  it('leaves Recurring Events off with hide-schedules', async () => {
+    const el = await desk({ canEdit: false });
+    expect($(el, '.schedules')).toBeTruthy();
+    el.hideSchedules = true;
+    await settle();
+    expect($(el, '.schedules')).toBeNull();
+    expect(shadowText(el)).not.toContain('Raid leaders and officers change the calendar');
+  });
+
   it('opens on the month, and switches to the agenda and back', async () => {
     const el = await mount<VintageCalendarDesk>(
       '<vintage-calendar-desk can-edit></vintage-calendar-desk>',

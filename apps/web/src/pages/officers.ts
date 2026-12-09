@@ -45,6 +45,7 @@ import {
   type Unsubscribe,
   watchCommand,
 } from '@vintage/ui-kit';
+import { calendarRaid, type RaidListRow } from '../calendar';
 import { formatDateTime, formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
 import { markCurrentLink } from '../nav';
 import {
@@ -109,45 +110,13 @@ export function tabFromUrl(search: string, pathname = '/officers'): TabId {
 type PollRow = Omit<PollsDeskPoll, 'results'> & { results: PollsDeskResults | null };
 
 /** One row of `raid-list`. */
-interface RaidRow {
-  event: RaidEvent;
-  counts?: Record<'accepted' | 'late' | 'tentative' | 'bench' | 'declined', number>;
-  /** Whether Vintage has posted its signup on Discord, and when it will (null: a one-off). */
-  posted?: boolean;
-  postsAt?: number | null;
-}
+type RaidRow = RaidListRow;
 
 /** How far back and ahead the Calendar tab reads: last month, and every raid recurring events make. */
 const CALENDAR_BEHIND_MS = 31 * 86_400_000;
 const CALENDAR_AHEAD_MS = (SCHEDULE_AHEAD_DAYS + 1) * 86_400_000;
 
-/** A `raid-list` row as the calendar desk reads it. */
-export function calendarRaid({ event, counts }: RaidRow): CalendarRaid {
-  return {
-    id: event.id,
-    scheduleId: event.scheduleId,
-    name: event.name,
-    instance: event.instance,
-    kind: event.kind,
-    access: accessOf(event),
-    size: event.size,
-    raidTypeId: event.raidTypeId ?? null,
-    parts: event.parts ?? null,
-    roleTargets: event.roleTargets,
-    startsAt: event.startsAt,
-    durationMinutes: event.durationMinutes,
-    status: event.status,
-    notes: event.notes ?? null,
-    counts: counts
-      ? {
-          accepted: counts.accepted,
-          late: counts.late,
-          tentative: counts.tentative,
-          bench: counts.bench,
-        }
-      : null,
-  };
-}
+export { calendarRaid };
 
 /** A `schedule-list` row as the calendar desk reads it. */
 export function calendarSchedule(s: Schedule): CalendarSchedule {

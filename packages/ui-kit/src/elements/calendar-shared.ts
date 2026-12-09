@@ -42,6 +42,10 @@ export interface CalendarRaid {
   /** What to bring and when to be on; null for none. */
   notes: string | null;
   counts: { accepted: number; late: number; tentative: number; bench: number } | null;
+  /** `raid-list`'s `posted`: Vintage has posted its signup on Discord. Missing reads as posted. */
+  posted?: boolean;
+  /** `raid-list`'s `postsAt`: when its signup goes up on Discord; null for a one-off (at once). */
+  postsAt?: number | null;
 }
 
 /** One recurring raid night. */

@@ -64,6 +64,12 @@ tier.
 - **Recruiting collapses** to one line at the bottom: "We need two healers for the twenties.
   Know anyone?" with the Discord link. The needs table stays reachable on `/about`. (Replaced
   2026-11-27: recruiting is its own page, `/recruitment`, for everyone; see Decisions.)
+- **The calendar** (`/calendar`, #451; in the header, and linked under the home page's Coming
+  up): the Calendar tab's month and agenda, read-only, over `raid-list` for the month in view.
+  Each raid links to its raid page, where people answer, and one Vintage hasn't posted on
+  Discord yet says when it will (`posted`, `postsAt`). Friends see open raids only, as
+  `raid-list` allows; visitors get the sign-in card. No leader actions, no `schedule-list` or
+  `coordinator-status`.
 - **Progress and news** stay as they are. The roster wall was dropped from the home page (below):
   the guild's full roster lives at `/roster`, open to everyone.
 
@@ -183,6 +189,7 @@ New jobs for [docs/jtbd](../../../jtbd/README.md), each as a scenario test and a
 | 2026-12-03 | The home page drops its About block for visitors too (TJ: no text on two pages). Who we are is on `/about` only, so the signed-out home is the hero and Progress. `VISITOR_SECTIONS` is gone, and the Guild tab no longer edits `aboutLead`, which `guild-profile-set` still stores. This replaces the 2026-10-27 About section. |
 | 2026-12-05 | The home page lists the raids Vintage has posted on Discord, the same ones the bot lists (TJ): a recurring event's raid from its lead days out, a one-off at once. `raid-list` says which (`posted`, `postsAt`). The signup card counts each answer (Going, Late, Tentative, Standby, Absent) for everyone, in place of Tanks, Healers and DPS, which members can't read. The hero's countdown shows hours under a day, then minutes in the last hour. On Tonight, a raid not posted yet says when Vintage posts it, in place of Waiting on, and raiders can still answer early on the website. |
 | 2026-12-04 | The guiding principles are on the Recruitment page only, in the recruiting pitch (TJ). The starter About page drops its Guiding principles section, which changes the 2026-11-27 decision that put them on both. The Recruitment page's title is "Recruitment", like every page's is its name. The officers' headline is the lead under it, and the "Recruiting · updated" eyebrow is gone. |
+| 2026-12-09 | Raiders and members get the calendar at `/calendar` (#451, TJ), in the header after Home: the officers' desk with `can-edit` off, reading `raid-list` for the month in view (every status, so the month shows what ran and what was called off) and nothing else. The desk links names to raid pages (`raid-href`) and marks raids not on Discord yet with when they post, on the officers' tab too. No new command or manifest change. |
 
 ## Open questions
 
@@ -285,6 +292,7 @@ is `public`, so visitors see the live progression ledger on the home page.)
 - [x] Polls tab: open and closed polls with results, open, close and cancel with confirm, the sweep (#63)
 - [x] Calendar tab (`vintage-calendar-desk`, `vintage-raid-month`, the schedule and raid forms); J24
 - [x] Bot tab, the coordinator (`vintage-coordinator-desk`); its per-raid progress on the Calendar tab (2026-11-25)
+- [x] `/calendar` for friends and up: the desk read-only (`raid-href`, `hide-schedules`), with the not-posted marker (#451)
 - [x] Progress tab (`vintage-progress-desk`)
 - [x] `site` module: `recruiting-get` / `recruiting-set`, Recruiting tab (`vintage-recruiting-desk`), band reads it
 - [x] Trial start date on identity (`rankSince`, set by `member-sync`)

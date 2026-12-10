@@ -35,7 +35,7 @@ import {
 import { createForeverApi, type ForeverApi, parseRegion } from '@vintage/forever-api';
 import { v } from 'convex/values';
 import { brand } from '../src/brand';
-import { GAME_FLAVOR, GUILD_REALM } from '../src/game-flavor';
+import { gameFlavor, guildRealm } from '../src/game-flavor';
 import { internal } from './_generated/api';
 import {
   type ActionCtx,
@@ -91,11 +91,11 @@ function armoryClient(): ForeverApi | string {
   }
   const region = parseRegion(process.env.BLIZZARD_REGION ?? 'us');
   if (!region) return `BLIZZARD_REGION must be us, eu, kr, or tw`;
-  const key = `${GAME_FLAVOR}:${region}:${clientId}`;
+  const key = `${gameFlavor()}:${region}:${clientId}`;
   if (client?.key !== key) {
     client = {
       key,
-      api: createForeverApi({ region, flavor: GAME_FLAVOR, clientId, clientSecret }),
+      api: createForeverApi({ region, flavor: gameFlavor(), clientId, clientSecret }),
     };
   }
   return client.api;
@@ -239,7 +239,7 @@ export const catalogSync = internalAction({
     const recipeIds: number[] = [];
     for (const { id, name } of catalogProfessions(index)) {
       try {
-        const categories = await fetchCatalog(api, id, name, GAME_FLAVOR);
+        const categories = await fetchCatalog(api, id, name, gameFlavor());
         if (categories.length === 0) continue;
         const result = await ctx.runMutation(internal.armory.catalogRecord, {
           profession: name,
@@ -275,11 +275,11 @@ export const rosterSync = internalAction({
     }
     const slug = process.env.BLIZZARD_GUILD_SLUG ?? 'vintage';
     // Retail guilds live on a realm; Forever's have none.
-    if (GAME_FLAVOR === 'retail' && !GUILD_REALM) {
+    if (gameFlavor() === 'retail' && !guildRealm()) {
       console.error('armory roster sync: a retail guild needs BLIZZARD_GUILD_REALM');
       return;
     }
-    const roster = await api.guildRoster(slug, GUILD_REALM);
+    const roster = await api.guildRoster(slug, guildRealm());
     if (!roster) {
       console.error(`armory roster sync: guild "${slug}" not found`);
       return;
@@ -309,7 +309,7 @@ export const rosterSync = internalAction({
     for (const m of batch) {
       enriched.push({
         slug: m.slug,
-        result: await fetchRosterEntry(api, api.region, m, GAME_FLAVOR),
+        result: await fetchRosterEntry(api, api.region, m, gameFlavor()),
       });
     }
 

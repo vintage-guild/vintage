@@ -48,7 +48,7 @@ import {
   makeFunctionReference,
 } from 'convex/server';
 import { battleNetAuthEnv, buildAuthorizeUrl } from '../src/battlenet-oauth';
-import { GAME_FLAVOR, GUILD_REALM } from '../src/game-flavor';
+import { gameFlavor, guildRealm } from '../src/game-flavor';
 import { createLootRaidReader } from '../src/loot-raids';
 import { createTickSource } from '../src/tick-source';
 import { components } from './_generated/api';
@@ -1028,7 +1028,7 @@ export function insightsDeps(ctx: Ctx): InsightsDeps {
         ownersByName(
           players,
           await identityStore(ctx).listCharacters(guildId),
-          GAME_FLAVOR === 'retail' ? { guildRealm: GUILD_REALM } : null,
+          gameFlavor() === 'retail' ? { guildRealm: guildRealm() } : null,
         ),
     },
     insightsEffects: {

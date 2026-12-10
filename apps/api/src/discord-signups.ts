@@ -71,7 +71,7 @@ import {
   readNewCharacter,
 } from './discord-characters';
 import { failureText, playing, ROLE_WORDS, specName, titleCase } from './discord-common';
-import { GAME_FLAVOR } from './game-flavor';
+import { gameFlavor } from './game-flavor';
 
 const STATUSES: readonly SignupStatus[] = ['accepted', 'late', 'tentative', 'bench', 'declined'];
 /** Answers that open the reason form (Late asks 5/15/30 min buttons instead). */
@@ -314,7 +314,7 @@ function characterOptions(characters: Character[], needed: CompRole[], current?:
 }
 
 function specOptions(signup: Signup, needed: CompRole[]): SelectOption[] {
-  return Object.entries(classSpecs(signup.class, GAME_FLAVOR)).map(([spec, role]) => ({
+  return Object.entries(classSpecs(signup.class, gameFlavor())).map(([spec, role]) => ({
     label: specName(spec),
     value: spec,
     description: `${titleCase(ROLE_WORDS[role])}${neededHint(role, needed)}`,
@@ -330,7 +330,7 @@ function roleOptions(signup: Signup, character: Character | undefined, needed: C
   const guess =
     character && character.spec === signup.spec
       ? character.role
-      : roleFor(signup.class, signup.spec, GAME_FLAVOR);
+      : roleFor(signup.class, signup.spec, gameFlavor());
   const options: SelectOption[] = [
     {
       label: `Guess from the spec${guess ? ` (${titleCase(ROLE_WORDS[guess])})` : ''}`,
@@ -487,7 +487,7 @@ function standbyTail(s: Signup, benchReason: string | null = null): string | nul
 }
 
 function alsoRoleOptions(signup: Signup): SelectOption[] {
-  const otherRoles = classRoles(signup.class, GAME_FLAVOR).filter((r) => r !== signup.role);
+  const otherRoles = classRoles(signup.class, gameFlavor()).filter((r) => r !== signup.role);
   const current = signup.alsoRoles ?? [];
   return otherRoles.map((role) => ({
     label: titleCase(ROLE_WORDS[role]),

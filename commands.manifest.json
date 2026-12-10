@@ -2247,7 +2247,7 @@
     },
     {
       "name": "coordinator-config-set",
-      "description": "Set where the coordinator posts (signup and officer channels), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck), and whether the signup channel keeps an \"Upcoming raids\" post (every raid whose signup card is up and that has not started, cancelled ones left out) with a My signups button (weekPost). attendance: signup (members answer each raid; the default) or opt-out (the expected ranks are in for every guild raid unless an absence or their own answer says they are out; no reminders, reminder DMs, or Not answered list).",
+      "description": "Set where the coordinator posts (signup and officer channels), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck), and whether the signup channel keeps an \"Upcoming raids\" post (every raid whose signup card is up and that has not started, cancelled ones left out) with a My signups button (weekPost). attendance: signup (members answer each raid; the default) or opt-out (the expected ranks are in for every guild raid unless an absence or their own answer says they are out; no reminders, reminder DMs, or Not answered list). The weekly plan post (planPost, off by default): on planPostDay (default wed) at planPostTime (HH:MM, default 18:00) in planPostTimeZone (null: the guild default zone), post the officers' plan for the week (coordinator-plan-set) and who's out of each guild raid that week to planPostChannelId (null: the signup channel), kept up to date until the next week's.",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -2362,6 +2362,42 @@
               "signup",
               "opt-out"
             ]
+          },
+          "planPost": {
+            "type": "boolean"
+          },
+          "planPostDay": {
+            "type": "string",
+            "enum": [
+              "sun",
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat"
+            ]
+          },
+          "planPostTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "planPostTimeZone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "planPostChannelId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{17,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       }
@@ -2402,6 +2438,77 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {}
+      }
+    },
+    {
+      "name": "coordinator-plan-preview",
+      "description": "Preview a week's plan post without sending it: when it goes out and where, whether it's up, the officers' plan text, who's out of each guild raid left in the week, and the message (links to the raid posts are added when the tick sends it). Raids show once the coordinator sees them (their schedule's lead days before). week: this (the default: the week today is in, counted from the plan post day), next, or any date in the week (YYYY-MM-DD).",
+      "tier": "leader",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "week": {
+            "default": "this",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "this",
+                  "next"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "coordinator-plan-set",
+      "description": "Save the officers' plan for a week, shown in that week's plan post above who's out of each guild raid. text: up to 2000 characters, posted as written (it never pings); null clears it. week: this (the default: the week today is in, counted from the plan post day), next, or any date in the week (YYYY-MM-DD). A plan post already up is edited within seconds.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "week": {
+            "default": "this",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "this",
+                  "next"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "text"
+        ]
       }
     },
     {

@@ -1,8 +1,9 @@
 # Opt-out attendance: everyone's in unless they're out
 
-**Status:** active (2026-12-09). Built and tested (unit, scenario, JTBD J89–J90); not deployed,
-and no guild runs it yet. **Owner modules:** coordinator (the setting, the tick, the card,
-the digest), raids (implicit signups), apps/api (Discord replies), web (the signup card).
+**Status:** active (2026-12-09). Built and tested (unit, scenario, JTBD J89–J91, D5 included);
+not deployed, and no guild runs it yet. **Owner modules:** coordinator (the setting, the tick,
+the card, the digest, the plan post), raids (implicit signups), apps/api (Discord replies), web
+(the signup card).
 **Context:** the second-guild plan's workstream D (Mistakes Were Made, a retail Mythic guild
 running a copy of this code). Vintage stays on `signup` and its behavior doesn't change.
 
@@ -36,7 +37,7 @@ and an opt-out guild still sends no reminders for them.
 | D4 | Officers set the night's group and bench with the Tonight board and `roster-*`, as today. An implicit signup a leader seats or benches stays implicit, so a later absence still takes it out (a seated dropout reaches the leads as usual). `roster-remove` refuses an implicit signup (`SIGNUP_IMPLICIT`), since the next tick would only re-add it: a leader sets the member out (`signup-set` declined) or adds an absence instead. The same goes
 for a member's own answer in an opt-out guild: `roster-remove` deletes it, and the next tick
 counts them back in, so set them out instead (follow-up: refuse or tombstone it). `signup-implicit-sync` is system only, since it trusts the member list it's given. The bench is credited as full attendance from the export (`stoodBy`, decision 2026-10-30) | unchanged raids roster and export record |
-| D5 | Weekly plan post | **Follow-up**, below |
+| D5 | Weekly plan post: officers save the week's plan (`coordinator-plan-set`, officer; `week` is `this`, `next`, or a date in it), and from the post day and time (`planPost`, `planPostDay`, `planPostTime`, `planPostTimeZone`, `planPostChannelId` in `coordinator-config-set`; off by default) the tick posts **Plan for the week of …** once: the plan, then each guild raid left in the week with who's out (the raid post's Out names). It's edited in place until the next week's post. `coordinator-plan-preview` (leader) shows it without sending. Works in either mode; in a signup guild the counts read "going" | coordinator `plan-post.ts` (domain and commands), `runPlanPost` in `tick.ts`, the `weeklyPlans` table |
 
 Copy in opt-out: the Discord reply says **In** / **Out** and offers **Out more days**; the site's
 signup card says "You're in unless you say you're out", labels In and Out, drops Standby (the
@@ -52,13 +53,18 @@ officers' call), and its due line reads "out? say so by …".
 | 4 | Only guild raids take implicit signups | A whole raiding roster "in" for a 5-player dungeon makes no sense; open raids expect nobody | Agent, 2026-12-09 |
 | 5 | Only raids the bot has posted (`onDiscord`, from `leadDays` before) are synced | The tick source reads only those. Raids further out on the calendar show nobody in until then | Agent, 2026-12-09 |
 | 6 | Members with several characters and no main aren't counted in; the digest names them | Guessing a character for someone would put the wrong class on the roster | Agent, 2026-12-09 |
+| 7 | D5's plan text is its own table (`weeklyPlans`, one row per week, named by the post day), not a config field | Officers write ahead (`week: "next"`) and a week's post keeps its own text; config stays settings only | Agent, 2026-12-09 |
+| 8 | A plan post lists only guild raids that haven't started, and drops each as it starts | "Who's out" is about raids still ahead; the tick reads only upcoming raids, so a started one can't be kept without new reads | Agent, 2026-12-09 |
+| 9 | `this` week starts at midnight of the post day, while the live post switches at the post time | Officers writing on the post day before it goes out mean that day's post; until it goes out, last week's post stays current | Agent, 2026-12-09 |
+| 10 | The plan post never pings | Officers' text is posted as written; a ping for the plan can come later as its own setting | Agent, 2026-12-09 |
 
 ## Follow-ups
 
-- **D5, the weekly plan post** (not built): one post on a set weekday (MWM posts Wednesdays) with
-  the officers' plan text and who's out for the coming raids. Needs a plan-text field and a day
-  in the coordinator config, a rule like `week-post` keyed per week, and a render. The existing
-  `weekPost` ("Upcoming raids", My signups) is the closest; its copy still says "signups" and
-  should say "My raids" in an opt-out guild.
+- The week post (`weekPost`, "Upcoming raids", My signups) still says "signups"; it should say
+  "My raids" in an opt-out guild.
+- D5 on the site: the quarters' Bot tab has no plan editor or plan post settings yet (the
+  commands do both; #516).
+- D5 lists a raid once the coordinator sees it (`leadDays` before, 7 by default, which covers a
+  whole week at the post time). A schedule with a shorter lead adds its raids to the post later.
 - The site's Tonight board still says "Waiting on 0" in an opt-out guild; it could hide the
   card. The quarters' Bot tab has no control for `attendance` yet (the command sets it).

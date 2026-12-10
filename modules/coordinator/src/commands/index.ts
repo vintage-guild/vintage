@@ -13,6 +13,7 @@ export {
 
 import { error, success, tierAllows } from '@vintage/guild-kit';
 import { GUILD_RANKS } from '@vintage/identity/contract';
+import { WEEKDAYS } from '@vintage/raids/contract';
 import { z } from 'zod';
 import { ATTENDANCE_MODES, isOptOut, TEST_RULE_PREFIX } from '../contract';
 import { renderSignupPost } from '../domain/card';
@@ -20,6 +21,7 @@ import { runsWhole } from '../domain/kind-words';
 import { nonResponders, planTick } from '../domain/plan';
 import { buildImportString, hashMessage } from '../domain/render';
 import { command } from '../store';
+import { coordinatorPlanPreview, coordinatorPlanSet } from './plan-post';
 import { raidNightPoll } from './raid-night';
 
 export { type AppEmojiIds, appEmojiId, parseAppEmoji, useAppEmoji } from '../domain/app-emoji';
@@ -35,6 +37,14 @@ export {
   snapshotForEvent,
 } from '../domain/changes';
 export { leadsChannelFor, signupChannelFor } from '../domain/plan';
+export {
+  livePlanWeek,
+  type PlanClock,
+  type PlanWeek,
+  planClock,
+  renderPlanPost,
+  resolvePlanWeek,
+} from '../domain/plan-post';
 export { renderStepFailure } from '../domain/render';
 export {
   cardLink,
@@ -66,6 +76,19 @@ export { runTick, sendReminderNow, sendTestDms, type TickReport } from '../tick'
 
 /** A Discord snowflake id (channel, user, role). */
 const snowflake = z.string().regex(/^\d{17,20}$/, 'a Discord id: 17–20 digits');
+
+/** An IANA time zone, e.g. America/Los_Angeles. */
+const timeZone = z.string().refine(
+  (tz) => {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  { message: 'an IANA time zone, e.g. America/Los_Angeles' },
+);
 
 export const coordinatorStatus = command({
   name: 'coordinator-status',
@@ -175,7 +198,12 @@ export const coordinatorConfigSet = command({
     'post (every raid whose signup card is up and that has not started, cancelled ones left ' +
     'out) with a My signups button (weekPost). attendance: signup (members answer each raid; ' +
     'the default) or opt-out (the expected ranks are in for every guild raid unless an absence ' +
-    'or their own answer says they are out; no reminders, reminder DMs, or Not answered list).',
+    'or their own answer says they are out; no reminders, reminder DMs, or Not answered list). ' +
+    'The weekly plan post (planPost, off by default): on planPostDay (default wed) at ' +
+    'planPostTime (HH:MM, default 18:00) in planPostTimeZone (null: the guild default zone), ' +
+    "post the officers' plan for the week (coordinator-plan-set) and who's out of each guild " +
+    'raid that week to planPostChannelId (null: the signup channel), kept up to date until the ' +
+    "next week's.",
   tier: 'officer',
   mutation: true,
   input: z.object({
@@ -192,6 +220,14 @@ export const coordinatorConfigSet = command({
     tentativeCheck: z.boolean().optional(),
     weekPost: z.boolean().optional(),
     attendance: z.enum(ATTENDANCE_MODES).optional(),
+    planPost: z.boolean().optional(),
+    planPostDay: z.enum(WEEKDAYS).optional(),
+    planPostTime: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'a 24h time, HH:MM')
+      .optional(),
+    planPostTimeZone: timeZone.nullable().optional(),
+    planPostChannelId: snowflake.nullable().optional(),
   }),
   handler: async (input, { guildId, deps, now }) => {
     const patch = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
@@ -437,6 +473,8 @@ export const coordinatorCommands = [
   coordinatorRun,
   coordinatorConfigSet,
   coordinatorAttendanceGet,
+  coordinatorPlanSet,
+  coordinatorPlanPreview,
   coordinatorLog,
   coordinatorRepost,
   coordinatorTestDm,

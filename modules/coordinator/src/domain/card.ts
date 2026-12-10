@@ -398,7 +398,7 @@ function buildMissingValue(tick: TickEvent, members: TickMember[]): string {
 }
 
 /** Plain names for everyone absent: declined signups and scheduled absences, sorted, no reasons. */
-function absentNames(
+export function absentNames(
   signups: readonly Signup[],
   away: readonly Pick<TickAway, 'displayName'>[] = [],
 ): string[] {

@@ -1,4 +1,4 @@
-// JTBD: opt-out attendance (second-guild plan, workstream D). One test per job in
+// JTBD: opt-out attendance and the weekly plan post (second-guild plan, workstream D). One test per job in
 // docs/jtbd/opt-out.md; the ids match. A guild where everyone of the raiding ranks is expected at
 // every raid and only says when they're out, driven only through commands, ticks, and clicks.
 import { decodeRaidExport, encodeBridge } from '@vintage/bridge-format';
@@ -172,5 +172,61 @@ describe('JTBD: opt-out attendance', () => {
       memberId: g.dara.memberId,
       stoodBy: true,
     });
+  });
+
+  it('J91 · officers post the week’s plan with who’s out, once, and it stays current', async () => {
+    const wed = await optOutNights(g);
+    await g.host.configureCoordinator({
+      attendance: 'opt-out',
+      planPost: true,
+      planPostDay: 'mon',
+      planPostTime: '18:00',
+      planPostTimeZone: 'America/New_York',
+    });
+    // Raiders don't write the plan; officers do, ahead of Monday's post.
+    expect(
+      await g.host.run(g.aeryn, 'coordinator-plan-set', { text: 'Wipe night', week: 'next' }),
+    ).toMatchObject({ error: { code: 'COMMAND_NOT_FOUND' } });
+    await g.host.ok(g.ana, 'coordinator-plan-set', {
+      text: 'Wednesday: Molten Core full clear. Flasks on.',
+      week: 'next',
+    });
+    await g.host.ok(g.cade, 'absence-add', { from: '2026-10-28', reason: 'work trip' });
+    await g.host.tick();
+
+    // The raid leader previews it; nothing is posted before Monday 18:00.
+    const preview = await g.host.ok<{
+      week: string;
+      plan: { text: string } | null;
+      raids: { eventId: string; out: string[] }[];
+    }>(g.rook, 'coordinator-plan-preview', { week: 'next' });
+    expect(preview).toMatchObject({
+      week: '2026-10-26',
+      plan: { text: 'Wednesday: Molten Core full clear. Flasks on.' },
+      raids: [{ eventId: wed.id, out: ['Cade'] }],
+    });
+    const planPosts = () =>
+      g.host
+        .sentTo(SIGNUP_CHANNEL)
+        .filter((m) => messageText(m.message).includes('Plan for the week of Oct 26'));
+    expect(planPosts()).toEqual([]);
+
+    // Monday 26 Oct, 18:00 New York: one post, however many ticks run.
+    g.host.clock.advance(Date.UTC(2026, 9, 26, 22) - g.host.clock.now());
+    await g.host.tick();
+    await g.host.tick();
+    expect(planPosts()).toHaveLength(1);
+    const posted = messageText(planPosts()[0]!.message);
+    expect(posted).toContain('Wednesday: Molten Core full clear. Flasks on.');
+    expect(posted).toContain('**Out** Cade');
+
+    // Bram says he's out: the same post is edited to name him too.
+    await g.host.discordUi.click(g.bram.discordId!, `signup:${wed.id}:declined`);
+    await g.host.tick();
+    const edited = g.host
+      .editsTo(SIGNUP_CHANNEL)
+      .filter((m) => m.messageId === planPosts()[0]!.messageId);
+    expect(messageText(edited.at(-1)!.message)).toContain('**Out** Bramble, Cade');
+    expect(planPosts()).toHaveLength(1);
   });
 });

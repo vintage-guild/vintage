@@ -12,6 +12,7 @@ import type * as actions from "../actions.js";
 import type * as announcedState from "../announcedState.js";
 import type * as config from "../config.js";
 import type * as raidNights from "../raidNights.js";
+import type * as weeklyPlans from "../weeklyPlans.js";
 
 import type {
   ApiFromModules,
@@ -25,6 +26,7 @@ const fullApi: ApiFromModules<{
   announcedState: typeof announcedState;
   config: typeof config;
   raidNights: typeof raidNights;
+  weeklyPlans: typeof weeklyPlans;
 }> = anyApi as any;
 
 /**

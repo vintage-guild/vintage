@@ -14,6 +14,7 @@ import {
 import { createDiscordRest } from '@vintage/discord-kit';
 import { STARTER_RECRUITING } from '@vintage/site/contract';
 import { v } from 'convex/values';
+import { brand } from '../src/brand';
 import { GAME_FLAVOR } from '../src/game-flavor';
 import { describeError } from '../src/ops-alerts';
 import { components, internal } from './_generated/api';
@@ -326,6 +327,8 @@ function discordPorts(token: string, discordGuildId: string | undefined): Coordi
 function tickPorts(ctx: ActionCtx, token: string): TickPorts {
   return {
     gameFlavor: GAME_FLAVOR,
+    // The weekly plan post's clock when its config names no zone.
+    timeZone: brand().defaultTimeZone,
     store: {
       getConfig: (guildId) => ctx.runQuery(internal.coordinator.config, { guildId }),
       setConfig: () => Promise.reject(new Error('a tick never changes config')),
@@ -366,6 +369,8 @@ function tickPorts(ctx: ActionCtx, token: string): TickPorts {
         if (rows.length === 0) return;
         await ctx.runMutation(internal.coordinator.upsertAnnouncedState, { rows });
       },
+      listWeeklyPlans: () => Promise.reject(new Error('a tick reads plans through state')),
+      setWeeklyPlan: () => Promise.reject(new Error('a tick never changes a plan')),
     },
     polls: {
       get: (guildId, pollId) => ctx.runQuery(internal.coordinator.poll, { guildId, pollId }),

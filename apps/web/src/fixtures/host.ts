@@ -22,7 +22,11 @@ import {
   type TickPorts,
   type TickSource,
 } from '@vintage/coordinator/commands';
-import { WEEK_POST_EVENT_ID } from '@vintage/coordinator/contract';
+import {
+  PLAN_POST_EVENT_ID,
+  planLookback,
+  WEEK_POST_EVENT_ID,
+} from '@vintage/coordinator/contract';
 import {
   createFakeDiscord,
   createMemoryCoordinatorStore,
@@ -156,8 +160,9 @@ export function createFixtureHost(
         events: ticks,
         members,
         actions: await coordinator.listActions(g, {
-          eventIds: [...events.map((e) => e.id), WEEK_POST_EVENT_ID],
+          eventIds: [...events.map((e) => e.id), WEEK_POST_EVENT_ID, PLAN_POST_EVENT_ID],
         }),
+        plans: await coordinator.listWeeklyPlans(g, { from: planLookback(now) }),
       };
     },
   };

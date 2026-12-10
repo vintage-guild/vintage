@@ -148,6 +148,11 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             openSignupChannelId?: string | null;
             opsChannelId: string | null;
             paused: boolean;
+            planPost?: boolean;
+            planPostChannelId?: string | null;
+            planPostDay?: "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat";
+            planPostTime?: string;
+            planPostTimeZone?: string | null;
             postRaidFeedbackSurvey?: boolean;
             reminderRoleIds?: Array<string>;
             serverEvents?: boolean;
@@ -210,6 +215,28 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             raidEventId?: string | null;
           };
           raidNightId: string;
+        },
+        any,
+        Name
+      >;
+    };
+    weeklyPlans: {
+      list: FunctionReference<
+        "query",
+        "internal",
+        { from?: string; guildId: string },
+        any,
+        Name
+      >;
+      set: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          guildId: string;
+          text: string | null;
+          updatedAt: number;
+          updatedBy: string | null;
+          week: string;
         },
         any,
         Name

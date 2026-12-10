@@ -11,6 +11,16 @@ export const guildRank = v.union(
   v.literal('friend'),
 );
 
+export const weekday = v.union(
+  v.literal('sun'),
+  v.literal('mon'),
+  v.literal('tue'),
+  v.literal('wed'),
+  v.literal('thu'),
+  v.literal('fri'),
+  v.literal('sat'),
+);
+
 export const actionStatus = v.union(
   v.literal('pending'),
   v.literal('sent'),
@@ -44,6 +54,16 @@ export const configFields = {
   weekPost: v.optional(v.boolean()),
   /** Optional so rows saved before opt-out attendance still load; read as 'signup'. */
   attendance: v.optional(v.union(v.literal('signup'), v.literal('opt-out'))),
+  /** Optional so rows saved before the weekly plan post (D5) still load; read as false. */
+  planPost: v.optional(v.boolean()),
+  /** Optional: read as 'wed'. */
+  planPostDay: v.optional(weekday),
+  /** Optional: read as '18:00'. */
+  planPostTime: v.optional(v.string()),
+  /** Optional: read as null (the guild's default zone). */
+  planPostTimeZone: v.optional(v.union(v.string(), v.null())),
+  /** Optional: read as null (the signup channel). */
+  planPostChannelId: v.optional(v.union(v.string(), v.null())),
   paused: v.boolean(),
   updatedAt: v.number(),
 };
@@ -102,6 +122,14 @@ export default defineSchema({
     .index('by_guild_event', ['guildId', 'eventId'])
     .index('by_key', ['guildId', 'eventId', 'rule', 'target'])
     .index('by_guild_claimed', ['guildId', 'claimedAt']),
+  /** The officers' weekly plan text (D5), one row per week, named by the week's post day. */
+  weeklyPlans: defineTable({
+    guildId: v.string(),
+    week: v.string(),
+    text: v.string(),
+    updatedBy: v.union(v.string(), v.null()),
+    updatedAt: v.number(),
+  }).index('by_guild_week', ['guildId', 'week']),
   /** Raid-night polls (#64): the raid to create when its poll picks a time. */
   raidNights: defineTable(raidNightFields).index('by_guild_outcome', ['guildId', 'outcome']),
   /**

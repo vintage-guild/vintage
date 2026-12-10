@@ -129,6 +129,14 @@ A coordinator setting `attendance: 'signup' | 'opt-out'`, saved with `coordinato
 | D4 | Officers set the night's 20 and the bench (the existing Standby and bench). Attendance credits the bench as today |
 | D5 | Weekly plan post: the officers' plan text plus who's out, posted on a set day (MWM posts on Wednesdays) |
 
+**D5 status (2026-12-09):** 🚧 built and tested, not merged or deployed. `coordinator-plan-set`
+(officer) saves a week's plan, `coordinator-plan-preview` (leader) shows the post without
+sending it, and `coordinator-config-set` gains `planPost` (off by default, so Vintage sees no
+change), `planPostDay`, `planPostTime`, `planPostTimeZone`, and `planPostChannelId`. The tick
+posts once per week at that time and edits the post as the plan or absences change. MWM sets
+`planPost: true, planPostDay: "wed"`. The site has no editor for it yet (#516; see the
+[opt-out-attendance](../../active/opt-out-attendance/opt-out-attendance.plan.md) follow-ups).
+
 ### C. MWM deployment (MWM repo and consoles)
 
 | # | Step | Who |

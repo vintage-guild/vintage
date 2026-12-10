@@ -682,6 +682,16 @@ export function coordinatorStore(ctx: Ctx): CoordinatorStore {
       writable(ctx).runMutation(coordinator.raidNights.insert, raidNight),
     updateRaidNight: (guildId, raidNightId, patch) =>
       writable(ctx).runMutation(coordinator.raidNights.update, { guildId, raidNightId, patch }),
+    listWeeklyPlans: (guildId, filter = {}) =>
+      ctx.runQuery(coordinator.weeklyPlans.list, { guildId, ...filter }),
+    setWeeklyPlan: (guildId, week, text, updatedBy, now) =>
+      writable(ctx).runMutation(coordinator.weeklyPlans.set, {
+        guildId,
+        week,
+        text,
+        updatedBy,
+        updatedAt: now,
+      }),
     listAnnouncedState: (guildId, eventIds) =>
       ctx.runQuery(coordinator.announcedState.listByEvents, { guildId, eventIds }),
     upsertAnnouncedState: async (rows) => {

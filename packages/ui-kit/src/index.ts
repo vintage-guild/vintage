@@ -80,6 +80,7 @@ export { type CharacterInput, VintageCharacterForm } from './elements/character-
 export { type ListedCharacter, VintageCharacterList } from './elements/character-list';
 export { VintageClassBadge } from './elements/class-badge';
 export {
+  type AttendanceMode,
   type CoordinatorDeskConfig,
   type CoordinatorDeskEntry,
   type CoordinatorDeskRaid,
@@ -179,6 +180,13 @@ export {
   type TonightWaiting,
   VintageTonight,
 } from './elements/tonight';
+export {
+  PLAN_TEXT_MAX,
+  type PlanWeekChoice,
+  VintageWeeklyPlan,
+  type WeeklyPlanPreview,
+  type WeeklyPlanRaid,
+} from './elements/weekly-plan';
 export { characterLabel, flavorClasses, gameFlavor, hasRealms, setGameFlavor } from './flavor';
 export {
   roleLabel,

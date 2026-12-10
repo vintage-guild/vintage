@@ -57,14 +57,13 @@ officers' call), and its due line reads "out? say so by …".
 | 8 | A plan post lists only guild raids that haven't started, and drops each as it starts | "Who's out" is about raids still ahead; the tick reads only upcoming raids, so a started one can't be kept without new reads | Agent, 2026-12-09 |
 | 9 | `this` week starts at midnight of the post day, while the live post switches at the post time | Officers writing on the post day before it goes out mean that day's post; until it goes out, last week's post stays current | Agent, 2026-12-09 |
 | 10 | The plan post never pings | Officers' text is posted as written; a ping for the plan can come later as its own setting | Agent, 2026-12-09 |
+| 11 | On the site (#516), the quarters' Bot tab sets `attendance` and the plan post with the other settings, and its **Weekly plan** section edits this or next week's plan. Raid leaders see the week (plan, who's out, whether it's up) without the editor | `coordinator-plan-preview` is leader tier and `coordinator-plan-set` officer, as the settings are read by leaders and saved by officers | Agent, 2026-12-10 |
 
 ## Follow-ups
 
 - The week post (`weekPost`, "Upcoming raids", My signups) still says "signups"; it should say
   "My raids" in an opt-out guild.
-- D5 on the site: the quarters' Bot tab has no plan editor or plan post settings yet (the
-  commands do both; #516).
 - D5 lists a raid once the coordinator sees it (`leadDays` before, 7 by default, which covers a
   whole week at the post time). A schedule with a shorter lead adds its raids to the post later.
 - The site's Tonight board still says "Waiting on 0" in an opt-out guild; it could hide the
-  card. The quarters' Bot tab has no control for `attendance` yet (the command sets it).
+  card.

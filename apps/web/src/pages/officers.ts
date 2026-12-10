@@ -31,6 +31,7 @@ import {
   type CoordinatorDeskEntry,
   type CoordinatorDeskRaid,
   getCommandClient,
+  type PlanWeekChoice,
   type PollsDeskPoll,
   type PollsDeskResults,
   type RosterDeskMember,
@@ -43,6 +44,7 @@ import {
   type TonightTargets,
   type TonightWaiting,
   type Unsubscribe,
+  type WeeklyPlanPreview,
   watchCommand,
 } from '@vintage/ui-kit';
 import { brand } from '@vintage/ui-kit/brand';
@@ -360,7 +362,19 @@ const template = html<Page>`
               :config="${(x) => x.coordinatorConfig}"
               :entries="${(x) => x.coordinatorEntries}"
               @coordinator-changed="${(x) => x.loadCoordinator()}"
-            ></vintage-coordinator-desk>
+            >
+              <vintage-weekly-plan
+                slot="plan"
+                time-zone="${() => preferredTimeZone() ?? ''}"
+                week="${(x) => x.planWeek}"
+                ?can-edit="${(x) => x.canEditRecruiting}"
+                ?loading="${(x) => !x.planLoaded}"
+                error="${(x) => x.planError}"
+                :preview="${(x) => x.planPreview}"
+                @plan-week-changed="${(x, c) => x.showPlanWeek((c.event as CustomEvent<PlanWeekChoice>).detail)}"
+                @plan-changed="${(x) => x.loadPlan()}"
+              ></vintage-weekly-plan>
+            </vintage-coordinator-desk>
           `,
         )}
 
@@ -685,8 +699,8 @@ const styles = css`
  * caller who got here would be refused anyway. Tonight reads `raid-list`, `signup-list`,
  * `coordinator-status`, and `armory-guild-roster` (professions); Polls reads `poll-list` and `poll-results`;
  * Calendar reads `raid-list`, `schedule-list`, and `coordinator-status`; Bot reads
- * `coordinator-status` and `coordinator-log` and runs the coordinator's leader
- * commands; Recruiting reads `recruiting-get` and saves with `recruiting-set`; Guild reads
+ * `coordinator-status`, `coordinator-log`, and `coordinator-plan-preview` and runs the
+ * coordinator's leader commands (officers save the weekly plan with `coordinator-plan-set`); Recruiting reads `recruiting-get` and saves with `recruiting-set`; Guild reads
  * `guild-profile-get` and saves with `guild-profile-set` (both officers only to save); Progress
  * reads `progress-get` and records with `kill-record`; Discord roles reads `member-list` (for the
  * last sync) and `guild-roles-get` and saves the role map with `guild-roles-set` (officers,
@@ -769,6 +783,13 @@ export class Page extends FASTElement {
   @observable coordinatorLoaded = false;
   /** Bumped per Bot tab read, as the calendar's is. */
   private coordinatorRead = 0;
+  /** The Bot tab's weekly plan: the week shown and its `coordinator-plan-preview`. */
+  @observable planWeek: PlanWeekChoice = 'this';
+  @observable planPreview: WeeklyPlanPreview | null = null;
+  @observable planError = '';
+  @observable planLoaded = false;
+  /** Bumped per plan read, as the calendar's is. */
+  private planRead = 0;
   @observable progress: Progress | null = null;
   @observable progressKills: KillLogEntry[] = [];
   @observable progressError = '';
@@ -1011,6 +1032,8 @@ export class Page extends FASTElement {
    * worth reading after). Only the latest read is kept.
    */
   async loadCoordinator(): Promise<void> {
+    // A settings change (the plan post on or off, its day or channel) changes the week's preview.
+    void this.loadPlan();
     const client = getCommandClient();
     const now = Date.now();
     const read = ++this.coordinatorRead;
@@ -1051,6 +1074,37 @@ export class Page extends FASTElement {
       this.coordinatorEntries = logs.flat();
     } finally {
       if (read === this.coordinatorRead) this.coordinatorLoaded = true;
+    }
+  }
+
+  /** Show another week's plan: clear the last week's first, so nothing is saved to it. */
+  showPlanWeek(week: PlanWeekChoice): void {
+    if (week !== 'this' && week !== 'next') return;
+    this.planWeek = week;
+    this.planPreview = null;
+    void this.loadPlan();
+  }
+
+  /**
+   * The Bot tab's weekly plan: `coordinator-plan-preview` for the week shown (the plan, who's
+   * out of each guild raid, and whether the post is up). Only the latest read is kept.
+   */
+  async loadPlan(): Promise<void> {
+    const read = ++this.planRead;
+    this.planLoaded = false;
+    try {
+      const preview = await getCommandClient().read<WeeklyPlanPreview>('coordinator-plan-preview', {
+        week: this.planWeek,
+      });
+      if (read !== this.planRead) return;
+      if (!preview.success || !preview.data) {
+        this.planError = `Couldn’t read the week’s plan: ${preview.error?.message ?? 'the server didn’t answer'}.`;
+        return;
+      }
+      this.planError = '';
+      this.planPreview = preview.data;
+    } finally {
+      if (read === this.planRead) this.planLoaded = true;
     }
   }
 

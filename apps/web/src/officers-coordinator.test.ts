@@ -1,8 +1,16 @@
 import type { CoordinatorAction } from '@vintage/coordinator/contract';
-import type { CommandResult } from '@vintage/guild-kit';
+import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { RaidEvent } from '@vintage/raids/contract';
-import { type CommandClient, setCommandClient } from '@vintage/ui-kit';
-import { afterEach, describe, expect, it } from 'vitest';
+import {
+  type CommandClient,
+  type CoordinatorDeskConfig,
+  setCommandClient,
+  type VintageCoordinatorDesk,
+  type VintageWeeklyPlan,
+  type WeeklyPlanPreview,
+} from '@vintage/ui-kit';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFixtureHost, createHostClient } from './fixtures/host';
 
 const { coordinatorEntry } = await import('./pages/officers');
 
@@ -120,6 +128,7 @@ describe('the Bot tab’s reads', () => {
         if (name === 'member-list') {
           return { success: true, data: [{ id: 'm1', displayName: 'Aeryn' }] };
         }
+        if (name === 'coordinator-plan-preview') return { success: true, data: null };
         asked.push(input?.eventId ?? '');
         return {
           success: true,
@@ -179,5 +188,147 @@ describe('the Bot tab’s reads', () => {
     const page = document.createElement('vintage-officers-page') as Page;
     await page.loadCoordinator();
     expect(page.coordinatorError).toBe('Couldn’t ask Vintage how it’s doing: Unknown command.');
+  });
+});
+
+type PlanPage = Page & {
+  loadPlan(): Promise<void>;
+  showPlanWeek(week: string): void;
+  planWeek: string;
+  planPreview: WeeklyPlanPreview | null;
+  planError: string;
+  planLoaded: boolean;
+};
+
+describe('the Bot tab’s weekly plan', () => {
+  it('saves opt-out, the plan post, and a plan through the real commands, and reads them back', async () => {
+    const host = createFixtureHost();
+    const as = (tier: Caller['tier']): Caller => ({ surface: 'web', guildId: host.guildId, tier });
+    restore = setCommandClient(createHostClient(host, as('officer')));
+    const page = document.createElement('vintage-officers-page') as PlanPage;
+    await page.loadCoordinator();
+    const desk = document.createElement('vintage-coordinator-desk') as VintageCoordinatorDesk;
+    desk.canConfigure = true;
+    desk.config = page.coordinatorConfig as CoordinatorDeskConfig;
+    desk.edit('signupChannel', '1300000000000000001');
+    desk.edit('attendance', 'opt-out');
+    desk.edit('planPost', true);
+    desk.edit('planPostDay', 'mon');
+    desk.edit('planPostTime', '19:30');
+    expect(await desk.save()).toMatchObject({ success: true });
+    await page.loadCoordinator();
+    expect(page.coordinatorConfig).toMatchObject({
+      attendance: 'opt-out',
+      planPost: true,
+      planPostDay: 'mon',
+      planPostTime: '19:30',
+    });
+
+    await page.loadPlan();
+    expect(page.planError).toBe('');
+    expect(page.planPreview).toMatchObject({ planPost: true, posted: null, plan: null, raids: [] });
+    // The week is named by its post day, a Monday now.
+    expect(new Date(`${page.planPreview?.week}T12:00:00Z`).getUTCDay()).toBe(1);
+
+    const plan = document.createElement('vintage-weekly-plan') as VintageWeeklyPlan;
+    plan.canEdit = true;
+    plan.preview = page.planPreview;
+    plan.edit('Kara Thursday, full clear.');
+    expect(await plan.save()).toMatchObject({ success: true });
+    await page.loadPlan();
+    expect(page.planPreview?.plan?.text).toBe('Kara Thursday, full clear.');
+
+    // A raid leader reads the week, but the server refuses their save whatever the page shows.
+    setCommandClient(createHostClient(host, as('leader')));
+    await page.loadPlan();
+    expect(page.planPreview?.plan?.text).toBe('Kara Thursday, full clear.');
+    plan.preview = page.planPreview;
+    plan.edit('Leader’s plan');
+    expect(await plan.save()).toMatchObject({ success: false });
+  });
+
+  /** A client that answers `coordinator-plan-preview` per week and records what was asked. */
+  function planClient(answer?: (week: string) => CommandResult | Promise<CommandResult>) {
+    const asked: string[] = [];
+    restore = setCommandClient({
+      read: (async (name: string, input?: { week?: string }) => {
+        if (name !== 'coordinator-plan-preview') {
+          return name === 'coordinator-status'
+            ? { success: true, data: { config: CONFIG, upcoming: [] } }
+            : { success: true, data: [] };
+        }
+        const week = input?.week ?? '';
+        asked.push(week);
+        return answer
+          ? answer(week)
+          : { success: true, data: { week: week === 'next' ? '2026-12-23' : '2026-12-16' } };
+      }) as never,
+      run: async () => ({ success: true }),
+    });
+    return asked;
+  }
+
+  it('reads this week’s plan with the Bot tab, so a settings change shows in it', async () => {
+    const asked = planClient();
+    const page = document.createElement('vintage-officers-page') as PlanPage;
+    await page.loadCoordinator();
+    await vi.waitFor(() => expect(page.planLoaded).toBe(true));
+    expect(asked).toEqual(['this']);
+    expect(page.planPreview?.week).toBe('2026-12-16');
+  });
+
+  it('clears the last week before reading the next, so nothing is saved to the wrong one', async () => {
+    let finish: ((r: CommandResult) => void) | undefined;
+    const asked = planClient((week) =>
+      week === 'next'
+        ? new Promise<CommandResult>((resolve) => {
+            finish = resolve;
+          })
+        : { success: true, data: { week: '2026-12-16' } },
+    );
+    const page = document.createElement('vintage-officers-page') as PlanPage;
+    await page.loadPlan();
+    expect(page.planPreview?.week).toBe('2026-12-16');
+    page.showPlanWeek('next');
+    expect(page.planWeek).toBe('next');
+    expect(page.planPreview).toBeNull();
+    expect(page.planLoaded).toBe(false);
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    finish?.({ success: true, data: { week: '2026-12-23' } });
+    await vi.waitFor(() => expect(page.planLoaded).toBe(true));
+    expect(page.planPreview?.week).toBe('2026-12-23');
+    expect(asked).toEqual(['this', 'next']);
+    page.showPlanWeek('last');
+    expect(page.planWeek).toBe('next');
+  });
+
+  it('keeps the newest week when an older read finishes last', async () => {
+    const answers: ((r: CommandResult) => void)[] = [];
+    planClient(
+      () =>
+        new Promise<CommandResult>((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    const page = document.createElement('vintage-officers-page') as PlanPage;
+    const older = page.loadPlan();
+    const newer = page.loadPlan();
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.({ success: true, data: { week: '2026-12-23' } });
+    await newer;
+    answers[0]?.({ success: true, data: { week: '2026-12-16' } });
+    await older;
+    expect(page.planPreview?.week).toBe('2026-12-23');
+  });
+
+  it('says why when the week can’t be read', async () => {
+    planClient(() => ({
+      success: false,
+      error: { code: 'COMMAND_NOT_FOUND', message: 'Unknown command' },
+    }));
+    const page = document.createElement('vintage-officers-page') as PlanPage;
+    await page.loadPlan();
+    expect(page.planError).toBe('Couldn’t read the week’s plan: Unknown command.');
+    expect(page.planLoaded).toBe(true);
   });
 });

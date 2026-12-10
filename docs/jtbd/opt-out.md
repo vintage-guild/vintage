@@ -50,3 +50,6 @@ collecting absences by hand and members read one post for the week.
 - [ ] At the post time one **Plan for the week of …** post goes up with the plan text and
   **Out** Cade, and a second tick doesn't post again.
 - [ ] Bram presses **I'm out** on the raid post: the plan post is edited to list Bramble too.
+- [ ] On the site (`/officers/bot`), Ana does the same without the CLI: turns the plan post on
+  under Settings, writes next week's plan under **Weekly plan**, and sees who's out and whether
+  the post is up. Rook (a leader) sees the week without the editor.

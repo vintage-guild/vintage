@@ -13,7 +13,7 @@ import { brand } from '../brand';
 import { getCommandClient } from '../client';
 import { ruleLead, ruleWords } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
-import { browserTimeZone } from '../zoned';
+import { browserTimeZone, isTimeZone } from '../zoned';
 import { formatWhen } from './calendar-shared';
 import { deskStyles } from './desk-styles';
 import type { CoordinatorState } from './officer-strip';
@@ -28,8 +28,39 @@ export interface CoordinatorDeskConfig {
   tentativeCheck?: boolean;
   /** Older servers leave it out; read as off. */
   weekPost?: boolean;
+  /** How the guild takes attendance; older servers leave it out, read as `signup`. */
+  attendance?: AttendanceMode;
+  /** The weekly plan post; older servers leave these out, read as the coordinator's defaults. */
+  planPost?: boolean;
+  planPostDay?: string;
+  planPostTime?: string;
+  planPostTimeZone?: string | null;
+  planPostChannelId?: string | null;
   paused: boolean;
 }
+
+/** `signup`: members answer each raid. `opt-out`: the expected ranks are in unless they're out. */
+export type AttendanceMode = 'signup' | 'opt-out';
+
+/** The attendance choices, worded for officers. */
+const ATTENDANCE_CHOICES: readonly { mode: AttendanceMode; label: string; hint: string }[] = [
+  {
+    mode: 'signup',
+    label: 'Signups',
+    hint: 'Members answer each raid’s post, and the bot reminds whoever hasn’t.',
+  },
+  {
+    mode: 'opt-out',
+    label: 'Opt-out',
+    hint: 'Everyone of the ranks below is in for every guild raid unless they say they’re out or have an absence. No reminders or reminder DMs.',
+  },
+];
+
+/** The weekly plan post's defaults, as the coordinator reads a config that leaves them out. */
+const PLAN_POST_DEFAULTS = { day: 'wed', time: '18:00' } as const;
+
+/** A 24-hour `HH:MM`, as `coordinator-config-set` checks `planPostTime`. */
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** One upcoming raid from `coordinator-status` → `upcoming`, as the Calendar tab shows it. */
 export interface CoordinatorDeskRaid {
@@ -68,8 +99,17 @@ const RANK_CHOICES: readonly { rank: string; label: string }[] = [
 ];
 
 /** The settings checkboxes, as config fields. */
-const TOGGLES = ['dmReminders', 'tentativeCheck', 'weekPost'] as const;
+const TOGGLES = ['dmReminders', 'tentativeCheck', 'weekPost', 'planPost'] as const;
 type Toggle = (typeof TOGGLES)[number];
+/** The settings typed or picked, as desk fields. */
+type TextField =
+  | 'signupChannel'
+  | 'opsChannel'
+  | 'attendance'
+  | 'planPostDay'
+  | 'planPostTime'
+  | 'planPostZone'
+  | 'planPostChannel';
 
 /** A Discord channel id, as `coordinator-config-set` checks it. */
 const SNOWFLAKE = /^\d{17,20}$/;
@@ -160,8 +200,29 @@ const template = html<VintageCoordinatorDesk>`
               <small>The comp digest, the addon import string, and anything that failed. In Discord, turn on Developer Mode, then right-click a channel and choose Copy Channel ID.</small>
             </div>
           </fieldset>
+          <fieldset class="attendance" ?disabled="${(x) => !x.canConfigure || x.busy}">
+            <legend>How attendance works</legend>
+            ${repeat(
+              () => ATTENDANCE_CHOICES,
+              html<(typeof ATTENDANCE_CHOICES)[number], VintageCoordinatorDesk>`
+                <label class="choice">
+                  <input
+                    type="radio"
+                    name="attendance"
+                    value="${(a) => a.mode}"
+                    :checked="${(a, c) => c.parent.attendance === a.mode}"
+                    @change="${(a, c) => c.parent.edit('attendance', a.mode)}"
+                  />
+                  <span>
+                    <span class="label">${(a) => a.label}</span>
+                    <small>${(a) => a.hint}</small>
+                  </span>
+                </label>
+              `,
+            )}
+          </fieldset>
           <fieldset ?disabled="${(x) => !x.canConfigure || x.busy}">
-            <legend>Whose answers ${() => brand().assistantName} chases</legend>
+            <legend>${(x) => x.ranksLegend}</legend>
             <div class="ranks">
               ${repeat(
                 () => RANK_CHOICES,
@@ -169,7 +230,7 @@ const template = html<VintageCoordinatorDesk>`
                   <label class="check">
                     <input
                       type="checkbox"
-                      ?checked="${(r, c) => c.parent.ranks.includes(r.rank)}"
+                      :checked="${(r, c) => c.parent.ranks.includes(r.rank)}"
                       @change="${(r, c) => c.parent.toggleRank(r.rank, (c.event.target as HTMLInputElement).checked)}"
                     />
                     ${(r) => r.label}
@@ -180,7 +241,7 @@ const template = html<VintageCoordinatorDesk>`
             <label class="check">
               <input
                 type="checkbox"
-                ?checked="${(x) => x.dmReminders}"
+                :checked="${(x) => x.dmReminders}"
                 @change="${(x, c) => x.edit('dmReminders', (c.event.target as HTMLInputElement).checked)}"
               />
               DM whoever hasn’t answered at the last reminder
@@ -188,7 +249,7 @@ const template = html<VintageCoordinatorDesk>`
             <label class="check">
               <input
                 type="checkbox"
-                ?checked="${(x) => x.tentativeCheck}"
+                :checked="${(x) => x.tentativeCheck}"
                 @change="${(x, c) => x.edit('tentativeCheck', (c.event.target as HTMLInputElement).checked)}"
               />
               DM Tentative signups when the leads get the party draft
@@ -197,12 +258,78 @@ const template = html<VintageCoordinatorDesk>`
             <label class="check">
               <input
                 type="checkbox"
-                ?checked="${(x) => x.weekPost}"
+                :checked="${(x) => x.weekPost}"
                 @change="${(x, c) => x.edit('weekPost', (c.event.target as HTMLInputElement).checked)}"
               />
               Keep a post of upcoming raids in the signup channel
             </label>
             <small>Its My signups button shows each member their own answers.</small>
+          </fieldset>
+          <fieldset class="plan-post" ?disabled="${(x) => !x.canConfigure || x.busy}">
+            <legend>Weekly plan post</legend>
+            <label class="check">
+              <input
+                type="checkbox"
+                :checked="${(x) => x.planPost}"
+                @change="${(x, c) => x.edit('planPost', (c.event.target as HTMLInputElement).checked)}"
+              />
+              Post the week’s plan and who’s out of each raid, once a week
+            </label>
+            <small>It stays up to date until the next week’s. Write the plan under Weekly plan below.</small>
+            <div class="grid">
+              <div class="field">
+                <label for="plan-day">Day</label>
+                <!-- The days are written out so they exist before the value binding runs. -->
+                <select
+                  id="plan-day"
+                  :value="${(x) => x.planPostDay}"
+                  @change="${(x, c) => x.edit('planPostDay', (c.event.target as HTMLSelectElement).value)}"
+                >
+                  <option value="sun">Sunday</option>
+                  <option value="mon">Monday</option>
+                  <option value="tue">Tuesday</option>
+                  <option value="wed">Wednesday</option>
+                  <option value="thu">Thursday</option>
+                  <option value="fri">Friday</option>
+                  <option value="sat">Saturday</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="plan-time">Time</label>
+                <input
+                  id="plan-time"
+                  type="time"
+                  :value="${(x) => x.planPostTime}"
+                  @input="${(x, c) => x.edit('planPostTime', (c.event.target as HTMLInputElement).value)}"
+                />
+              </div>
+              <div class="field">
+                <label for="plan-zone">Time zone</label>
+                <input
+                  id="plan-zone"
+                  list="plan-zones"
+                  autocomplete="off"
+                  placeholder="The guild’s zone"
+                  :value="${(x) => x.planPostZone}"
+                  @input="${(x, c) => x.edit('planPostZone', (c.event.target as HTMLInputElement).value)}"
+                />
+                <datalist id="plan-zones">
+                  ${repeat(() => zoneSuggestions(), html<string>`<option value="${(z) => z}"></option>`)}
+                </datalist>
+              </div>
+              <div class="field">
+                <label for="plan-channel">Channel id</label>
+                <input
+                  id="plan-channel"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  placeholder="The signup channel"
+                  :value="${(x) => x.planPostChannel}"
+                  @input="${(x, c) => x.edit('planPostChannel', (c.event.target as HTMLInputElement).value)}"
+                />
+              </div>
+            </div>
+            <small>Leave the zone empty for the guild’s, and the channel empty for the signup channel.</small>
           </fieldset>
           ${when(
             (x) => x.canConfigure,
@@ -218,6 +345,8 @@ const template = html<VintageCoordinatorDesk>`
             html`<p class="note">Officers change ${() => brand().assistantName}’s settings. You can read them here.</p>`,
           )}
         </form>
+
+        <slot name="plan"></slot>
 
         <section aria-labelledby="h-log">
           <h2 id="h-log">${() => brand().assistantName}’s log</h2>
@@ -320,11 +449,46 @@ const styles = css`
     gap: var(--space-xs);
     font-weight: var(--font-weight-regular);
   }
+
+  .choice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-xs);
+    align-items: start;
+    font-weight: var(--font-weight-regular);
+  }
+
+  .choice input {
+    margin-block-start: 0.2rem;
+  }
+
+  .choice .label {
+    display: block;
+    font-weight: var(--font-weight-bold);
+  }
+
+  .grid {
+    display: grid;
+    gap: var(--space-sm);
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    align-items: start;
+  }
 `;
 
+/** Every IANA zone the browser knows, for the plan post zone's suggestions. */
+function zoneSuggestions(): string[] {
+  const intl = Intl as unknown as { supportedValuesOf?: (key: string) => string[] };
+  try {
+    return intl.supportedValuesOf?.('timeZone') ?? [];
+  } catch {
+    return [];
+  }
+}
+
 /**
- * The officers' Bot tab, for Random, the coordinator bot: whether it is running, its settings,
- * then its log with the reason for every entry. Each raid's progress (what it did, what is due,
+ * The officers' Bot tab, for Random, the coordinator bot: whether it is running, its settings
+ * (attendance mode and the weekly plan post among them), the `plan` slot (the page puts
+ * `vintage-weekly-plan` there), then its log with the reason for every entry. Each raid's progress (what it did, what is due,
  * who it is chasing, replacing a signup post) is on the Calendar tab's raids instead. Feed it
  * `coordinator-status` → `config` and the `coordinator-log` rows for the recent raids. Pause,
  * resume, run a check, and send yourself test DMs need `can-act` (leaders); saving the settings needs `can-configure`
@@ -338,6 +502,7 @@ const styles = css`
  * @csspart status - What just happened.
  * @csspart log - Random's log.
  * @csspart settings - The settings form.
+ * @slot plan - The weekly plan, between the settings and the log.
  */
 export class VintageCoordinatorDesk extends FASTElement {
   /** `coordinator-status` → `config`; null until it is read. */
@@ -358,6 +523,14 @@ export class VintageCoordinatorDesk extends FASTElement {
   @observable dmReminders = true;
   @observable tentativeCheck = false;
   @observable weekPost = false;
+  @observable attendance: AttendanceMode = 'signup';
+  @observable planPost = false;
+  @observable planPostDay: string = PLAN_POST_DEFAULTS.day;
+  @observable planPostTime: string = PLAN_POST_DEFAULTS.time;
+  /** The plan post's zone as typed; empty is the guild's zone. */
+  @observable planPostZone = '';
+  /** The plan post's channel id as typed; empty is the signup channel. */
+  @observable planPostChannel = '';
   @observable dirty = false;
   @observable busy = false;
   @observable statusText = '';
@@ -405,6 +578,14 @@ export class VintageCoordinatorDesk extends FASTElement {
     return 'It checks every few minutes. Each raid’s progress is on the Calendar tab.';
   }
 
+  /** Opt-out counts the ranks in rather than chasing them. */
+  @volatile
+  get ranksLegend(): string {
+    return this.attendance === 'opt-out'
+      ? `Who ${brand().assistantName} counts in`
+      : `Whose answers ${brand().assistantName} chases`;
+  }
+
   @volatile
   get lines(): LogLine[] {
     return [...this.entries]
@@ -429,14 +610,21 @@ export class VintageCoordinatorDesk extends FASTElement {
     this.dmReminders = this.config?.dmReminders ?? true;
     this.tentativeCheck = this.config?.tentativeCheck ?? false;
     this.weekPost = this.config?.weekPost ?? false;
+    this.attendance = this.config?.attendance ?? 'signup';
+    this.planPost = this.config?.planPost ?? false;
+    this.planPostDay = this.config?.planPostDay ?? PLAN_POST_DEFAULTS.day;
+    this.planPostTime = this.config?.planPostTime ?? PLAN_POST_DEFAULTS.time;
+    this.planPostZone = this.config?.planPostTimeZone ?? '';
+    this.planPostChannel = this.config?.planPostChannelId ?? '';
     this.dirty = false;
   }
 
-  edit(field: 'signupChannel' | 'opsChannel', value: string): void;
+  edit(field: TextField, value: string): void;
   edit(field: Toggle, value: boolean): void;
-  edit(field: 'signupChannel' | 'opsChannel' | Toggle, value: string | boolean): void {
+  edit(field: TextField | Toggle, value: string | boolean): void {
     if (TOGGLES.includes(field as Toggle)) this[field as Toggle] = value as boolean;
-    else this[field as 'signupChannel' | 'opsChannel'] = value as string;
+    else if (field === 'attendance') this.attendance = value as AttendanceMode;
+    else this[field as Exclude<TextField, 'attendance'>] = value as string;
     this.dirty = true;
   }
 
@@ -459,9 +647,11 @@ export class VintageCoordinatorDesk extends FASTElement {
     if (!saved) return { problem: 'The settings haven’t loaded yet' };
     const signup = this.signupChannel.trim();
     const ops = this.opsChannel.trim();
+    const planChannel = this.planPostChannel.trim();
     for (const [label, id] of [
       ['signup channel', signup],
       ['officer channel', ops],
+      ['plan post channel', planChannel],
     ] as const) {
       if (id && !SNOWFLAKE.test(id)) {
         return { problem: `The ${label} id should be 17 to 20 digits, copied from Discord` };
@@ -473,7 +663,40 @@ export class VintageCoordinatorDesk extends FASTElement {
     if ((signup || null) !== saved.signupChannelId) input.signupChannelId = signup || null;
     if ((ops || null) !== saved.opsChannelId) input.opsChannelId = ops || null;
     if (this.ranks.join() !== saved.expectedRanks.join()) input.expectedRanks = this.ranks;
-    return { input: { ...input, ...this.changedToggles(saved) } };
+    const plan = this.planPostPatch(saved, planChannel);
+    if ('problem' in plan) return plan;
+    return { input: { ...input, ...plan.input, ...this.changedToggles(saved) } };
+  }
+
+  /**
+   * Attendance and the plan post's day, time, zone, and channel that differ from the saved config
+   * (an older server leaves them out: read as the coordinator's defaults).
+   */
+  private planPostPatch(
+    saved: CoordinatorDeskConfig,
+    channel: string,
+  ): { input: Record<string, unknown> } | { problem: string } {
+    const time = this.planPostTime.trim();
+    const zone = this.planPostZone.trim();
+    if (!CLOCK.test(time)) return { problem: 'Give the plan post a time, like 18:00' };
+    if (zone && !isTimeZone(zone)) {
+      return { problem: 'Use a time zone from the list, like America/Chicago, or leave it empty' };
+    }
+    const form: Record<string, string | null> = {
+      attendance: this.attendance,
+      planPostDay: this.planPostDay,
+      planPostTime: time,
+      planPostTimeZone: zone || null,
+      planPostChannelId: channel || null,
+    };
+    const was: Record<string, string | null> = {
+      attendance: saved.attendance ?? 'signup',
+      planPostDay: saved.planPostDay ?? PLAN_POST_DEFAULTS.day,
+      planPostTime: saved.planPostTime ?? PLAN_POST_DEFAULTS.time,
+      planPostTimeZone: saved.planPostTimeZone ?? null,
+      planPostChannelId: saved.planPostChannelId ?? null,
+    };
+    return { input: Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== was[k])) };
   }
 
   /** The checkboxes that differ from the saved config (an older server leaves the newer ones out). */
@@ -482,6 +705,7 @@ export class VintageCoordinatorDesk extends FASTElement {
       dmReminders: saved.dmReminders,
       tentativeCheck: saved.tentativeCheck ?? false,
       weekPost: saved.weekPost ?? false,
+      planPost: saved.planPost ?? false,
     };
     const changed: Record<string, boolean> = {};
     for (const key of TOGGLES) {
@@ -492,7 +716,7 @@ export class VintageCoordinatorDesk extends FASTElement {
 
   @command('vintage.coordinator-config-save', {
     label: `Save ${brand().assistantName}’s settings`,
-    description: `Save the channels, the ranks ${brand().assistantName} chases, DM reminders, the Tentative check, and the week post as the form shows them.`,
+    description: `Save the channels, how attendance works, the ranks ${brand().assistantName} chases, DM reminders, the Tentative check, the week post, and the weekly plan post as the form shows them.`,
     category: 'Officers',
   })
   async save(): Promise<ElementResult<unknown>> {

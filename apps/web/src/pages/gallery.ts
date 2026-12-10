@@ -16,6 +16,7 @@ import {
   SIGNUP_STATUSES,
   type SignupStatus,
   type TonightSignup,
+  type WeeklyPlanPreview,
 } from '@vintage/ui-kit';
 import { classSpecs, flavorData, ROLES, type Role, type WowClass } from '@vintage/wow-data';
 import { ART } from '../content/art';
@@ -114,6 +115,24 @@ const GALLERY_COORDINATOR: CoordinatorDeskConfig = {
   expectedRanks: ['officer', 'raid-leader', 'raider', 'flex-raider'],
   dmReminders: true,
   paused: false,
+};
+
+/** The weekly plan for the week of Wed 28 Oct: the post is up, with who's out of two raids. */
+const GALLERY_PLAN: WeeklyPlanPreview = {
+  week: '2026-10-28',
+  postsAt: Date.UTC(2026, 9, 28, 22),
+  endsAt: Date.UTC(2026, 10, 4, 23),
+  planPost: true,
+  channelId: '1300000000000000001',
+  posted: { channelId: '1300000000000000001', messageId: '1300000000000000009' },
+  plan: {
+    text: 'Karazhan Thursday, full clear.\nMonday is Gruul and Magtheridon: bring fire resist.',
+    updatedAt: Date.UTC(2026, 9, 27, 18),
+  },
+  raids: [
+    { eventId: 'r1', name: 'Karazhan', startsAt: nyEvening(9, 29), out: ['Aeryn', 'Morwenna'] },
+    { eventId: 'r2', name: 'Gruul and Magtheridon', startsAt: nyEvening(10, 2), out: [] },
+  ],
 };
 
 /** Two raids this week: Wednesday's locked tonight, Thursday's still chasing answers. */
@@ -451,20 +470,33 @@ const template = html<Page>`
     </section>
     <section>
       <h2>Bot</h2>
-      <p>The quarters' Bot tab: whether the coordinator is running, its settings, then its log with the reason for each entry. Actions report the gallery client's refusal.</p>
+      <p>The quarters' Bot tab: whether the coordinator is running, its settings, the weekly plan with who's out of each raid, then its log with the reason for each entry. Actions report the gallery client's refusal.</p>
       <vintage-coordinator-desk
         can-act
         can-configure
         time-zone="America/New_York"
         :config="${() => GALLERY_COORDINATOR}"
         :entries="${() => GALLERY_COORDINATOR_LOG}"
-      ></vintage-coordinator-desk>
-      <h3>Paused, as a raid leader sees it</h3>
+      >
+        <vintage-weekly-plan
+          slot="plan"
+          can-edit
+          time-zone="America/New_York"
+          :preview="${() => GALLERY_PLAN}"
+        ></vintage-weekly-plan>
+      </vintage-coordinator-desk>
+      <h3>Paused and opt-out, as a raid leader sees it</h3>
       <vintage-coordinator-desk
         can-act
         time-zone="America/New_York"
-        :config="${() => ({ ...GALLERY_COORDINATOR, paused: true })}"
-      ></vintage-coordinator-desk>
+        :config="${() => ({ ...GALLERY_COORDINATOR, paused: true, attendance: 'opt-out' })}"
+      >
+        <vintage-weekly-plan
+          slot="plan"
+          time-zone="America/New_York"
+          :preview="${() => ({ ...GALLERY_PLAN, posted: null })}"
+        ></vintage-weekly-plan>
+      </vintage-coordinator-desk>
       <h3>Not set up</h3>
       <vintage-coordinator-desk
         can-act

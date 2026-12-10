@@ -87,7 +87,8 @@ const styles = css`
 
   ::slotted([slot='logo']) {
     display: block;
-    inline-size: clamp(4rem, 6vw, 5.4rem);
+    /* --logo-scale (on the slotted link): a guild's wider wordmark can take more room. */
+    inline-size: calc(clamp(4rem, 6vw, 5.4rem) * var(--logo-scale, 1));
   }
 
   .wordmark {

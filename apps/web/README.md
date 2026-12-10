@@ -67,6 +67,7 @@ pnpm --filter @vintage/web build   # dist/
   | `VITE_SITE_DESCRIPTION` | Vintage's line | `description`, `og:description` |
   | `VITE_OG_IMAGE_ALT` | "The <guild> logo beside an orc warrior facing a dragon" | `og:image:alt` (the image is `public/og-image.jpg`) |
   | `VITE_DEFAULT_TIME_ZONE` | `America/Chicago` | The calendar's guild clock until a schedule names a zone, and the raid form's default. Match the Convex env's `VINTAGE_DEFAULT_TIME_ZONE`; an unknown zone fails the build |
+  | `VITE_BRAND_LOGO_SCALE` | `1` | The header logo's size against Vintage's, 0.5 to 2.5 (`1.4` makes a wide wordmark read at about the same height); anything else fails the build |
   | `VITE_BRAND_LOGO` | `assets/brand/vintage-logo.svg` | Header logo, repo-relative. An `.svg` is inlined and follows the theme; a `.png`, `.webp`, or `.jpg` is an `<img>` served at `/brand/<file>` |
 - **Game flavor:** `VITE_GAME_FLAVOR` (`forever`, the default, or `retail`; `src/game-flavor.ts`)
   is read at build time and matches the Convex env's `VINTAGE_GAME_FLAVOR`. `main.ts` hands it to

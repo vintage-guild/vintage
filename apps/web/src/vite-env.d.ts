@@ -20,6 +20,8 @@ interface ImportMetaEnv {
   readonly VITE_OG_IMAGE_ALT?: string;
   /** The header logo, repo-relative: .svg is inlined, .png/.webp/.jpg is an image (default assets/brand/vintage-logo.svg). */
   readonly VITE_BRAND_LOGO?: string;
+  /** How much bigger the header logo is than Vintage's, 0.5 to 2.5 (default 1), e.g. 1.4 for a wide wordmark. */
+  readonly VITE_BRAND_LOGO_SCALE?: string;
   /** IANA time zone for the guild's clock before it has a schedule (src/brand-env.ts). */
   readonly VITE_DEFAULT_TIME_ZONE?: string;
 }

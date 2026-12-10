@@ -23,6 +23,7 @@ describe('siteBrand', () => {
       ogImageAlt: 'The Vintage logo beside an orc warrior facing a dragon',
       timeZone: 'America/Chicago',
       logo: null,
+      logoScale: '1',
     });
   });
 
@@ -35,6 +36,7 @@ describe('siteBrand', () => {
       VITE_BRAND_LOGO: 'assets/brand/mwm-logo.png',
       VITE_SITE_DESCRIPTION: ' ',
       VITE_DEFAULT_TIME_ZONE: 'America/Los_Angeles',
+      VITE_BRAND_LOGO_SCALE: ' 1.40 ',
     });
     expect(mwm).toMatchObject({
       guildName: 'Mistakes Were Made',
@@ -44,8 +46,16 @@ describe('siteBrand', () => {
       siteUrl: 'https://mwm.vercel.app',
       description: VINTAGE_DESCRIPTION,
       logo: 'assets/brand/mwm-logo.png',
+      logoScale: '1.4',
       timeZone: 'America/Los_Angeles',
     });
+  });
+
+  it('fails the build on a logo scale that is not a number from 0.5 to 2.5', () => {
+    for (const bad of ['big', '3', '0.2', '1.4rem', '-1', '1e1']) {
+      expect(() => siteBrand({ VITE_BRAND_LOGO_SCALE: bad })).toThrow(/VITE_BRAND_LOGO_SCALE/);
+    }
+    expect(siteBrand({ VITE_BRAND_LOGO_SCALE: '2.5' }).logoScale).toBe('2.5');
   });
 
   it('fails the build on a time zone the runtime does not know', () => {
@@ -73,6 +83,7 @@ describe('brandIndexHtml', () => {
     expect(page).toContain('<span>Vintage · a guild on WoW: Forever · updated');
     expect(page).toContain('Vintage is a player guild, not affiliated with Blizzard.');
     expect(page).not.toMatch(/\{\{brand\./);
+    expect(page).toContain('<a slot="logo" href="/" style="--logo-scale: 1">');
   });
 
   it('names another guild everywhere, escaped, with a raster logo', () => {

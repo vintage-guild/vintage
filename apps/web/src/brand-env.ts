@@ -22,12 +22,29 @@ export interface SiteBrand {
   timeZone: string;
   /** The header logo, a repo-relative path (SVG inlined, PNG/WebP/JPEG as an image); null is Vintage's. */
   logo: string | null;
+  /**
+   * How much bigger (or smaller) the header logo is than Vintage's, as a number string for the
+   * header's `--logo-scale` (VITE_BRAND_LOGO_SCALE, 0.5 to 2.5; '1' unset). A wide wordmark
+   * needs more width than Vintage's tag to read at the same height.
+   */
+  logoScale: string;
 }
 
 export const VINTAGE_DESCRIPTION =
   'A WoW: Forever raiding guild. We go back to Vanilla, raid Monday and Wednesday nights, and clear everything without making the game another job.';
 
 const set = (value: string | undefined): string | undefined => value?.trim() || undefined;
+
+/** VITE_BRAND_LOGO_SCALE as a plain number string; a bad value fails the build. */
+function logoScaleOf(value: string | undefined): string {
+  const raw = set(value);
+  if (raw === undefined) return '1';
+  const scale = Number(raw);
+  if (!/^\d+(\.\d+)?$/.test(raw) || scale < 0.5 || scale > 2.5) {
+    throw new Error(`VITE_BRAND_LOGO_SCALE "${raw}" must be a number from 0.5 to 2.5, e.g. 1.4`);
+  }
+  return String(scale);
+}
 
 /** The zone, if the runtime knows it (an unknown one would break every date the site shows). */
 function timeZoneOf(value: string | undefined): string {
@@ -56,6 +73,7 @@ export function siteBrand(env: BrandEnv): SiteBrand {
       set(env.VITE_OG_IMAGE_ALT) ?? `The ${guildName} logo beside an orc warrior facing a dragon`,
     timeZone: timeZoneOf(env.VITE_DEFAULT_TIME_ZONE),
     logo: set(env.VITE_BRAND_LOGO) ?? null,
+    logoScale: logoScaleOf(env.VITE_BRAND_LOGO_SCALE),
   };
 }
 

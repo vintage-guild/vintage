@@ -16,14 +16,25 @@ export const slash = (rest: string): string => `/${slashCommand()} ${rest}`;
 
 let emojiCache: { raw: string | undefined; ids: AppEmojiIds | null } | null = null;
 
+/** No emoji at all: what a bad VINTAGE_APP_EMOJI falls back to. */
+const NO_EMOJI: AppEmojiIds = Object.freeze({});
+
 /**
  * This deployment's own app emoji (VINTAGE_APP_EMOJI, the JSON `scripts/discord-emojis.mjs --json`
- * prints), or null for Vintage's committed map. Parsed once per value.
+ * prints), or null for Vintage's committed map. Parsed once per value. A value that doesn't parse
+ * is logged once and means no icons: emoji render inside the coordinator's tick and the roster
+ * reply, so a typo here must not stop raid posts, reminders, or locks.
  */
 export function appEmoji(): AppEmojiIds | null {
   const raw = process.env.VINTAGE_APP_EMOJI;
   if (emojiCache && emojiCache.raw === raw) return emojiCache.ids;
-  const ids = parseAppEmoji(raw);
+  let ids: AppEmojiIds | null;
+  try {
+    ids = parseAppEmoji(raw);
+  } catch (error) {
+    console.error(`${(error as Error).message}; posting without app emoji until it's fixed`);
+    ids = NO_EMOJI;
+  }
   emojiCache = { raw, ids };
   return ids;
 }

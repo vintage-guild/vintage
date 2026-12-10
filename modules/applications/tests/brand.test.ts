@@ -42,6 +42,11 @@ describe('applications for a brand', () => {
     );
     const modal = applyFullModal('raider', MWM) as { data: { title: string } };
     expect(modal.data.title).toBe('Apply to raid with Mistakes Were Made');
+    // Discord refuses a modal title over 45 characters, so a long name gets the short title.
+    const long = { ...MWM, guildName: 'The Exceptionally Long Guild Name Society' };
+    expect((applyFullModal('raider', long) as { data: { title: string } }).data.title).toBe(
+      'Apply to raid with us',
+    );
     const accepted = renderAcceptReply(
       { characterName: 'Kol', discordId: 'd1' } as Parameters<typeof renderAcceptReply>[0],
       { roleId: 'r1' } as Parameters<typeof renderAcceptReply>[1],

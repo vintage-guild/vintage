@@ -12,7 +12,9 @@ import { fixedClock, testRegistry } from '@vintage/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { appEmoji, brand, slashCommand } from '../src/brand';
 import { discordCaller } from '../src/discord-common';
+import { OLD_DRAFT } from '../src/discord-event-form';
 import { type HelpPorts, handleHelpInteraction } from '../src/discord-help';
+import { NO_SCHEDULES } from '../src/discord-schedules';
 import { commands, type VintageDeps } from '../src/registry';
 
 vi.mock('@vintage/features', () => ({ FEATURES: { polls: true }, featureOn: () => true }));
@@ -130,7 +132,23 @@ describe('guild identity from config', () => {
     expect(appEmoji()).toBeNull();
     vi.stubEnv('VINTAGE_APP_EMOJI', '{"class_druid":"123456789012345678"}');
     expect(appEmoji()).toEqual({ class_druid: '123456789012345678' });
+    // A bad value is logged and means no icons; it never throws into the tick or a reply.
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubEnv('VINTAGE_APP_EMOJI', '{"class_druid":42}');
-    expect(() => appEmoji()).toThrow(/VINTAGE_APP_EMOJI/);
+    expect(appEmoji()).toEqual({});
+    vi.stubEnv('VINTAGE_APP_EMOJI', '{"class_druid":"1234567890123456789",');
+    expect(appEmoji()).toEqual({});
+    expect(appEmoji()).toEqual({});
+    expect(logged).toHaveBeenCalledTimes(2);
+    expect(logged.mock.calls[0]?.[0]).toMatch(/VINTAGE_APP_EMOJI/);
+    logged.mockRestore();
+  });
+
+  it('names the configured command in the form and schedule replies, read per call', () => {
+    useMwm();
+    expect(NO_SCHEDULES()).toContain('`/mwm schedule create`');
+    expect(OLD_DRAFT()).toContain('`/mwm event create`');
+    vi.stubEnv('VINTAGE_SLASH_COMMAND', undefined);
+    expect(NO_SCHEDULES()).toContain('`/vintage schedule create`');
   });
 });

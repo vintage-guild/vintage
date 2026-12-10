@@ -116,7 +116,8 @@ export const FORM_IDS = {
 export const POST_LABEL = 'Post event';
 export const SET_UP_LABEL = 'Set up event';
 export const CANCELLED = 'Cancelled, nothing was made.';
-export const OLD_DRAFT = `That draft is from an older version; run \`/${slashCommand()} event create\` again. Nothing was made.`;
+export const OLD_DRAFT = () =>
+  `That draft is from an older version; run \`/${slashCommand()} event create\` again. Nothing was made.`;
 /** Before the draft in the footer, so a reader finds it and nothing else. */
 const DRAFT_TAG = 'v3.';
 
@@ -886,8 +887,10 @@ function draftFromOptions(values: OptionValues, zone: string): Partial<Draft> {
   };
 }
 
-const NOT_YOURS = `That form belongs to someone else. Start your own with \`/${slashCommand()} event create\`.`;
-const EXPIRED = `I can’t read that form any more. Start again with \`/${slashCommand()} event create\`; nothing was made.`;
+const NOT_YOURS = () =>
+  `That form belongs to someone else. Start your own with \`/${slashCommand()} event create\`.`;
+const EXPIRED = () =>
+  `I can’t read that form any more. Start again with \`/${slashCommand()} event create\`; nothing was made.`;
 
 const done = (content: string) =>
   updateMessage({ content, embeds: [], components: [], allowed_mentions: { parse: [] } });
@@ -918,9 +921,9 @@ export async function handleEventFormInteraction(
 
   const id = formId(interaction)!;
   // A preview from before the pickers: say so, rather than "can't read that form".
-  if (id !== FORM_IDS.cancel && isOldDraft(footerOf(interaction))) return done(OLD_DRAFT);
+  if (id !== FORM_IDS.cancel && isOldDraft(footerOf(interaction))) return done(OLD_DRAFT());
   const earlier = draftOf(interaction);
-  if (earlier && earlier.user !== user) return ephemeral(NOT_YOURS);
+  if (earlier && earlier.user !== user) return ephemeral(NOT_YOURS());
 
   const step = { interaction, ports, caller, user, id, earlier };
   return interaction.type === InteractionType.MODAL_SUBMIT ? submitted(step) : clicked(step);
@@ -942,7 +945,7 @@ async function submitted({ interaction, ports, caller, user, id, earlier }: Step
   const zone = await guildTimeZone(ports, caller);
   if (id === FORM_IDS.details || id.startsWith(`${FORM_IDS.details}:`)) {
     const extras = EXTRAS_SHAPE.exec(id);
-    if (!extras) return ephemeral(OLD_DRAFT);
+    if (!extras) return ephemeral(OLD_DRAFT());
     const [, size = '', tanks = '', healers = '', melee = '', ranged = '', hours = '', open = ''] =
       extras;
     const draft = readDetailsForm(interaction, user, earlier, {
@@ -954,13 +957,13 @@ async function submitted({ interaction, ports, caller, user, id, earlier }: Step
       hours,
       access: open === '1' ? 'open' : 'guild',
     });
-    if (draft === 'old') return ephemeral(OLD_DRAFT);
-    if (!draft) return ephemeral(EXPIRED);
+    if (draft === 'old') return ephemeral(OLD_DRAFT());
+    if (!draft) return ephemeral(EXPIRED());
     const preview = previewMessage(draft, zone, ports.now());
     // From Edit details the preview is there to update; from the slash command it's new.
     return earlier ? updateMessage(preview) : reply(preview, { ephemeral: true });
   }
-  if (!id.startsWith(`${FORM_IDS.kind}:`) || !earlier) return ephemeral(EXPIRED);
+  if (!id.startsWith(`${FORM_IDS.kind}:`) || !earlier) return ephemeral(EXPIRED());
   // The form was built for the draft's kind; one for another kind doesn't fit it.
   const kind = id.slice(`${FORM_IDS.kind}:`.length);
   const draft = kind === earlier.kind ? readKindForm(earlier, interaction) : earlier;
@@ -970,7 +973,7 @@ async function submitted({ interaction, ports, caller, user, id, earlier }: Step
 /** A button or select on the preview. */
 async function clicked({ interaction, ports, caller, id, earlier }: Step) {
   if (id === FORM_IDS.cancel) return done(CANCELLED);
-  if (!earlier) return done(EXPIRED);
+  if (!earlier) return done(EXPIRED());
   if (id === FORM_IDS.next || id === FORM_IDS.editKind) return kindForm(earlier);
   if (id === FORM_IDS.edit) {
     return detailsForm(earlier, await guildClock(ports, caller), ports.now());

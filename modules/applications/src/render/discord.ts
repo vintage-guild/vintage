@@ -124,6 +124,12 @@ export function applyModal(
 /** The button-opened modal adds the short answers the slash command would have taken. */
 export const START_FIELDS = { character: 'character', classSpec: 'class-spec' };
 
+/** Discord caps a modal title at 45 characters; a long guild name falls back to a shorter title. */
+const raidTitle = (guildName: string): string => {
+  const title = `Apply to raid with ${guildName}`;
+  return title.length <= 45 ? title : 'Apply to raid with us';
+};
+
 /** The whole application in one modal (five inputs, Discord's limit), opened from the recruiting post. */
 export function applyFullModal(
   role: ApplyRole,
@@ -131,7 +137,7 @@ export function applyFullModal(
 ): InteractionResponse {
   return modal(
     applyStartCustomId('open', role),
-    role === 'raider' ? `Apply to raid with ${brand.guildName}` : 'Apply as a flex raider',
+    role === 'raider' ? raidTitle(brand.guildName) : 'Apply as a flex raider',
     textInput(START_FIELDS.character, 'Your character', {
       style: TextInputStyle.SHORT,
       max_length: 12,

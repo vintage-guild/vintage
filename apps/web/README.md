@@ -98,7 +98,10 @@ pnpm --filter @vintage/web build   # dist/
   is before the raids unlock), so the ledger shows the pre-launch state; `/ui` shows a raiding
   one. Pages read through the normal `CommandClient`, the same one the live server answers.
   `?as=live` uses the real server and Discord sign-in from the dev server instead: real
-  members, and production data (production's `SITE_URL` allows http://localhost:5173).
+  members, and production data (production's `SITE_URL` allows http://localhost:5173). It
+  needs `VITE_CONVEX_URL` in `apps/web/.env.local` (Vintage's is
+  `https://dusty-sardine-902.convex.cloud`); without it the page stays signed out and the
+  console says why.
   Production builds always connect to the server and leave the fixtures out.
 - `src/session.ts` is the sign-in seam: `currentSession()`, and `signIn` / `signOut` /
   `refreshSession`, which do nothing until a backend installs handlers (`canSignIn()`).

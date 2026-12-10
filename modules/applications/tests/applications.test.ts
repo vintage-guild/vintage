@@ -455,6 +455,27 @@ describe('Discord rendering', () => {
     expect(labelsLine(null)).toMatch(/Not labeled/);
   });
 
+  it('names the class as the game writes it, retail two-word classes too (#518)', () => {
+    const forever = JSON.stringify(renderApplicationPost(sample()).embeds);
+    expect(forever).toContain('Kol · Restoration Shaman');
+    const retail = JSON.stringify(
+      renderApplicationPost(sample({ wowClass: 'deathknight', spec: 'blood' })).embeds,
+    );
+    expect(retail).toContain('Kol · Blood Death Knight');
+    const post = JSON.stringify(
+      renderRecruitingPost(
+        'Mythic progression.',
+        [
+          { wowClass: 'demonhunter', role: 'melee', specs: '', need: 'high' },
+          { wowClass: 'priest', specs: 'holy', need: 'high' },
+        ],
+        null,
+      ),
+    );
+    expect(post).toContain('**Demon Hunter** · Melee');
+    expect(post).toContain('**Priest**');
+  });
+
   it('reads the class out of "spec and class", in either order', () => {
     expect(parseClassSpec('Restoration Shaman')).toEqual({
       wowClass: 'shaman',

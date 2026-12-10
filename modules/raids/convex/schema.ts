@@ -183,6 +183,16 @@ export const eventFields = {
   subRaidLeaders: v.optional(
     v.union(v.array(v.object({ subRaid: v.number(), memberId: v.string() })), v.null()),
   ),
+  // Members a leader took off a guild raid (roster-remove, #508), so opt-out attendance doesn't
+  // count them back in; optional so older rows, and raids nobody was removed from, read as null.
+  removedMembers: v.optional(
+    v.union(
+      v.array(
+        v.object({ memberId: v.string(), by: v.union(v.string(), v.null()), at: v.number() }),
+      ),
+      v.null(),
+    ),
+  ),
   // The raids this night runs back to back; optional so single-raid events read as null.
   parts: v.optional(v.union(v.array(raidPart), v.null())),
   difficulty,

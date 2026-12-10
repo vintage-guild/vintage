@@ -120,9 +120,49 @@ type Logged = Exclude<PlannedAction, Unlogged>;
 /** Discord 50013: the bot lacks a permission. For server events that is CREATE_EVENTS. */
 const MISSING_PERMISSIONS = 50013;
 
+/** Why a member a leader removed reads as out (#508), in the digest and the change lines. */
+export const REMOVED_BY_LEADER = 'removed by a leader';
+
+/**
+ * Opt-out attendance (#508): a member a leader took off a raid (`roster-remove`) isn't counted
+ * back in, so they read as out like an absence: Out on the post, in the digest's Absent line,
+ * and never "couldn't count in". A signup guild's raids are unchanged.
+ */
+function withRemovedAway(state: TickState): TickState {
+  const marked = (tick: TickEvent) =>
+    Boolean(tick.event.removedMembers?.length) && optOutFor(state.config, tick.event);
+  if (!state.events.some(marked)) return state;
+  const byId = new Map(state.members.map((m) => [m.memberId, m]));
+  const events = state.events.map((tick) => {
+    if (!marked(tick)) return tick;
+    const removed = tick.event.removedMembers ?? [];
+    const listed = new Set([
+      ...tick.signups.map((s) => s.memberId),
+      ...(tick.away ?? []).map((a) => a.memberId),
+    ]);
+    const away = [...(tick.away ?? [])];
+    for (const { memberId } of removed) {
+      const member = byId.get(memberId);
+      if (!member || listed.has(memberId)) continue;
+      away.push({
+        memberId,
+        displayName: member.displayName,
+        reason: REMOVED_BY_LEADER,
+        summary: 'this raid',
+      });
+    }
+    away.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    const out = new Set(removed.map((r) => r.memberId));
+    const usuallyLate = tick.usuallyLate?.filter((u) => !out.has(u.memberId));
+    return { ...tick, away, ...(usuallyLate ? { usuallyLate } : {}) };
+  });
+  return { ...state, events };
+}
+
 /**
  * The tick's state with the deployment's game stamped on every raid (`TickEvent.flavor`), so
  * comps, cards, and change lines use its role targets and raid buffs. Forever leaves it unset.
+ * Members a leader removed from an opt-out raid read as away (`withRemovedAway`).
  */
 export async function loadTickState(
   source: Pick<TickSource, 'load'>,
@@ -130,7 +170,7 @@ export async function loadTickState(
   now: number,
   flavor: GameFlavor | undefined,
 ): Promise<TickState> {
-  const state = await source.load(guildId, now);
+  const state = withRemovedAway(await source.load(guildId, now));
   if (!flavor || flavor === 'forever') return state;
   const stamp = (tick: TickEvent): TickEvent => ({ ...tick, flavor });
   return {

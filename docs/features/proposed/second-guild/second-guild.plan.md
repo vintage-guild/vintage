@@ -129,8 +129,10 @@ The flavor reaches comp-solver as an argument: `deps.gameFlavor` in raids and si
 coordinator's `TickEvent.flavor` (stamped at load), `GAME_FLAVOR` in apps/api and the web.
 Forever's targets, buffs and posts are unchanged (pinned by tests). Left out as unsure: a
 hunter's Primal Rage (needs the right pet), Devotion Aura's retail reach, Atrophic Poison, and
-Healthstones. #507's wording fixes are in the same change; the other places that still
-capitalize a class id by hand are #518.
+Healthstones. #507's wording fixes are in the same change. #518 fixed the last hand-written
+class names (the raise-need reply, the application post and the recruiting post). The ui-kit
+elements and Discord lines name a class through `titleCase`, which uses `classLabel`, and
+tests pin "Death Knight" there.
 
 ### D. Opt-out attendance (Vintage, a guild setting in data)
 

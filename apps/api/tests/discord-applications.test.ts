@@ -321,6 +321,15 @@ describe('recruiting', () => {
     );
   });
 
+  it('names a retail class as the game writes it (#518)', async () => {
+    deps.gameFlavor = 'retail';
+    const done = await handleApplicationInteraction(
+      component('d-vex', raiseNeedCustomId('deathknight', 'tank')),
+      ports,
+    );
+    expect(content(done)).toMatch(/Death Knight tank is now a high need on the site/);
+  });
+
   it('an assessment button posted before roles existed raises the class’s any-role line', async () => {
     const done = await handleApplicationInteraction(component('d-vex', 'recruit:hi:mage'), ports);
     expect(content(done)).toMatch(/Mage is now a high need on the site/);

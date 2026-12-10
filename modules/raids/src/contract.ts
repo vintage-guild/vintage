@@ -257,6 +257,14 @@ export interface RaidTypeChange {
   raidsCount: number;
 }
 
+/** A member a leader took off a guild raid (`roster-remove`), and who did it when. */
+export interface RemovedMember {
+  memberId: string;
+  /** Member or discord id of the leader. */
+  by: string | null;
+  at: number;
+}
+
 export const RAID_STATUSES = ['open', 'locked', 'cancelled', 'completed'] as const;
 /** `open` takes signups; `locked` only takes leader changes; the last two are final. */
 export type RaidStatus = (typeof RAID_STATUSES)[number];
@@ -319,6 +327,12 @@ export interface RaidEvent {
    * leader yet. Null or absent while the raid isn't split.
    */
   subRaidLeaders?: { subRaid: number; memberId: string }[] | null;
+  /**
+   * Members a leader took off this guild raid with `roster-remove` (#508). Opt-out attendance
+   * (`signup-implicit-sync`) doesn't count them back in. The member's own answer (`signup-set`)
+   * or `roster-restore` clears the mark. Null or absent when nobody was removed.
+   */
+  removedMembers?: RemovedMember[] | null;
   /**
    * The raids this night runs back to back ("Onyxia's Lair, then Barrow Deeps ×2"), when more
    * than one or a split one was picked; `instance`, `size`, and `subRaidCount` come from them.
@@ -734,6 +748,7 @@ export const RAIDS_COMMANDS = [
   'roster-move',
   'roster-spec',
   'roster-remove',
+  'roster-restore',
   'comp-suggest',
   'raid-export-check',
   'raid-export-record',

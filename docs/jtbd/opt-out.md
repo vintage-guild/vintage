@@ -53,3 +53,14 @@ collecting absences by hand and members read one post for the week.
 - [ ] On the site (`/officers/bot`), Ana does the same without the CLI: turns the plan post on
   under Settings, writes next week's plan under **Weekly plan**, and sees who's out and whether
   the post is up. Rook (a leader) sees the week without the editor.
+
+### J92 · A leader takes someone off a raid, and it sticks
+**When** a raider who's counted in shouldn't come to one night, **I (raid leader) want** to take
+them off that raid and have it last, **so I can** set the night without the bot putting them
+back on every tick.
+- [ ] Cade says **I'm in**, and Bramble is counted in without answering. Rook removes both
+  (`roster-remove`, previewed then confirmed; the preview says `staysOff: true`).
+- [ ] After two ticks neither is back in `signup-list`; the post lists **Out** Bram · Cade, and
+  `raid-get` shows both in `removedMembers` with Rook and the time.
+- [ ] Rook runs `roster-restore` for Bram: the next tick counts Bramble in again.
+- [ ] Cade presses **I'm in**: their own answer puts them back in.

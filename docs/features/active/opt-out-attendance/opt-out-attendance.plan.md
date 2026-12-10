@@ -1,6 +1,6 @@
 # Opt-out attendance: everyone's in unless they're out
 
-**Status:** active (2026-12-09). Built and tested (unit, scenario, JTBD J89–J91, D5 included);
+**Status:** active (2026-12-09). Built and tested (unit, scenario, JTBD J89–J92, D5 included);
 not deployed, and no guild runs it yet. **Owner modules:** coordinator (the setting, the tick,
 the card, the digest, the plan post), raids (implicit signups), apps/api (Discord replies), web
 (the signup card).
@@ -34,9 +34,7 @@ and an opt-out guild still sends no reminders for them.
 | D1 | The expected ranks (`expectedRanks`) are **in** for every upcoming guild raid, on their main (or only) character, unless an absence covers the raid or they answered. A weekly late night makes them in, late. Every reader sees it: the card, the Tonight board, `signup-list`, comp, the party draft, the addon import, `raid-export-check` | raids `signup-implicit-sync` (officer; the coordinator runs it as the system on every tick before planning, and plans from a fresh read when it changed anything) |
 | D2 | No T-72h or T-24h reminders, no reminder DMs, no "Not answered" in the digest (it lists only who the bot couldn't count in: no main character), and `coordinator-remind-now` is refused (`OPT_OUT_ATTENDANCE`). The raid post reads "Everyone's in unless they're out", counts **in** and **out**, lists **Out** (declined and absences), and its buttons are **I'm in**, **Late**, **Tentative**, **I'm out** (the same `signup:` ids, so Discord's handler is unchanged) | coordinator `plan.ts` (`nonResponders`, `notCountedIn`, `optOutFor`), `card.ts`, `render.ts` |
 | D3 | Absences are the main input, including a single date. One added after someone was counted in takes them out on the next tick (absence commands start one, so within seconds) | unchanged absences feature, plus the sync |
-| D4 | Officers set the night's group and bench with the Tonight board and `roster-*`, as today. An implicit signup a leader seats or benches stays implicit, so a later absence still takes it out (a seated dropout reaches the leads as usual). `roster-remove` refuses an implicit signup (`SIGNUP_IMPLICIT`), since the next tick would only re-add it: a leader sets the member out (`signup-set` declined) or adds an absence instead. The same goes
-for a member's own answer in an opt-out guild: `roster-remove` deletes it, and the next tick
-counts them back in, so set them out instead (follow-up: refuse or tombstone it). `signup-implicit-sync` is system only, since it trusts the member list it's given. The bench is credited as full attendance from the export (`stoodBy`, decision 2026-10-30) | unchanged raids roster and export record |
+| D4 | Officers set the night's group and bench with the Tonight board and `roster-*`, as today. An implicit signup a leader seats or benches stays implicit, so a later absence still takes it out (a seated dropout reaches the leads as usual). `roster-remove` takes a member off the raid and it sticks (#508): the raid keeps a "removed by a leader" mark (`removedMembers`) that the sync honours, the post lists them under **Out**, the digest's Absent line says "removed by a leader", and `raid-get` shows who removed them and when. The member's own answer (or a leader's `signup-set` for them) or `roster-restore` (leader) clears it, and the next tick counts them in again. `signup-implicit-sync` is system only, since it trusts the member list it's given. The bench is credited as full attendance from the export (`stoodBy`, decision 2026-10-30) | unchanged raids roster and export record |
 | D5 | Weekly plan post: officers save the week's plan (`coordinator-plan-set`, officer; `week` is `this`, `next`, or a date in it), and from the post day and time (`planPost`, `planPostDay`, `planPostTime`, `planPostTimeZone`, `planPostChannelId` in `coordinator-config-set`; off by default) the tick posts **Plan for the week of …** once: the plan, then each guild raid left in the week with who's out (the raid post's Out names). It's edited in place until the next week's post. `coordinator-plan-preview` (leader) shows it without sending. Works in either mode; in a signup guild the counts read "going" | coordinator `plan-post.ts` (domain and commands), `runPlanPost` in `tick.ts`, the `weeklyPlans` table |
 
 Copy in opt-out: the Discord reply says **In** / **Out** and offers **Out more days**; the site's
@@ -57,7 +55,8 @@ officers' call), and its due line reads "out? say so by …".
 | 8 | A plan post lists only guild raids that haven't started, and drops each as it starts | "Who's out" is about raids still ahead; the tick reads only upcoming raids, so a started one can't be kept without new reads | Agent, 2026-12-09 |
 | 9 | `this` week starts at midnight of the post day, while the live post switches at the post time | Officers writing on the post day before it goes out mean that day's post; until it goes out, last week's post stays current | Agent, 2026-12-09 |
 | 10 | The plan post never pings | Officers' text is posted as written; a ping for the plan can come later as its own setting | Agent, 2026-12-09 |
-| 11 | On the site (#516), the quarters' Bot tab sets `attendance` and the plan post with the other settings, and its **Weekly plan** section edits this or next week's plan. Raid leaders see the week (plan, who's out, whether it's up) without the editor | `coordinator-plan-preview` is leader tier and `coordinator-plan-set` officer, as the settings are read by leaders and saved by officers | Agent, 2026-12-10 |
+| 11 | **A leader's `roster-remove` is a per-raid mark on the event** (`removedMembers`), not a refusal or a declined answer (#508) | Refusing it left officers no way to take someone off one night but a fake "I'm out" in the member's name. A mark on the raid keeps the member's answers theirs, needs no new port (raids doesn't know the mode: the sync just skips marked members), and is additive. Any answer clears it, as re-signing up does in a signup guild; `roster-restore` undoes it without one | Agent, 2026-12-10 |
+| 12 | On the site (#516), the quarters' Bot tab sets `attendance` and the plan post with the other settings, and its **Weekly plan** section edits this or next week's plan. Raid leaders see the week (plan, who's out, whether it's up) without the editor | `coordinator-plan-preview` is leader tier and `coordinator-plan-set` officer, as the settings are read by leaders and saved by officers | Agent, 2026-12-10 |
 
 ## Follow-ups
 
@@ -65,5 +64,7 @@ officers' call), and its due line reads "out? say so by …".
   "My raids" in an opt-out guild.
 - D5 lists a raid once the coordinator sees it (`leadDays` before, 7 by default, which covers a
   whole week at the post time). A schedule with a shorter lead adds its raids to the post later.
+- The site's Tonight board doesn't show who a leader removed (#508) or offer to restore them;
+  `raid-get`'s `removedMembers` and `roster-restore` do both for agents and the API.
 - The site's Tonight board still says "Waiting on 0" in an opt-out guild; it could hide the
   card.

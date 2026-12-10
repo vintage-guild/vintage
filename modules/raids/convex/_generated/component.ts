@@ -122,6 +122,11 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             size: number;
           } | null;
           raidTypeId?: string | null;
+          removedMembers?: Array<{
+            at: number;
+            by: string | null;
+            memberId: string;
+          }> | null;
           roleTargets:
             | { healer: number; melee: number; ranged: number; tank: number }
             | { dps: number; healer: number; tank: number }
@@ -195,6 +200,11 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               size: number;
             } | null;
             raidTypeId?: string | null;
+            removedMembers?: Array<{
+              at: number;
+              by: string | null;
+              memberId: string;
+            }> | null;
             roleTargets?:
               | { healer: number; melee: number; ranged: number; tank: number }
               | { dps: number; healer: number; tank: number }

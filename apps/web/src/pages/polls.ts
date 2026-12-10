@@ -1,5 +1,6 @@
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import { getCommandClient } from '@vintage/ui-kit';
+import { slash } from '@vintage/ui-kit/brand';
 import { type PollCardModel, type PollGet, pollCardModel } from '../polls';
 import { canSignIn } from '../session';
 import { currentView } from '../view';
@@ -81,7 +82,7 @@ const template = html<Page>`
           <h2 id="open-title">Open</h2>
           ${when(
             (x) => x.loaded && x.open.length === 0,
-            html`<p class="muted">No open polls. Raid leaders open one with /vintage poll create in Discord.</p>`,
+            html`<p class="muted">No open polls. Raid leaders open one with ${() => slash('poll create')} in Discord.</p>`,
           )}
           <div class="cards">${repeat((x) => x.open, card)}</div>
         </section>

@@ -9,7 +9,8 @@
 // command, like /random → /vintage).
 import { parseArgs } from 'node:util';
 import { createDiscordRest, DiscordRestError } from '@vintage/discord-kit';
-import { COMMANDS } from '../src/commands';
+import { brandFromEnv } from '@vintage/guild-kit';
+import { slashCommandsFor } from '../src/commands';
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -24,6 +25,9 @@ const { values } = parseArgs({ options: { prune: { type: 'boolean', default: fal
 const appId = requireEnv('DISCORD_APP_ID');
 const token = requireEnv('DISCORD_BOT_TOKEN');
 const guildId = process.env.DISCORD_GUILD_ID || undefined;
+// VINTAGE_SLASH_COMMAND, VINTAGE_BOT_NAME and VINTAGE_GUILD_NAME (Vintage's when unset): the
+// command name and the descriptions that name the bot or guild.
+const COMMANDS = slashCommandsFor(brandFromEnv(process.env));
 
 const rest = createDiscordRest({ token });
 const scope = guildId ? `guild ${guildId}` : 'global';

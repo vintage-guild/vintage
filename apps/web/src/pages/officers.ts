@@ -45,6 +45,7 @@ import {
   type Unsubscribe,
   watchCommand,
 } from '@vintage/ui-kit';
+import { brand } from '@vintage/ui-kit/brand';
 import { formatDateTime, formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
 import { markCurrentLink } from '../nav';
 import {
@@ -262,7 +263,7 @@ const template = html<Page>`
             aria-keyshortcuts="Alt+A"
             title="Alt+A"
             @click="${(x) => x.toggleAssistant()}"
-          >${(x) => (x.assistantOpen ? 'Hide Vintage' : 'Ask Vintage')}</button>
+          >${(x) => `${x.assistantOpen ? 'Hide' : 'Ask'} ${brand().assistantName}`}</button>
         `,
       )}
     </header>
@@ -503,7 +504,7 @@ const template = html<Page>`
         ${when(
           (x) => x.assistantOpen,
           html<Page>`
-            <aside class="assist" aria-label="Vintage, the guild assistant">
+            <aside class="assist" aria-label="${() => `${brand().assistantName}, the guild assistant`}">
               <vintage-agent-panel
                 :context="${(x) => x.assistantContext}"
                 :prompts="${(x) => STARTER_PROMPTS[x.tab] ?? []}"
@@ -1020,7 +1021,7 @@ export class Page extends FASTElement {
       ]);
       if (read !== this.coordinatorRead) return;
       if (!status.success || !status.data) {
-        this.coordinatorError = `Couldn’t ask Vintage how it’s doing: ${status.error?.message ?? 'the server didn’t answer'}.`;
+        this.coordinatorError = `Couldn’t ask ${brand().assistantName} how it’s doing: ${status.error?.message ?? 'the server didn’t answer'}.`;
         return;
       }
       const raids = new Map<string, string>(status.data.upcoming.map((u) => [u.eventId, u.name]));

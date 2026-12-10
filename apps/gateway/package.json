@@ -19,6 +19,7 @@
     "@lushly-dev/afd-server": "catalog:",
     "@vintage/discord-kit": "workspace:*",
     "@vintage/features": "workspace:*",
+    "@vintage/guild-kit": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

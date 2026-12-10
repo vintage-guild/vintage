@@ -1,5 +1,6 @@
 export type { CommandError, CommandResult } from '@lushly-dev/afd-core';
 export { error, failure, isFailure, isSuccess, success } from '@lushly-dev/afd-core';
+export { brandFromEnv, DEFAULT_BRAND, type GuildBrand } from './brand';
 export { type Caller, publicCaller, type Surface, systemCaller } from './caller';
 export {
   CONFIRM_TTL_MS,

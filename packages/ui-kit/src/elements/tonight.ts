@@ -22,6 +22,7 @@ import { getCommandClient } from '../client';
 import { roleLabel, titleCase } from '../labels';
 import type { RaidTypePicked } from './raid-type-select';
 import './raid-type-select';
+import { brand } from '../brand';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
 /** The raid the Tonight view is about: the slice of `raid-get` / `raid-list` it shows. */
@@ -902,7 +903,7 @@ const template = html<VintageTonight>`
                 )}
                 ${when(
                   (x) => !x.exportRecorded?.unchanged,
-                  html<VintageTonight>`<p class="names">Vintage posts the raid summary in Discord on the next tick.</p>`,
+                  html<VintageTonight>`<p class="names">${() => brand().assistantName} posts the raid summary in Discord on the next tick.</p>`,
                 )}
               </div>
             `,
@@ -996,7 +997,7 @@ const template = html<VintageTonight>`
           (x) => x.postsLabel,
           html<VintageTonight>`
             <span class="eyebrow">Not posted yet</span>
-            <p class="muted">Vintage posts this signup on Discord ${(x) => x.postsLabel}. Raiders can still answer early on the website.</p>
+            <p class="muted">${() => brand().assistantName} posts this signup on Discord ${(x) => x.postsLabel}. Raiders can still answer early on the website.</p>
           `,
         )}
         ${when(

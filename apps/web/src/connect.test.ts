@@ -1,6 +1,6 @@
 import type { WebSession } from '@vintage/web-session';
 import { describe, expect, it } from 'vitest';
-import { needsRemount, PROD_CONVEX_URL, toSession } from './connect';
+import { convexUrlFrom, needsRemount, toSession } from './connect';
 import type { Session } from './session';
 
 const web = (over: Partial<WebSession> = {}): WebSession => ({
@@ -60,8 +60,17 @@ describe('needsRemount', () => {
     expect(needsRemount(s(), s({ timezone: 'Europe/London' }))).toBe(false);
     expect(needsRemount(s(), s({ avatarUrl: 'https://cdn.discordapp.com/x.png' }))).toBe(false);
   });
+});
 
-  it('points at a Convex cloud deployment by default', () => {
-    expect(PROD_CONVEX_URL).toMatch(/^https:\/\/[a-z0-9-]+\.convex\.cloud$/);
+describe('convexUrlFrom', () => {
+  it('uses the build’s VITE_CONVEX_URL', () => {
+    expect(convexUrlFrom({ VITE_CONVEX_URL: ' https://happy-otter-1.convex.cloud ' })).toBe(
+      'https://happy-otter-1.convex.cloud',
+    );
+  });
+
+  it('has no built-in deployment: a build without one says so instead of using another guild’s', () => {
+    expect(() => convexUrlFrom({})).toThrow(/VITE_CONVEX_URL is not set/);
+    expect(() => convexUrlFrom({ VITE_CONVEX_URL: '' })).toThrow(/VITE_CONVEX_URL is not set/);
   });
 });

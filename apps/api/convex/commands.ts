@@ -9,6 +9,7 @@ import {
 } from '@vintage/guild-kit';
 import { type Infer, v } from 'convex/values';
 import { hasAdminAccess } from '../src/admin-access';
+import { brand } from '../src/brand';
 import { onboardAfterSync } from '../src/onboarding';
 import { refuseMutationInRead } from '../src/read-only';
 import { commands, type VintageDeps } from '../src/registry';
@@ -59,7 +60,7 @@ export const GUILD_ID = process.env.VINTAGE_GUILD_ID ?? 'vintage';
 export function registry() {
   const confirmSecret = process.env.VINTAGE_CONFIRM_SECRET;
   if (!confirmSecret) throw new Error('Set VINTAGE_CONFIRM_SECRET in the Convex environment');
-  return createGuildRegistry<VintageDeps>({ commands, confirmSecret });
+  return createGuildRegistry<VintageDeps>({ commands, confirmSecret, brand: brand() });
 }
 
 type Ctx = Parameters<typeof identityStore>[0];

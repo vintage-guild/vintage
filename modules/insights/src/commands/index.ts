@@ -72,7 +72,7 @@ const notFound = (id: string) =>
 export const runImport = command({
   name: 'run-import',
   description:
-    'Import one Farsight Crawler run summary (the `farsight.run` v1 upload, never the raw log). Vintage keeps the run, finds what each raider could do better with the evidence, and links characters to members by name. Importing the same run again does nothing.',
+    'Import one Farsight Crawler run summary (the `farsight.run` v1 upload, never the raw log). The site keeps the run, finds what each raider could do better with the evidence, and links characters to members by name. Importing the same run again does nothing.',
   tier: 'raider',
   mutation: true,
   input: z.object({ upload: runUploadSchema }),
@@ -186,7 +186,7 @@ export const insightsSend = command({
   tier: 'officer',
   destructive: true,
   input: z.object({ runId: z.string().min(1) }),
-  handler: async ({ runId }, { guildId, deps, dryRun, now }) => {
+  handler: async ({ runId }, { guildId, deps, dryRun, now, brand }) => {
     const run = await deps.insights.getRun(guildId, runId);
     if (!run) return notFound(runId);
     if (run.sentAt) {
@@ -215,6 +215,7 @@ export const insightsSend = command({
               findings.filter((f) => f.character === character),
               null,
             ),
+            brand.slashCommand,
           ),
         })),
         note: 'Members who turned off bot DMs are skipped when sending.',

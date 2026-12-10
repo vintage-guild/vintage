@@ -141,6 +141,30 @@ redirects to the bare domain (308) in Vercel. It is production's `SITE_URL`, and
 address is in `VINTAGE_TRUSTED_ORIGINS`, so sign-in works on both; `www` never serves the app,
 so it isn't trusted.
 
+The website's Vercel project needs `VITE_CONVEX_URL` (`https://dusty-sardine-902.convex.cloud`)
+for Production and Preview: the site has no built-in Convex address, so a Vercel build without it
+fails (see the web README).
+
+### Guild identity
+
+One deployment serves one guild. The guild's name, its bot's name and slash command, its default
+time zone, and its app emoji come from env, so another guild's copy of this code (a second guild,
+like Mistakes Were Made) changes env and assets, not code. Unset, each is Vintage's:
+
+| Variable | Where | Default | What |
+|---|---|---|---|
+| `VINTAGE_GUILD_NAME` | Convex, gateway | `Vintage` | The guild's name in Discord replies, help, the agent's prompt, application messages and DMs, and `/mcp`'s metadata |
+| `VINTAGE_BOT_NAME` | Convex, gateway | `Random` | The bot's name in replies, help, and the agent's prompt |
+| `VINTAGE_SLASH_COMMAND` | Convex, gateway, and when registering | `vintage` | The slash command (lowercase, up to 32 characters). The gateway answers it, Convex routes it, and help shows it. Set the same value everywhere, then register the commands again |
+| `VINTAGE_DEFAULT_TIME_ZONE` | Convex | `America/Chicago` | The guild's clock until a schedule names a zone; `raid-night-poll`'s labels when no `timeZone` is given |
+| `VINTAGE_APP_EMOJI` | Convex | Vintage's committed map | The app's own emoji as JSON (`{"class_druid":"<id>",…}`), printed by `node --env-file=apps/api/.env.local scripts/discord-emojis.mjs --json` with that bot's token. It replaces Vintage's map whole |
+
+An invalid slash command, zone, or emoji JSON fails every command and endpoint, with an error
+naming the variable. The website's own names (`VITE_GUILD_NAME`, `VITE_BOT_NAME`,
+`VITE_SLASH_COMMAND`, `VITE_SITE_URL`, `VITE_BRAND_LOGO`, …) are build env in its Vercel project;
+the web README lists them. Command descriptions (`commands.manifest.json`) say "the guild" and "the
+bot", so they stay the same in every deployment.
+
 Production runs the role-sync and coordinator crons; dev has no Discord env, so its crons do
 nothing. Run `npx convex env list --prod` (in `apps/api`) to see which variables production has.
 The local anonymous backend (`dev:local`) is still there for offline work.

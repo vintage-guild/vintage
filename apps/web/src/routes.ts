@@ -1,5 +1,6 @@
 import { type FASTElementConstructor, RouterConfiguration } from '@microsoft/fast-router';
 import { featureOn } from '@vintage/features';
+import { brand } from '@vintage/ui-kit/brand';
 import { markCurrentLink } from './nav';
 
 type PageModule = { Page: FASTElementConstructor };
@@ -10,7 +11,7 @@ const page = (load: () => Promise<PageModule>) => async () => (await load()).Pag
 /** The site's routes (FAST-AF router). Paths are relative to the site root. */
 export class VintageRoutes extends RouterConfiguration {
   configure(): void {
-    this.title = 'Vintage';
+    this.title = brand().guildName;
     this.routes.map(
       { path: '', title: 'Home', element: page(() => import('./pages/home')) },
       { path: 'about', title: 'About', element: page(() => import('./pages/about')) },

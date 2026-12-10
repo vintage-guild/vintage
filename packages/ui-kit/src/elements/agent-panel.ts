@@ -23,6 +23,7 @@ import {
   turnView,
 } from './agent-panel-model';
 import './markdown-text';
+import { brand } from '../brand';
 
 /** How often a running question is read again while the panel waits for it. */
 export const POLL_MS = 700;
@@ -144,10 +145,10 @@ const turnTemplate = html<TurnView, VintageAgentPanel>`
 `;
 
 const template = html<VintageAgentPanel>`
-  <section class="panel" part="panel" aria-label="Ask Vintage">
+  <section class="panel" part="panel" aria-label="${() => `Ask ${brand().assistantName}`}">
     <header class="head" part="head">
       <div class="title">
-        <h2>Vintage</h2>
+        <h2>${() => brand().assistantName}</h2>
         ${when((x) => x.usageText, html<VintageAgentPanel>`<span class="usage">${(x) => x.usageText}</span>`)}
       </div>
       <button type="button" class="quiet" @click="${(x) => x.newChat()}" ?disabled="${(x) => x.active}">New chat</button>
@@ -155,7 +156,7 @@ const template = html<VintageAgentPanel>`
     </header>
     <violet-conversation-thread ?busy="${(x) => x.active}" ?empty="${(x) => !x.runs.length}">
       <div slot="empty" class="empty">
-        <p>Ask Vintage about raids, signups, applications, or anything an officer can do here. Changes wait for you to confirm.</p>
+        <p>Ask ${() => brand().assistantName} about raids, signups, applications, or anything an officer can do here. Changes wait for you to confirm.</p>
         ${when(
           (x) => x.prompts.length,
           html<VintageAgentPanel>`
@@ -178,7 +179,7 @@ const template = html<VintageAgentPanel>`
       `,
     )}
     <violet-chat-composer
-      label="Ask Vintage"
+      label="${() => `Ask ${brand().assistantName}`}"
       placeholder="Ask about raids, signups, applications…"
       status="${(x) => (x.active ? 'streaming' : 'ready')}"
       @submit="${(x, c) => x.ask((c.event as CustomEvent<{ text: string }>).detail.text)}"
@@ -435,7 +436,7 @@ export class VintageAgentPanel extends FASTElement {
   }
 
   @command('vintage.agent-ask', {
-    label: 'Ask Vintage',
+    label: `Ask ${brand().assistantName}`,
     description: 'Ask the guild agent a question, with the page in view as context.',
     category: 'Officers',
   })
@@ -443,7 +444,10 @@ export class VintageAgentPanel extends FASTElement {
     const text = question?.trim() ?? '';
     if (!text) return failure({ code: 'COMMAND_DISABLED', message: 'Write a question first' });
     if (this.active) {
-      return failure({ code: 'COMMAND_DISABLED', message: 'Vintage is still answering' });
+      return failure({
+        code: 'COMMAND_DISABLED',
+        message: `${brand().assistantName} is still answering`,
+      });
     }
     this.error = '';
     const context = this.contextDropped ? null : this.context;
@@ -482,8 +486,8 @@ export class VintageAgentPanel extends FASTElement {
   }
 
   @command('vintage.agent-stop', {
-    label: 'Stop Vintage',
-    description: 'Stop the question Vintage is working on.',
+    label: `Stop ${brand().assistantName}`,
+    description: `Stop the question ${brand().assistantName} is working on.`,
     category: 'Officers',
   })
   async stop(): Promise<ElementResult<unknown>> {
@@ -498,7 +502,7 @@ export class VintageAgentPanel extends FASTElement {
 
   @command('vintage.agent-confirm', {
     label: 'Confirm a change',
-    description: 'Run a change Vintage prepared.',
+    description: `Run a change ${brand().assistantName} prepared.`,
     category: 'Officers',
   })
   confirm(confirmationId: string): Promise<ElementResult<unknown>> {
@@ -507,7 +511,7 @@ export class VintageAgentPanel extends FASTElement {
 
   @command('vintage.agent-decline', {
     label: 'Drop a change',
-    description: 'Drop a change Vintage prepared, without running it.',
+    description: `Drop a change ${brand().assistantName} prepared, without running it.`,
     category: 'Officers',
   })
   decline(confirmationId: string): Promise<ElementResult<unknown>> {

@@ -72,7 +72,7 @@ import {
   failureText,
   type MemberPorts,
   type OptionValues,
-  SLASH_COMMAND,
+  slashCommand,
 } from './discord-common';
 import { hoursOptions, timeOptions, timeText, usualSize, zoneCity } from './discord-event-form';
 import {
@@ -103,7 +103,7 @@ export const SCHED_FORM_IDS = {
 
 export const NEEDS_LEADER_SCHEDULE =
   'Managing schedules from Discord needs the Raid Leader rank or higher. Ask a raid leader or officer.';
-export const NO_SCHEDULES = 'No schedules yet. Use `/vintage schedule create` to add one.';
+export const NO_SCHEDULES = `No schedules yet. Use \`/${slashCommand()} schedule create\` to add one.`;
 export const SCHEDULE_CANCELLED = 'Cancelled, nothing was saved.';
 
 const DRAFT_TAG = 's1.';
@@ -662,8 +662,7 @@ function findSchedule(list: readonly ScheduleListItem[], query: string): Schedul
   );
 }
 
-export const NOT_FOUND =
-  'I couldn’t find that schedule. Pick one from the suggestions, or run `/vintage schedule list`.';
+export const NOT_FOUND = `I couldn’t find that schedule. Pick one from the suggestions, or run \`/${slashCommand()} schedule list\`.`;
 
 async function listSchedules(ports: SchedulePorts, caller: Caller): Promise<InteractionResponse> {
   const res = await ports.run(caller, 'schedule-list', {});
@@ -824,7 +823,7 @@ async function saveSchedule(
 // ── Interaction routing & autocomplete ───────────────────────────────────────────────────────
 
 const isScheduleGroup = (interaction: Interaction) =>
-  interaction.data?.name === SLASH_COMMAND && subcommandPath(interaction)[0] === SCHEDULE_GROUP;
+  interaction.data?.name === slashCommand() && subcommandPath(interaction)[0] === SCHEDULE_GROUP;
 
 const schedFormId = (interaction: Interaction) => {
   const id = interaction.data?.custom_id ?? '';
@@ -842,10 +841,8 @@ export function isScheduleInteraction(interaction: Interaction): boolean {
   );
 }
 
-const NOT_YOURS =
-  'That form belongs to someone else. Start your own with `/vintage schedule create`.';
-const EXPIRED =
-  'I can’t read that form any more. Start again with `/vintage schedule create`; nothing was saved.';
+const NOT_YOURS = `That form belongs to someone else. Start your own with \`/${slashCommand()} schedule create\`.`;
+const EXPIRED = `I can’t read that form any more. Start again with \`/${slashCommand()} schedule create\`; nothing was saved.`;
 
 async function handleSlash(
   interaction: Interaction,

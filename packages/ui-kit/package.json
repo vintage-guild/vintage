@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
     "./test-setup": "./src/test-setup.ts",
+    "./brand": "./src/brand.ts",
     "./zoned": "./src/zoned.ts",
     "./violet-bridge.css": "./src/violet-bridge.css",
     "./custom-elements.json": "./dist/custom-elements.json"

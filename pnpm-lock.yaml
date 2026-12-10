@@ -202,6 +202,9 @@ importers:
       '@vintage/features':
         specifier: workspace:*
         version: link:../../libs/features
+      '@vintage/guild-kit':
+        specifier: workspace:*
+        version: link:../../packages/guild-kit
       zod:
         specifier: 'catalog:'
         version: 4.6.7

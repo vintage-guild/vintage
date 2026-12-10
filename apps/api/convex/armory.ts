@@ -33,6 +33,7 @@ import {
 } from '@vintage/armory/contract';
 import { createForeverApi, type ForeverApi, parseRegion } from '@vintage/forever-api';
 import { v } from 'convex/values';
+import { brand } from '../src/brand';
 import { internal } from './_generated/api';
 import {
   type ActionCtx,
@@ -74,7 +75,7 @@ function armoryClient(): ForeverApi | string {
   const clientId = process.env.BLIZZARD_CLIENT_ID;
   const clientSecret = process.env.BLIZZARD_CLIENT_SECRET;
   if (!clientId || !clientSecret) {
-    return 'Vintage isn’t connected to Blizzard’s API yet (BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET)';
+    return `${brand().guildName} isn’t connected to Blizzard’s API yet (BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET)`;
   }
   const region = parseRegion(process.env.BLIZZARD_REGION ?? 'us');
   if (!region) return `BLIZZARD_REGION must be us, eu, kr, or tw`;

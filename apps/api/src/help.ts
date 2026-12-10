@@ -4,9 +4,10 @@
 // the pages to every surface, so `/vintage help` and the agent answer from the same text.
 import type { ApplicationCommandOption } from '@vintage/discord-kit';
 import { ApplicationCommandOptionType as T } from '@vintage/discord-kit';
-import { RANDOM_COMMAND } from '@vintage/gateway/commands';
+import { RANDOM_COMMAND, type SlashBrand, slashCommandFor } from '@vintage/gateway/commands';
 import {
   type AnyGuildCommand,
+  DEFAULT_BRAND,
   defineGuildCommand,
   success,
   type Tier,
@@ -141,7 +142,17 @@ export function tierWords(tier: Tier): string {
   }
 }
 
-const slash = (path: string) => `\`/${RANDOM_COMMAND.name} ${path}\``;
+/** `/vintage event create` as code, with this deployment's slash command. */
+const slash = (path: string, ctx: HelpContext) => `\`/${brandOf(ctx).slashCommand} ${path}\``;
+
+const brandOf = (ctx: HelpContext): SlashBrand => ctx.brand ?? DEFAULT_BRAND;
+
+/** Topic text names the bot `{bot}`; this deployment's name goes there. */
+const named = (text: string, ctx: HelpContext) => text.replaceAll('{bot}', brandOf(ctx).botName);
+
+/** An example written for `/vintage`, as this deployment's members type it. */
+const typed = (example: string, ctx: HelpContext) =>
+  example.replace(/^\/\S+/, `/${brandOf(ctx).slashCommand}`);
 
 /** One option as a short line: name, required, the allowed values, then its own description. */
 function optionLine(option: ApplicationCommandOption): string {
@@ -167,6 +178,8 @@ export interface HelpContext {
   tierOf(command: string): Tier | undefined;
   /** VINTAGE_SITE_URL, without a trailing slash; null when not configured. */
   siteUrl: string | null;
+  /** The bot's name, the guild's, and the slash command; Vintage's when omitted. */
+  brand?: SlashBrand;
 }
 
 export interface HelpPage {
@@ -181,7 +194,7 @@ export interface HelpPage {
 
 /** Everything the topic offers, with the tier each needs, in definition order. */
 function topicActions(topic: HelpTopic, ctx: HelpContext) {
-  const leaves = slashLeaves();
+  const leaves = slashLeaves(slashCommandFor(brandOf(ctx)).options);
   const slashActions = Object.entries(topic.runs).map(([path, command]) => ({
     kind: 'slash' as const,
     path,
@@ -206,7 +219,7 @@ function higherRankLines(
   const byTier = new Map<Tier, string[]>();
   for (const a of actions) {
     if (tierAllows(ctx.tier, a.tier)) continue;
-    const label = a.kind === 'slash' ? slash(a.path) : a.label;
+    const label = a.kind === 'slash' ? slash(a.path, ctx) : a.label;
     byTier.set(a.tier, [...(byTier.get(a.tier) ?? []), label]);
   }
   return [...byTier].map(
@@ -221,13 +234,13 @@ const siteLink = (topic: HelpTopic, ctx: HelpContext) =>
 export function renderTopic(topic: HelpTopic, ctx: HelpContext): HelpPage {
   const actions = topicActions(topic, ctx);
   const mine = actions.filter((a) => tierAllows(ctx.tier, a.tier));
-  const lines: string[] = [topic.summary, ''];
+  const lines: string[] = [named(topic.summary, ctx), ''];
   for (const a of mine) {
     if (a.kind === 'button') {
-      lines.push(a.text);
+      lines.push(named(a.text, ctx));
       continue;
     }
-    lines.push(`**${slash(a.path)}** · ${a.leaf?.definition.description ?? ''}`);
+    lines.push(`**${slash(a.path, ctx)}** · ${a.leaf?.definition.description ?? ''}`);
     for (const option of a.leaf?.definition.options ?? []) lines.push(optionLine(option));
   }
   const minePaths = new Set(mine.flatMap((a) => (a.kind === 'slash' ? [a.path] : [])));
@@ -237,35 +250,43 @@ export function renderTopic(topic: HelpTopic, ctx: HelpContext): HelpPage {
     return 'problem' in parsed ? mine.length > 0 : minePaths.has(parsed.leaf.path);
   });
   if (examples.length) {
-    lines.push('', '**Examples**', ...examples.map((e) => (e.startsWith('/') ? `\`${e}\`` : e)));
+    lines.push(
+      '',
+      '**Examples**',
+      ...examples.map((e) => (e.startsWith('/') ? `\`${typed(e, ctx)}\`` : named(e, ctx))),
+    );
   }
   if (!mine.length) lines.push('Your rank can’t use these yet.');
   const higher = higherRankLines(actions, ctx, mine.length > 0);
   if (higher.length) lines.push('', ...higher);
   const url = siteLink(topic, ctx);
   if (url) lines.push('', `On the website: ${url}`);
-  return { topic: topic.key, title: `Random help: ${topic.title}`, text: lines.join('\n'), url };
+  const title = `${brandOf(ctx).botName} help: ${named(topic.title, ctx)}`;
+  return { topic: topic.key, title, text: lines.join('\n'), url };
 }
 
-/** What Random does, topic by topic, for this reader. */
+/** What the bot does, topic by topic, for this reader. */
 export function renderOverview(ctx: HelpContext): HelpPage {
-  const lines = ['Random is Vintage’s guild bot. Its replies to you are private.', ''];
+  const { botName, guildName } = { ...DEFAULT_BRAND, ...ctx.brand };
+  const lines = [`${botName} is ${guildName}’s guild bot. Its replies to you are private.`, ''];
   for (const topic of HELP_TOPICS) {
     const actions = topicActions(topic, ctx);
     const mine = actions.filter((a) => tierAllows(ctx.tier, a.tier));
-    const commands = mine.flatMap((a) => (a.kind === 'slash' ? [slash(a.path)] : []));
+    const commands = mine.flatMap((a) => (a.kind === 'slash' ? [slash(a.path, ctx)] : []));
     const yours = [
       ...(commands.length ? [`use ${commands.join(', ')}`] : []),
       ...mine.flatMap((a) => (a.kind === 'button' ? [a.label] : [])),
     ].join(' or ');
-    lines.push(`**${topic.title}** · ${topic.summary}${yours ? ` You can ${yours}.` : ''}`);
+    lines.push(
+      `**${named(topic.title, ctx)}** · ${named(topic.summary, ctx)}${yours ? ` You can ${yours}.` : ''}`,
+    );
     lines.push(...higherRankLines(actions, ctx, mine.length > 0));
   }
   lines.push(
     '',
-    `Details and examples: ${slash(`${HELP_SUBCOMMAND} topic:`)}, or ${slash(`<group> ${HELP_SUBCOMMAND}`)}.`,
+    `Details and examples: ${slash(`${HELP_SUBCOMMAND} topic:`, ctx)}, or ${slash(`<group> ${HELP_SUBCOMMAND}`, ctx)}.`,
   );
-  return { topic: null, title: 'Random help', text: lines.join('\n'), url: ctx.siteUrl };
+  return { topic: null, title: `${botName} help`, text: lines.join('\n'), url: ctx.siteUrl };
 }
 
 export function renderHelp(topicKey: string | undefined, ctx: HelpContext): HelpPage {
@@ -286,17 +307,18 @@ export function helpGetCommand(
   return defineGuildCommand({
     name: 'help-get',
     description:
-      'How to use Random, the guild’s Discord bot: an overview, or one topic’s commands, options, and examples, for your own rank.',
+      'How to use the guild’s Discord bot: an overview, or one topic’s commands, options, and examples, for your own rank.',
     tier: 'public',
     input: z.object({
       topic: z.enum(ALL_TOPIC_KEYS).optional().describe('One topic; leave out for the overview'),
     }),
-    handler: async (input, { caller }) => {
+    handler: async (input, { caller, brand }) => {
       const url = siteUrl();
       const page = renderHelp(input.topic, {
         tier: caller.tier,
         tierOf: (name) => tiers.get(name),
         siteUrl: url ? url.replace(/\/+$/, '') : null,
+        brand,
       });
       return success(page, { reasoning: `help for tier ${caller.tier}` });
     },

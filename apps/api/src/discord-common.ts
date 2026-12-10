@@ -12,9 +12,10 @@ import {
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { Member } from '@vintage/identity/contract';
 import type { Role } from '@vintage/wow-data';
+import { brand } from './brand';
 
-/** The bot's slash command; the same name as RANDOM_COMMAND in apps/gateway/src/commands.ts. */
-export const SLASH_COMMAND = 'vintage';
+/** The bot's slash command (VINTAGE_SLASH_COMMAND, "vintage" by default), as the gateway registers it. */
+export { slash, slashCommand } from './brand';
 
 export type OptionValues = Record<string, string | number | boolean>;
 
@@ -101,7 +102,11 @@ export async function discordCaller(
   what: string,
 ): Promise<{ caller: Caller } | { refusal: InteractionResponse }> {
   if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
-    return { refusal: ephemeral(`Random only runs ${what} in the Vintage guild server.`) };
+    return {
+      refusal: ephemeral(
+        `${brand().botName} only runs ${what} in the ${brand().guildName} guild server.`,
+      ),
+    };
   }
   const user = interactionUser(interaction);
   const member = user ? await ports.memberByDiscordId(user.id) : null;

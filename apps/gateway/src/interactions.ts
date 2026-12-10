@@ -25,7 +25,8 @@ import {
   TIMESTAMP_HEADER,
   verifyInteraction,
 } from '@vintage/discord-kit';
-import { AUTOCOMPLETED_GROUPS, FORWARDED_GROUPS, RANDOM_COMMAND } from './commands';
+import { DEFAULT_BRAND } from '@vintage/guild-kit';
+import { AUTOCOMPLETED_GROUPS, FORWARDED_GROUPS, type SlashBrand } from './commands';
 
 /** Where verified component and modal interactions go: the Convex HTTP route and its secret. */
 export interface ConvexForward {
@@ -43,6 +44,8 @@ export interface InteractionHandlerOptions {
   now?: () => Date;
   /** How long autocomplete waits for Convex before answering with no suggestions. */
   autocompleteTimeoutMs?: number;
+  /** The slash command to answer and the bot's name in replies; Vintage's when omitted. */
+  brand?: SlashBrand;
 }
 
 /** Under Discord's 3 seconds, with room for the gateway's own work and the trip back. */
@@ -50,16 +53,23 @@ export const AUTOCOMPLETE_TIMEOUT_MS = 2000;
 
 const NO_SUGGESTIONS = autocompleteResult([]);
 
-const TROUBLE = reply('Random could not reach its backend. Please try again in a minute.', {
-  ephemeral: true,
-});
+/** The replies that name the bot, for one deployment. */
+function repliesFor(botName: string) {
+  return {
+    trouble: reply(`${botName} could not reach its backend. Please try again in a minute.`, {
+      ephemeral: true,
+    }),
+    notYet: reply(
+      `${botName} can't do that yet. It may be mid-update; try again in a few minutes.`,
+      {
+        ephemeral: true,
+      },
+    ),
+    notSetUp: reply(`This part of ${botName} is not set up in Discord yet.`, { ephemeral: true }),
+  };
+}
 
-const NOT_YET = reply(
-  "Random can't do that yet. It may be mid-update; try again in a few minutes.",
-  {
-    ephemeral: true,
-  },
-);
+type Replies = ReturnType<typeof repliesFor>;
 
 /** The verified raw request forwarded verbatim so Convex can re-verify Discord's signature (#263). */
 interface SignedRawInteraction {
@@ -82,17 +92,19 @@ const post = (convex: ConvexForward, raw: SignedRawInteraction, signal?: AbortSi
   });
 
 /** Send a verified component or modal interaction to Convex and return its response. */
-async function forward(convex: ConvexForward | undefined, raw: SignedRawInteraction) {
-  if (!convex) {
-    return reply('This part of Random is not set up in Discord yet.', { ephemeral: true });
-  }
+async function forward(
+  convex: ConvexForward | undefined,
+  raw: SignedRawInteraction,
+  replies: Replies,
+) {
+  if (!convex) return replies.notSetUp;
   try {
     const res = await post(convex, raw);
-    if (res.status === 404) return NOT_YET;
-    if (!res.ok) return TROUBLE;
+    if (res.status === 404) return replies.notYet;
+    if (!res.ok) return replies.trouble;
     return (await res.json()) as InteractionResponse;
   } catch {
-    return TROUBLE;
+    return replies.trouble;
   }
 }
 
@@ -147,11 +159,13 @@ async function route(
   now: Date,
   convex: ConvexForward | undefined,
   autocompleteTimeoutMs: number,
+  slashCommand: string,
+  replies: Replies,
 ): Promise<InteractionResponse | undefined> {
   if (interaction.type === InteractionType.PING) return pong();
   if (
     interaction.type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE &&
-    interaction.data?.name === RANDOM_COMMAND.name
+    interaction.data?.name === slashCommand
   ) {
     const [group] = subcommandPath(interaction);
     return group && AUTOCOMPLETED_GROUPS.has(group)
@@ -162,16 +176,16 @@ async function route(
     interaction.type === InteractionType.MESSAGE_COMPONENT ||
     interaction.type === InteractionType.MODAL_SUBMIT
   ) {
-    return forward(convex, raw);
+    return forward(convex, raw, replies);
   }
   if (
     interaction.type === InteractionType.APPLICATION_COMMAND &&
-    interaction.data?.name === RANDOM_COMMAND.name
+    interaction.data?.name === slashCommand
   ) {
     const [sub] = subcommandPath(interaction);
     if (sub === 'ping') return reply(`pong · ${discordTimestamp(now)}`, { ephemeral: true });
-    if (sub && FORWARDED_GROUPS.has(sub)) return forward(convex, raw);
-    return NOT_YET;
+    if (sub && FORWARDED_GROUPS.has(sub)) return forward(convex, raw, replies);
+    return replies.notYet;
   }
   return undefined;
 }
@@ -181,7 +195,9 @@ export function createInteractionHandler({
   convex,
   now = () => new Date(),
   autocompleteTimeoutMs = AUTOCOMPLETE_TIMEOUT_MS,
+  brand = DEFAULT_BRAND,
 }: InteractionHandlerOptions) {
+  const replies = repliesFor(brand.botName);
   // Import once per instance. A malformed key is a deployment error: answer 500, don't crash.
   const keyPromise = importPublicKey(publicKey).catch(() => undefined);
 
@@ -198,7 +214,16 @@ export function createInteractionHandler({
     const interaction = parse(body);
     const raw: SignedRawInteraction = { body, signature, timestamp };
     const response =
-      interaction && (await route(interaction, raw, now(), convex, autocompleteTimeoutMs));
+      interaction &&
+      (await route(
+        interaction,
+        raw,
+        now(),
+        convex,
+        autocompleteTimeoutMs,
+        brand.slashCommand,
+        replies,
+      ));
     return response ? json(response) : problem(400, 'unknown interaction');
   };
 }

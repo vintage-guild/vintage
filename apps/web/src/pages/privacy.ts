@@ -1,4 +1,5 @@
 import { FASTElement, html, observable, when } from '@lushly-dev/fast-element';
+import { brand } from '@vintage/ui-kit/brand';
 import { LEGAL_UPDATED } from '../content/legal';
 import { readGuildProfile } from '../guild-profile';
 import { pageStyles } from './page-styles';
@@ -16,7 +17,7 @@ const template = html<Page>`
 
     <section aria-labelledby="who">
       <h2 id="who">Who we are</h2>
-      <p>Vintage is a volunteer-run guild on World of Warcraft: Forever. This site and its Discord
+      <p>${() => brand().guildName} is a volunteer-run guild on World of Warcraft: Forever. This site and its Discord
         bot are run by the guild's officers for the guild. We are not a company and we don't sell
         anything.</p>
     </section>
@@ -31,10 +32,10 @@ const template = html<Page>`
         <li><b>Raid signups:</b> your answer for each raid, any note you add, and the roster
           decisions officers make (group, bench, queue).</li>
         <li><b>Poll votes:</b> your ballot in guild polls.</li>
-        <li><b>Preferences:</b> your time zone and whether our Discord bot, Vintage, may send you reminder DMs.</li>
+        <li><b>Preferences:</b> your time zone and whether our Discord bot, ${() => brand().assistantName}, may send you reminder DMs.</li>
         <li><b>Sign-in sessions:</b> a session record for each sign-in, which can include the IP
           address and browser it came from, kept so we can sign you out and spot misuse.</li>
-        <li><b>Vintage's log:</b> which reminders and posts the bot sent and to whom.</li>
+        <li><b>${() => brand().assistantName}'s log:</b> which reminders and posts the bot sent and to whom.</li>
       </ul>
       <p>Sign-in asks Discord only for your basic identity (the <code>identify</code> scope). We
         never see your Discord password or email address.</p>

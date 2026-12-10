@@ -100,3 +100,4 @@ than no check.
 | 2026-10-30 | Standing by on the bench counts as full attendance (#222, #29): a recorded export credits everyone the leader confirmed stood by, as a `stoodBy` attendance row. |
 | 2026-11-23 | Silence Vercel PR comments (`"github": { "silent": true }` in `apps/web/vercel.json` and `apps/gateway/vercel.json`) while keeping deployment status checks (#247). |
 | 2026-12-07 | Loot council runs in the Vintage addon, behind a setting that is off until verified in a live raid; RCLootCouncil is a reference (LGPL-3.0), and Vintage imports its history for good ([loot-council](docs/features/active/loot-council/loot-council.plan.md)). |
+| 2026-12-09 | Guild identity is env, not code: name, bot, slash command, zone, app emoji (`VINTAGE_*`, `VITE_*`; Vintage's when unset). Handlers read `ctx.brand`; manifest descriptions say "the guild" ([SETUP.md](SETUP.md#guild-identity)). |

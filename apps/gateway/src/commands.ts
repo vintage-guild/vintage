@@ -1,9 +1,13 @@
 // The slash commands the gateway answers. The register script sends these definitions to
 // Discord, and the interaction handler routes on the same names, so they cannot drift apart.
 // apps/api imports this file too (`@vintage/gateway/commands`) to build Random's help pages in
-// Convex, so it stays pure data: discord-kit only, no Node or Vercel imports.
+// Convex, so it stays pure data: discord-kit and guild-kit's brand only, no Node or Vercel
+// imports. The names a member reads (the command itself, the bot's and guild's names in a few
+// descriptions) come from a `GuildBrand`; `RANDOM_COMMAND` is Vintage's, and the register script
+// builds the deployment's own with `slashCommandsFor(brandFromEnv(process.env))`.
 import { type ApplicationCommand, ApplicationCommandOptionType } from '@vintage/discord-kit';
 import { featureOn } from '@vintage/features';
+import { DEFAULT_BRAND, type GuildBrand } from '@vintage/guild-kit';
 
 const T = ApplicationCommandOptionType;
 
@@ -605,28 +609,48 @@ const REGISTERED_EVENT_GROUP = POLLS_ON
   ? EVENT_GROUP
   : { ...EVENT_GROUP, options: EVENT_GROUP.options.filter((o) => o.name !== 'pick-night') };
 
-export const RANDOM_COMMAND = {
-  name: 'vintage',
-  description: 'Vintage guild tools',
-  contexts: [0],
-  options: [
-    {
-      type: T.SUB_COMMAND,
-      name: 'ping',
-      description: 'Check that Random is answering',
-    },
-    HELP,
-    ...(POLLS_ON ? [POLL_GROUP] : []),
-    REGISTERED_EVENT_GROUP,
-    SCHEDULE_GROUP,
-    CHARACTER_GROUP,
-    ABSENCE_GROUP,
-    ROSTER_GROUP,
-    ASK,
-    APPLY,
-    RECRUITING,
-  ],
-} satisfies ApplicationCommand;
+/** The names a member reads in the command definitions. */
+export type SlashBrand = Pick<GuildBrand, 'guildName' | 'botName' | 'slashCommand'>;
+
+/** The bot's slash command for a deployment: its name and the descriptions that name the bot or guild. */
+export function slashCommandFor(brand: SlashBrand = DEFAULT_BRAND) {
+  const { guildName, botName } = brand;
+  return {
+    name: brand.slashCommand,
+    description: `${guildName} guild tools`,
+    contexts: [0],
+    options: [
+      {
+        type: T.SUB_COMMAND,
+        name: 'ping',
+        description: `Check that ${botName} is answering`,
+      },
+      {
+        ...HELP,
+        description: `What ${botName} can do for you, and how`,
+        options: HELP.options.map((o) => ({
+          ...o,
+          choices: o.choices.map((c) => (c.value === 'ask' ? { ...c, name: `Ask ${botName}` } : c)),
+        })),
+      },
+      ...(POLLS_ON ? [POLL_GROUP] : []),
+      REGISTERED_EVENT_GROUP,
+      SCHEDULE_GROUP,
+      CHARACTER_GROUP,
+      ABSENCE_GROUP,
+      ROSTER_GROUP,
+      {
+        ...ASK,
+        description: `Ask ${botName} about raids, signups, the roster, polls, or recruiting`,
+      },
+      { ...APPLY, description: `Apply to raid with ${guildName}` },
+      { ...RECRUITING, description: `Show who ${guildName} is recruiting` },
+    ],
+  } satisfies ApplicationCommand;
+}
+
+/** Vintage's command (the default brand): the shape help and tests read. */
+export const RANDOM_COMMAND = slashCommandFor(DEFAULT_BRAND);
 
 /** Subcommands and groups whose work runs in Convex; the gateway forwards them. */
 export const FORWARDED_GROUPS: ReadonlySet<string> = new Set([
@@ -655,3 +679,8 @@ export const AUTOCOMPLETED_GROUPS: ReadonlySet<string> = new Set([
 ]);
 
 export const COMMANDS: readonly ApplicationCommand[] = [RANDOM_COMMAND];
+
+/** Every command the register script sends, for one deployment's brand. */
+export const slashCommandsFor = (brand: SlashBrand): readonly ApplicationCommand[] => [
+  slashCommandFor(brand),
+];

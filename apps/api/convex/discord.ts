@@ -12,6 +12,7 @@ import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { Character, Member } from '@vintage/identity/contract';
 import { resolveGuildClock, type Signup, type SignupGuess } from '@vintage/raids/contract';
 import { v } from 'convex/values';
+import { brand } from '../src/brand';
 import { handleAbsenceAutocomplete, handleAbsenceInteraction } from '../src/discord-absences';
 import { handleAgentInteraction } from '../src/discord-agent';
 import { handleApplicationInteraction } from '../src/discord-applications';
@@ -299,7 +300,7 @@ export const autocomplete = internalQuery({
       memberByDiscordId,
       events: (window) => raids.listEvents(GUILD_ID, window),
       timeZone: async () => {
-        return resolveGuildClock(await raids.listSchedules(GUILD_ID)).zone;
+        return resolveGuildClock(await raids.listSchedules(GUILD_ID), brand().defaultTimeZone).zone;
       },
       now: () => Date.now(),
     });

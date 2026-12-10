@@ -9,6 +9,7 @@ import {
   when,
 } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
+import { brand } from '../brand';
 import { getCommandClient } from '../client';
 import { ruleLead, ruleWords } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
@@ -98,7 +99,7 @@ const logLine = html<LogLine>`
 const template = html<VintageCoordinatorDesk>`
   <div class="desk wide" part="desk">
     ${when((x) => x.error, html<VintageCoordinatorDesk>`<p class="error" role="alert">${(x) => x.error}</p>`)}
-    ${when((x) => x.loading && !x.config, html`<p class="meta">Asking Vintage how it’s doing…</p>`)}
+    ${when((x) => x.loading && !x.config, html`<p class="meta">Asking ${() => brand().assistantName} how it’s doing…</p>`)}
 
     ${when(
       (x) => x.config,
@@ -112,11 +113,11 @@ const template = html<VintageCoordinatorDesk>`
               <p class="actions">
                 ${when(
                   (x) => !x.config?.paused,
-                  html<VintageCoordinatorDesk>`<button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.pause()}">Pause Vintage</button>`,
+                  html<VintageCoordinatorDesk>`<button type="button" ?disabled="${(x) => x.busy}" @click="${(x) => x.pause()}">Pause ${() => brand().assistantName}</button>`,
                 )}
                 ${when(
                   (x) => x.config?.paused,
-                  html<VintageCoordinatorDesk>`<button type="button" class="primary" ?disabled="${(x) => x.busy}" @click="${(x) => x.resume()}">Resume Vintage</button>`,
+                  html<VintageCoordinatorDesk>`<button type="button" class="primary" ?disabled="${(x) => x.busy}" @click="${(x) => x.resume()}">Resume ${() => brand().assistantName}</button>`,
                 )}
                 <button
                   type="button"
@@ -135,7 +136,7 @@ const template = html<VintageCoordinatorDesk>`
         <form class="settings" part="settings" @submit="${(x, c) => x.submit(c.event)}">
           <h2>Settings</h2>
           <fieldset ?disabled="${(x) => !x.canConfigure || x.busy}">
-            <legend>Where Vintage posts</legend>
+            <legend>Where ${() => brand().assistantName} posts</legend>
             <div class="field">
               <label for="signup">Signup channel id</label>
               <input
@@ -145,7 +146,7 @@ const template = html<VintageCoordinatorDesk>`
                 :value="${(x) => x.signupChannel}"
                 @input="${(x, c) => x.edit('signupChannel', (c.event.target as HTMLInputElement).value)}"
               />
-              <small>Signup posts, reminders, and the final roster go here. Vintage does nothing until this is set.</small>
+              <small>Signup posts, reminders, and the final roster go here. ${() => brand().assistantName} does nothing until this is set.</small>
             </div>
             <div class="field">
               <label for="ops">Officer channel id</label>
@@ -160,7 +161,7 @@ const template = html<VintageCoordinatorDesk>`
             </div>
           </fieldset>
           <fieldset ?disabled="${(x) => !x.canConfigure || x.busy}">
-            <legend>Whose answers Vintage chases</legend>
+            <legend>Whose answers ${() => brand().assistantName} chases</legend>
             <div class="ranks">
               ${repeat(
                 () => RANK_CHOICES,
@@ -214,12 +215,12 @@ const template = html<VintageCoordinatorDesk>`
           )}
           ${when(
             (x) => !x.canConfigure,
-            html`<p class="note">Officers change Vintage’s settings. You can read them here.</p>`,
+            html`<p class="note">Officers change ${() => brand().assistantName}’s settings. You can read them here.</p>`,
           )}
         </form>
 
         <section aria-labelledby="h-log">
-          <h2 id="h-log">Vintage’s log</h2>
+          <h2 id="h-log">${() => brand().assistantName}’s log</h2>
           ${when((x) => !x.lines.length, html`<p class="note">Nothing logged yet.</p>`)}
           <ol class="log" part="log">${repeat((x) => x.lines, logLine)}</ol>
         </section>
@@ -385,9 +386,10 @@ export class VintageCoordinatorDesk extends FASTElement {
 
   @volatile
   get headline(): string {
-    if (this.state === 'paused') return 'Vintage is paused';
-    if (this.state === 'unconfigured') return 'Vintage isn’t set up';
-    return 'Vintage is running';
+    const name = brand().assistantName;
+    if (this.state === 'paused') return `${name} is paused`;
+    if (this.state === 'unconfigured') return `${name} isn’t set up`;
+    return `${name} is running`;
   }
 
   @volatile
@@ -465,7 +467,8 @@ export class VintageCoordinatorDesk extends FASTElement {
         return { problem: `The ${label} id should be 17 to 20 digits, copied from Discord` };
       }
     }
-    if (!this.ranks.length) return { problem: 'Pick at least one rank for Vintage to chase' };
+    if (!this.ranks.length)
+      return { problem: `Pick at least one rank for ${brand().assistantName} to chase` };
     const input: Record<string, unknown> = {};
     if ((signup || null) !== saved.signupChannelId) input.signupChannelId = signup || null;
     if ((ops || null) !== saved.opsChannelId) input.opsChannelId = ops || null;
@@ -488,14 +491,16 @@ export class VintageCoordinatorDesk extends FASTElement {
   }
 
   @command('vintage.coordinator-config-save', {
-    label: 'Save Vintage’s settings',
-    description:
-      'Save the channels, the ranks Vintage chases, DM reminders, the Tentative check, and the week post as the form shows them.',
+    label: `Save ${brand().assistantName}’s settings`,
+    description: `Save the channels, the ranks ${brand().assistantName} chases, DM reminders, the Tentative check, and the week post as the form shows them.`,
     category: 'Officers',
   })
   async save(): Promise<ElementResult<unknown>> {
     if (!this.canConfigure) {
-      return failure({ code: 'COMMAND_DISABLED', message: 'Officers change Vintage’s settings' });
+      return failure({
+        code: 'COMMAND_DISABLED',
+        message: `Officers change ${brand().assistantName}’s settings`,
+      });
     }
     const patch = this.patch();
     if ('problem' in patch) {
@@ -509,7 +514,7 @@ export class VintageCoordinatorDesk extends FASTElement {
     return this.act(
       'coordinator-config-set',
       patch.input,
-      'Saved. Vintage uses them from its next check.',
+      `Saved. ${brand().assistantName} uses them from its next check.`,
       () => {
         this.dirty = false;
       },
@@ -517,22 +522,21 @@ export class VintageCoordinatorDesk extends FASTElement {
   }
 
   @command('vintage.coordinator-pause', {
-    label: 'Pause Vintage',
-    description: 'Stop Vintage posting, reminding, and locking until it is resumed.',
+    label: `Pause ${brand().assistantName}`,
+    description: `Stop ${brand().assistantName} posting, reminding, and locking until it is resumed.`,
     category: 'Officers',
   })
   async pause(): Promise<ElementResult<unknown>> {
     return this.act(
       'coordinator-pause',
       {},
-      'Paused. Vintage won’t post or remind until you resume it.',
+      `Paused. ${brand().assistantName} won’t post or remind until you resume it.`,
     );
   }
 
   @command('vintage.coordinator-resume', {
-    label: 'Resume Vintage',
-    description:
-      'Restart Vintage; anything that came due while it was paused goes out on its next check.',
+    label: `Resume ${brand().assistantName}`,
+    description: `Restart ${brand().assistantName}; anything that came due while it was paused goes out on its next check.`,
     category: 'Officers',
   })
   async resume(): Promise<ElementResult<unknown>> {
@@ -545,14 +549,14 @@ export class VintageCoordinatorDesk extends FASTElement {
 
   @command('vintage.coordinator-run', {
     label: 'Run a check now',
-    description: 'Have Vintage check now instead of waiting a few minutes. Nothing is sent twice.',
+    description: `Have ${brand().assistantName} check now instead of waiting a few minutes. Nothing is sent twice.`,
     category: 'Officers',
   })
   async run(): Promise<ElementResult<unknown>> {
     return this.act(
       'coordinator-run',
       {},
-      'Vintage is checking now. The log catches up in a few seconds.',
+      `${brand().assistantName} is checking now. The log catches up in a few seconds.`,
       () => {
         clearTimeout(this.reread);
         this.reread = setTimeout(() => this.$emit('coordinator-changed'), RUN_REREAD_MS);
@@ -588,7 +592,7 @@ export class VintageCoordinatorDesk extends FASTElement {
     if (name !== 'coordinator-config-set' && !this.canAct) {
       return failure({
         code: 'COMMAND_DISABLED',
-        message: 'Raid leaders and officers run Vintage',
+        message: `Raid leaders and officers run ${brand().assistantName}`,
       });
     }
     if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });

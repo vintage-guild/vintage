@@ -1,0 +1,71 @@
+// The guild's identity from build env, shared by vite.config.ts (index.html) and the app
+// (src/brand-init.ts). Pure: no Node or DOM, so both sides and the tests can import it.
+// Unset, every value is Vintage's, so Vintage's site is unchanged.
+
+/** The build env this reads (Vite's `import.meta.env` or `loadEnv`). */
+export type BrandEnv = Partial<Record<string, string | undefined>>;
+
+export interface SiteBrand {
+  guildName: string;
+  /** The Discord bot's name. */
+  botName: string;
+  /** What the site calls the bot: VITE_BOT_NAME, else the guild's name (Vintage's site today). */
+  assistantName: string;
+  slashCommand: string;
+  /** No trailing slash. */
+  siteUrl: string;
+  /** The page description and link-preview text. */
+  description: string;
+  /** Alt text for the link-preview image (public/og-image.jpg). */
+  ogImageAlt: string;
+  /** The header logo, a repo-relative path (SVG inlined, PNG/WebP/JPEG as an image); null is Vintage's. */
+  logo: string | null;
+}
+
+export const VINTAGE_DESCRIPTION =
+  'A WoW: Forever raiding guild. We go back to Vanilla, raid Monday and Wednesday nights, and clear everything without making the game another job.';
+
+const set = (value: string | undefined): string | undefined => value?.trim() || undefined;
+
+export function siteBrand(env: BrandEnv): SiteBrand {
+  const guildName = set(env.VITE_GUILD_NAME) ?? 'Vintage';
+  const botName = set(env.VITE_BOT_NAME);
+  return {
+    guildName,
+    botName: botName ?? 'Random',
+    assistantName: botName ?? guildName,
+    slashCommand: (set(env.VITE_SLASH_COMMAND) ?? 'vintage').replace(/^\//, ''),
+    siteUrl: (set(env.VITE_SITE_URL) ?? 'https://vintageguild.gg').replace(/\/+$/, ''),
+    description: set(env.VITE_SITE_DESCRIPTION) ?? VINTAGE_DESCRIPTION,
+    ogImageAlt:
+      set(env.VITE_OG_IMAGE_ALT) ?? `The ${guildName} logo beside an orc warrior facing a dragon`,
+    logo: set(env.VITE_BRAND_LOGO) ?? null,
+  };
+}
+
+const escapeHtml = (value: string): string =>
+  value
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+
+/**
+ * Fill index.html's `{{brand.<field>}}` placeholders (escaped) and put `logo` (markup the build
+ * made from the logo file) where `<!-- brand:logo -->` is.
+ */
+export function brandIndexHtml(html: string, brand: SiteBrand, logo: string): string {
+  const fields = brand as unknown as Record<string, unknown>;
+  return html
+    .replace(/\{\{brand\.(\w+)\}\}/g, (match, key: string) => {
+      const value = fields[key];
+      if (typeof value !== 'string') throw new Error(`index.html: unknown placeholder ${match}`);
+      return escapeHtml(value);
+    })
+    .replace('<!-- brand:logo -->', logo);
+}
+
+/** The header markup for a raster logo, served from `/brand/<file>` (vite.config.ts). */
+export function rasterLogo(file: string): string {
+  return `<img src="/brand/${encodeURIComponent(file)}" alt="" width="86" decoding="async" />`;
+}

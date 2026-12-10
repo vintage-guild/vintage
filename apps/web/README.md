@@ -48,9 +48,25 @@ pnpm --filter @vintage/web build   # dist/
   session. Tab focus re-reads the session for rank changes from role sync. The sign-in card and
   the header button raise `sign-in-requested` and the shell answers, so ui-kit never sees the
   auth client. Someone signed in with Discord who isn't in the guild's server has no member id
-  and is `public`, so they see the storefront. The server is production
-  (`PROD_CONVEX_URL`) unless `VITE_CONVEX_URL` says otherwise; if it can't be reached the site
-  stays up, signed out.
+  and is `public`, so they see the storefront. The server is the build's `VITE_CONVEX_URL`
+  (there is no built-in default, so one guild's site can't talk to another's server): a Vercel
+  build fails without it, and any other build warns and stays signed out. If the server can't
+  be reached the site stays up, signed out.
+- **Guild identity** comes from build env, so a second guild's copy of the code differs only in
+  env and assets. `src/brand-env.ts` reads it; `vite.config.ts` fills `index.html`'s
+  `{{brand.*}}` placeholders (title, description, link previews, footer) and the header logo;
+  `src/brand-init.ts` hands it to ui-kit's `setBrand` before any element renders. Unset, every
+  value is Vintage's:
+
+  | Variable | Default | Used for |
+  |---|---|---|
+  | `VITE_GUILD_NAME` | `Vintage` | Title, link previews, footer, router title, page copy |
+  | `VITE_BOT_NAME` | the guild's name | What the site calls the bot (the coordinator's log, Ask …) |
+  | `VITE_SLASH_COMMAND` | `vintage` | `/vintage …` hints on the site |
+  | `VITE_SITE_URL` | `https://vintageguild.gg` | `og:url`, `og:image` |
+  | `VITE_SITE_DESCRIPTION` | Vintage's line | `description`, `og:description` |
+  | `VITE_OG_IMAGE_ALT` | "The <guild> logo beside an orc warrior facing a dragon" | `og:image:alt` (the image is `public/og-image.jpg`) |
+  | `VITE_BRAND_LOGO` | `assets/brand/vintage-logo.svg` | Header logo, repo-relative. An `.svg` is inlined and follows the theme; a `.png`, `.webp`, or `.jpg` is an `<img>` served at `/brand/<file>` |
 - **Fonts** are self-hosted from Fontsource (Bitter variable for display, IBM Plex Sans and
   Mono), imported in `src/main.ts`; the families are design tokens. `index.html` preloads one
   file, Bitter's latin upright woff2 (variable, so every weight), for the hero headline; Vite
@@ -124,9 +140,9 @@ pnpm --filter @vintage/web build   # dist/
 - **Security headers** (`vercel.json`, every path): a Content-Security-Policy, `nosniff`, and
   `strict-origin-when-cross-origin` referrers. The session token sits in localStorage, so the CSP
   is what keeps an injected script from taking it: scripts only from this origin (no inline
-  script anywhere, `index.html` included), connections only to the production Convex deployment
-  (`https`/`wss` on `.convex.cloud`, `https` on `.convex.site`), images from this origin, Discord's
+  script anywhere, `index.html` included), connections only to Convex deployments
+  (`https`/`wss` on `*.convex.cloud`, `https` on `*.convex.site`, so each guild's deployment works
+  without editing the policy), images from this origin, Discord's
   avatar CDN, and the Wowhead class and spell icons, and no framing. Styles allow `'unsafe-inline'`
-  because the elements bind `style` attributes. A new third-party origin, or a deploy pointed at
-  another Convex deployment with `VITE_CONVEX_URL`, needs the policy updated too;
-  `src/security-headers.test.ts` checks it against `PROD_CONVEX_URL`.
+  because the elements bind `style` attributes. A new third-party origin needs the policy updated
+  too; `src/security-headers.test.ts` checks it.

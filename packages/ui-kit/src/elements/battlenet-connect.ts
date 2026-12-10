@@ -4,6 +4,7 @@ import { CLASSES, type WowClass } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
 import { isWowClass, titleCase } from '../labels';
 import '../primitives';
+import { brand } from '../brand';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
 /** One Forever character Battle.net confirmed, as `armory-battlenet-get` answers it. */
@@ -100,7 +101,7 @@ const template = html<VintageBattlenetConnect>`
                     </button>`,
                     html<BattleNetConnectCharacter>`<span class="why" part="why" title="${(c) =>
                       c.className === undefined
-                        ? 'This sign-in is from before Vintage read classes. Sign in again to read it.'
+                        ? `This sign-in is from before ${brand().guildName} read classes. Sign in again to read it.`
                         : BLOCKED_HINT}">${(c) => addBlockedReason(c)}</span>`,
                   )}
                 </li>`,

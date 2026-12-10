@@ -1,4 +1,5 @@
 // @vintage/ui-kit: importing this module registers every Vintage element.
+export { type Brand, brand, DEFAULT_BRAND, resetBrand, setBrand, slash } from './brand';
 export {
   type CommandClient,
   createStubClient,

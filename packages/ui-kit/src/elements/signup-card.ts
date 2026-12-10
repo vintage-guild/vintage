@@ -22,6 +22,7 @@ import {
 import { getCommandClient } from '../client';
 import { isRole, roleLabel, titleCase } from '../labels';
 import '../primitives';
+import { brand } from '../brand';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
 export { SIGNUP_STATUSES, type SignupStatus };
@@ -794,7 +795,7 @@ export class VintageSignupCard extends FASTElement {
     if (position < 1) return '';
     const place =
       position === 1 ? 'You’re next in line' : `You’re in line with ${position - 1} ahead of you`;
-    return `The raid is full. ${place}; Vintage tells you when a spot opens.`;
+    return `The raid is full. ${place}; ${brand().assistantName} tells you when a spot opens.`;
   }
 
   get statusKey(): SignupStatus | 'none' {

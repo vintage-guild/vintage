@@ -3,20 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="A WoW: Forever raiding guild. We go back to Vanilla, raid Monday and Wednesday nights, and clear everything without making the game another job." />
+    <meta name="description" content="{{brand.description}}" />
     <meta name="color-scheme" content="dark light" />
-    <title>Vintage</title>
+    <title>{{brand.guildName}}</title>
     <!-- Link previews (Discord, social): public/og-image.jpg is the home hero art with the color
          logo, 1200×630. Crawlers don't run the SPA, so every page shares this card. -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Vintage" />
-    <meta property="og:title" content="Vintage" />
-    <meta property="og:description" content="A WoW: Forever raiding guild. We go back to Vanilla, raid Monday and Wednesday nights, and clear everything without making the game another job." />
-    <meta property="og:url" content="https://vintageguild.gg/" />
-    <meta property="og:image" content="https://vintageguild.gg/og-image.jpg" />
+    <meta property="og:site_name" content="{{brand.guildName}}" />
+    <meta property="og:title" content="{{brand.guildName}}" />
+    <meta property="og:description" content="{{brand.description}}" />
+    <meta property="og:url" content="{{brand.siteUrl}}/" />
+    <meta property="og:image" content="{{brand.siteUrl}}/og-image.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="The Vintage logo beside an orc warrior facing a dragon" />
+    <meta property="og:image:alt" content="{{brand.ogImageAlt}}" />
     <meta name="twitter:card" content="summary_large_image" />
     <!-- The square emblem (assets/brand/vintage-emblem.png): its double outline reads on light and dark tab bars. -->
     <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />
@@ -52,7 +52,7 @@
   <body>
     <a class="skip-link" href="#content">Skip to content</a>
     <vintage-logo-header heading="">
-      <a slot="logo" href="/"><span class="visually-hidden">Vintage home</span><!-- brand:logo --></a>
+      <a slot="logo" href="/"><span class="visually-hidden">{{brand.guildName}} home</span><!-- brand:logo --></a>
       <a href="/" data-section-link="top">Home</a>
       <a href="/roster">Roster</a>
       <a href="/professions">Professions</a>
@@ -67,8 +67,8 @@
     <footer class="site-footer">
       <div class="wrap">
         <div class="fine">
-          <span>Vintage · a guild on WoW: Forever · updated <time id="updated"></time></span>
-          <small>World of Warcraft is a trademark of Blizzard Entertainment. Vintage is a player guild, not affiliated with Blizzard.</small>
+          <span>{{brand.guildName}} · a guild on WoW: Forever · updated <time id="updated"></time></span>
+          <small>World of Warcraft is a trademark of Blizzard Entertainment. {{brand.guildName}} is a player guild, not affiliated with Blizzard.</small>
         </div>
         <nav aria-label="Footer">
           <a href="/about">About</a>

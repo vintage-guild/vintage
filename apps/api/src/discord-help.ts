@@ -14,7 +14,8 @@ import {
   subcommandPath,
 } from '@vintage/discord-kit';
 import { type Caller, type CommandResult, publicCaller } from '@vintage/guild-kit';
-import { commandOptions, ephemeral, type MemberPorts, SLASH_COMMAND } from './discord-common';
+import { brand } from './brand';
+import { commandOptions, ephemeral, type MemberPorts, slashCommand } from './discord-common';
 import { HELP_SUBCOMMAND, type HelpPage, topicByGroup } from './help';
 
 export const UNKNOWN_MEMBER_NOTE =
@@ -29,7 +30,7 @@ export interface HelpPorts extends MemberPorts {
 function requestedTopic(interaction: Interaction): string | undefined | null {
   if (
     interaction.type !== InteractionType.APPLICATION_COMMAND ||
-    interaction.data?.name !== SLASH_COMMAND
+    interaction.data?.name !== slashCommand()
   ) {
     return null;
   }
@@ -54,7 +55,9 @@ export async function handleHelpInteraction(
   const topic = requestedTopic(interaction);
   if (topic === null) return null;
   if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
-    return ephemeral('Random only answers help in the Vintage guild server.');
+    return ephemeral(
+      `${brand().botName} only answers help in the ${brand().guildName} guild server.`,
+    );
   }
   const user = interactionUser(interaction);
   const member = user ? await ports.memberByDiscordId(user.id) : null;

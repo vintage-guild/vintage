@@ -24,6 +24,7 @@ import {
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { Member } from '@vintage/identity/contract';
 import type { RaidEvent, Signup, SignupStatus } from '@vintage/raids/contract';
+import { brand } from './brand';
 import { failureText } from './discord-common';
 
 export interface TentativePorts {
@@ -79,7 +80,9 @@ async function tentativeSignup(
 ): Promise<{ member: Member; event: RaidEvent; signup: Signup } | { reply: InteractionResponse }> {
   // A DM has no guild id; a click inside a server must be ours.
   if (interaction.guild_id && interaction.guild_id !== ports.discordGuildId) {
-    return { reply: done('Random only takes signups for the Vintage guild.') };
+    return {
+      reply: done(`${brand().botName} only takes signups for the ${brand().guildName} guild.`),
+    };
   }
   const user = interactionUser(interaction);
   const member = user ? await ports.memberByDiscordId(user.id) : null;

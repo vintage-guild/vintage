@@ -45,7 +45,8 @@ import {
 import { type Caller, type CommandResult, publicCaller, tierAllows } from '@vintage/guild-kit';
 import type { Member } from '@vintage/identity/contract';
 import { CLASS_NAMES, type WowClass } from '@vintage/wow-data';
-import { SLASH_COMMAND } from './discord-polls';
+import { brand } from './brand';
+import { slashCommand } from './discord-polls';
 
 export const APPLY_SUBCOMMAND = 'apply';
 export const RECRUITING_SUBCOMMAND = 'recruiting';
@@ -74,7 +75,7 @@ function isOurs(interaction: Interaction): boolean {
   if (interaction.type === InteractionType.APPLICATION_COMMAND) {
     const [sub] = subcommandPath(interaction);
     return (
-      interaction.data?.name === SLASH_COMMAND &&
+      interaction.data?.name === slashCommand() &&
       (sub === APPLY_SUBCOMMAND || sub === RECRUITING_SUBCOMMAND)
     );
   }
@@ -122,7 +123,7 @@ async function applyRefusal(
   if (!check || check.canApply) return null;
   if (check.reason === 'already-raiding') {
     return ephemeral(
-      'You already raid with Vintage. Ask an officer if you want to change your rank.',
+      `You already raid with ${brand().guildName}. Ask an officer if you want to change your rank.`,
     );
   }
   if (check.reason === 'open') {
@@ -144,10 +145,13 @@ async function startApply(
   const role = o.role === 'flex-raider' ? 'flex-raider' : 'raider';
   if (!wowClass || !o.character?.trim() || !o.spec?.trim()) {
     return ephemeral(
-      'Give your character, class, and spec: `/vintage apply character:Kol class:shaman spec:restoration`',
+      `Give your character, class, and spec: \`/${slashCommand()} apply character:Kol class:shaman spec:restoration\``,
     );
   }
-  return applyModal({ wowClass, role, characterName: o.character.trim(), spec: o.spec.trim() });
+  return applyModal(
+    { wowClass, role, characterName: o.character.trim(), spec: o.spec.trim() },
+    brand(),
+  );
 }
 
 async function postRecruiting(
@@ -165,7 +169,7 @@ async function postRecruiting(
       need: 'high' | 'medium' | 'low' | 'closed';
     }[];
   };
-  const post = renderRecruitingPost(band.headline, band.needs, ports.siteUrl);
+  const post = renderRecruitingPost(band.headline, band.needs, ports.siteUrl, brand());
   // Leaders and officers post it for the channel; anyone else sees it privately.
   return tierAllows(caller.tier, 'leader') ? reply(post) : reply(post, { ephemeral: true });
 }
@@ -238,7 +242,7 @@ async function officerAction(
       if (!result.success) return refusal(result);
       // The review post refreshes itself (the changed effect); the officer learns which role to give.
       const accepted = result.data as AcceptedApplication;
-      return reply(renderAcceptReply(accepted, accepted.giveRole), { ephemeral: true });
+      return reply(renderAcceptReply(accepted, accepted.giveRole, brand()), { ephemeral: true });
     }
     case 're':
       return replyModal(applicationId);
@@ -275,7 +279,7 @@ export async function handleApplicationInteraction(
 ): Promise<InteractionResponse | null> {
   if (!isOurs(interaction)) return null;
   if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
-    return ephemeral('Applications are taken in the Vintage guild server.');
+    return ephemeral(`Applications are taken in the ${brand().guildName} guild server.`);
   }
   const who = await callerFor(interaction, ports);
   if (!who) return null;
@@ -294,7 +298,7 @@ export async function handleApplicationInteraction(
   const parsed = parseApplicationCustomId(id);
   if (parsed?.action === 'form') return submit(interaction, ports, who, parsed.form);
   if (parsed?.action === 'start') {
-    return (await applyRefusal(ports, caller)) ?? applyFullModal(parsed.role);
+    return (await applyRefusal(ports, caller)) ?? applyFullModal(parsed.role, brand());
   }
   if (parsed?.action === 'open') {
     const form = formFromModal(interaction, parsed.role);

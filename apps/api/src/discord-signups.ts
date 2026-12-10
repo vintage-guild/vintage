@@ -60,6 +60,7 @@ import {
   solveEventComp,
 } from '@vintage/raids/contract';
 import { CLASSES, classRoles, ROLES, type Role, roleFor } from '@vintage/wow-data';
+import { brand } from './brand';
 import {
   GUESS_ROLE,
   NEW_CHARACTER,
@@ -632,7 +633,11 @@ async function whoIsClicking(
   event: RaidEvent,
 ): Promise<{ member: Member } | { refusal: InteractionResponse }> {
   if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
-    return { refusal: ephemeral('Random only takes signups in the Vintage guild server.') };
+    return {
+      refusal: ephemeral(
+        `${brand().botName} only takes signups in the ${brand().guildName} guild server.`,
+      ),
+    };
   }
   const user = interactionUser(interaction);
   let member = user ? await ports.memberByDiscordId(user.id) : null;
@@ -918,7 +923,9 @@ export async function handleSignupInteraction(
   const eventId = roster ?? parsed?.eventId;
   if (!eventId) return null;
   if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
-    return ephemeral('Random only takes signups in the Vintage guild server.');
+    return ephemeral(
+      `${brand().botName} only takes signups in the ${brand().guildName} guild server.`,
+    );
   }
   const event = await ports.event(eventId);
   if (!event) return ephemeral('That raid no longer exists.');

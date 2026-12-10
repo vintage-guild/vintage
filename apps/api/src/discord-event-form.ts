@@ -82,7 +82,7 @@ import {
   ephemeral,
   failureText,
   type OptionValues,
-  SLASH_COMMAND,
+  slashCommand,
 } from './discord-common';
 import {
   DEFAULT_RAID_HOURS,
@@ -116,8 +116,7 @@ export const FORM_IDS = {
 export const POST_LABEL = 'Post event';
 export const SET_UP_LABEL = 'Set up event';
 export const CANCELLED = 'Cancelled, nothing was made.';
-export const OLD_DRAFT =
-  'That draft is from an older version; run `/vintage event create` again. Nothing was made.';
+export const OLD_DRAFT = `That draft is from an older version; run \`/${slashCommand()} event create\` again. Nothing was made.`;
 /** Before the draft in the footer, so a reader finds it and nothing else. */
 const DRAFT_TAG = 'v3.';
 
@@ -548,7 +547,7 @@ export function detailsForm(
     label(
       'Date',
       stringSelect('date', dateOptions(clock.zone, now, draft.date), { placeholder: 'Pick a day' }),
-      'Further ahead? Type it: /vintage event create start:',
+      `Further ahead? Type it: /${slashCommand()} event create start:`,
     ),
     label(
       `Time (${zoneCity(clock.zone)})`.slice(0, 45),
@@ -824,7 +823,7 @@ export function previewMessage(
 
 const isCreate = (interaction: Interaction) => {
   const [group, sub] = subcommandPath(interaction);
-  return interaction.data?.name === SLASH_COMMAND && group === EVENT_GROUP && sub === 'create';
+  return interaction.data?.name === slashCommand() && group === EVENT_GROUP && sub === 'create';
 };
 
 /** A bare (or partly typed) `/vintage event create`: no name or no start, so the form opens. */
@@ -887,9 +886,8 @@ function draftFromOptions(values: OptionValues, zone: string): Partial<Draft> {
   };
 }
 
-const NOT_YOURS = 'That form belongs to someone else. Start your own with `/vintage event create`.';
-const EXPIRED =
-  'I can’t read that form any more. Start again with `/vintage event create`; nothing was made.';
+const NOT_YOURS = `That form belongs to someone else. Start your own with \`/${slashCommand()} event create\`.`;
+const EXPIRED = `I can’t read that form any more. Start again with \`/${slashCommand()} event create\`; nothing was made.`;
 
 const done = (content: string) =>
   updateMessage({ content, embeds: [], components: [], allowed_mentions: { parse: [] } });

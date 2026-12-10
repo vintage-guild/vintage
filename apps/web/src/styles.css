@@ -51,7 +51,8 @@ vintage-logo-header [slot="logo"] {
   color: var(--color-text-primary);
 }
 
-vintage-logo-header [slot="logo"] svg {
+vintage-logo-header [slot="logo"] svg,
+vintage-logo-header [slot="logo"] img {
   display: block;
   inline-size: 100%;
   block-size: auto;

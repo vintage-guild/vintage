@@ -10,6 +10,7 @@ import {
   when,
 } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
+import { brand } from '../brand';
 import { getCommandClient } from '../client';
 import { roleLabel, titleCase } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
@@ -218,7 +219,7 @@ const template = html<VintageRosterDesk>`
             <section aria-labelledby="h-nochar" part="no-character">
               <h3 id="h-nochar">No character yet</h3>
               <p>${(x) => x.noCharacter.map((m) => m.displayName).join(', ')}</p>
-              <p class="note">They add one on their Characters page; the signup card and Vintage use it.</p>
+              <p class="note">They add one on their Characters page; the signup card and ${() => brand().assistantName} use it.</p>
             </section>
           `,
         )}

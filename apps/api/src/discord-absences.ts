@@ -32,7 +32,6 @@ import type { Character, Member } from '@vintage/identity/contract';
 import {
   type Absence,
   type AbsenceCoverage,
-  FALLBACK_TIME_ZONE,
   LATE_MINUTES,
   type LateMinutes,
   resolveGuildClock,
@@ -41,12 +40,13 @@ import {
   type Weekday,
   type WeeklyNight,
 } from '@vintage/raids/contract';
+import { brand } from './brand';
 import {
   commandOptions,
   ephemeral,
   failureText,
   type MemberPorts,
-  SLASH_COMMAND,
+  slashCommand,
 } from './discord-common';
 import { dateOptions } from './discord-event-form';
 
@@ -144,7 +144,7 @@ function absenceErrorText(result: CommandResult<unknown>): string {
 async function absenceZone(ports: AbsencePorts, caller: Caller): Promise<string> {
   const res = await ports.run(caller, 'schedule-list', {});
   const list = res.success && Array.isArray(res.data) ? (res.data as Schedule[]) : [];
-  return list.length ? resolveGuildClock(list).zone : FALLBACK_TIME_ZONE;
+  return resolveGuildClock(list, brand().defaultTimeZone).zone;
 }
 
 const WEEKDAY_SINGULAR: Record<Weekday, string> = {
@@ -174,7 +174,7 @@ function absenceAddModal(zone: string, now: number, targetMemberId?: string): In
     label(
       'First day out',
       stringSelect('from', dates, { placeholder: 'Pick the first day out', required: true }),
-      'Further ahead? Type it: /vintage absence add from:',
+      `Further ahead? Type it: /${slashCommand()} absence add from:`,
     ),
     label(
       'Last day out',
@@ -489,7 +489,11 @@ async function resolveMember(
   ports: AbsencePorts,
 ): Promise<{ member: Member; caller: Caller } | { refusal: InteractionResponse }> {
   if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
-    return { refusal: ephemeral('Random only handles absences in the Vintage guild server.') };
+    return {
+      refusal: ephemeral(
+        `${brand().botName} only handles absences in the ${brand().guildName} guild server.`,
+      ),
+    };
   }
   const user = interactionUser(interaction);
   const member = user ? await ports.memberByDiscordId(user.id) : null;
@@ -581,7 +585,7 @@ function classifyAbsenceInteraction(
   const customId = interaction.data?.custom_id ?? '';
   if (
     interaction.type === InteractionType.APPLICATION_COMMAND &&
-    interaction.data?.name === SLASH_COMMAND &&
+    interaction.data?.name === slashCommand() &&
     subcommandPath(interaction)[0] === ABSENCE_GROUP
   ) {
     return 'slash';
@@ -646,7 +650,7 @@ export async function handleAbsenceAutocomplete(
 ): Promise<InteractionResponse | null> {
   if (
     interaction.type !== InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE ||
-    interaction.data?.name !== SLASH_COMMAND
+    interaction.data?.name !== slashCommand()
   ) {
     return null;
   }

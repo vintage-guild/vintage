@@ -150,19 +150,30 @@ export function applyFullModal(role: ApplyRole): InteractionResponse {
   );
 }
 
+const isClass = (word: string): word is WowClass => CLASS_NAMES.includes(word as WowClass);
+
 /**
- * "Restoration Shaman", "shaman resto", "Holy priest": the class is the word that names one, the
- * spec is the rest. Null when no class is named or nothing is left for the spec.
+ * "Restoration Shaman", "shaman resto", "Havoc Demon Hunter": the class is the word, or two words
+ * ("Death Knight", "Demon Hunter"), that name one; the spec is the rest. Two-word classes are
+ * tried first, so "Demon Hunter" isn't read as a hunter. Null when no class is named or nothing
+ * is left for the spec.
  */
 export function parseClassSpec(text: string): { wowClass: WowClass; spec: string } | null {
   const words = text.trim().split(/\s+/).filter(Boolean);
-  const index = words.findIndex((w) => CLASS_NAMES.includes(w.toLowerCase() as WowClass));
-  if (index < 0) return null;
+  const lower = words.map((w) => w.toLowerCase());
+  let at = lower.findIndex((w, i) => i + 1 < lower.length && isClass(w + lower[i + 1]));
+  let span = 2;
+  if (at < 0) {
+    at = lower.findIndex(isClass);
+    span = 1;
+  }
+  if (at < 0) return null;
+  const wowClass = lower.slice(at, at + span).join('') as WowClass;
   const spec = words
-    .filter((_, i) => i !== index)
+    .filter((_, i) => i < at || i >= at + span)
     .join(' ')
     .slice(0, APPLICATION_LIMITS.spec);
-  return spec ? { wowClass: words[index]!.toLowerCase() as WowClass, spec } : null;
+  return spec ? { wowClass, spec } : null;
 }
 
 export const REPLY_FIELD = 'reply';

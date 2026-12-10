@@ -465,6 +465,17 @@ describe('Discord rendering', () => {
       spec: 'fury prot',
     });
     expect(parseClassSpec('Holy')).toBeNull();
+    // Retail's two-word classes, tried before single words so a demon hunter isn't a hunter.
+    expect(parseClassSpec('Havoc Demon Hunter')).toEqual({
+      wowClass: 'demonhunter',
+      spec: 'Havoc',
+    });
+    expect(parseClassSpec('blood death knight')).toEqual({
+      wowClass: 'deathknight',
+      spec: 'blood',
+    });
+    expect(parseClassSpec('Demon Hunter')).toBeNull();
+    expect(parseClassSpec('Survival Hunter')).toEqual({ wowClass: 'hunter', spec: 'Survival' });
     expect(parseClassSpec('Priest')).toBeNull();
   });
 

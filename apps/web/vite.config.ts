@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 
 // The single-color trace: `fill="currentColor"` takes the header's text color and the letters
 // are knockouts, so it reads as a mark rather than the painted emblem.
@@ -25,8 +25,32 @@ function brandLogo(): Plugin {
   };
 }
 
+/**
+ * `@vintage/wow-data`'s GAME_FLAVORS. Node loads this config without a TS loader, so it can't import
+ * that package; `src/game-flavor.test.ts` keeps the two lists equal.
+ */
+const BUILD_GAME_FLAVORS: readonly string[] = ['forever', 'retail'];
+
+/**
+ * Checks `VITE_GAME_FLAVOR` when the build starts. The site only parses it in the browser, so
+ * without this a typo in Vercel's env would build fine and ship a page that never loads.
+ */
+function gameFlavorCheck(): Plugin {
+  return {
+    name: 'vintage-game-flavor',
+    config: (_, { mode }) => {
+      const value = loadEnv(mode, process.cwd(), 'VITE_').VITE_GAME_FLAVOR?.trim().toLowerCase();
+      if (value && !BUILD_GAME_FLAVORS.includes(value)) {
+        throw new Error(
+          `VITE_GAME_FLAVOR "${value}" is not a game flavor: use ${BUILD_GAME_FLAVORS.join(' or ')}`,
+        );
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [brandLogo()],
+  plugins: [brandLogo(), gameFlavorCheck()],
   define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   // violet-elements and fast-router use top-level await to register their elements.
   build: { target: 'es2022' },

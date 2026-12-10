@@ -69,6 +69,7 @@ pnpm --filter @vintage/web build   # dist/
   | `VITE_DEFAULT_TIME_ZONE` | `America/Chicago` | The calendar's guild clock until a schedule names a zone, and the raid form's default. Match the Convex env's `VINTAGE_DEFAULT_TIME_ZONE`; an unknown zone fails the build |
   | `VITE_HERO_ART` | `public/art/forever-dragon.webp` | The home hero's art, repo-relative `.png`/`.webp`/`.jpg`, served at `/brand/<file>`. Keep Vintage's layout: the subject right, dark low-detail space on the left where the text sits, edges falling off to the canvas |
   | `VITE_HERO_ART_PHONE` | `VITE_HERO_ART`, else `public/art/hero-phone.webp` | The hero on phones (40rem and under), portrait, dark at the top where the headline goes |
+  | `VITE_BOT_ART` | `public/art/coordinator-raven.webp` | The bot's portrait beside the coordinator's news ("From <bot>"), repo-relative, square with a transparent background (640 px is plenty) |
   | `VITE_BRAND_LOGO_SCALE` | `1` | The header logo's size against Vintage's, 0.5 to 2.5 (`1.4` makes a wide wordmark read at about the same height); anything else fails the build |
   | `VITE_BRAND_LOGO` | `assets/brand/vintage-logo.svg` | Header logo, repo-relative. An `.svg` is inlined and follows the theme; a `.png`, `.webp`, or `.jpg` is an `<img>` served at `/brand/<file>` |
 - **Game flavor:** `VITE_GAME_FLAVOR` (`forever`, the default, or `retail`; `src/game-flavor.ts`)

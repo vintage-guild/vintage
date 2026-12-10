@@ -35,6 +35,11 @@ export interface SiteBrand {
   heroArt: string | null;
   /** The hero on phones (VITE_HERO_ART_PHONE), dark at the top; null falls back to `heroArt`. */
   heroArtPhone: string | null;
+  /**
+   * The bot's portrait beside the coordinator's news (VITE_BOT_ART), a repo-relative raster file,
+   * square with a transparent background; null is Vintage's raven.
+   */
+  botArt: string | null;
 }
 
 export const VINTAGE_DESCRIPTION =
@@ -83,6 +88,7 @@ export function siteBrand(env: BrandEnv): SiteBrand {
     logoScale: logoScaleOf(env.VITE_BRAND_LOGO_SCALE),
     heroArt: set(env.VITE_HERO_ART) ?? null,
     heroArtPhone: set(env.VITE_HERO_ART_PHONE) ?? null,
+    botArt: set(env.VITE_BOT_ART) ?? null,
   };
 }
 

@@ -31,8 +31,11 @@ export const ART = {
   } as Record<string, LedgerArt>,
   /** A tank's shield leaned on a healer's staff, ink and wash, for the cream recruiting band. */
   recruiting: '/art/recruiting-arms.webp',
-  /** The coordinator's face: a messenger raven with a scroll, beside the news heading. */
-  coordinator: '/art/coordinator-raven.webp',
+  /**
+   * The coordinator's face: a messenger raven with a scroll, beside the news heading. A guild with
+   * its own bot portrait (VITE_BOT_ART) uses that instead.
+   */
+  coordinator: SITE_BRAND.botArt ? brandFileUrl(SITE_BRAND.botArt) : '/art/coordinator-raven.webp',
   /** A dusk sky over black ridges, behind the footer. */
   dusk: '/art/dusk-ridge.webp',
 };

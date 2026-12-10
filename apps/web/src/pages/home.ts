@@ -449,8 +449,7 @@ function describeAction(action: CoordinatorAction, row: RaidRow): FeedItem {
   const going = row.counts.accepted + row.counts.late;
   const answered = going + row.counts.tentative + row.counts.declined + row.counts.bench;
   const isPost = action.rule.startsWith('post') || action.rule.startsWith('refresh');
-  const detail =
-    action.detail ?? (isPost ? `${answered} answered so far · ${going} going · #raid-signups` : '');
+  const detail = action.detail ?? (isPost ? `${answered} answered so far · ${going} going` : '');
   return {
     at: action.finishedAt ?? action.claimedAt,
     title: `${what} for ${row.event.name}${status}`,

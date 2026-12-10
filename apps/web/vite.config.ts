@@ -55,6 +55,7 @@ function brandHtml(brand: SiteBrand): Plugin {
   if (raster) serve(file);
   if (brand.heroArt) serve(rasterFile('VITE_HERO_ART', brand.heroArt));
   if (brand.heroArtPhone) serve(rasterFile('VITE_HERO_ART_PHONE', brand.heroArtPhone));
+  if (brand.botArt) serve(rasterFile('VITE_BOT_ART', brand.botArt));
   return {
     name: 'vintage-brand',
     transformIndexHtml: (html) => {

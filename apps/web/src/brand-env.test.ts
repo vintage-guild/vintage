@@ -32,6 +32,7 @@ describe('siteBrand', () => {
       logoScale: '1',
       heroArt: null,
       heroArtPhone: null,
+      botArt: null,
     });
   });
 
@@ -65,6 +66,9 @@ describe('siteBrand', () => {
       VITE_HERO_ART_PHONE: 'assets/brand/mwm-hero phone.webp',
     });
     expect(brand.heroArt).toBe('assets/brand/mwm-hero.webp');
+    expect(siteBrand({ VITE_BOT_ART: 'assets/brand/mwm-patch-portrait.webp' }).botArt).toBe(
+      'assets/brand/mwm-patch-portrait.webp',
+    );
     expect(brandFileUrl(brand.heroArt ?? '')).toBe('/brand/mwm-hero.webp');
     expect(brandFileUrl(brand.heroArtPhone ?? '')).toBe('/brand/mwm-hero%20phone.webp');
     expect(brandFileUrl('C:\\art\\hero.webp')).toBe('/brand/hero.webp');

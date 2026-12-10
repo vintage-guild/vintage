@@ -26,6 +26,8 @@ interface ImportMetaEnv {
   readonly VITE_HERO_ART?: string;
   /** The hero on phones, repo-relative, dark at the top (default VITE_HERO_ART, else Vintage's). */
   readonly VITE_HERO_ART_PHONE?: string;
+  /** The bot's portrait beside the news, repo-relative, square and transparent (default Vintage's raven). */
+  readonly VITE_BOT_ART?: string;
   /** IANA time zone for the guild's clock before it has a schedule (src/brand-env.ts). */
   readonly VITE_DEFAULT_TIME_ZONE?: string;
 }

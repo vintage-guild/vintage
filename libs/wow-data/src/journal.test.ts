@@ -96,6 +96,12 @@ describe('catalog slugs', () => {
     expect(catalogSlug("March on Quel'Danas")).toBe('march-on-queldanas');
     expect(catalogSlug('  Fallen-King, the Ünbroken ')).toBe('fallen-king-the-unbroken');
   });
+
+  it('trims edge dashes in linear time, even on a long run of them', () => {
+    expect(catalogSlug('--- Halls ---')).toBe('halls');
+    expect(catalogSlug('-'.repeat(50_000) + 'x')).toBe('x');
+    expect(catalogSlug('---')).toBe('');
+  });
 });
 
 describe('the committed retail catalog', () => {

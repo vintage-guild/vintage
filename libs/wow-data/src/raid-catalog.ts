@@ -82,11 +82,16 @@ export interface RaidCatalog {
 
 /** "March on Quel'Danas" → "march-on-queldanas": apostrophes dropped, the rest dashed. */
 export function catalogSlug(name: string): string {
-  return name
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/['‘’`´]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  return (
+    name
+      .normalize('NFKD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .replace(/['‘’`´]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      // The line above leaves single dashes, so one at each end is all there is to trim (and an
+      // anchored `-+$` would backtrack on long runs).
+      .replace(/^-/, '')
+      .replace(/-$/, '')
+  );
 }

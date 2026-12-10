@@ -21,6 +21,7 @@ describe('siteBrand', () => {
       siteUrl: 'https://vintageguild.gg',
       description: VINTAGE_DESCRIPTION,
       ogImageAlt: 'The Vintage logo beside an orc warrior facing a dragon',
+      timeZone: 'America/Chicago',
       logo: null,
     });
   });
@@ -33,6 +34,7 @@ describe('siteBrand', () => {
       VITE_SITE_URL: 'https://mwm.vercel.app/',
       VITE_BRAND_LOGO: 'assets/brand/mwm-logo.png',
       VITE_SITE_DESCRIPTION: ' ',
+      VITE_DEFAULT_TIME_ZONE: 'America/Los_Angeles',
     });
     expect(mwm).toMatchObject({
       guildName: 'Mistakes Were Made',
@@ -42,7 +44,14 @@ describe('siteBrand', () => {
       siteUrl: 'https://mwm.vercel.app',
       description: VINTAGE_DESCRIPTION,
       logo: 'assets/brand/mwm-logo.png',
+      timeZone: 'America/Los_Angeles',
     });
+  });
+
+  it('fails the build on a time zone the runtime does not know', () => {
+    expect(() => siteBrand({ VITE_DEFAULT_TIME_ZONE: 'America/Los_Angles' })).toThrow(
+      /VITE_DEFAULT_TIME_ZONE "America\/Los_Angles" is not an IANA time zone/,
+    );
   });
 });
 

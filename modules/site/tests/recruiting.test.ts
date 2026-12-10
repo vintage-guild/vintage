@@ -2,7 +2,7 @@ import type { Caller } from '@vintage/guild-kit';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { siteCommands } from '../src/commands';
-import { needNote, type Recruiting, STARTER_RECRUITING } from '../src/contract';
+import { needNote, type Recruiting, STARTER_RECRUITING, starterRecruiting } from '../src/contract';
 import type { SiteDeps } from '../src/store';
 import { createMemorySiteDeps } from '../src/testing';
 
@@ -36,6 +36,30 @@ describe('recruiting-get', () => {
   it('answers the starter text to anyone until an officer saves the band', async () => {
     expect(await read()).toEqual(STARTER_RECRUITING);
     expect((await read()).updatedAt).toBeNull();
+  });
+});
+
+describe('the starter band per game (#507)', () => {
+  const druidTank = (r: Recruiting) =>
+    r.needs.find((n) => n.wowClass === 'druid' && n.role === 'tank')?.specs;
+
+  it('names the druid tank Feral on WoW: Forever and Guardian on retail', async () => {
+    expect(starterRecruiting()).toBe(STARTER_RECRUITING);
+    expect(druidTank(STARTER_RECRUITING)).toBe('feral');
+    expect(druidTank(starterRecruiting('retail'))).toBe('guardian');
+    const { needs, ...rest } = starterRecruiting('retail');
+    const { needs: foreverNeeds, ...foreverRest } = STARTER_RECRUITING;
+    expect(rest).toEqual(foreverRest);
+    expect(needs.length).toBe(foreverNeeds.length);
+  });
+
+  it('answers and builds on the retail starter in a retail guild', async () => {
+    deps = { ...createMemorySiteDeps(), gameFlavor: 'retail' };
+    expect(druidTank(await read())).toBe('guardian');
+    expect(code(await run('recruiting-set', { headline: 'Mythic progression' }, officer))).toBe(
+      'OK',
+    );
+    expect(druidTank(await read())).toBe('guardian');
   });
 });
 

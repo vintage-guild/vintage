@@ -431,7 +431,7 @@ export abstract class KindedForm extends FASTElement {
     this.raidTypeId = from?.raidTypeId ?? null;
     this.loadParts(from);
     const saved = from?.roleTargets ?? null;
-    const targets = saved ?? defaultRoleTargets(this.kind, this.size);
+    const targets = saved ?? defaultRoleTargets(this.kind, this.size, gameFlavor());
     this.tanks = targets.tank;
     this.healers = targets.healer;
     if (saved && hasSplitDpsTargets(saved)) {
@@ -599,7 +599,7 @@ export abstract class KindedForm extends FASTElement {
 
   private refillCounts(): void {
     if (this.countsTouched || !sizeFits(this.kind, this.size, gameFlavor())) return;
-    const targets = defaultRoleTargets(this.kind, this.size);
+    const targets = defaultRoleTargets(this.kind, this.size, gameFlavor());
     this.tanks = targets.tank;
     this.healers = targets.healer;
     this.melee = null;
@@ -642,7 +642,7 @@ export abstract class KindedForm extends FASTElement {
 
   /** The counts as roleTargets, or null when they are the kind's default (the command's null). */
   roleTargets(): RoleTargets | null {
-    const usual = defaultRoleTargets(this.kind, this.size);
+    const usual = defaultRoleTargets(this.kind, this.size, gameFlavor());
     if (this.melee !== null || this.ranged !== null) {
       const rest = this.size === null ? 0 : Math.max(0, this.size - this.tanks - this.healers);
       const melee = this.melee ?? Math.max(0, rest - (this.ranged ?? 0));

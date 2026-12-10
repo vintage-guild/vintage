@@ -1,7 +1,7 @@
 // What a raid or a boss needs from its groups (#421, the comp-rules plan). A need names ranked
 // sources (a buff from `BUFFS`, a profession, or an item) and which groups want it. Guild defaults
 // only steer where providers sit; boss needs also seat providers (`seats`). Pure data and helpers.
-import { roleSchema } from '@vintage/wow-data';
+import { DEFAULT_GAME_FLAVOR, type GameFlavor, roleSchema } from '@vintage/wow-data';
 import { z } from 'zod';
 import { BUFFS } from './catalog';
 import type { Holder, Provider, Requirement } from './types';
@@ -96,9 +96,20 @@ export const DEFAULT_PARTY_PRIORITIES: readonly Need[] = [
   },
 ];
 
-/** Boss needs first (they override), then the guild defaults. */
-export function needsFor(bossNeeds: readonly Need[] = []): Need[] {
-  return [...bossNeeds, ...DEFAULT_PARTY_PRIORITIES];
+/**
+ * The guild's party priorities in a flavor: Forever's above, and none on retail, whose raid
+ * buffs all reach the whole raid (`RETAIL_BUFFS`), so groups are placed by role only.
+ */
+export function partyPrioritiesFor(flavor: GameFlavor = DEFAULT_GAME_FLAVOR): readonly Need[] {
+  return flavor === 'retail' ? [] : DEFAULT_PARTY_PRIORITIES;
+}
+
+/** Boss needs first (they override), then the flavor's guild defaults. */
+export function needsFor(
+  bossNeeds: readonly Need[] = [],
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): Need[] {
+  return [...bossNeeds, ...partyPrioritiesFor(flavor)];
 }
 
 /** Someone who might cover a need: class and spec, and what they carry. */

@@ -5,10 +5,12 @@ import {
   needNote,
   type Recruiting,
   STARTER_PROFILE,
-  STARTER_RECRUITING,
+  starterRecruiting,
 } from '@vintage/site/contract';
 import { getCommandClient, titleCase } from '@vintage/ui-kit';
+import { classLabel } from '@vintage/wow-data';
 import { classIcon } from '../class-icons';
+import { GAME_FLAVOR } from '../game-flavor';
 import { readGuildProfile } from '../guild-profile';
 import { buttonStyles } from './button-styles';
 import { pageStyles } from './page-styles';
@@ -48,7 +50,7 @@ const template = html<Page>`
                       decoding="async"
                       referrerpolicy="no-referrer"
                     />
-                    <span>${(n) => titleCase(n.wowClass)}</span>
+                    <span>${(n) => classLabel(n.wowClass)}</span>
                   </td>
                   <td class="role">${(n) => titleCase(n.role ?? 'any')}</td>
                   <td class="muted">${(n) => needNote(n.specs)}</td>
@@ -232,7 +234,7 @@ export class Page extends FASTElement {
   @observable guild: GuildProfile | null = null;
 
   get band(): Recruiting {
-    return this.recruiting ?? STARTER_RECRUITING;
+    return this.recruiting ?? starterRecruiting(GAME_FLAVOR);
   }
 
   get profile(): GuildProfile {
@@ -251,7 +253,7 @@ export class Page extends FASTElement {
       readGuildProfile(),
     ]);
     this.guild = guild;
-    this.recruiting = result.success && result.data ? result.data : STARTER_RECRUITING;
+    this.recruiting = result.success && result.data ? result.data : starterRecruiting(GAME_FLAVOR);
   }
 }
 

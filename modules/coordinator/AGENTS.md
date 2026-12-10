@@ -133,6 +133,12 @@ and posts the final roster and addon import string. Maturity: **core**.
 - **Missing buffs are for raids only.** `compFor` uses raids' `eventTemplate` (no requirements
   for other kinds), and the card also drops requirement gaps for non-raids. Role gaps show for
   every kind.
+- **The game comes from the state, not the card** (second-guild B5). Every load goes through
+  `loadTickState`, which stamps `ports.gameFlavor` / `deps.gameFlavor` on each `TickEvent` as
+  `flavor`. `compFor`, the card's role columns, the party draft's groups, and change lines read
+  `tick.flavor` for role targets (retail Mythic 2/4/14), raid buffs, and spec roles. Forever
+  leaves it unset, so its posts are unchanged. Class names go through wow-data's `classLabel`
+  ("Death Knight", #507), never a hand-rolled capitalizer.
 - **No role targets, no role columns.** An event whose targets are all zero (kind `other` with
   no roleTargets) shows one "Going N/size" column instead of three "0/0" ones. Set any count
   and the columns come back.

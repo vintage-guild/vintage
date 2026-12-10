@@ -38,6 +38,7 @@ import {
 } from '@vintage/ui-kit';
 import { characterLabel } from '../characters';
 import { preferredTimeZone } from '../dates';
+import { GAME_FLAVOR } from '../game-flavor';
 import { paragraphs } from '../guild-profile';
 import {
   type CompSuggest,
@@ -533,7 +534,7 @@ export class Page extends FASTElement {
   @volatile
   get targets(): ReturnType<typeof targetsOf> | null {
     if (!this.event) return null;
-    const targets = targetsOf(this.event);
+    const targets = targetsOf(this.event, GAME_FLAVOR);
     return hasRoleTargets(targets) ? targets : null;
   }
 
@@ -743,6 +744,7 @@ export class Page extends FASTElement {
         ? rolesNeeded(
             this.event,
             this.signups.filter((s) => s.memberId !== this.meId),
+            GAME_FLAVOR,
           )
         : [];
   }

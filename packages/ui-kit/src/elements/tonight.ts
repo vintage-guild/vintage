@@ -15,9 +15,9 @@ import {
   classSpecs,
   isWowClass,
   PROFESSION_ICONS,
-  SPELLS,
   type SpellTooltip,
   spellIconUrl,
+  spellTooltip,
 } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
 import { flavorClasses, gameFlavor } from '../flavor';
@@ -226,7 +226,10 @@ const COMP_PROFESSIONS = ['Enchanting', 'Engineering', 'Alchemy', 'Herbalism', '
 
 const GOING = new Set(['accepted', 'late']);
 
-/** One buff from comp-solver's `BUFFS`. The board decides covered or missing from who's seated. */
+/**
+ * One buff from comp-solver's `buffsFor(flavor)`. The board decides covered or missing from
+ * who's seated.
+ */
 export interface TonightBuff {
   id: string;
   label: string;
@@ -240,7 +243,7 @@ export interface TonightBuff {
   providers: { class: string; spec?: string }[];
   /** Providers needed; defaults to 1. */
   count?: number;
-  /** Its max-rank spell in wow-data's `SPELLS`, for the icon and tooltip. */
+  /** Its spell in the site's game (wow-data's `spellTooltip`), for the icon and tooltip. */
   spellId?: number;
 }
 
@@ -281,7 +284,7 @@ const buffRow = (b: TonightBuff, people: readonly TonightSignup[], where: string
   return {
     ...b,
     covered: from.length >= (b.count ?? 1),
-    spell: (b.spellId && SPELLS[b.spellId]) || null,
+    spell: (b.spellId && spellTooltip(b.spellId, gameFlavor())) || null,
     from,
     where,
   };
@@ -2157,9 +2160,9 @@ const styles = css`
  * chip between lanes, or use its menu, to call `roster-move`; drop on Standby to call
  * `roster-bench`. Generate groups, approve and post, remove a signup (preview and confirm), copy
  * the addon import string, or check a raid export from the addon. Feed it `raid-list` /
- * `raid-get`, `signup-list`, the raid's `targets`, comp-solver's `BUFFS`, each character's
- * `professions` from the guild roster, `coordinator-status` waiting (each with their main
- * character's class and role, as a two-column card of draggable chips), and `recentRaids` (the
+ * `raid-get`, `signup-list`, the raid's `targets`, comp-solver's `buffsFor(flavor)`, each
+ * character's `professions` from the guild roster, `coordinator-status` waiting (each with their
+ * main character's class and role, as a two-column card of draggable chips), and `recentRaids` (the
  * last week's raids, for the export check); it emits `tonight-changed` after every change so the
  * page re-reads. Dragging a waiting chip into a group signs them up and seats them in one step
  * (`signup-set` then `roster-move`); its **Remind** button sends a one-off reminder DM
@@ -2192,7 +2195,7 @@ export class VintageTonight extends FASTElement {
   @observable targets: TonightTargets | null = null;
   /** Each character's professions by `characterId`, from the guild roster; missing = unknown. */
   @observable professions: Record<string, string[]> = {};
-  /** comp-solver's `BUFFS`, checked against who's seated; empty for a non-raid event. */
+  /** comp-solver's `buffsFor(flavor)`, checked against who's seated; empty for a non-raid event. */
   @observable buffs: TonightBuff[] = [];
   /** Who among the expected ranks hasn't answered, from `coordinator-status`. */
   @observable waiting: TonightWaiting[] = [];

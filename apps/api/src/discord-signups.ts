@@ -286,6 +286,7 @@ const rolesShort = (event: RaidEvent, signups: Signup[], member: Member) =>
   rolesNeeded(
     event,
     signups.filter((s) => s.memberId !== member.id),
+    GAME_FLAVOR,
   );
 
 /** The last entry in the picker and Switch character: opens the New character form (#149). */
@@ -472,7 +473,7 @@ function compBenchReason(
     .filter((r) => Boolean(r.id && r.class && r.spec))
     .map((r) => ({ ...r, signedUpAt: r.signedUpAt ?? 0 }));
   const ranks = new Map<string, GuildRank | null>(members.map((m) => [m.id, m.rank]));
-  const comp = solveEventComp(event, valid, ranks, { goingOnly: true });
+  const comp = solveEventComp(event, valid, ranks, { goingOnly: true, flavor: GAME_FLAVOR });
   const decision = comp.bench.find((d) => d.signup.id === signup.id);
   return decision && decision.code !== 'standby' ? decision.reason : null;
 }

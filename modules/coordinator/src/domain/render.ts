@@ -60,7 +60,10 @@ export function compFor(
   { goingOnly = true }: { goingOnly?: boolean } = {},
 ): CompResult {
   const ranks = new Map(members.map((m) => [m.memberId, m.rank]));
-  return solveEventComp(tick.event, tick.signups, ranks, { goingOnly });
+  return solveEventComp(tick.event, tick.signups, ranks, {
+    goingOnly,
+    ...(tick.flavor ? { flavor: tick.flavor } : {}),
+  });
 }
 
 const gapLine = (comp: CompResult) =>

@@ -13,7 +13,7 @@ import type { KillLogEntry, Progress } from '@vintage/progress/contract';
 import {
   accessOf,
   asRostered,
-  BUFFS,
+  buffsFor,
   eventTemplate,
   type RaidEvent,
   SCHEDULE_AHEAD_DAYS,
@@ -47,6 +47,7 @@ import {
 } from '@vintage/ui-kit';
 import { brand } from '@vintage/ui-kit/brand';
 import { formatDateTime, formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
+import { GAME_FLAVOR } from '../game-flavor';
 import { markCurrentLink } from '../nav';
 import {
   type OfficerSection,
@@ -237,8 +238,8 @@ function asTonightSignup(s: Signup): TonightSignup {
  * board checks each against who's seated: raid-wide on the Buffs card, party-only per group.
  */
 function buffsFrom(event: RaidEvent): TonightBuff[] {
-  if (!eventTemplate(event).requirements?.length) return [];
-  return BUFFS.map((r) => ({
+  if (!eventTemplate(event, GAME_FLAVOR).requirements?.length) return [];
+  return buffsFor(GAME_FLAVOR).map((r) => ({
     id: r.id,
     label: r.label,
     category: r.category,
@@ -827,7 +828,7 @@ export class Page extends FASTElement {
   @volatile
   get targets(): TonightTargets | null {
     const e = this.raids.find((r) => r.event.id === this.selectedId)?.event;
-    return e ? { ...targetsOf(e) } : null;
+    return e ? { ...targetsOf(e, GAME_FLAVOR) } : null;
   }
 
   /** Reads the guild roster's professions once: they change daily, not during a raid night. */

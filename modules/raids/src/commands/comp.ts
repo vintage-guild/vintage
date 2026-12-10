@@ -3,7 +3,7 @@ import type { GuildRank } from '@vintage/identity/contract';
 import { z } from 'zod';
 import { solveEventComp } from '../contract';
 import { command } from '../store';
-import { eventNotFound } from './shared';
+import { eventNotFound, flavorOf } from './shared';
 
 export const compSuggest = command({
   name: 'comp-suggest',
@@ -20,7 +20,10 @@ export const compSuggest = command({
     for (const memberId of new Set(signups.map((s) => s.memberId))) {
       ranks.set(memberId, (await deps.members.getMember(guildId, memberId))?.rank ?? null);
     }
-    const result = solveEventComp(event, signups, ranks, { goingOnly: true });
+    const result = solveEventComp(event, signups, ranks, {
+      goingOnly: true,
+      flavor: flavorOf(deps),
+    });
     const of = event.size === null ? '' : `/${event.size}`;
     const reasoning = result.gaps.length
       ? result.gaps.map((g) => g.reason).join(' · ')

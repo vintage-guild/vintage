@@ -1,4 +1,18 @@
-import type { CompTemplate, RaidSize, Requirement } from './types';
+import {
+  DEFAULT_GAME_FLAVOR,
+  type GameFlavor,
+  type RaidDifficulty,
+  RETAIL_RAID_BUFFS,
+} from '@vintage/wow-data';
+import {
+  type CompTemplate,
+  type LegacyRoleTargets,
+  MYTHIC_RAID_SIZE,
+  RAID_SIZES,
+  type RaidSize,
+  type Requirement,
+  raidSizeFits,
+} from './types';
 
 /**
  * What every raid template requires, so `solveComp` seats a provider for each (and reports a gap
@@ -132,13 +146,80 @@ const DEFAULT_TARGETS: Record<RaidSize, CompTemplate['targets']> = {
   40: { tank: 4, healer: 10, dps: 26 },
 };
 
-/** A starting template per raid size; officers tune targets per schedule. */
+const copyRequirement = (r: Requirement): Requirement => ({
+  ...r,
+  providers: r.providers.map((p) => ({ ...p })),
+});
+
+/** WoW: Forever's starting template per raid size; officers tune targets per schedule. */
 export function defaultTemplate(raidSize: RaidSize): CompTemplate {
   return {
     targets: { ...DEFAULT_TARGETS[raidSize] },
-    requirements: Object.values(REQUIREMENTS).map((r) => ({
-      ...r,
-      providers: r.providers.map((p) => ({ ...p })),
-    })),
+    requirements: Object.values(REQUIREMENTS).map(copyRequirement),
   };
+}
+
+/**
+ * Retail's buffs, debuffs, and utility as the solver reads them (from wow-data's
+ * `RETAIL_RAID_BUFFS`). Every one reaches the whole raid.
+ */
+export const RETAIL_BUFFS: readonly Requirement[] = RETAIL_RAID_BUFFS.map((b) => ({
+  id: b.id,
+  label: b.label,
+  category: b.category,
+  scope: 'raid',
+  spellId: b.spellId,
+  providers: b.providers.map((p) => ({ ...p })),
+}));
+
+/** The retail entries that steer the comp: every raid-wide buff, Bloodlust, and a battle res. */
+export const RETAIL_REQUIREMENTS: readonly Requirement[] = RETAIL_BUFFS.filter(
+  (b) => RETAIL_RAID_BUFFS.find((r) => r.id === b.id)?.required,
+);
+
+/** Every buff, debuff, and utility the raid board shows in the flavor; spells are the flavor's. */
+export function buffsFor(flavor: GameFlavor = DEFAULT_GAME_FLAVOR): readonly Requirement[] {
+  return flavor === 'retail' ? RETAIL_BUFFS : BUFFS;
+}
+
+/** The buffs that steer the comp in the flavor (a provider is seated, or it's a gap). */
+export function requirementsFor(flavor: GameFlavor = DEFAULT_GAME_FLAVOR): Requirement[] {
+  const list = flavor === 'retail' ? RETAIL_REQUIREMENTS : Object.values(REQUIREMENTS);
+  return list.map(copyRequirement);
+}
+
+/** Retail's Mythic raid: 20 players, 2 tanks, 4 healers. */
+const MYTHIC_TARGETS: LegacyRoleTargets = { tank: 2, healer: 4, dps: 14 };
+
+/**
+ * Retail's default role targets for a raid of `size` at `difficulty`, or null when the size
+ * doesn't fit (Mythic is exactly 20; the rest flex from 10 to 30). Flex raids take 2 tanks and
+ * a healer per 5 players, at least 2: 10 → 2/2/6, 20 → 2/4/14, 25 → 2/5/18, 30 → 2/6/22.
+ */
+export function retailRoleTargets(
+  size: number,
+  difficulty: RaidDifficulty | null = null,
+): LegacyRoleTargets | null {
+  if (!raidSizeFits(size, 'retail', difficulty)) return null;
+  if (difficulty === 'mythic' && size === MYTHIC_RAID_SIZE) return { ...MYTHIC_TARGETS };
+  const healer = Math.max(2, Math.round(size / 5));
+  return { tank: 2, healer, dps: size - 2 - healer };
+}
+
+/**
+ * The starting template for a raid of `size` in the flavor (and, on retail, the difficulty):
+ * role targets and the buffs that steer the comp. Null when the flavor has no raid that size.
+ */
+export function raidTemplate(
+  size: number,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+  difficulty: RaidDifficulty | null = null,
+): CompTemplate | null {
+  if (flavor === 'forever') {
+    return (RAID_SIZES as readonly number[]).includes(size)
+      ? defaultTemplate(size as RaidSize)
+      : null;
+  }
+  const targets = retailRoleTargets(size, difficulty);
+  return targets ? { targets, requirements: requirementsFor('retail') } : null;
 }

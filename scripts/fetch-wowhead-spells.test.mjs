@@ -74,3 +74,15 @@ test('never leaves a tag or an angle bracket in the text, however tags nest or a
   assert.equal(/[<>]/.test(all), false, all);
   assert.equal(parsed.description, 'Fine &lt;script&gt;alert(1)&lt;/script&gt; text.');
 });
+
+test('a line break inside the description keeps a space between sentences', () => {
+  const fortitude = tip(
+    'Power Word: Fortitude',
+    `${NAME('Power Word: Fortitude')}Instant${REQ}`,
+    '<div class="q">Stamina by 5% for 1 hour.<br />If the target is in your party, all are affected.</div>',
+  );
+  assert.equal(
+    parseTooltip(21562, null, fortitude).description,
+    'Stamina by 5% for 1 hour. If the target is in your party, all are affected.',
+  );
+});

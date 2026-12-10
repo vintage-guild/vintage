@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { RETAIL_SPELLS } from './retail-spells.generated';
+import { SPELLS, type SpellTooltip } from './spells';
 
 export {
   buildRaidCatalog,
@@ -23,7 +25,9 @@ export {
   type RaidDifficulty,
   raidDifficultySchema,
 } from './raid-catalog';
+export { RETAIL_RAID_BUFFS, type RetailRaidBuff } from './retail-buffs';
 export { RETAIL_RAID_CATALOG } from './retail-raids.generated';
+export { RETAIL_SPELLS } from './retail-spells.generated';
 export { SPELLS, type SpellTooltip, spellIconUrl } from './spells';
 
 /**
@@ -232,6 +236,8 @@ export interface FlavorData {
   maxLevel: number;
   /** Wowhead's path for this game: `/forever/` for Forever, `/` for retail. */
   wowheadPath: string;
+  /** Tooltips of the buff spells the raid board shows, keyed by the flavor's spell ids. */
+  spells: Readonly<Record<number, SpellTooltip>>;
 }
 
 function iconsFor(classes: ClassSpecs): FlavorData['specIcons'] {
@@ -264,6 +270,7 @@ const FOREVER: FlavorData = {
   },
   maxLevel: 60,
   wowheadPath: '/forever/',
+  spells: SPELLS,
 };
 
 const RETAIL: FlavorData = {
@@ -289,6 +296,7 @@ const RETAIL: FlavorData = {
   },
   maxLevel: 90,
   wowheadPath: '/',
+  spells: RETAIL_SPELLS,
 };
 
 const FLAVORS: Readonly<Record<GameFlavor, FlavorData>> = { forever: FOREVER, retail: RETAIL };
@@ -344,6 +352,15 @@ export function specIcon(wowClass: string, spec: string): string | null {
   if (!isWowClass(wowClass)) return null;
   const icons = SPEC_ICONS[wowClass];
   return Object.hasOwn(icons, spec) ? icons[spec]! : `classicon_${wowClass}`;
+}
+
+/** A buff spell's tooltip in the flavor's game, or null when the flavor has no such spell. */
+export function spellTooltip(
+  spellId: number,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): SpellTooltip | null {
+  const { spells } = FLAVORS[flavor];
+  return Object.hasOwn(spells, spellId) ? spells[spellId]! : null;
 }
 
 /** A Wowhead page in the flavor's game: `wowheadUrl('item=19019')`. */

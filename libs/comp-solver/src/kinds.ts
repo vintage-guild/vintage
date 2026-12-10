@@ -13,7 +13,7 @@ import {
   type RaidDifficulty,
 } from '@vintage/wow-data';
 import { z } from 'zod';
-import { defaultTemplate } from './catalog';
+import { raidTemplate } from './catalog';
 import {
   type CompTemplate,
   FLEX_RAID_SIZE_MAX,
@@ -21,7 +21,6 @@ import {
   FLEX_RAID_SIZES,
   MAX_GROUP_SIZE,
   RAID_SIZES,
-  type RaidSize,
   type RoleTargets,
   raidSizesFor,
   totalRoleTargets,
@@ -198,16 +197,22 @@ export function sizesText(
 const BG_HEALERS: Record<number, number> = { 10: 2, 15: 3, 40: 8 };
 
 /**
- * Role targets when the event sets none. Raids use the comp-solver defaults by size, dungeons
- * 1 tank, 1 healer and 3 dps, battlegrounds healers and dps with no tank, and `other` none
- * (all zero: anyone fills any slot).
+ * Role targets when the event sets none. Raids use the comp-solver defaults for the flavor, size
+ * and difficulty (`raidTemplate`: Forever's by size, retail's by size and Mythic), dungeons and
+ * Mythic+ 1 tank, 1 healer and 3 dps, battlegrounds healers and dps with no tank, and `other`
+ * none (all zero: anyone fills any slot). A raid size the flavor lacks has none either.
  */
-export function defaultRoleTargets(kind: EventKind, size: number | null): RoleTargets {
+export function defaultRoleTargets(
+  kind: EventKind,
+  size: number | null,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+  difficulty: RaidDifficulty | null = null,
+): RoleTargets {
   switch (kind) {
-    case 'raid':
-      return size !== null && (RAID_SIZES as readonly number[]).includes(size)
-        ? { ...defaultTemplate(size as RaidSize).targets }
-        : { tank: 0, healer: 0, dps: 0 };
+    case 'raid': {
+      const template = size === null ? null : raidTemplate(size, flavor, difficulty);
+      return template ? { ...template.targets } : { tank: 0, healer: 0, dps: 0 };
+    }
     case 'dungeon':
     case 'mythic-plus':
       return { tank: 1, healer: 1, dps: 3 };
@@ -226,11 +231,14 @@ interface Sized {
   /** Players; null is an open `other` event. */
   size: number | null;
   roleTargets: RoleTargets | null;
+  /** A retail raid's difficulty (Mythic plays 2 tanks, 4 healers); unset on Forever. */
+  difficulty?: RaidDifficulty | null;
 }
 
-/** The targets an event plays to: its own, or the kind's default. */
-export const targetsOf = (event: Sized): RoleTargets =>
-  event.roleTargets ?? defaultRoleTargets(kindOf(event), event.size);
+/** The targets an event plays to in the flavor: its own, or the kind's default. */
+export const targetsOf = (event: Sized, flavor: GameFlavor = DEFAULT_GAME_FLAVOR): RoleTargets =>
+  event.roleTargets ??
+  defaultRoleTargets(kindOf(event), event.size, flavor, event.difficulty ?? null);
 
 /** Whether an event has any role target at all (an `other` event without targets has none). */
 export const hasRoleTargets = (targets: RoleTargets) => totalRoleTargets(targets) > 0;
@@ -239,24 +247,27 @@ export const hasRoleTargets = (targets: RoleTargets) => totalRoleTargets(targets
  * The size to solve a comp with. An open event has no cap, so it plays everyone going (at least
  * enough to meet its targets): nobody is benched for size and no "need N more players" gap shows.
  */
-export function compSize(event: Sized, going: number): number {
+export function compSize(
+  event: Sized,
+  going: number,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): number {
   if (event.size !== null) return event.size;
-  return Math.max(totalRoleTargets(targetsOf(event)), going);
+  return Math.max(totalRoleTargets(targetsOf(event, flavor)), going);
 }
 
 /**
- * The comp template for an event: its targets, and the raid buffs only for raids (a dungeon
- * missing Arcane Intellect isn't a gap).
+ * The comp template for an event in the flavor: its targets, and the flavor's raid buffs only
+ * for a raid of a size the flavor has (a dungeon missing Arcane Intellect isn't a gap).
  */
-export function eventTemplate(event: Sized): CompTemplate {
-  const kind = kindOf(event);
-  const targets = targetsOf(event);
-  if (
-    kind !== 'raid' ||
-    event.size === null ||
-    !(RAID_SIZES as readonly number[]).includes(event.size)
-  ) {
-    return { targets, requirements: [] };
-  }
-  return { ...defaultTemplate(event.size as RaidSize), targets };
+export function eventTemplate(
+  event: Sized,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): CompTemplate {
+  const targets = targetsOf(event, flavor);
+  const template =
+    kindOf(event) === 'raid' && event.size !== null
+      ? raidTemplate(event.size, flavor, event.difficulty ?? null)
+      : null;
+  return template ? { ...template, targets } : { targets, requirements: [] };
 }

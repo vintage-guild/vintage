@@ -168,3 +168,45 @@ describe('renderAssessment', () => {
     expect(message.components).toHaveLength(1);
   });
 });
+
+describe('a retail guild (B5, #507)', () => {
+  const mythic: TickEvent = {
+    ...tick([signup('a', 'melee', 'rogue'), signup('b', 'ranged', 'mage')]),
+    event: { ...event('r1', MONDAY_17 + 3 * 24 * 3600 * 1000), size: 20, difficulty: 'mythic' },
+    flavor: 'retail',
+  };
+  const highTanks = (['warrior', 'druid', 'paladin'] as const).map((wowClass) => ({
+    wowClass,
+    role: 'tank' as const,
+    specs: '',
+    need: 'high' as const,
+  }));
+
+  it("reads a Mythic raid's retail targets: 2 tanks and 4 healers, not Forever's 3 and 5", () => {
+    const a = buildAssessment([mythic], members, highTanks, 'retail');
+    expect(a.gaps.map((g) => [g.role, g.have, g.target])).toEqual([
+      ['tank', 0, 2],
+      ['healer', 0, 4],
+      ['dps', 2, 14],
+    ]);
+    const forever = buildAssessment([{ ...mythic, flavor: undefined }], members, highTanks);
+    expect(forever.gaps.find((g) => g.role === 'tank')?.target).toBe(3);
+  });
+
+  it('writes Death Knight and Demon Hunter as the game does, in the facts and the buttons', () => {
+    const a = buildAssessment([mythic], members, highTanks, 'retail');
+    expect(a.suggestions[0]).toMatchObject({ wowClass: 'deathknight', role: 'tank' });
+    const facts = assessmentFacts(a);
+    expect(facts).toContain('raise Death Knight tank, Demon Hunter tank');
+    expect(facts).not.toMatch(/Deathknight|Demonhunter/);
+    const row = renderAssessment(a, null).components?.[0] as
+      | { components: { label: string }[] }
+      | undefined;
+    expect(row?.components[0]?.label).toBe('Raise Death Knight tank to high');
+    const listed = assessmentFacts({
+      ...a,
+      needs: [{ wowClass: 'deathknight', role: 'tank', specs: 'blood', need: 'medium' }],
+    });
+    expect(listed).toContain('Recruiting now: Death Knight tank (blood) medium');
+  });
+});

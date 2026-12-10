@@ -136,9 +136,9 @@ Current packages:
 
 | Package | Layer | What it is | Status |
 |---|---|---|---|
-| `libs/wow-data` | lib | Classes, specs, raid roles, per game flavor (`forever`, `retail`); raid difficulties and retail's raid catalog from Blizzard's journal (`pnpm raids:retail`) | ✅ (retail catalog hand-seeded, needs a refresh) |
+| `libs/wow-data` | lib | Classes, specs, raid roles, per game flavor (`forever`, `retail`); raid difficulties and retail's raid catalog from Blizzard's journal (`pnpm raids:retail`); buff spell tooltips per flavor and retail's raid buff catalog (`RETAIL_RAID_BUFFS`) | ✅ (retail catalog hand-seeded, needs a refresh) |
 | `libs/features` | lib | Feature flags the site, the gateway, and apps/api read (`featureOn`); `polls` is off | ✅ |
-| `libs/comp-solver` | lib | Raid-comp scoring: selected roster, bench, and gaps with reasons, from signups, group size, and a role/buff template (`solveComp`); the event-kind rules (sizes and default comps for raids, dungeons, Mythic+, battlegrounds, other; retail's flex 10–30 and Mythic 20) | ✅ built and tested; used by `comp-suggest` in raids |
+| `libs/comp-solver` | lib | Raid-comp scoring: selected roster, bench, and gaps with reasons, from signups, group size, and a role/buff template (`solveComp`); the event-kind rules (sizes and default comps for raids, dungeons, Mythic+, battlegrounds, other; retail's flex 10–30 and Mythic 20); per flavor: retail's raid buffs and debuffs, default role targets by size and difficulty, and party priorities | ✅ built and tested; used by `comp-suggest` in raids |
 | `libs/discord-kit` | lib | Interaction signature verification, response/embed/component builders, timestamps, rate-limit-aware REST client | ✅ |
 | `libs/forever-api` | lib | Blizzard's WoW: Forever profile API: client-credentials token, character profile, equipment, media, guild roster; the user sign-in grant (`wow.profile` scope) for `/profile/user/wow`; Zod-checked responses, 404 as null, `ForeverApiError` with `retryable` | 🚧 built and tested; checked live against Blizzard US (2026-11-07) |
 | `libs/design-tokens` | lib | DTCG token nodes and exporters: CSS themes, TS map (`discordColor`), FenUI Lua theme | ✅ |

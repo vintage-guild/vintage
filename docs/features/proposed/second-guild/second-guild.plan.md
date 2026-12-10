@@ -91,8 +91,8 @@ and B3 starts with a production backup (docs/operations/production.md).
 
 **B1 status (2026-12-09):** 🚧 built and tested, not merged or deployed. `flavorData(flavor)` in
 `libs/wow-data`; `deps.gameFlavor` from `VINTAGE_GAME_FLAVOR` (Convex), `VITE_GAME_FLAVOR` (web,
-build time), and `commandsFor(flavor)` at slash-command registration. Buff spells stay
-Forever-only until B5's retail catalog.
+build time), and `commandsFor(flavor)` at slash-command registration. Buff spells are per
+flavor since B5.
 
 **B2–B3 status (2026-12-09):** ✅ merged (#510). The Blizzard client
 takes a flavor (retail namespaces `profile-{r}`/`static-{r}`/`dynamic-{r}`, realm paths, the
@@ -115,6 +115,22 @@ take a `keystoneLevel`, retail raids allow 10–30 players (Mythic 20), and sign
 rows take `characterRealm` (attendance fills it from `Name-Realm`; signups are a follow-up now that B3 has landed). The
 officers' progress desk picks a difficulty; Discord and web event forms don't yet, and
 raid-night polls stay on the four Forever kinds.
+
+**B5 status (2026-12-09):** 🚧 built and tested, not merged or deployed. wow-data holds
+`RETAIL_RAID_BUFFS` and retail's spell tooltips (`RETAIL_SPELLS`, from Wowhead's retail tooltip
+API by `fetch-wowhead-spells.mjs --retail`; every id checked to answer with its name). The
+catalog: Arcane Intellect, Power Word: Fortitude, Battle Shout, Mark of the Wild, Skyfury and
+Blessing of the Bronze; the debuffs Mystic Touch, Chaos Brand and Hunter's Mark; Bloodlust
+(shaman, mage, evoker) and a battle res (druid, death knight, warlock, paladin). The six buffs,
+Bloodlust and the battle res steer the comp; the debuffs are shown. Default targets: Mythic 20
+is 2 tanks, 4 healers, 14 dps; flex raids take 2 tanks and a healer per 5 players, at least 2,
+so every size from 10 to 30 has a default. Retail has no party priorities, so groups go by role.
+The flavor reaches comp-solver as an argument: `deps.gameFlavor` in raids and site, the
+coordinator's `TickEvent.flavor` (stamped at load), `GAME_FLAVOR` in apps/api and the web.
+Forever's targets, buffs and posts are unchanged (pinned by tests). Left out as unsure: a
+hunter's Primal Rage (needs the right pet), Devotion Aura's retail reach, Atrophic Poison, and
+Healthstones. #507's wording fixes are in the same change; the other places that still
+capitalize a class id by hand are #518.
 
 ### D. Opt-out attendance (Vintage, a guild setting in data)
 

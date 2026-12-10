@@ -16,6 +16,7 @@ import {
 } from '@vintage/discord-kit';
 import { type ClassNeed, needNote } from '@vintage/site/contract';
 import {
+  classLabel,
   classRoles,
   DEFAULT_GAME_FLAVOR,
   flavorData,
@@ -157,7 +158,6 @@ export function buildAssessment(
   };
 }
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const ROLE_NAME: Record<TargetRole, string> = {
   tank: 'tanks',
   healer: 'healers',
@@ -184,7 +184,7 @@ export function assessmentFacts(a: Assessment): string {
         ? open
             .map(
               (n) =>
-                `${cap(n.wowClass)}${n.role === 'any' ? '' : ` ${n.role}`}${needNote(n.specs) ? ` (${needNote(n.specs)})` : ''} ${n.need}`,
+                `${classLabel(n.wowClass)}${n.role === 'any' ? '' : ` ${n.role}`}${needNote(n.specs) ? ` (${needNote(n.specs)})` : ''} ${n.need}`,
             )
             .join(' · ')
         : 'nothing listed'
@@ -192,7 +192,7 @@ export function assessmentFacts(a: Assessment): string {
   ];
   if (a.suggestions.length) {
     lines.push(
-      `Suggested: raise ${a.suggestions.map((s) => `${cap(s.wowClass)} ${s.role}`).join(', ')} to high for the ${[
+      `Suggested: raise ${a.suggestions.map((s) => `${classLabel(s.wowClass)} ${s.role}`).join(', ')} to high for the ${[
         ...new Set(a.suggestions.map((s) => ROLE_NAME[s.role])),
       ].join(' and ')} gap.`,
     );
@@ -216,7 +216,7 @@ export function renderAssessment(a: Assessment, wording: string | null): Message
             ...a.suggestions.map((s) =>
               button(
                 raiseNeedCustomId(s.wowClass, s.role),
-                `Raise ${cap(s.wowClass)} ${s.role} to high`,
+                `Raise ${classLabel(s.wowClass)} ${s.role} to high`,
                 ButtonStyle.PRIMARY,
               ),
             ),

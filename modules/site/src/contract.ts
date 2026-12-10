@@ -7,7 +7,14 @@
 // everyone reads them with `recruiting-get` and `guild-profile-get`, so visitors see the same
 // thing officers wrote.
 
-import { CLASS_NAMES, ROLES, type Role, type WowClass } from '@vintage/wow-data';
+import {
+  CLASS_NAMES,
+  DEFAULT_GAME_FLAVOR,
+  type GameFlavor,
+  ROLES,
+  type Role,
+  type WowClass,
+} from '@vintage/wow-data';
 
 /** How much the guild wants a class, most to least. `closed` still shows, as "not now". */
 export const NEED_LEVELS = ['high', 'medium', 'low', 'closed'] as const;
@@ -138,6 +145,20 @@ export const STARTER_RECRUITING: Recruiting = {
   ],
   updatedAt: null,
 };
+
+/**
+ * The starter band in a flavor: WoW: Forever's as it shipped, and on retail the same with
+ * retail's spec names (the druid tank is Guardian, not Feral; #507).
+ */
+export function starterRecruiting(flavor: GameFlavor = DEFAULT_GAME_FLAVOR): Recruiting {
+  if (flavor === 'forever') return STARTER_RECRUITING;
+  return {
+    ...STARTER_RECRUITING,
+    needs: STARTER_RECRUITING.needs.map((n) =>
+      n.wowClass === 'druid' && n.role === 'tank' ? { ...n, specs: 'guardian' } : n,
+    ),
+  };
+}
 
 /** One titled part of the About page. Paragraphs are separated by a blank line. */
 export interface AboutSection {

@@ -14,9 +14,10 @@ import {
 } from '@vintage/applications/commands';
 import type { Application, ApplicationLabels } from '@vintage/applications/contract';
 import { createDiscordRest, DiscordRestError, type MessageData } from '@vintage/discord-kit';
-import { STARTER_RECRUITING } from '@vintage/site/contract';
+import { starterRecruiting } from '@vintage/site/contract';
 import { v } from 'convex/values';
 import { brand } from '../src/brand';
+import { GAME_FLAVOR } from '../src/game-flavor';
 import { onboardIfPromoted as onboardIfMember } from '../src/onboarding';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery } from './_generated/server';
@@ -67,7 +68,11 @@ export const load = internalQuery({
       siteStore(ctx).getRecruiting(GUILD_ID),
     ]);
     // Until an officer saves the band, the site shows the starter needs; label against the same.
-    return { application, config, needs: recruiting?.needs ?? STARTER_RECRUITING.needs };
+    return {
+      application,
+      config,
+      needs: recruiting?.needs ?? starterRecruiting(GAME_FLAVOR).needs,
+    };
   },
 });
 

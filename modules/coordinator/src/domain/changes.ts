@@ -15,7 +15,7 @@ import {
   type Signup,
   targetsOf,
 } from '@vintage/raids/contract';
-import type { Role } from '@vintage/wow-data';
+import { classLabel, type GameFlavor, isWowClass, type Role } from '@vintage/wow-data';
 import type { AnnouncedMemberState } from '../contract';
 import type { TickEvent, TickMember } from '../store';
 import { cardTitle, eventTitle } from './kind-words';
@@ -62,8 +62,10 @@ function titleCase(word: string): string {
     .join(' ');
 }
 
+/** "Blood Death Knight", "Beast Mastery Hunter": the class as the game writes it (#507). */
 function playingWords(s: { spec: string; class: string }): string {
-  return `${titleCase(s.spec)} ${titleCase(s.class)}`;
+  const wowClass = isWowClass(s.class) ? classLabel(s.class) : titleCase(s.class);
+  return `${titleCase(s.spec)} ${wowClass}`;
 }
 
 function raidMetaRow(guildId: string, tick: TickEvent, now: number): AnnouncedMemberState {
@@ -306,9 +308,14 @@ function targetDiffParts(
   event: RaidEvent,
   prevSize: number | null,
   prevTargets: RoleTargets | null,
+  flavor: GameFlavor | undefined,
 ): string[] {
-  const before = targetsOf({ kind: event.kind, size: prevSize, roleTargets: prevTargets });
-  const after = targetsOf(event);
+  // The announced state keeps only the size and targets, so the difficulty is today's.
+  const before = targetsOf(
+    { kind: event.kind, size: prevSize, roleTargets: prevTargets, difficulty: event.difficulty },
+    flavor,
+  );
+  const after = targetsOf(event, flavor);
   const parts: string[] = [];
   if (after.tank !== before.tank) parts.push(`Tanks ${after.tank}`);
   if (after.healer !== before.healer) parts.push(`Healers ${after.healer}`);
@@ -329,13 +336,14 @@ function formatRaidEditParts(
   prevTargets: RoleTargets | null,
   sizeChanged: boolean,
   targetsChanged: boolean,
+  flavor: GameFlavor | undefined,
 ): string[] {
   const parts: string[] = [];
   if (sizeChanged) {
     parts.push(event.size === null ? 'open size' : `${event.size} people`);
   }
   if (targetsChanged) {
-    const tParts = targetDiffParts(event, prevSize, prevTargets);
+    const tParts = targetDiffParts(event, prevSize, prevTargets, flavor);
     parts.push(...(tParts.length ? tParts : ['default comp']));
   }
   return parts;
@@ -391,6 +399,7 @@ function diffRaidMetaChange(
     prevRaid.eventRoleTargets ?? null,
     sizeChanged,
     targetsChanged,
+    tick.flavor,
   );
   const leader = memberDisplayName(memberById, tick.event.updatedBy ?? null);
   out.lines.push(`**${leader}** set ${tick.event.name} to ${parts.join(', ')}.`);
@@ -502,9 +511,14 @@ export function seatCandidatesFor(
   return { standby, seatedFlex };
 }
 
-function roleCountSummary(event: RaidEvent, going: readonly Signup[], role: Role): string {
+function roleCountSummary(
+  event: RaidEvent,
+  going: readonly Signup[],
+  role: Role,
+  flavor: GameFlavor | undefined,
+): string {
   const count = going.filter((s) => s.role === role).length;
-  const targets = targetsOf(event);
+  const targets = targetsOf(event, flavor);
   let target: number | null = null;
   if (role === 'tank' || role === 'healer') {
     target = targets[role];
@@ -532,7 +546,7 @@ export function renderDropoutAlert(
   const { standby, seatedFlex } = seatCandidatesFor(tick, members, dropout.role);
   const when = discordTimestamp(tick.event.startsAt, TimestampStyle.SHORT_DATE_TIME);
   const lines = [
-    `**${dropout.characterName}** dropped out of ${cardTitle(tick.event)} (${when}). ${roleCountSummary(tick.event, going, dropout.role)}`,
+    `**${dropout.characterName}** dropped out of ${cardTitle(tick.event)} (${when}). ${roleCountSummary(tick.event, going, dropout.role, tick.flavor)}`,
   ];
   if (dropout.reason) lines.push(`-# ${dropout.reason}`);
   if (standby.length) {

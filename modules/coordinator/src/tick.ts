@@ -14,6 +14,7 @@ import {
 import { tierAllows } from '@vintage/guild-kit';
 import { RANK_TIER } from '@vintage/identity/contract';
 import type { Poll, Survey } from '@vintage/polls/contract';
+import type { GameFlavor } from '@vintage/wow-data';
 import {
   type CoordinatorAction,
   type CoordinatorConfig,
@@ -76,7 +77,7 @@ import {
 import { hashServerEvent, renderServerEvent, signupLink } from './domain/server-event';
 import { renderRaidSummary } from './domain/summary';
 import { renderWeekPost } from './domain/week-post';
-import type { TickEvent, TickFailure, TickMember, TickPorts, TickState } from './store';
+import type { TickEvent, TickFailure, TickMember, TickPorts, TickSource, TickState } from './store';
 
 /** A claim older than this is treated as abandoned (the tick that took it crashed). */
 export const CLAIM_STALE_MS = 10 * 60 * 1000;
@@ -115,6 +116,29 @@ type Logged = Exclude<PlannedAction, Unlogged>;
 
 /** Discord 50013: the bot lacks a permission. For server events that is CREATE_EVENTS. */
 const MISSING_PERMISSIONS = 50013;
+
+/**
+ * The tick's state with the deployment's game stamped on every raid (`TickEvent.flavor`), so
+ * comps, cards, and change lines use its role targets and raid buffs. Forever leaves it unset.
+ */
+export async function loadTickState(
+  source: Pick<TickSource, 'load'>,
+  guildId: string,
+  now: number,
+  flavor: GameFlavor | undefined,
+): Promise<TickState> {
+  const state = await source.load(guildId, now);
+  if (!flavor || flavor === 'forever') return state;
+  const stamp = (tick: TickEvent): TickEvent => ({ ...tick, flavor });
+  return {
+    ...state,
+    events: state.events.map(stamp),
+    ...(state.cancelled ? { cancelled: state.cancelled.map(stamp) } : {}),
+    ...(state.recorded
+      ? { recorded: state.recorded.map((r) => ({ ...r, tick: stamp(r.tick) })) }
+      : {}),
+  };
+}
 
 /** Card options shared across signup, party draft, party post, and final roster renders. */
 const cardOptions = (ports: TickPorts) => ({ siteUrl: ports.links?.siteUrl ?? null });
@@ -443,7 +467,7 @@ export async function sendTestDms(
   memberId: string,
   now: number,
 ): Promise<TickOutcome[]> {
-  const state = await ports.source.load(guildId, now);
+  const state = await loadTickState(ports.source, guildId, now, ports.gameFlavor);
   const member = state.members.find((m) => m.memberId === memberId);
   const [tick] = state.events;
   // coordinator-test-dm checked both; the raid or the member may have gone since.
@@ -509,7 +533,7 @@ export async function sendReminderNow(
   memberId: string,
   now: number,
 ): Promise<TickOutcome> {
-  const state = await ports.source.load(guildId, now);
+  const state = await loadTickState(ports.source, guildId, now, ports.gameFlavor);
   const tick = state.events.find((t) => t.event.id === eventId);
   const member = state.members.find((m) => m.memberId === memberId);
   const key = { guildId, eventId, rule: 'remind-now', target: `${memberId}:${now}` };
@@ -899,7 +923,7 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   }
   let state: TickState;
   try {
-    state = await ports.source.load(guildId, now);
+    state = await loadTickState(ports.source, guildId, now, ports.gameFlavor);
   } catch (err) {
     const detail = describe(err);
     outcomes.push({
@@ -920,7 +944,7 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   if (await syncOptOut(state, ports, now, outcomes)) {
     // A signup was added, changed, or removed: plan from what raids holds now.
     try {
-      state = await ports.source.load(guildId, now);
+      state = await loadTickState(ports.source, guildId, now, ports.gameFlavor);
     } catch (err) {
       const detail = describe(err);
       outcomes.push({
@@ -1145,7 +1169,9 @@ async function runWeekPost(
   };
   let current: CoordinatorAction | undefined;
   try {
-    const state = postedCard ? await ports.source.load(loaded.guildId, now) : loaded;
+    const state = postedCard
+      ? await loadTickState(ports.source, loaded.guildId, now, ports.gameFlavor)
+      : loaded;
     const message = renderWeekPost(state, now, ports.links);
     const renderHash = hashMessage(message);
     current = state.actions.find(

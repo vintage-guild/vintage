@@ -257,7 +257,7 @@ function countValues(draft: ScheduleDraft, size: number | null): OptionValues {
 }
 
 function targetsOfDraft(draft: ScheduleDraft, size: number | null): RoleTargets {
-  const usual = defaultRoleTargets(draft.kind, size);
+  const usual = defaultRoleTargets(draft.kind, size, GAME_FLAVOR);
   return roleTargetsFrom(countValues(draft, size), draft.kind) ?? usual;
 }
 
@@ -312,7 +312,7 @@ export function checkScheduleDraft(draft: ScheduleDraft): ScheduleDraftCheck {
   const typedSize = sizeOf(draft);
   const size = Number.isNaN(typedSize) ? null : typedSize;
   const targets = targetsOfDraft(draft, size);
-  const countsTyped = !sameTargets(targets, defaultRoleTargets(draft.kind, size));
+  const countsTyped = !sameTargets(targets, defaultRoleTargets(draft.kind, size, GAME_FLAVOR));
   const problems: string[] = [];
 
   if (!draft.name.trim()) problems.push(`Give the ${kindNoun(draft.kind)} schedule a name.`);

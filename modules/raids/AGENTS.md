@@ -40,6 +40,11 @@ directly. Maturity: **core**.
   (`KEYSTONE_NOT_ALLOWED`). Both are stored only when set, so Forever rows keep their shape.
   Surfaces name the place with comp-solver's `instanceLabel` ("The Voidspire (Mythic)",
   "Halls +12"). Raid-night polls keep the four Forever kinds (`RAID_NIGHT_KINDS`).
+- **Retail comps** (B5): `comp-suggest`, `roster-draft`, and roster approval pass
+  `flavorOf(deps)` to `solveEventComp` / `draftRoster` / `draftEventGroups`, so a retail raid
+  plays to retail's default targets (Mythic 20 is 2 tanks, 4 healers, 14 dps; flex raids scale
+  healers), seats retail's raid buffs, Bloodlust, and a battle res, and places groups by role
+  only (no party priorities). `rolesNeeded` takes the flavor too.
 - **`characterRealm`** on signups and attendance rows is optional: attendance takes it from an
   export's `Name-Realm` (on Forever too, for cross-realm members), else the signup's; signups
   get it once characters carry a realm (B3). `raid-update`/`schedule-update` skip a `null`

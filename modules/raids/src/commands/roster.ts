@@ -22,7 +22,7 @@ import {
   solveEventComp,
 } from '../contract';
 import { command, type RaidsDeps } from '../store';
-import { eventNotFound, isLive, raidClosed, signupNotFound } from './shared';
+import { eventNotFound, flavorOf, isLive, raidClosed, signupNotFound } from './shared';
 
 const GROUP_SIZE = PARTY_SIZE;
 
@@ -127,7 +127,7 @@ async function resolveApprovalSeats(
   for (const memberId of new Set(signups.map((s) => s.memberId))) {
     ranks.set(memberId, (await deps.members.getMember(guildId, memberId))?.rank ?? null);
   }
-  const comp = solveEventComp(event, signups, ranks, { goingOnly: true });
+  const comp = solveEventComp(event, signups, ranks, { goingOnly: true, flavor: flavorOf(deps) });
   const byId = new Map(signups.map((s) => [s.id, s]));
   return {
     selected: comp.selected
@@ -146,7 +146,9 @@ async function materializeApprovedRoster(
 ) {
   if (signups.length === 0) return;
   const { selected, bench } = await resolveApprovalSeats(deps, guildId, event, signups);
-  const groupBySignup = groupsBySignup(draftEventGroups(selected, event.size ?? MAX_EVENT_SIZE));
+  const groupBySignup = groupsBySignup(
+    draftEventGroups(selected, event.size ?? MAX_EVENT_SIZE, { flavor: flavorOf(deps) }),
+  );
 
   for (const s of selected) {
     const group = groupBySignup.get(s.id) ?? s.group;
@@ -266,10 +268,12 @@ export const rosterDraft = command({
       ranks.set(memberId, (await deps.members.getMember(guildId, memberId))?.rank ?? null);
     }
     // Guild party priorities for now; boss needs join when they're stored (#421).
-    const needs = needsFor();
+    const flavor = flavorOf(deps);
+    const needs = needsFor([], flavor);
     const holdings = await holdingsFor(deps, caller, needs);
     const { selected, draft } = draftRoster(event, signups, ranks, {
       needs,
+      flavor,
       ...(holdings ? { holdings } : {}),
     });
     const groupBySignup = groupsBySignup(draft);

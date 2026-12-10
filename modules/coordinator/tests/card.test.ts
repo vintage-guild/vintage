@@ -11,8 +11,9 @@ import {
   renderRosterReply,
   renderSignupPost,
 } from '../src/domain/card';
-import type { TickEvent } from '../src/store';
+import type { TickEvent, TickState } from '../src/store';
 import { buttonLabels, messageText } from '../src/testing';
+import { loadTickState } from '../src/tick';
 
 const event: RaidEvent = {
   id: 'raid-1',
@@ -676,5 +677,58 @@ describe('event kinds on the card', () => {
     ]);
     const card = renderSignupPost(tick, []).embeds![0] as Embed;
     expect(plain(card.fields![0]!.name)).toBe('Tanks 1/1');
+  });
+});
+
+describe('a retail guild’s card (B5)', () => {
+  const tank: Signup = {
+    id: 'r1',
+    guildId: 'g',
+    eventId: 'ev-r',
+    memberId: 'rm1',
+    characterId: 'rc1',
+    characterName: 'Brewer',
+    class: 'monk',
+    spec: 'brewmaster',
+    role: 'tank',
+    alsoRoles: [],
+    status: 'accepted',
+    lateMinutes: null,
+    note: null,
+    signedUpAt: 1,
+    updatedAt: 1,
+    updatedBy: null,
+    roster: 'pending',
+    group: null,
+    queued: false,
+    promotedAt: null,
+  };
+  const mythic: TickEvent = {
+    event: { ...event, id: 'ev-r', size: 20, roleTargets: null, difficulty: 'mythic' },
+    timings: DEFAULT_TIMINGS,
+    signups: [tank],
+  };
+  const heads = (message: MessageData) =>
+    ((message.embeds![0] as Embed).fields ?? [])
+      .map((f) => f.name.replace(/<:[^>]+>\s*/g, ''))
+      .filter((n) => /^(Tanks|Healers)/.test(n));
+
+  it('plays to retail’s Mythic comp and lists retail’s missing buffs', async () => {
+    const state = { events: [mythic] } as unknown as TickState;
+    const loaded = await loadTickState({ load: async () => state }, 'g', 0, 'retail');
+    const message = renderSignupPost(loaded.events[0]!, []);
+    expect(heads(message)).toEqual(['Tanks 1/2', 'Healers 0/4']);
+    const text = messageText(message);
+    expect(text).toContain('Skyfury');
+    expect(text).toContain('Battle res');
+    expect(text).not.toContain('Tremor');
+  });
+
+  it('leaves a Forever state as it loaded it, so its card is unchanged', async () => {
+    const state = { events: [mythic] } as unknown as TickState;
+    expect(await loadTickState({ load: async () => state }, 'g', 0, 'forever')).toBe(state);
+    expect(await loadTickState({ load: async () => state }, 'g', 0, undefined)).toBe(state);
+    expect(heads(renderSignupPost(mythic, []))).toEqual(['Tanks 1/3', 'Healers 0/5']);
+    expect(messageText(renderSignupPost(mythic, []))).toMatch(/\*\*Missing\*\* .*Tremor Totem/);
   });
 });

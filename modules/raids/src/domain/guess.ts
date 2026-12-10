@@ -220,8 +220,12 @@ export const compRole = (role: Role): CompRole =>
  * The comp roles the raid is short of: fewer people going (accepted or late, not queued) than
  * its targets, in tank, healer, dps order. Pickers mark characters that fill one.
  */
-export function rolesNeeded(event: RaidEvent, signups: Signup[]): CompRole[] {
-  const targets = targetsOf(event);
+export function rolesNeeded(
+  event: RaidEvent,
+  signups: Signup[],
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): CompRole[] {
+  const targets = targetsOf(event, flavor);
   const going = { tank: 0, healer: 0, melee: 0, ranged: 0 };
   for (const s of signups) {
     if ((s.status === 'accepted' || s.status === 'late') && !s.queued) going[s.role]++;

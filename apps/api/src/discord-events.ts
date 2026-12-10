@@ -50,6 +50,7 @@ import {
   type OptionValues,
   slashCommand,
 } from './discord-common';
+import { GAME_FLAVOR } from './game-flavor';
 
 export const EVENT_GROUP = 'event';
 export { FALLBACK_RAID_TIME, FALLBACK_TIME_ZONE, type GuildClock };
@@ -163,7 +164,7 @@ export function roleTargetsFrom(values: OptionValues, kind: EventKind): RoleTarg
     return undefined;
   }
   const size = typeof values.size === 'number' ? values.size : null;
-  const base = defaultRoleTargets(kind, size);
+  const base = defaultRoleTargets(kind, size, GAME_FLAVOR);
   const tank = tanks ?? base.tank;
   const healer = healers ?? base.healer;
   if (melee !== null || ranged !== null) {
@@ -241,7 +242,7 @@ async function create(ports: EventPorts, caller: Caller, values: OptionValues) {
 /** What a raid leader sees once raid-create made the event, from the options or the form. */
 export const madeText = (raid: RaidEvent) =>
   `Made **${raid.name}** (${whatText(raid)}) for ` +
-  `${when(raid.startsAt)}, looking for ${rolesText(targetsOf(raid))}. ` +
+  `${when(raid.startsAt)}, looking for ${rolesText(targetsOf(raid, GAME_FLAVOR))}. ` +
   'Its signup card goes up in the signup channel in a moment.';
 
 /** "a; b | c" or one per line → the parts, trimmed. */
@@ -286,7 +287,7 @@ async function pickNight(ports: EventPorts, caller: Caller, values: OptionValues
     `The vote on **${String(values.name)}**’s night is up in the signup channel.${closes}\n` +
       `${sorted.map((t) => `• ${when(t)}`).join('\n')}\n` +
       `The winning time becomes the ${sizeLabel(raidNight.kind, raidNight.size)}, looking for ` +
-      `${rolesText(targetsOf(raidNight))}; a tie or too few votes goes to the officers instead.`,
+      `${rolesText(targetsOf(raidNight, GAME_FLAVOR))}; a tie or too few votes goes to the officers instead.`,
   );
 }
 

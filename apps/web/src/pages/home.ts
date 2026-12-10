@@ -32,7 +32,7 @@ import {
   type GuildProfile,
   type Recruiting,
   STARTER_PROFILE,
-  STARTER_RECRUITING,
+  starterRecruiting,
 } from '@vintage/site/contract';
 import {
   type CoordinatorState,
@@ -956,7 +956,7 @@ export class Page extends FASTElement {
   get nextTargets(): ReturnType<typeof targetsOf> | null {
     const event = this.next?.event;
     if (!event) return null;
-    const targets = targetsOf(event);
+    const targets = targetsOf(event, GAME_FLAVOR);
     return hasRoleTargets(targets) ? targets : null;
   }
 
@@ -1055,7 +1055,7 @@ export class Page extends FASTElement {
   /** The recruiting band as officers last saved it, or the starter text. */
   @volatile
   get band(): Recruiting {
-    return this.recruiting ?? STARTER_RECRUITING;
+    return this.recruiting ?? starterRecruiting(GAME_FLAVOR);
   }
 
   /** How many classes the band marks high: a hero figure. */
@@ -1125,6 +1125,7 @@ export class Page extends FASTElement {
     this.nextNeeded = rolesNeeded(
       next.event,
       rows.filter((s) => s.memberId !== this.meId),
+      GAME_FLAVOR,
     );
     this.nextCounts = signupCounts(next.counts, rows);
   }
@@ -1371,7 +1372,7 @@ export class Page extends FASTElement {
   /** The recruiting band, for the hero's "roles we need most". A failed read shows the starter. */
   async loadRecruiting(): Promise<void> {
     const result = await getCommandClient().read<Recruiting>('recruiting-get');
-    this.recruiting = result.success && result.data ? result.data : STARTER_RECRUITING;
+    this.recruiting = result.success && result.data ? result.data : starterRecruiting(GAME_FLAVOR);
   }
 
   /** The ledger: first kills per boss and the latest one. */
@@ -1417,6 +1418,7 @@ export class Page extends FASTElement {
     this.nextNeeded = rolesNeeded(
       next.event,
       rows.filter((s) => s.memberId !== this.meId),
+      GAME_FLAVOR,
     );
     this.nextCounts = signupCounts(next.counts, rows);
   }

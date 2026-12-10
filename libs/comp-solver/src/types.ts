@@ -2,6 +2,7 @@ import {
   classSchema,
   DEFAULT_GAME_FLAVOR,
   type GameFlavor,
+  gameFlavorSchema,
   type RaidDifficulty,
   type Role,
   roleSchema,
@@ -207,6 +208,11 @@ export const compInputSchema = z
      * who picked Standby who can (#421). Never one a leader benched (`benchedByLeader`).
      */
     pullStandby: z.boolean().optional(),
+    /**
+     * The deployment's game, for the role of a signup without one (`roleFor`): retail's specs
+     * differ (a Survival Hunter is melee). Defaults to `forever`.
+     */
+    flavor: gameFlavorSchema.optional(),
   })
   .superRefine((input, ctx) => {
     for (const issue of inputIssues(input)) ctx.addIssue({ code: 'custom', message: issue });

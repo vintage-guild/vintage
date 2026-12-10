@@ -162,3 +162,79 @@ describe('a Forever guild', () => {
     expect(types.types.map((t) => t.id)).toEqual(['barrow-deeps', 'hyjal-summit', 'onyxias-lair']);
   });
 });
+
+describe('a retail guild’s comp (B5)', () => {
+  /** The memory store under `deps`, for seeding signups and reading their groups. */
+  const store = () => deps.raids as ReturnType<typeof createMemoryRaidsDeps>['raids'];
+  const going = (eventId: string, id: string, cls: string, spec: string, role: string) => ({
+    id,
+    guildId: TEST_GUILD_ID,
+    eventId,
+    memberId: `m-${id}`,
+    characterId: `c-${id}`,
+    characterName: id,
+    class: cls,
+    spec,
+    role,
+    alsoRoles: [],
+    status: 'accepted',
+    lateMinutes: null,
+    note: null,
+    signedUpAt: 0,
+    updatedAt: 0,
+    updatedBy: null,
+    roster: 'pending',
+    group: null,
+    queued: false,
+    promotedAt: null,
+  });
+  const seed = (eventId: string) => {
+    const rows = [
+      going(eventId, 'brew', 'monk', 'brewmaster', 'tank'),
+      going(eventId, 'blood', 'deathknight', 'blood', 'tank'),
+      going(eventId, 'pres', 'evoker', 'preservation', 'healer'),
+      going(eventId, 'resto', 'shaman', 'restoration', 'healer'),
+      going(eventId, 'surv', 'hunter', 'survival', 'melee'),
+      going(eventId, 'mage', 'mage', 'frost', 'ranged'),
+    ];
+    for (const s of rows) store().signups.set(s.id, s as never);
+  };
+  type Comp = { gaps: { kind: string; reason: string; role?: string; target?: number }[] };
+
+  it('suggests a Mythic comp against 2 tanks, 4 healers, 14 dps and retail’s buffs', async () => {
+    setup('retail');
+    const made = (await run('raid-create', raid({ size: 20, difficulty: 'mythic' })))
+      .data as RaidEvent;
+    seed(made.id);
+    const comp = (await run('comp-suggest', { eventId: made.id })).data as Comp;
+    const roles = comp.gaps.filter((g) => g.kind === 'role');
+    expect(roles.map((g) => [g.role, g.target])).toEqual([
+      ['healer', 4],
+      ['dps', 14],
+    ]);
+    const buffs = comp.gaps.filter((g) => g.kind === 'requirement').map((g) => g.reason);
+    expect(buffs).toEqual(['no Power Word: Fortitude', 'no Battle Shout', 'no Mark of the Wild']);
+    // Arcane Intellect, Skyfury, Blessing of the Bronze, Bloodlust, and a battle res are seated.
+  });
+
+  it('drafts groups by role only: no Forever party buffs to place', async () => {
+    setup('retail');
+    const made = (await run('raid-create', raid({ size: 20, difficulty: 'mythic' })))
+      .data as RaidEvent;
+    seed(made.id);
+    const drafted = await run('roster-draft', { eventId: made.id });
+    expect(drafted).toMatchObject({ success: true, data: { seated: 6, missing: [] } });
+    expect(store().signups.get('brew')?.group).toBe(1);
+  });
+
+  it('keeps Forever’s 20-player comp and buffs for a Forever guild', async () => {
+    setup();
+    const made = (await run('raid-create', raid({ instance: 'Molten Core', size: 20 })))
+      .data as RaidEvent;
+    seed(made.id);
+    const comp = (await run('comp-suggest', { eventId: made.id })).data as Comp;
+    expect(comp.gaps.find((g) => g.role === 'tank')?.target).toBe(3);
+    expect(comp.gaps.map((g) => g.reason)).toContain('no Mark of the Wild');
+    expect(comp.gaps.map((g) => g.reason)).not.toContain('no Skyfury');
+  });
+});

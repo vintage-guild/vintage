@@ -346,7 +346,7 @@ function countValues(draft: Draft, size: number | null): OptionValues {
 
 /** The targets the event would play to: the counts typed, filled in from the kind's usual comp. */
 function targetsOfDraft(draft: Draft, size: number | null): RoleTargets {
-  const usual = defaultRoleTargets(draft.kind, size);
+  const usual = defaultRoleTargets(draft.kind, size, GAME_FLAVOR);
   return roleTargetsFrom(countValues(draft, size), draft.kind) ?? usual;
 }
 
@@ -474,7 +474,7 @@ export function checkDraft(draft: Draft, zone: string, now: number): DraftCheck 
   const typedSize = sizeOf(draft);
   const size = Number.isNaN(typedSize) ? null : typedSize;
   const targets = targetsOfDraft(draft, size);
-  const countsTyped = !sameTargets(targets, defaultRoleTargets(draft.kind, size));
+  const countsTyped = !sameTargets(targets, defaultRoleTargets(draft.kind, size, GAME_FLAVOR));
   const base = { startsAt, size, targets, minutes, countsTyped };
   const problems = [
     ...detailsProblems(draft, startsAt, minutes, zone, now),

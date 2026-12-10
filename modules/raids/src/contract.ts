@@ -7,6 +7,7 @@ import { type EventKind, kindOf } from './domain/kinds';
 
 export {
   BUFFS,
+  buffsFor,
   type CompResult,
   DEFAULT_PARTY_PRIORITIES,
   dpsTargetOf,

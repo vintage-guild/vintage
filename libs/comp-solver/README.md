@@ -39,6 +39,28 @@ where there is one (Gift of the Wild, not Mark), and Forever's own version where
 Surfaces use it for the in-game icon and tooltip. Adding an entry means adding its spell to that
 script and running it; a test fails until the spell is there.
 
+## Retail (second-guild plan B5)
+
+Every helper that reads buffs, targets, or spec roles takes the deployment's `GameFlavor` and
+defaults to `forever`, so Forever's output never changes. On retail:
+
+- **Buffs** come from `@vintage/wow-data`'s `RETAIL_RAID_BUFFS`, as `RETAIL_BUFFS`
+  (`buffsFor('retail')`): Arcane Intellect, Power Word: Fortitude, Battle Shout, Mark of the
+  Wild, Skyfury, and Blessing of the Bronze; the debuffs Mystic Touch, Chaos Brand, and Hunter's
+  Mark; and Bloodlust (shaman, mage, evoker) and a battle res (druid, death knight, warlock,
+  paladin). All reach the whole raid. `RETAIL_REQUIREMENTS` (`requirementsFor('retail')`) seats
+  the six buffs, Bloodlust, and the battle res; the debuffs are shown, not required. Spells are
+  retail's ids, with tooltips in `RETAIL_SPELLS` (`fetch-wowhead-spells.mjs --retail`).
+- **Role targets** (`retailRoleTargets(size, difficulty)`): Mythic 20 plays 2 tanks, 4 healers,
+  14 dps; flex raids (10–30) 2 tanks and a healer per 5 players, at least 2 (10 → 2/2/6,
+  25 → 2/5/18, 30 → 2/6/22). `raidTemplate(size, flavor, difficulty)` gives the template, or
+  null for a size the flavor lacks; `defaultRoleTargets`, `targetsOf`, `eventTemplate`, and
+  `compSize` read the event's `difficulty` and take the flavor.
+- **Party priorities** are none (`partyPrioritiesFor('retail')`): groups are placed by role.
+  `groupDraft` takes `flavor` for its default needs and catalog.
+- **Roles**: `solveComp`'s `flavor` reads a signup without a role from retail's specs (a
+  Survival Hunter is melee).
+
 ## Needs and party groups
 
 A `Need` (`needs.ts`, #421 and the comp-rules plan) names ranked sources and the groups that
@@ -94,14 +116,15 @@ the raids commands, the coordinator card, and the site's forms:
 
 | Kind | Sizes | Default targets | Buffs count |
 |---|---|---|---|
-| `raid` | 10, 20, 40 | `defaultTemplate(size)` | yes |
-| `dungeon` | 5 | 1 tank, 1 healer, 3 dps | no |
+| `raid` | 10, 20, 40 (retail: 10–30, Mythic 20) | `raidTemplate(size, flavor, difficulty)` | yes |
+| `dungeon`, `mythic-plus` | 5 | 1 tank, 1 healer, 3 dps | no |
 | `battleground` | 10, 15, 40 | no tank; 2, 3 or 8 healers; the rest dps | no |
 | `other` | 1–40, or none (open: no cap, no queue) | none (anyone fills any slot) | no |
 
-`sizeFits(kind, size)`, `defaultRoleTargets(kind, size)`, `compSize(event, going)` (an open
-event solves with everyone going), and `eventTemplate(event)` (the
-template to solve with: the event's targets or the kind's, raid buffs only for raids).
+`sizeFits(kind, size, flavor)`, `defaultRoleTargets(kind, size, flavor, difficulty)`,
+`compSize(event, going, flavor)` (an open event solves with everyone going), and
+`eventTemplate(event, flavor)` (the template to solve with: the event's targets or the kind's,
+the flavor's raid buffs only for raids).
 
 ## How it picks
 

@@ -116,6 +116,11 @@ export interface TickEvent {
   away?: TickAway[];
   /** Guild-raid members whose weekly rule marks this night as late (no signup yet). */
   usuallyLate?: TickUsuallyLate[];
+  /**
+   * The deployment's game, stamped from `gameFlavor` when the state loads (`loadTickState`), so
+   * every comp and card reads its role targets, raid buffs, and spec roles. Absent: `forever`.
+   */
+  flavor?: GameFlavor;
 }
 
 /** A drop as the raid summary shows it; apps/api reads it from the loot module. */

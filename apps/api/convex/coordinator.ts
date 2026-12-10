@@ -12,7 +12,7 @@ import {
   type TickReport,
 } from '@vintage/coordinator/commands';
 import { createDiscordRest } from '@vintage/discord-kit';
-import { STARTER_RECRUITING } from '@vintage/site/contract';
+import { starterRecruiting } from '@vintage/site/contract';
 import { v } from 'convex/values';
 import { GAME_FLAVOR } from '../src/game-flavor';
 import { describeError } from '../src/ops-alerts';
@@ -80,7 +80,7 @@ export const recruitingNeeds = internalQuery({
   args: {},
   // Until an officer saves the band, the site shows the starter needs; assess against the same.
   handler: async (ctx) =>
-    (await siteStore(ctx).getRecruiting(GUILD_ID))?.needs ?? STARTER_RECRUITING.needs,
+    (await siteStore(ctx).getRecruiting(GUILD_ID))?.needs ?? starterRecruiting(GAME_FLAVOR).needs,
 });
 
 export const config = internalQuery({

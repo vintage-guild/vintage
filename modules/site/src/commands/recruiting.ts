@@ -13,11 +13,14 @@ import {
   NEED_ROLES,
   RECRUITING_LIMITS,
   type Recruiting,
-  STARTER_RECRUITING,
+  starterRecruiting,
 } from '../contract';
-import { command, type StoredRecruiting } from '../store';
+import { command, type SiteDeps, type StoredRecruiting } from '../store';
 
-const toRecruiting = (stored: StoredRecruiting | null): Recruiting =>
+const toRecruiting = (
+  stored: StoredRecruiting | null,
+  deps: Pick<SiteDeps, 'gameFlavor'>,
+): Recruiting =>
   stored
     ? {
         headline: stored.headline,
@@ -25,7 +28,7 @@ const toRecruiting = (stored: StoredRecruiting | null): Recruiting =>
         needs: byNeed(stored.needs),
         updatedAt: stored.updatedAt,
       }
-    : STARTER_RECRUITING;
+    : starterRecruiting(deps.gameFlavor);
 
 export const recruitingGet = command({
   name: 'recruiting-get',
@@ -38,7 +41,7 @@ export const recruitingGet = command({
   tier: 'public',
   input: z.object({}),
   handler: async (_input, { guildId, deps }) =>
-    success(toRecruiting(await deps.site.getRecruiting(guildId))),
+    success(toRecruiting(await deps.site.getRecruiting(guildId), deps)),
 });
 
 const needSchema = z.object({
@@ -100,7 +103,7 @@ export const recruitingSet = command({
         retryable: false,
       });
     }
-    const current = toRecruiting(await deps.site.getRecruiting(guildId));
+    const current = toRecruiting(await deps.site.getRecruiting(guildId), deps);
     const saved = await deps.site.putRecruiting({
       guildId,
       headline: input.headline ?? current.headline,
@@ -110,7 +113,7 @@ export const recruitingSet = command({
       updatedBy: caller.memberId ?? caller.surface,
     });
     const changed = (['headline', 'pitch', 'needs'] as const).filter((k) => input[k] !== undefined);
-    return success(toRecruiting(saved), {
+    return success(toRecruiting(saved, deps), {
       reasoning: `Updated the recruiting ${changed.join(', ')}`,
     });
   },

@@ -12,7 +12,12 @@ import {
   type MessageData,
   TimestampStyle,
 } from '@vintage/discord-kit';
-import type { LateMinutes, RaidEvent, SignupStatus } from '@vintage/raids/contract';
+import {
+  instanceLabel,
+  type LateMinutes,
+  type RaidEvent,
+  type SignupStatus,
+} from '@vintage/raids/contract';
 import type { CoordinatorAction } from '../contract';
 import { MY_SIGNUPS_ID, UPCOMING_POST_DAYS } from '../contract';
 import type { TickEvent, TickMember, TickState } from '../store';
@@ -122,7 +127,12 @@ export function renderWeekPost(
 
 /** One raid in the My signups reply: the caller's answer to it. */
 export interface MySignupRow {
-  event: Pick<RaidEvent, 'name' | 'instance' | 'size' | 'startsAt'> & { kind?: RaidEvent['kind'] };
+  event: Pick<
+    RaidEvent,
+    'name' | 'instance' | 'size' | 'startsAt' | 'difficulty' | 'keystoneLevel'
+  > & {
+    kind?: RaidEvent['kind'];
+  };
   /** The caller's answer, or null when they haven't answered. */
   status: SignupStatus | null;
   characterName: string | null;
@@ -160,7 +170,7 @@ function answer(row: MySignupRow): string {
  */
 function signupBlock(row: MySignupRow): string {
   const title = eventTitle(row.event);
-  const place = row.event.instance || title;
+  const place = instanceLabel(row.event) || title;
   const top = [
     answer(row),
     row.link ? `[${place}](${row.link})` : place,

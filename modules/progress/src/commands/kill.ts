@@ -1,8 +1,37 @@
 import { error, success } from '@vintage/guild-kit';
+import { DEFAULT_GAME_FLAVOR, DIFFICULTY_LABELS, raidDifficultySchema } from '@vintage/wow-data';
 import { z } from 'zod';
-import { ITEM_QUALITIES, LAUNCH_RAIDS, RAID_IDS, RAIDS_OPEN_AT } from '../contract';
-import { firstKills } from '../domain/ledger';
+import { ITEM_QUALITIES, RAID_ID_MAX, type Raid, raidsFor, raidsOpenFor } from '../contract';
+import { firstKills, ledgerKey } from '../domain/ledger';
 import { command } from '../store';
+
+/** A raid id from progress-get; which ids exist depends on the guild's game. */
+export const raidIdSchema = z.string().trim().min(1).max(RAID_ID_MAX);
+
+export const raidNotFound = (raidId: string) =>
+  error('RAID_NOT_FOUND', `No raid "${raidId}" in this guild's game`, {
+    suggestion: 'Use the raid ids from progress-get',
+    retryable: false,
+  });
+
+/** A difficulty the raid doesn't run at (any difficulty on a Forever raid), or null when it fits. */
+export function difficultyProblem(raid: Raid, difficulty: string | null | undefined) {
+  if (!difficulty) return null;
+  const allowed = raid.difficulties ?? [];
+  if (allowed.some((d) => d === difficulty)) return null;
+  return error(
+    'DIFFICULTY_NOT_ALLOWED',
+    allowed.length
+      ? `${raid.name} has no ${difficulty} difficulty`
+      : `${raid.name} has no difficulties`,
+    {
+      suggestion: allowed.length
+        ? `Use one of ${allowed.map((d) => `${d} (${DIFFICULTY_LABELS[d]})`).join(', ')}`
+        : 'Leave out difficulty',
+      retryable: false,
+    },
+  );
+}
 
 /** Epoch ms, or an ISO 8601 date-time with an offset (`2026-12-10T22:40:00-05:00`). */
 const instantSchema = z
@@ -32,37 +61,48 @@ export const killRecord = command({
   name: 'kill-record',
   description:
     'Record a boss kill: the raid, the boss (ids from progress-get), when (defaults to now), ' +
-    'and what dropped with its quality. The guild’s first kill of a boss is what the ledger ' +
-    'shows; later kills are kept as the kill log. The same kill again (same raid, boss and ' +
-    'time) changes nothing and answers duplicate: true.',
+    'and what dropped with its quality. On retail, difficulty (lfr, normal, heroic, mythic) ' +
+    'says which ledger it counts on; Forever raids have none. The guild’s first kill of a boss ' +
+    '(per difficulty) is what the ledger shows; later kills are kept as the kill log. The same ' +
+    'kill again (same raid, boss, difficulty and time) changes nothing and answers duplicate: ' +
+    'true.',
   tier: 'leader',
   mutation: true,
   input: z.object({
-    raidId: z.enum(RAID_IDS),
+    raidId: raidIdSchema,
     bossId: z.string().min(1),
+    difficulty: raidDifficultySchema.nullable().optional(),
     killedAt: instantSchema.optional(),
     loot: lootSchema,
     note: z.string().trim().min(1).max(200).nullable().default(null),
   }),
-  handler: async ({ raidId, bossId, killedAt, loot, note }, { caller, guildId, deps, now }) => {
-    const raid = LAUNCH_RAIDS.find((r) => r.id === raidId);
-    const boss = raid?.bosses.find((b) => b.id === bossId);
-    if (!raid || !boss) return bossNotFound(raid?.name ?? raidId);
+  handler: async (
+    { raidId, bossId, difficulty, killedAt, loot, note },
+    { caller, guildId, deps, now },
+  ) => {
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    const raid = raidsFor(flavor).find((r) => r.id === raidId);
+    if (!raid) return raidNotFound(raidId);
+    const boss = raid.bosses.find((b) => b.id === bossId);
+    if (!boss) return bossNotFound(raid.name);
+    const badDifficulty = difficultyProblem(raid, difficulty);
+    if (badDifficulty) return badDifficulty;
     const at = now();
     const when = killedAt ?? at;
     if (when > at) {
       return invalidTime('That kill is in the future', 'Record kills after they happen');
     }
-    if (when < RAIDS_OPEN_AT) {
+    if (when < raidsOpenFor(flavor).opensAt) {
       return invalidTime(
         'Raids open December 9, 2026',
         'Check the kill time; nothing can die before the raids unlock',
       );
     }
     const kills = await deps.progress.listKills(guildId, { raidId });
-    const previous = firstKills(kills).get(`${raidId}/${bossId}`);
+    const key = ledgerKey({ raidId, bossId, difficulty: difficulty ?? null });
+    const previous = firstKills(kills).get(key);
     // A re-recorded export (or a retry) carries the same kill; keep the log to one entry for it.
-    const same = kills.find((k) => k.bossId === bossId && k.killedAt === when);
+    const same = kills.find((k) => ledgerKey(k) === key && k.killedAt === when);
     if (same) {
       return success(
         { kill: same, first: previous?.id === same.id, duplicate: true },
@@ -73,6 +113,8 @@ export const killRecord = command({
       guildId,
       raidId,
       bossId,
+      // Only a kill with a difficulty stores one, so Forever's rows keep their shape.
+      ...(difficulty ? { difficulty } : {}),
       killedAt: when,
       loot,
       note,
@@ -80,12 +122,13 @@ export const killRecord = command({
       recordedAt: at,
     });
     const first = !previous || when < previous.killedAt;
+    const on = difficulty ? ` on ${DIFFICULTY_LABELS[difficulty]}` : '';
     return success(
       { kill, first, duplicate: false },
       {
         reasoning: first
-          ? `First kill of ${boss.name} in ${raid.name}`
-          : `${boss.name} again; the first kill stays the ledger entry`,
+          ? `First kill of ${boss.name}${on} in ${raid.name}`
+          : `${boss.name} again${on}; the first kill stays the ledger entry`,
       },
     );
   },

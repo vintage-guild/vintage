@@ -36,6 +36,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "internal",
         {
           bossId: string;
+          difficulty?: "lfr" | "normal" | "heroic" | "mythic" | null;
           guildId: string;
           killedAt: number;
           loot: Array<{
@@ -44,7 +45,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               "poor" | "common" | "uncommon" | "rare" | "epic" | "legendary";
           }>;
           note: string | null;
-          raidId: "barrow-deeps" | "hyjal-summit" | "onyxias-lair";
+          raidId: string;
           recordedAt: number;
           recordedBy: string;
         },
@@ -54,10 +55,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       list: FunctionReference<
         "query",
         "internal",
-        {
-          guildId: string;
-          raidId?: "barrow-deeps" | "hyjal-summit" | "onyxias-lair";
-        },
+        { guildId: string; raidId?: string },
         any,
         Name
       >;

@@ -98,10 +98,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           access?: "guild" | "open";
           cancelledAt?: number | null;
           configVersion: number;
+          difficulty?: "lfr" | "normal" | "heroic" | "mythic" | null;
           durationMinutes: number;
           guildId: string;
           instance: string;
-          kind?: "raid" | "dungeon" | "battleground" | "other";
+          keystoneLevel?: number | null;
+          kind?: "raid" | "dungeon" | "battleground" | "other" | "mythic-plus";
           lootMethodId: string | null;
           name: string;
           notes?: string | null;
@@ -169,9 +171,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             access?: "guild" | "open";
             cancelledAt?: number | null;
             configVersion?: number;
+            difficulty?: "lfr" | "normal" | "heroic" | "mythic" | null;
             durationMinutes?: number;
             instance?: string;
-            kind?: "raid" | "dungeon" | "battleground" | "other";
+            keystoneLevel?: number | null;
+            kind?:
+              "raid" | "dungeon" | "battleground" | "other" | "mythic-plus";
             lootMethodId?: string | null;
             name?: string;
             notes?: string | null;
@@ -272,6 +277,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         {
           attendance: Array<{
             characterId: string | null;
+            characterRealm?: string | null;
             class: string | null;
             firstSeenAt: number;
             labels: Array<string>;
@@ -330,10 +336,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           access?: "guild" | "open";
           active?: boolean;
           configVersion: number;
+          difficulty?: "lfr" | "normal" | "heroic" | "mythic" | null;
           durationMinutes: number;
           guildId: string;
           instance: string;
-          kind?: "raid" | "dungeon" | "battleground" | "other";
+          keystoneLevel?: number | null;
+          kind?: "raid" | "dungeon" | "battleground" | "other" | "mythic-plus";
           lootMethodId: string | null;
           name: string;
           notes?: string | null;
@@ -392,9 +400,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             access?: "guild" | "open";
             active?: boolean;
             configVersion?: number;
+            difficulty?: "lfr" | "normal" | "heroic" | "mythic" | null;
             durationMinutes?: number;
             instance?: string;
-            kind?: "raid" | "dungeon" | "battleground" | "other";
+            keystoneLevel?: number | null;
+            kind?:
+              "raid" | "dungeon" | "battleground" | "other" | "mythic-plus";
             lootMethodId?: string | null;
             name?: string;
             notes?: string | null;
@@ -455,6 +466,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           alsoRoles?: Array<"tank" | "healer" | "melee" | "ranged">;
           characterId: string;
           characterName: string;
+          characterRealm?: string | null;
           class: string;
           eventId: string;
           group: number | null;
@@ -516,6 +528,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             alsoRoles?: Array<"tank" | "healer" | "melee" | "ranged">;
             characterId?: string;
             characterName?: string;
+            characterRealm?: string | null;
             class?: string;
             group?: number | null;
             implicit?: boolean;

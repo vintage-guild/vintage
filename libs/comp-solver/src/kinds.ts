@@ -4,15 +4,26 @@
 // coordinator card, and the site forms share one set of rules. Pure.
 //
 // `other` is the catch-all (a levelling group anyone can join): its size and instance are
-// optional. No size means open: no cap and no queue.
-import type { z } from 'zod';
+// optional. No size means open: no cap and no queue. `mythic-plus` (a retail keystone dungeon)
+// exists only in the retail flavor (`kindsFor`).
+import {
+  DEFAULT_GAME_FLAVOR,
+  DIFFICULTY_LABELS,
+  type GameFlavor,
+  type RaidDifficulty,
+} from '@vintage/wow-data';
+import { z } from 'zod';
 import { defaultTemplate } from './catalog';
 import {
   type CompTemplate,
+  FLEX_RAID_SIZE_MAX,
+  FLEX_RAID_SIZE_MIN,
+  FLEX_RAID_SIZES,
   MAX_GROUP_SIZE,
   RAID_SIZES,
   type RaidSize,
   type RoleTargets,
+  raidSizesFor,
   totalRoleTargets,
 } from './types';
 
@@ -22,38 +33,103 @@ import {
  */
 export const SCHEDULE_AHEAD_DAYS = 90;
 
-export const EVENT_KINDS = ['raid', 'dungeon', 'battleground', 'other'] as const;
+/** Every kind in either flavor, so inputs and the manifest stay static; new kinds go at the end. */
+export const EVENT_KINDS = ['raid', 'dungeon', 'battleground', 'other', 'mythic-plus'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
+
+/** Kinds only one flavor has: a Forever guild runs no keystones. */
+const FLAVOR_ONLY_KINDS: Readonly<Partial<Record<EventKind, GameFlavor>>> = {
+  'mythic-plus': 'retail',
+};
+
+/** Whether a flavor has the kind (`mythic-plus` is retail's). */
+export const kindInFlavor = (kind: EventKind, flavor: GameFlavor = DEFAULT_GAME_FLAVOR) =>
+  (FLAVOR_ONLY_KINDS[kind] ?? flavor) === flavor;
+
+/** The kinds a flavor offers, in display order (Mythic+ after dungeons). */
+export function kindsFor(flavor: GameFlavor = DEFAULT_GAME_FLAVOR): EventKind[] {
+  const order: EventKind[] = ['raid', 'dungeon', 'mythic-plus', 'battleground', 'other'];
+  return order.filter((k) => kindInFlavor(k, flavor));
+}
+
+/** A Mythic+ keystone's level: +2 is the lowest key the game makes. */
+export const KEYSTONE_LEVEL_MIN = 2;
+export const KEYSTONE_LEVEL_MAX = 40;
+export const keystoneLevelSchema = z.number().int().min(KEYSTONE_LEVEL_MIN).max(KEYSTONE_LEVEL_MAX);
 
 /** The largest group any kind allows. */
 export const MAX_EVENT_SIZE = MAX_GROUP_SIZE;
 
 /** Allowed sizes per kind; `other` takes any size from 1 to {@link MAX_EVENT_SIZE}, or none. */
+/** Forever's raid sizes; `kindSizes` gives a flavor's (retail raids flex 10 to 30). */
 export const KIND_SIZES: Record<Exclude<EventKind, 'other'>, readonly number[]> = {
   raid: RAID_SIZES,
   dungeon: [5],
   battleground: [10, 15, 40],
+  'mythic-plus': [5],
 };
 
-/** The word people see for a kind: "Raid", "Dungeon", "Battleground", or "Event". */
+/** The sizes a kind allows in a flavor; a raid's also depend on its difficulty (Mythic is 20). */
+export function kindSizes(
+  kind: Exclude<EventKind, 'other'>,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+  difficulty: RaidDifficulty | null = null,
+): readonly number[] {
+  return kind === 'raid' ? raidSizesFor(flavor, difficulty) : KIND_SIZES[kind];
+}
+
+/** The word people see for a kind: "Raid", "Dungeon", "Battleground", "Event", or "Mythic+". */
 export const KIND_LABELS: Record<EventKind, string> = {
   raid: 'Raid',
   dungeon: 'Dungeon',
   battleground: 'Battleground',
   other: 'Event',
+  'mythic-plus': 'Mythic+',
+};
+
+/** The noun in sentences; a proper name keeps its capital ("a Mythic+ run"). */
+const KIND_NOUNS: Record<EventKind, string> = {
+  raid: 'raid',
+  dungeon: 'dungeon',
+  battleground: 'battleground',
+  other: 'event',
+  'mythic-plus': 'Mythic+ run',
 };
 
 /** The kind of a stored row; rows written before kinds existed are raids. */
 export const kindOf = (row: { kind?: EventKind | null }): EventKind => row.kind ?? 'raid';
 
-/** Lowercase noun for sentences: "raid", "dungeon", "battleground", "event". */
-export const kindNoun = (kind: EventKind) => KIND_LABELS[kind].toLowerCase();
+/** Noun for sentences: "raid", "dungeon", "battleground", "event", "Mythic+ run". */
+export const kindNoun = (kind: EventKind) => KIND_NOUNS[kind];
 
 /** The noun with its article: "a raid", "a dungeon", "an event". */
 export const aKind = (kind: EventKind) => `${kind === 'other' ? 'an' : 'a'} ${kindNoun(kind)}`;
 
 /** The same, capitalized for the start of a sentence: "A dungeon", "An event". */
 export const AKind = (kind: EventKind) => aKind(kind).replace(/^a/, 'A');
+
+/**
+ * What a raid or Mythic+ run adds to its instance, for every surface that names an event: "The
+ * Voidspire (Mythic)", "Ara-Kara +12". Null fields (every Forever event) leave the instance alone.
+ */
+export function instanceLabel(event: {
+  kind?: EventKind | null;
+  instance: string;
+  difficulty?: RaidDifficulty | null;
+  keystoneLevel?: number | null;
+}): string {
+  const kind = kindOf(event);
+  const where = event.instance.trim();
+  if (kind === 'raid' && event.difficulty) {
+    const level = DIFFICULTY_LABELS[event.difficulty];
+    return where ? `${where} (${level})` : level;
+  }
+  if (kind === 'mythic-plus' && event.keystoneLevel) {
+    const key = `+${event.keystoneLevel}`;
+    return where ? `${where} ${key}` : `Keystone ${key}`;
+  }
+  return where;
+}
 
 /** Only `other` events may leave out their size (open: no cap, no queue) and instance. */
 export const sizeOptional = (kind: EventKind) => kind === 'other';
@@ -85,22 +161,36 @@ export function kindRules(
   }
 }
 
-/** Whether `size` is allowed for `kind`; null (open) only for `other`. */
-export function sizeFits(kind: EventKind, size: number | null): boolean {
+/**
+ * Whether `size` is allowed for `kind` in the flavor (and, for a retail raid, the difficulty);
+ * null (open) only for `other`.
+ */
+export function sizeFits(
+  kind: EventKind,
+  size: number | null,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+  difficulty: RaidDifficulty | null = null,
+): boolean {
   if (size === null) return sizeOptional(kind);
   if (!Number.isInteger(size)) return false;
   if (kind === 'other') return size >= 1 && size <= MAX_EVENT_SIZE;
-  return KIND_SIZES[kind].includes(size);
+  return kindSizes(kind, flavor, difficulty).includes(size);
 }
 
 /** "5-player dungeon", or "open event" when an `other` event has no size. */
 export const sizeLabel = (kind: EventKind, size: number | null) =>
   size === null ? `open ${kindNoun(kind)}` : `${size}-player ${kindNoun(kind)}`;
 
-/** "10, 20 or 40" for errors and help text. */
-export function sizesText(kind: EventKind): string {
+/** "10, 20 or 40" (or retail's "10 to 30") for errors and help text. */
+export function sizesText(
+  kind: EventKind,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+  difficulty: RaidDifficulty | null = null,
+): string {
   if (kind === 'other') return `1 to ${MAX_EVENT_SIZE}, or none for an open event`;
-  const sizes = KIND_SIZES[kind].map(String);
+  const allowed = kindSizes(kind, flavor, difficulty);
+  if (allowed === FLEX_RAID_SIZES) return `${FLEX_RAID_SIZE_MIN} to ${FLEX_RAID_SIZE_MAX}`;
+  const sizes = allowed.map(String);
   return sizes.length === 1 ? sizes[0]! : `${sizes.slice(0, -1).join(', ')} or ${sizes.at(-1)}`;
 }
 
@@ -119,6 +209,7 @@ export function defaultRoleTargets(kind: EventKind, size: number | null): RoleTa
         ? { ...defaultTemplate(size as RaidSize).targets }
         : { tank: 0, healer: 0, dps: 0 };
     case 'dungeon':
+    case 'mythic-plus':
       return { tank: 1, healer: 1, dps: 3 };
     case 'battleground': {
       if (size === null) return { tank: 0, healer: 0, dps: 0 };

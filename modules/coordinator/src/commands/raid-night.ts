@@ -2,17 +2,10 @@
 // turn the winner into the raid. The poll itself is made by polls' poll-create, run as this leader.
 import { groupSizeSchema, roleTargetsSchema, totalRoleTargets } from '@vintage/comp-solver';
 import { error, success, TIERS, type Tier, tierAllows } from '@vintage/guild-kit';
-import {
-  AKind,
-  aKind,
-  EVENT_KINDS,
-  kindRules,
-  RAID_ACCESS,
-  sizeFits,
-  sizesText,
-} from '@vintage/raids/contract';
+import { AKind, aKind, kindRules, RAID_ACCESS, sizeFits, sizesText } from '@vintage/raids/contract';
+import { DEFAULT_GAME_FLAVOR } from '@vintage/wow-data';
 import { z } from 'zod';
-import { RAID_NIGHT_TAG } from '../contract';
+import { RAID_NIGHT_KINDS, RAID_NIGHT_TAG } from '../contract';
 import { candidateLines, startLabel } from '../domain/raid-night';
 import { command } from '../store';
 
@@ -52,7 +45,7 @@ export const raidNightPoll = command({
       name: z.string().trim().min(1).max(60),
       // Both optional only for kind `other`, as raid-create has them (kindRules).
       instance: z.string().trim().max(60).default(''),
-      kind: z.enum(EVENT_KINDS).default('raid'),
+      kind: z.enum(RAID_NIGHT_KINDS).default('raid'),
       access: z.enum(RAID_ACCESS).default('guild'),
       size: groupSizeSchema
         .nullable()
@@ -80,9 +73,10 @@ export const raidNightPoll = command({
   handler: async (rawInput, { caller, guildId, deps, now, brand }) => {
     const input = { ...rawInput, timeZone: rawInput.timeZone ?? brand.defaultTimeZone };
     // The same checks raid-create makes, so the raid made from the winner can't be refused.
-    if (!sizeFits(input.kind, input.size)) {
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    if (!sizeFits(input.kind, input.size, flavor)) {
       return error('SIZE_NOT_ALLOWED', `${AKind(input.kind)} can't be ${input.size} players`, {
-        suggestion: `Use a size of ${sizesText(input.kind)} for ${aKind(input.kind)}, or pick kind "other"`,
+        suggestion: `Use a size of ${sizesText(input.kind, flavor)} for ${aKind(input.kind)}, or pick kind "other"`,
         retryable: false,
       });
     }

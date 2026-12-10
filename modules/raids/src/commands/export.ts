@@ -3,6 +3,7 @@
 // the same way on the website, in Discord, and over /mcp.
 import { decodeRaidExport, type RaidExport } from '@vintage/bridge-format';
 import { type Caller, type CommandResult, error, success } from '@vintage/guild-kit';
+import { raidsFor } from '@vintage/progress/contract';
 import { z } from 'zod';
 import {
   type ExportCheck,
@@ -24,7 +25,7 @@ import {
   tallyBosses,
 } from '../domain/export-record';
 import { command, type RaidsDeps } from '../store';
-import { eventNotFound, isLive } from './shared';
+import { eventNotFound, flavorOf, isLive } from './shared';
 
 /** The bridge format's own cap on a pasted string (DEFAULT_DECODE_LIMITS.maxEncodedLength). */
 const MAX_EXPORT_LENGTH = 1_000_000;
@@ -186,6 +187,8 @@ async function recordKills(
     const result = await deps.raidProgress.recordKill(caller, {
       raidId: kill.raidId,
       bossId: kill.bossId,
+      // A retail raid's kills count on its difficulty's ledger (until the addon records it, B6).
+      ...(event.difficulty ? { difficulty: event.difficulty } : {}),
       killedAt: kill.killedAt,
       note: `From the addon export for ${event.name}`.slice(0, 200),
     });
@@ -331,7 +334,8 @@ export const raidExportRecord = command({
     // Split (#418): the event completes only once every sub-raid is recorded, this one included.
     const completes = isLive(event) && (await othersRecorded(event, subRaid, guildId, deps));
     // Only raids have a progress ledger; a dungeon's bosses aren't on it.
-    const kills = kindOf(event) === 'raid' ? killsFrom(check) : [];
+    const raids = raidsFor(flavorOf(deps));
+    const kills = kindOf(event) === 'raid' ? killsFrom(check, raids) : [];
     const what = describeRecord(
       event.name,
       attendance.length,
@@ -374,7 +378,7 @@ export const raidExportRecord = command({
         drops: drops.length,
         recordedAt,
         recordedBy: caller.memberId ?? caller.surface,
-        bosses: tallyBosses(exported, check),
+        bosses: tallyBosses(exported, check, raids),
       },
       attendance.map((a) => ({ ...a, subRaid })),
     );

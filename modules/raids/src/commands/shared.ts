@@ -1,5 +1,12 @@
 import { groupSizeSchema, type RoleTargets, totalRoleTargets } from '@vintage/comp-solver';
 import { type Caller, error, tierAllows } from '@vintage/guild-kit';
+import {
+  DEFAULT_GAME_FLAVOR,
+  DIFFICULTY_LABELS,
+  type GameFlavor,
+  type RaidDifficulty,
+  raidDifficultySchema,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   AKind,
@@ -8,7 +15,13 @@ import {
   type EventKind,
   findRaidTypeById,
   instanceOptional,
+  KEYSTONE_LEVEL_MAX,
+  KEYSTONE_LEVEL_MIN,
+  KIND_LABELS,
+  keystoneLevelSchema,
+  kindInFlavor,
   kindRules,
+  kindsFor,
   mergeRaidTypes,
   partsInvalid,
   partsLabel,
@@ -24,8 +37,70 @@ import {
 } from '../contract';
 import type { RaidsDeps } from '../store';
 
-/** The kind of event; `raid` when left out. */
+/** The kind of event; `raid` when left out. `mythic-plus` only on retail (`flavorProblem`). */
 export const kindSchema = z.enum(EVENT_KINDS);
+
+/** The deployment's game: Forever unless `deps.gameFlavor` says otherwise. */
+export const flavorOf = (deps: Pick<RaidsDeps, 'gameFlavor'>): GameFlavor =>
+  deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+
+/** A retail raid's difficulty (create inputs: null or left out for none). */
+export const difficultySchema = raidDifficultySchema.nullable();
+
+/** A Mythic+ run's keystone level (create inputs: null or left out for none). */
+export const keystoneSchema = keystoneLevelSchema.nullable();
+
+/**
+ * Leaves out a `null` difficulty or keystone for a row that never had one: clearing nothing
+ * changes nothing, so a Forever row keeps its shape and the reasoning claims no change.
+ */
+export function withoutNoopClears<
+  T extends { difficulty?: RaidDifficulty | null; keystoneLevel?: number | null },
+>(row: { difficulty?: RaidDifficulty | null; keystoneLevel?: number | null }, input: T): T {
+  const { difficulty, keystoneLevel, ...rest } = input;
+  const keepDifficulty =
+    difficulty !== undefined && (difficulty !== null || row.difficulty != null);
+  const keepKeystone =
+    keystoneLevel !== undefined && (keystoneLevel !== null || row.keystoneLevel != null);
+  return {
+    ...rest,
+    ...(keepDifficulty ? { difficulty } : {}),
+    ...(keepKeystone ? { keystoneLevel } : {}),
+  } as T;
+}
+
+/**
+ * What the guild's game refuses on an event: a kind it doesn't have (Mythic+ on Forever), a
+ * difficulty on anything but a retail raid, or a keystone level on anything but a Mythic+ run.
+ * Null when it all fits.
+ */
+export function flavorProblem(
+  flavor: GameFlavor,
+  event: { kind: EventKind; difficulty?: RaidDifficulty | null; keystoneLevel?: number | null },
+) {
+  if (!kindInFlavor(event.kind, flavor)) {
+    return error('KIND_NOT_IN_GAME', `${KIND_LABELS[event.kind]} isn't in this guild's game`, {
+      suggestion: `Use one of ${kindsFor(flavor).join(', ')}`,
+      retryable: false,
+    });
+  }
+  if (event.difficulty && (flavor !== 'retail' || event.kind !== 'raid')) {
+    return error(
+      'DIFFICULTY_NOT_ALLOWED',
+      flavor === 'retail'
+        ? `Only a raid has a difficulty, not ${aKind(event.kind)}`
+        : "This guild's raids have no difficulty",
+      { suggestion: 'Leave out difficulty', retryable: false },
+    );
+  }
+  if (event.keystoneLevel && event.kind !== 'mythic-plus') {
+    return error('KEYSTONE_NOT_ALLOWED', `Only a Mythic+ run has a keystone level`, {
+      suggestion: `Leave out keystoneLevel, or use kind "mythic-plus" (+${KEYSTONE_LEVEL_MIN} to +${KEYSTONE_LEVEL_MAX})`,
+      retryable: false,
+    });
+  }
+  return null;
+}
 
 export const eventNotFound = () =>
   error('RAID_NOT_FOUND', 'No such raid', {
@@ -58,7 +133,7 @@ export async function lookupRaidType(
   raidTypeId: string,
 ): Promise<RaidType | null> {
   const added = await deps.raids.listRaidTypes(guildId);
-  return findRaidTypeById(mergeRaidTypes(added), raidTypeId);
+  return findRaidTypeById(mergeRaidTypes(added, flavorOf(deps)), raidTypeId);
 }
 
 /**
@@ -122,7 +197,7 @@ export async function resolveParts(
       }),
     };
   }
-  const types = mergeRaidTypes(await deps.raids.listRaidTypes(guildId));
+  const types = mergeRaidTypes(await deps.raids.listRaidTypes(guildId), flavorOf(deps));
   const parts: RaidPart[] = [];
   for (const { raidTypeId, groups } of input) {
     const type = findRaidTypeById(types, raidTypeId);
@@ -287,12 +362,21 @@ export function kindRulesOrRaidType(
   if (input.raidTypeId === undefined && input.parts === undefined) kindRules(input, ctx);
 }
 
-/** A size the kind doesn't allow (a 7-player dungeon, a raid with none), or null when it fits. */
-export function sizeForKind(kind: EventKind, size: number | null) {
-  if (sizeFits(kind, size)) return null;
+/**
+ * A size the kind doesn't allow in the guild's game (a 7-player dungeon, a raid with none, a
+ * 25-player Mythic raid), or null when it fits.
+ */
+export function sizeForKind(
+  kind: EventKind,
+  size: number | null,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+  difficulty: RaidDifficulty | null = null,
+) {
+  if (sizeFits(kind, size, flavor, difficulty)) return null;
   const what = size === null ? 'have no size' : `be ${size} players`;
-  return error('SIZE_NOT_ALLOWED', `${AKind(kind)} can't ${what}`, {
-    suggestion: `Use a size of ${sizesText(kind)} for ${aKind(kind)}, or pick kind "other"`,
+  const which = difficulty ? `A ${DIFFICULTY_LABELS[difficulty]} ${kind}` : AKind(kind);
+  return error('SIZE_NOT_ALLOWED', `${which} can't ${what}`, {
+    suggestion: `Use a size of ${sizesText(kind, flavor, difficulty)} for ${aKind(kind)}, or pick kind "other"`,
     retryable: false,
   });
 }

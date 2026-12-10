@@ -63,8 +63,9 @@ import {
   hasSplitDpsTargets,
   instanceOptional,
   KIND_LABELS,
-  KIND_SIZES,
   kindNoun,
+  kindSizes,
+  kindsFor,
   MAX_EVENT_SIZE,
   RAID_ACCESS,
   type RaidAccess,
@@ -98,6 +99,7 @@ import {
   roleTargetsFrom,
   when,
 } from './discord-events';
+import { GAME_FLAVOR } from './game-flavor';
 
 /** Every custom id the form uses starts with this. */
 export const FORM_PREFIX = 'evform';
@@ -319,7 +321,7 @@ function pickedFrom(start: string, zone: string): Pick<Draft, 'date' | 'time'> |
 /** The size picked when none was: the site's one-off form starts at 40 and keeps what fits. */
 export function usualSize(kind: EventKind): number | null {
   if (kind === 'other') return null;
-  return sizeFits(kind, 40) ? 40 : KIND_SIZES[kind][0]!;
+  return sizeFits(kind, 40, GAME_FLAVOR) ? 40 : kindSizes(kind, GAME_FLAVOR)[0]!;
 }
 
 const isWhole = (s: string) => /^\d{1,2}$/.test(s);
@@ -434,11 +436,11 @@ function detailsProblems(
 /** Stage 2's problems: a size the kind takes, whole counts, and counts that fit the size. */
 function compProblems(draft: Draft, size: number | null, targets: RoleTargets) {
   const problems: string[] = [];
-  if (Number.isNaN(size) || !sizeFits(draft.kind, size)) {
+  if (Number.isNaN(size) || !sizeFits(draft.kind, size, GAME_FLAVOR)) {
     problems.push(
       draft.kind === 'other'
         ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
-        : `${AKind(draft.kind)} is ${sizesText(draft.kind)} players.`,
+        : `${AKind(draft.kind)} is ${sizesText(draft.kind, GAME_FLAVOR)} players.`,
     );
   }
   if (COUNTS.some((c) => draft[c].trim() && !isWhole(draft[c].trim()))) {
@@ -496,10 +498,11 @@ export function checkDraft(draft: Draft, zone: string, now: number): DraftCheck 
 // ── The two forms ────────────────────────────────────────────────────────────────────────────
 
 const KIND_DESCRIPTIONS: Record<EventKind, string> = {
-  raid: '10, 20 or 40 players',
+  raid: `${sizesText('raid', GAME_FLAVOR)} players`,
   dungeon: '5 players',
   battleground: '10, 15 or 40 players, no tanks',
   other: 'Any size or open; where is optional',
+  'mythic-plus': '5 players, a keystone run',
 };
 
 const value = (text: string | undefined) => (text ? { value: text } : {});
@@ -515,7 +518,7 @@ export function detailsForm(
   customId: string = FORM_IDS.details,
 ): InteractionResponse {
   const kind = draft.kind ?? 'raid';
-  const kinds = EVENT_KINDS.map((k) => ({
+  const kinds = kindsFor(GAME_FLAVOR).map((k) => ({
     label: KIND_LABELS[k],
     value: k,
     description: KIND_DESCRIPTIONS[k],
@@ -593,7 +596,9 @@ const countsFor = (kind: EventKind): readonly Count[] =>
 
 /** A kind with one size (a dungeon) asks for none: the form's title says it. */
 const onlySize = (kind: EventKind) =>
-  kind !== 'other' && KIND_SIZES[kind].length === 1 ? KIND_SIZES[kind][0]! : null;
+  kind !== 'other' && kindSizes(kind, GAME_FLAVOR).length === 1
+    ? kindSizes(kind, GAME_FLAVOR)[0]!
+    : null;
 
 /** The size field for the kind: a box for Event, radio for 2-10 sizes, else a select. */
 function sizeField(draft: Draft): Label | null {
@@ -612,7 +617,7 @@ function sizeField(draft: Draft): Label | null {
   }
   if (onlySize(kind) !== null) return null;
   const size = sizeOf(draft);
-  const options = KIND_SIZES[kind].map((n) => ({
+  const options = kindSizes(kind, GAME_FLAVOR).map((n) => ({
     label: `${n} players`,
     value: String(n),
     ...(n === size ? { default: true } : {}),

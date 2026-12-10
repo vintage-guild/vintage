@@ -1,5 +1,6 @@
 import { roleTargetsSchema, type SignupStatus } from '@vintage/comp-solver';
 import { error, success, type Tier, tierAllows } from '@vintage/guild-kit';
+import type { GameFlavor, RaidDifficulty } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   accessOf,
@@ -19,11 +20,15 @@ import { localDateOf, resolveAbsenceCoverage } from '../domain/absence';
 import { locksAt, postsAt, timingsFor } from '../domain/timings';
 import { command, type RaidsDeps } from '../store';
 import {
+  difficultySchema,
   eventNotFound,
+  flavorOf,
+  flavorProblem,
   instanceForKind,
   instanceUpdateSchema,
   instantSchema,
   isLive,
+  keystoneSchema,
   kindRulesOrRaidType,
   kindSchema,
   lookupRaidType,
@@ -38,6 +43,7 @@ import {
   rosterApproved,
   sizeForKind,
   targetsTooBig,
+  withoutNoopClears,
 } from './shared';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -80,7 +86,9 @@ export const raidCreate = command({
     '(up to 500 characters) say what to bring and when to be on; members see them on the ' +
     'signup card. An officer may give an open event (access open) a start that has passed, to ' +
     'record an outside run’s addon export against it (raid-export-record), e.g. a pick-up raid ' +
-    'run in RCLootCouncil (loot-council LC9).',
+    'run in RCLootCouncil (loot-council LC9). A retail guild may give a raid a difficulty (lfr, ' +
+    'normal, heroic, mythic: Mythic seats 20, the rest flex 10 to 30) and run kind mythic-plus ' +
+    '(5 players) with a keystoneLevel (+2 and up); a Forever guild has neither.',
   tier: 'leader',
   mutation: true,
   input: z
@@ -102,9 +110,15 @@ export const raidCreate = command({
       roleTargets: roleTargetsSchema.nullable().default(null),
       lootMethodId: z.string().min(1).nullable().default(null),
       notes: notesSchema.default(null),
+      difficulty: difficultySchema.optional(),
+      keystoneLevel: keystoneSchema.optional(),
     })
     .superRefine(kindRulesOrRaidType),
-  handler: async ({ raidTypeId, parts: partsInput, ...input }, { caller, guildId, deps, now }) => {
+  handler: async (
+    { raidTypeId, parts: partsInput, difficulty, keystoneLevel, ...input },
+    { caller, guildId, deps, now },
+  ) => {
+    const flavor = flavorOf(deps);
     const typed = await resolveTyped(deps, guildId, input.kind, {
       raidTypeId,
       parts: partsInput,
@@ -114,7 +128,8 @@ export const raidCreate = command({
     if (typed.error) return typed.error;
     const { raidType, night: parts, instance, size } = typed;
     const invalid =
-      sizeForKind(input.kind, size) ??
+      flavorProblem(flavor, { kind: input.kind, difficulty, keystoneLevel }) ??
+      sizeForKind(input.kind, size, flavor, difficulty ?? null) ??
       instanceForKind(input.kind, instance) ??
       targetsTooBig(size, input.roleTargets);
     if (invalid) return invalid;
@@ -127,6 +142,9 @@ export const raidCreate = command({
       size,
       raidTypeId: parts?.raidTypeId ?? raidType?.id ?? null,
       ...(parts ? { parts: parts.parts, subRaidCount: parts.subRaidCount } : {}),
+      // Only set when given, so Forever's events keep their shape.
+      ...(difficulty ? { difficulty } : {}),
+      ...(keystoneLevel ? { keystoneLevel } : {}),
       status: 'open',
       rosterApprovedAt: null,
       rosterApprovedBy: null,
@@ -169,6 +187,8 @@ function raidUpdateReasoning(
     instance?: string;
     size?: number | null;
     roleTargets?: unknown;
+    difficulty?: unknown;
+    keystoneLevel?: unknown;
   },
 ): string {
   const what = [
@@ -178,8 +198,13 @@ function raidUpdateReasoning(
     input.instance === undefined ? null : `instance set (${updated.instance || 'none'})`,
     input.size === undefined ? null : `resized (${sizeLabel(updated.kind, updated.size)})`,
     input.roleTargets === undefined ? null : 'comp updated',
+    input.difficulty === undefined ? null : 'difficulty set',
+    input.keystoneLevel === undefined ? null : 'keystone set',
   ];
-  return `${updated.name} ${what.filter(Boolean).join(', ')}; signups kept`;
+  const changed = what.filter(Boolean);
+  return changed.length
+    ? `${updated.name} ${changed.join(', ')}; signups kept`
+    : `${updated.name} unchanged`;
 }
 
 /** Only the fields actually given, so an omitted one leaves the raid's own value alone. */
@@ -190,6 +215,8 @@ function raidUpdatePatch(input: {
   instance?: string;
   size?: number | null;
   roleTargets?: RaidEvent['roleTargets'];
+  difficulty?: RaidEvent['difficulty'];
+  keystoneLevel?: RaidEvent['keystoneLevel'];
 }): Partial<RaidEvent> {
   return {
     ...(input.name === undefined ? {} : { name: input.name }),
@@ -198,6 +225,8 @@ function raidUpdatePatch(input: {
     ...(input.instance === undefined ? {} : { instance: input.instance }),
     ...(input.size === undefined ? {} : { size: input.size }),
     ...(input.roleTargets === undefined ? {} : { roleTargets: input.roleTargets }),
+    ...(input.difficulty === undefined ? {} : { difficulty: input.difficulty }),
+    ...(input.keystoneLevel === undefined ? {} : { keystoneLevel: input.keystoneLevel }),
   };
 }
 
@@ -295,6 +324,22 @@ function raidUpdateReasoningWithType(
     : raidUpdateReasoning(updated, input);
 }
 
+/** The difficulty and keystone a raid would have after an update, checked with its size. */
+function retailUpdateProblem(
+  flavor: GameFlavor,
+  event: RaidEvent,
+  input: { difficulty?: RaidDifficulty | null; keystoneLevel?: number | null },
+  nextSize: number | null,
+) {
+  const difficulty = input.difficulty === undefined ? (event.difficulty ?? null) : input.difficulty;
+  const keystoneLevel =
+    input.keystoneLevel === undefined ? (event.keystoneLevel ?? null) : input.keystoneLevel;
+  return (
+    flavorProblem(flavor, { kind: event.kind, difficulty, keystoneLevel }) ??
+    sizeForKind(event.kind, nextSize, flavor, difficulty)
+  );
+}
+
 export const raidUpdate = command({
   name: 'raid-update',
   description:
@@ -308,7 +353,8 @@ export const raidUpdate = command({
     'roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give ' +
     'at least one. Allowed while open or locked, including after start; completed and cancelled ' +
     'raids refuse. Signups and seats are kept. Moving a raid with an approved roster opens it ' +
-    'for signups and clears the approval, so a leader approves it again.',
+    'for signups and clears the approval, so a leader approves it again. On retail, difficulty ' +
+    '(a raid’s) and keystoneLevel (a Mythic+ run’s) change too; null clears either.',
   tier: 'leader',
   mutation: true,
   input: z
@@ -322,6 +368,8 @@ export const raidUpdate = command({
       raidTypeId: z.string().min(1).optional(),
       parts: partsSchema.optional(),
       roleTargets: roleTargetsSchema.nullable().optional(),
+      difficulty: difficultySchema.optional(),
+      keystoneLevel: keystoneSchema.optional(),
     })
     .refine((i) => i.raidTypeId === undefined || i.parts === undefined, {
       message: 'Give raidTypeId or parts, not both',
@@ -335,17 +383,20 @@ export const raidUpdate = command({
         i.size !== undefined ||
         i.raidTypeId !== undefined ||
         i.parts !== undefined ||
-        i.roleTargets !== undefined,
+        i.roleTargets !== undefined ||
+        i.difficulty !== undefined ||
+        i.keystoneLevel !== undefined,
       {
         message:
-          'Give at least one of name, startsAt, notes, instance, size, raidTypeId, parts, or ' +
-          'roleTargets',
+          'Give at least one of name, startsAt, notes, instance, size, raidTypeId, parts, ' +
+          'roleTargets, difficulty, or keystoneLevel',
       },
     ),
-  handler: async ({ raidTypeId, parts: partsInput, ...input }, { caller, guildId, deps, now }) => {
-    const { eventId, startsAt, roleTargets } = input;
+  handler: async ({ raidTypeId, parts: partsInput, ...given }, { caller, guildId, deps, now }) => {
+    const { eventId, startsAt, roleTargets } = given;
     const event = await deps.raids.getEvent(guildId, eventId);
     if (!event) return eventNotFound();
+    const input = withoutNoopClears(event, given);
     const refused = updateRefused(event, startsAt, partsInput !== undefined, now());
     if (refused) return refused;
     const typed = await resolveTyped(deps, guildId, event.kind, {
@@ -360,7 +411,7 @@ export const raidUpdate = command({
     const nextTargets = roleTargets === undefined ? event.roleTargets : roleTargets;
     const nextInstance = instance === undefined ? event.instance : instance;
     const invalid =
-      sizeForKind(event.kind, nextSize) ??
+      retailUpdateProblem(flavorOf(deps), event, input, nextSize) ??
       instanceForKind(event.kind, nextInstance) ??
       targetsTooBig(nextSize, nextTargets);
     if (invalid) return invalid;
@@ -445,7 +496,7 @@ export const raidConvert = command({
     const raidType = await lookupRaidType(deps, guildId, raidTypeId);
     if (!raidType) return raidTypeNotFound();
     const invalid =
-      sizeForKind(event.kind, raidType.size) ??
+      sizeForKind(event.kind, raidType.size, flavorOf(deps), event.difficulty ?? null) ??
       instanceForKind(event.kind, raidType.name) ??
       targetsTooBig(raidType.size, event.roleTargets);
     if (invalid) return invalid;

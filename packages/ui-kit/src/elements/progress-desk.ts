@@ -10,6 +10,7 @@ import {
   when,
 } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
+import { DIFFICULTY_LABELS, type RaidDifficulty } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
 import { describeError, type ElementResult, toElementResult } from '../result';
 import { browserTimeZone, dayKey, instantFromInputs, timeOfDay } from '../zoned';
@@ -45,6 +46,8 @@ export interface ProgressKillEntry {
   bossId: string;
   bossName: string;
   killedAt: number;
+  /** Retail: the difficulty it died on; absent or null on Forever. */
+  difficulty?: RaidDifficulty | null;
   loot: { name: string; quality: LootQuality }[];
   note: string | null;
   recordedBy: string;
@@ -57,6 +60,7 @@ interface KillRemovePreview {
     raidName: string;
     bossName: string;
     killedAt: number;
+    difficulty?: RaidDifficulty | null;
   };
   wasFirstKill: boolean;
   nextFirstKillAt: number | null;
@@ -172,6 +176,23 @@ const template = html<VintageProgressDesk>`
                       html`<small>This name is from the beta client; Blizzard hasn’t published it yet.</small>`,
                     )}
                   </div>
+                  ${when(
+                    (x) => x.difficultyChoices.length > 0,
+                    html<VintageProgressDesk>`
+                      <div class="field">
+                        <label for="difficulty">Difficulty</label>
+                        <select id="difficulty" @change="${(x, c) => x.pickDifficulty((c.event.target as HTMLSelectElement).value)}">
+                          ${repeat(
+                            (x) => x.difficultyChoices,
+                            html<
+                              RaidDifficulty,
+                              VintageProgressDesk
+                            >`<option value="${(d) => d}" ?selected="${(d, c) => d === c.parent.recordDifficulty}">${(d) => DIFFICULTY_LABELS[d]}</option>`,
+                          )}
+                        </select>
+                      </div>
+                    `,
+                  )}
                   <div class="when">
                     <div class="field">
                       <label for="date">Date</label>
@@ -259,6 +280,10 @@ const template = html<VintageProgressDesk>`
                     <li class="kill-row">
                       <div class="kill-main">
                         <strong>${(k) => k.bossName}</strong>
+                        ${when(
+                          (k) => k.difficulty,
+                          html<ProgressKillEntry>`<small class="badge">${(k) => (k.difficulty ? DIFFICULTY_LABELS[k.difficulty] : '')}</small>`,
+                        )}
                         ${when((k) => k.first, html`<small class="badge">first kill</small>`)}
                         <span class="meta">${(k, c) => c.parent.whenLabel(k.killedAt)}</span>
                         <span class="meta">by ${(k) => k.recordedBy}</span>
@@ -497,6 +522,8 @@ export class VintageProgressDesk extends FASTElement {
   @observable date = '';
   @observable time = '';
   @observable note = '';
+  /** Retail: the difficulty the kill was on; empty when the raid has none. */
+  @observable difficulty: RaidDifficulty | '' = '';
   @observable drops: DropRow[] = [];
   /** Bumped when a drop row is edited in place, so the summary follows. */
   @observable dropEdits = 0;
@@ -644,6 +671,25 @@ export class VintageProgressDesk extends FASTElement {
     this.followNext();
   }
 
+  /** The selected raid's difficulties (retail), easiest first; empty on Forever. */
+  @volatile
+  get difficultyChoices(): RaidDifficulty[] {
+    return (this.raid?.difficulties ?? []).map((d) => d.difficulty);
+  }
+
+  pickDifficulty(value: string): void {
+    const choice = this.difficultyChoices.find((d) => d === value);
+    this.difficulty = choice ?? '';
+  }
+
+  /** The difficulty to record: the one picked if the raid has it, else its hardest. */
+  @volatile
+  get recordDifficulty(): RaidDifficulty | null {
+    const choices = this.difficultyChoices;
+    if (!choices.length) return null;
+    return choices.find((d) => d === this.difficulty) ?? choices[choices.length - 1] ?? null;
+  }
+
   pickBoss(id: string): void {
     this.bossId = id;
     this.bossPicked = true;
@@ -727,6 +773,7 @@ export class VintageProgressDesk extends FASTElement {
           killedAt,
           loot: this.namedDrops,
           note: note || null,
+          ...(this.recordDifficulty ? { difficulty: this.recordDifficulty } : {}),
         }),
       );
       if (!result.success) {
@@ -800,7 +847,7 @@ export class VintageProgressDesk extends FASTElement {
       this.pendingRemove = {
         killId: kill.id,
         token,
-        summary: `Remove ${preview.willRemove.bossName} in ${preview.willRemove.raidName} (${when})?`,
+        summary: `Remove ${preview.willRemove.bossName}${preview.willRemove.difficulty ? ` (${DIFFICULTY_LABELS[preview.willRemove.difficulty]})` : ''} in ${preview.willRemove.raidName} (${when})?`,
         detail,
       };
       this.sayRemove('idle', '');

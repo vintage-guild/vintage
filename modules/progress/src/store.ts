@@ -1,4 +1,5 @@
 import { commandsFor } from '@vintage/guild-kit';
+import type { GameFlavor } from '@vintage/wow-data';
 import type { Kill, RaidId } from './contract';
 
 /**
@@ -16,6 +17,8 @@ export interface ProgressStore {
 /** Keyed `progress` so it never collides with another module's deps in apps/api. */
 export interface ProgressDeps {
   progress: ProgressStore;
+  /** The deployment's game (`VINTAGE_GAME_FLAVOR`): which raids the ledger shows. Forever when absent. */
+  gameFlavor?: GameFlavor;
 }
 
 export const command = commandsFor<ProgressDeps>();

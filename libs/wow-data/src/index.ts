@@ -1,5 +1,29 @@
 import { z } from 'zod';
 
+export {
+  buildRaidCatalog,
+  expansionRaids,
+  type JournalInstance,
+  type JournalRef,
+  latestExpansion,
+  parseJournalEncounter,
+  parseJournalInstance,
+  renderRaidCatalogModule,
+} from './journal';
+export {
+  type CatalogBoss,
+  type CatalogRaid,
+  catalogSlug,
+  DIFFICULTY_LABELS,
+  DIFFICULTY_SHORT,
+  difficultyTally,
+  isRaidDifficulty,
+  RAID_DIFFICULTIES,
+  type RaidCatalog,
+  type RaidDifficulty,
+  raidDifficultySchema,
+} from './raid-catalog';
+export { RETAIL_RAID_CATALOG } from './retail-raids.generated';
 export { SPELLS, type SpellTooltip, spellIconUrl } from './spells';
 
 /**

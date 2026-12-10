@@ -184,6 +184,7 @@ const emptyLedger = (): LedgerRaid[] =>
   LAUNCH_RAIDS.map((raid) => ({
     ...raid,
     bosses: raid.bosses.map((boss) => ({ ...boss, firstKillAt: null, loot: [] })),
+    difficulties: [],
   }));
 
 const killedOn = (day: number) =>

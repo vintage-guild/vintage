@@ -1,8 +1,17 @@
 // Public surface of the progress module. Other modules import only this file.
 //
-// The raids and their bosses are data, not records: Blizzard's launch raids don't change per
-// guild. What the guild owns is its kills. The website's ledger and the hero's "bosses down"
-// figure read `progress-get` (docs/features/proposed/home-page/home-page.plan.md).
+// The raids and their bosses are data, not records: Blizzard's raids don't change per guild.
+// What the guild owns is its kills. The website's ledger and the hero's "bosses down" figure read
+// `progress-get` (docs/features/proposed/home-page/home-page.plan.md). Which raids a guild sees
+// follows its game flavor (`raidsFor`): Forever's launch raids, or retail's journal catalog.
+import {
+  DEFAULT_GAME_FLAVOR,
+  type GameFlavor,
+  type RaidDifficulty,
+  RETAIL_RAID_CATALOG,
+} from '@vintage/wow-data';
+
+export { RAID_DIFFICULTIES, type RaidDifficulty } from '@vintage/wow-data';
 
 /** Blizzard's item quality scale, in order. The website colors loot with `--color-quality-*`. */
 export const ITEM_QUALITIES = ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
@@ -32,14 +41,21 @@ export interface Boss {
   encounterId: number | null;
 }
 
+/** Forever's launch raid ids. Other flavors' ids come from their catalog (`raidsFor`). */
 export const RAID_IDS = ['barrow-deeps', 'hyjal-summit', 'onyxias-lair'] as const;
-export type RaidId = (typeof RAID_IDS)[number];
+/** A raid's id in its flavor's catalog: a kebab-case slug (`barrow-deeps`, `the-voidspire`). */
+export type RaidId = string;
+/** The longest raid id an input takes. */
+export const RAID_ID_MAX = 60;
 
 export interface Raid {
   id: RaidId;
   name: string;
-  size: 10 | 20 | 40;
+  /** Forever: the raid's fixed size. Retail: Mythic's 20, the size a progression guild runs. */
+  size: number;
   bosses: readonly Boss[];
+  /** The difficulties it runs at, easiest first; absent for Forever's raids, which have none. */
+  difficulties?: readonly RaidDifficulty[];
 }
 
 /** When Forever's raids unlock: 2026-12-09, midnight Eastern (Blizzard's roadmap). */
@@ -114,6 +130,34 @@ export const LAUNCH_RAIDS: readonly Raid[] = [
 /** Bosses across the launch raids (8 + 13 + 1). */
 export const LAUNCH_BOSS_COUNT = LAUNCH_RAIDS.reduce((n, r) => n + r.bosses.length, 0);
 
+/**
+ * Retail's raids, from the catalog generated from Blizzard's journal (`pnpm raids:retail`). The
+ * names are Blizzard's, so nothing is `datamined`; the game's encounter ids aren't in the
+ * journal, so an export's kills match by name until the addon records them.
+ */
+export const RETAIL_RAIDS: readonly Raid[] = RETAIL_RAID_CATALOG.raids.map((raid) => ({
+  id: raid.id,
+  name: raid.name,
+  size: 20,
+  difficulties: raid.difficulties,
+  bosses: raid.bosses.map((b) => boss(b.id, b.name, b.order, false)),
+}));
+
+/** The raids a flavor's guild runs: Forever's launch raids, or retail's current expansion. */
+export function raidsFor(flavor: GameFlavor = DEFAULT_GAME_FLAVOR): readonly Raid[] {
+  return flavor === 'retail' ? RETAIL_RAIDS : LAUNCH_RAIDS;
+}
+
+/** When a flavor's raids unlock: Forever's launch day; retail's current raids are already open. */
+export function raidsOpenFor(flavor: GameFlavor = DEFAULT_GAME_FLAVOR): {
+  opensAt: number;
+  opensOn: string;
+} {
+  return flavor === 'retail'
+    ? { opensAt: 0, opensOn: '1970-01-01' }
+    : { opensAt: RAIDS_OPEN_AT, opensOn: RAIDS_OPEN_ON };
+}
+
 /** "Del'lynar Songwood" and "dellynar songwood" are the same boss: letters and digits only. */
 const nameKey = (name: string) => name.toLocaleLowerCase('en-US').replace(/[^\p{L}\p{N}]/gu, '');
 
@@ -140,12 +184,17 @@ export function findBoss(
   return null;
 }
 
-/** One recorded kill. The guild's first kill of a boss is the earliest `killedAt`. */
+/**
+ * One recorded kill. The guild's first kill of a boss is the earliest `killedAt`, per
+ * difficulty when the kill has one.
+ */
 export interface Kill {
   id: string;
   guildId: string;
   raidId: RaidId;
   bossId: string;
+  /** Retail's difficulty (Mythic, Heroic…); absent or null on Forever's kills, which have none. */
+  difficulty?: RaidDifficulty | null;
   /** Epoch ms, UTC. */
   killedAt: number;
   loot: LootDrop[];
@@ -158,7 +207,7 @@ export interface Kill {
 /** What `kill-record` answers. */
 export interface KillRecorded {
   kill: Kill;
-  /** This kill is now the ledger entry for its boss. */
+  /** This kill is now the ledger entry for its boss (at its difficulty). */
   first: boolean;
   /** The same raid, boss, and time was already recorded; nothing changed. */
   duplicate: boolean;
@@ -166,9 +215,21 @@ export interface KillRecorded {
 
 /** A boss with the guild's first kill, if any. */
 export interface BossProgress extends Boss {
+  /** The first kill on any difficulty. */
   firstKillAt: number | null;
   /** What dropped on the first kill. */
   loot: LootDrop[];
+  /** The first kill per difficulty; empty for Forever's bosses. */
+  firstKills: Partial<Record<RaidDifficulty, number>>;
+}
+
+/** A raid's progress at one difficulty: "3/8 Mythic". */
+export interface DifficultyProgress {
+  difficulty: RaidDifficulty;
+  killed: number;
+  total: number;
+  /** The first boss in order not yet killed at this difficulty; null when it's cleared. */
+  nextBossId: string | null;
 }
 
 export interface RaidProgress {
@@ -176,10 +237,13 @@ export interface RaidProgress {
   name: string;
   size: Raid['size'];
   bosses: BossProgress[];
+  /** Bosses killed on any difficulty. */
   killed: number;
   total: number;
   /** The first boss in order without a kill: the next target. Null when the raid is cleared. */
   nextBossId: string | null;
+  /** Progress per difficulty the raid has, easiest first; empty for Forever's raids. */
+  difficulties: DifficultyProgress[];
 }
 
 /** The latest first kill, for a callout. */
@@ -188,6 +252,8 @@ export interface FirstKill {
   raidName: string;
   bossId: string;
   bossName: string;
+  /** The difficulty of that first kill; null for Forever's and kills recorded without one. */
+  difficulty: RaidDifficulty | null;
   killedAt: number;
   loot: LootDrop[];
 }

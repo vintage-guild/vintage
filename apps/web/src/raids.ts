@@ -2,7 +2,13 @@
 // `signup-list`, and the comp from `comp-suggest`. This turns those answers into what the page
 // and `vintage-raid-roster` show; the counts, the queue, and the gaps are the commands'.
 import type { CommandResult } from '@vintage/guild-kit';
-import { KIND_LABELS, kindOf, type RaidEvent, type Signup } from '@vintage/raids/contract';
+import {
+  instanceLabel,
+  KIND_LABELS,
+  kindOf,
+  type RaidEvent,
+  type Signup,
+} from '@vintage/raids/contract';
 import type { RaidRosterComp, RaidRosterCounts, SignupCounts } from '@vintage/ui-kit';
 import { formatDateTime } from './dates';
 
@@ -90,7 +96,7 @@ export const kindLabel = (event: RaidEvent) => KIND_LABELS[kindOf(event)];
 export function raidFacts(event: RaidEvent, timeZone?: string, lock = ''): string {
   const size = event.size === null ? 'open, no cap' : `${event.size} players`;
   const status = lock || statusWords(event.status);
-  return [formatDateTime(event.startsAt, timeZone), event.instance, size, status]
+  return [formatDateTime(event.startsAt, timeZone), instanceLabel(event), size, status]
     .filter(Boolean)
     .join(' · ');
 }

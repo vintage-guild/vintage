@@ -3,11 +3,13 @@
 // restated here; the page maps `raid-list` and `schedule-list` onto them.
 import {
   type EventKind,
+  instanceLabel,
   KIND_LABELS,
   RAID_SIZES,
   type RaidPart,
   type RoleTargets,
 } from '@vintage/comp-solver';
+import type { RaidDifficulty } from '@vintage/wow-data';
 import { offsetMinutes, type WallWeekday, wallClock } from '../zoned';
 
 export type CalendarRaidStatus = 'open' | 'locked' | 'cancelled' | 'completed';
@@ -33,6 +35,10 @@ export interface CalendarRaid {
   raidTypeId?: string | null;
   /** The raids it runs back to back, when more than one or a split one; null for one raid. */
   parts?: RaidPart[] | null;
+  /** A retail raid's difficulty; missing or null for none (every Forever raid). */
+  difficulty?: RaidDifficulty | null;
+  /** A Mythic+ run's keystone level; missing or null for every other kind. */
+  keystoneLevel?: number | null;
   /** The raid's own comp; null means the kind's default for the size. */
   roleTargets?: RoleTargets | null;
   /** Epoch ms. */
@@ -57,6 +63,10 @@ export interface CalendarSchedule {
   raidTypeId?: string | null;
   /** The raids each night runs back to back, when more than one or a split one. */
   parts?: RaidPart[] | null;
+  /** A retail raid's difficulty, copied to each raid; missing or null for none. */
+  difficulty?: RaidDifficulty | null;
+  /** A Mythic+ run's keystone level, copied to each run; missing or null for none. */
+  keystoneLevel?: number | null;
   /** The schedule's own comp; null means the kind's default for the size. */
   roleTargets: RoleTargets | null;
   recurrence: {
@@ -190,12 +200,14 @@ export function describeWhat(r: {
   kind: EventKind;
   size: number | null;
   instance: string;
+  difficulty?: RaidDifficulty | null;
+  keystoneLevel?: number | null;
 }): string {
   const size = r.size === null ? 'Open' : `${r.size}-player`;
+  // "The Voidspire (Mythic)", "Sample Halls +12": a retail raid's difficulty or a key's level.
+  const where = instanceLabel(r);
   const what =
-    r.size === null
-      ? [size, r.instance].filter(Boolean).join(' · ')
-      : `${size} ${r.instance}`.trim();
+    r.size === null ? [size, where].filter(Boolean).join(' · ') : `${size} ${where}`.trim();
   return r.kind === 'raid' ? what : `${KIND_LABELS[r.kind]} · ${what}`;
 }
 

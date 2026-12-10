@@ -2,7 +2,7 @@
 // what this renders and stores its hash, so the event is edited only when the raid changes.
 // "Interested" on the event is Discord's own; it is not a signup and is never read back.
 import type { ScheduledEventData } from '@vintage/discord-kit';
-import { KIND_LABELS, kindOf } from '@vintage/raids/contract';
+import { instanceLabel, KIND_LABELS, kindOf } from '@vintage/raids/contract';
 import type { TickEvent } from '../store';
 import { eventTitle, noun } from './kind-words';
 import { hashJson } from './render';
@@ -45,8 +45,9 @@ export function renderServerEvent(tick: TickEvent, link: string | null): Schedul
   // "5-player dungeon: Scarlet Monastery.", or "Open event: Westfall." with no size; an `other`
   // event may name no instance at all.
   const what = event.size === null ? `Open ${noun(event)}` : `${event.size}-player ${noun(event)}`;
+  const place = instanceLabel(event);
   const description = [
-    event.instance ? `${what}: ${event.instance}.` : `${what}.`,
+    place ? `${what}: ${place}.` : `${what}.`,
     where,
     '"Interested" here is not a signup.',
   ].join('\n');
@@ -57,7 +58,7 @@ export function renderServerEvent(tick: TickEvent, link: string | null): Schedul
     scheduled_end_time: new Date(event.startsAt + event.durationMinutes * MINUTE).toISOString(),
     description: clip(description, MAX_DESCRIPTION),
     entity_metadata: {
-      location: clip(event.instance.trim() || KIND_LABELS[kindOf(event)], MAX_LOCATION),
+      location: clip(place || KIND_LABELS[kindOf(event)], MAX_LOCATION),
     },
   };
 }

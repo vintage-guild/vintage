@@ -15,6 +15,7 @@ import {
   accessOf,
   type CompRole,
   hasRoleTargets,
+  instanceLabel,
   type RaidAttendance,
   type RaidEvent,
   type RaidRecord,
@@ -519,7 +520,7 @@ export class Page extends FASTElement {
   @volatile
   get placeLine(): string {
     const event = this.event;
-    return event ? [event.instance, playersLabel(event)].filter(Boolean).join(' · ') : '';
+    return event ? [instanceLabel(event), playersLabel(event)].filter(Boolean).join(' · ') : '';
   }
 
   /** The card's counts row, shown when the signups can't be read. */

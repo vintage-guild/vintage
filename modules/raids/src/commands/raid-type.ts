@@ -1,4 +1,5 @@
 import { error, success } from '@vintage/guild-kit';
+import { DEFAULT_GAME_FLAVOR } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   findRaidType,
@@ -6,34 +7,36 @@ import {
   mergeRaidTypes,
   RAID_TYPE_BOSSES_MAX,
   RAID_TYPE_NAME_MAX,
-  RAID_TYPE_SIZES,
+  raidTypeSizes,
+  sizesText,
 } from '../contract';
 import { command } from '../store';
 
 /** Most raid types a guild may add, so a runaway agent can't flood the dropdown. */
 export const RAID_TYPES_MAX = 50;
 
-const sizesText = () => RAID_TYPE_SIZES.join(', ');
-
 export const raidTypeList = command({
   name: 'raid-type-list',
   description:
-    'List the raid types events can use (#418): the built-in launch raids and any the guild added, ' +
-    'each with its name, seats, and boss count. Built-ins come first; each group by seats, then name.',
+    'List the raid types events can use (#418): the built-in raids of the guild’s game ' +
+    '(Forever’s launch raids, or retail’s current expansion) and any the guild added, each with ' +
+    'its name, seats, and boss count, plus the seats a new type may have. Built-ins come first; ' +
+    'each group by seats, then name.',
   tier: 'member',
   input: z.object({}),
   handler: async (_input, { guildId, deps }) => {
-    const types = mergeRaidTypes(await deps.raids.listRaidTypes(guildId));
-    return success({ types, sizes: [...RAID_TYPE_SIZES] });
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    const types = mergeRaidTypes(await deps.raids.listRaidTypes(guildId), flavor);
+    return success({ types, sizes: [...raidTypeSizes(flavor)] });
   },
 });
 
 export const raidTypeAdd = command({
   name: 'raid-type-add',
   description:
-    'Add a raid type (#418): a name, its seats (10, 20, or 40), and how many bosses it has. Names ' +
-    'are unique, ignoring case, spacing, and apostrophe style, including the built-in launch ' +
-    'raids. Raid leaders and officers.',
+    'Add a raid type (#418): a name, its seats (10, 20, or 40 on Forever; 10 to 30 on retail), ' +
+    'and how many bosses it has. Names are unique, ignoring case, spacing, and apostrophe ' +
+    'style, including the built-in raids. Raid leaders and officers.',
   tier: 'leader',
   mutation: true,
   input: z.object({
@@ -42,15 +45,16 @@ export const raidTypeAdd = command({
     bosses: z.number().int().min(1).max(RAID_TYPE_BOSSES_MAX),
   }),
   handler: async (input, { caller, guildId, deps, now }) => {
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
     const name = input.name.replace(/\s+/g, ' ');
-    if (!RAID_TYPE_SIZES.includes(input.size)) {
+    if (!raidTypeSizes(flavor).includes(input.size)) {
       return error('SIZE_NOT_ALLOWED', `A raid type can't be ${input.size} players`, {
-        suggestion: `Use ${sizesText()} seats`,
+        suggestion: `Use ${sizesText('raid', flavor)} seats`,
         retryable: false,
       });
     }
     const added = await deps.raids.listRaidTypes(guildId);
-    const existing = findRaidType(mergeRaidTypes(added), name);
+    const existing = findRaidType(mergeRaidTypes(added, flavor), name);
     if (existing) {
       return error('RAID_TYPE_EXISTS', `${existing.name} is already a raid type`, {
         suggestion: 'Pick it from raid-type-list, or use a different name',

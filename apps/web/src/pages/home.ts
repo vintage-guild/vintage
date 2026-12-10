@@ -10,18 +10,13 @@ import {
 import { type CoordinatorAction, TEST_RULE_PREFIX } from '@vintage/coordinator/contract';
 import { featureOn } from '@vintage/features';
 import type { Character } from '@vintage/identity/contract';
-import {
-  LAUNCH_BOSS_COUNT,
-  LAUNCH_RAIDS,
-  type Progress,
-  RAIDS_OPEN_AT,
-  RAIDS_OPEN_ON,
-} from '@vintage/progress/contract';
+import { type Progress, raidsFor, raidsOpenFor } from '@vintage/progress/contract';
 import {
   type Absence,
   accessOf,
   type CompRole,
   hasRoleTargets,
+  instanceLabel,
   type RaidEvent,
   resolveAbsenceCoverage,
   rolesNeeded,
@@ -54,6 +49,7 @@ import { brand } from '@vintage/ui-kit/brand';
 import { characterLabel } from '../characters';
 import { ART } from '../content/art';
 import { countdown, formatMonthDay, formatTime, formatWeekday, preferredTimeZone } from '../dates';
+import { GAME_FLAVOR } from '../game-flavor';
 import { paragraphs, readGuildProfile } from '../guild-profile';
 import { type PollCardModel, type PollGet, pollCardModel } from '../polls';
 
@@ -248,7 +244,7 @@ const template = html<Page>`
                     :counts="${(x) => x.nextCounts}"
                     @signup-changed="${(x) => x.onSignupChanged()}"
                   >
-                    <p class="note">${(x) => (x.next ? [x.next.event.instance, playersLabel(x.next.event)].filter(Boolean).join(' · ') : '')} · <a href="${(x) => raidHref(x.next?.event.id ?? '')}">Raid page</a></p>
+                    <p class="note">${(x) => (x.next ? [instanceLabel(x.next.event), playersLabel(x.next.event)].filter(Boolean).join(' · ') : '')} · <a href="${(x) => raidHref(x.next?.event.id ?? '')}">Raid page</a></p>
                     ${when(
                       (x) => x.next?.event.notes,
                       html<Page>`<blockquote class="raid-notes" aria-label="Raid notes">${repeat((x) => paragraphs(x.next?.event.notes ?? ''), html<string>`<p>${(p) => p}</p>`)}</blockquote>`,
@@ -328,7 +324,7 @@ const template = html<Page>`
             :latest="${(x) => x.latestKill}"
             :art="${() => ART.raids}"
             ?open="${(x) => x.ledgerOpen}"
-            opens-on="${RAIDS_OPEN_ON}"
+            opens-on="${raidsOpenFor(GAME_FLAVOR).opensOn}"
           ></vintage-boss-ledger>
         </div>
       </section>
@@ -1001,12 +997,17 @@ export class Page extends FASTElement {
     return this.main ? characterLabel(this.main) : '';
   }
 
-  /** The ledger rows: `progress-get`, or the launch raids with every slot empty. */
+  /** The ledger rows: `progress-get`, or this game's raids with every slot empty. */
   get ledgerRaids(): LedgerRaid[] {
     if (this.progress) return this.progress.raids;
-    return LAUNCH_RAIDS.map((raid) => ({
+    return raidsFor(GAME_FLAVOR).map((raid) => ({
       ...raid,
-      bosses: raid.bosses.map((boss) => ({ ...boss, firstKillAt: null, loot: [] })),
+      bosses: raid.bosses.map((boss) => ({ ...boss, firstKillAt: null, firstKills: {}, loot: [] })),
+      difficulties: (raid.difficulties ?? []).map((difficulty) => ({
+        difficulty,
+        killed: 0,
+        total: raid.bosses.length,
+      })),
     }));
   }
 
@@ -1015,7 +1016,7 @@ export class Page extends FASTElement {
   }
 
   get ledgerOpen(): boolean {
-    return this.progress ? this.progress.open : Date.now() >= RAIDS_OPEN_AT;
+    return this.progress ? this.progress.open : Date.now() >= raidsOpenFor(GAME_FLAVOR).opensAt;
   }
 
   get bossesDown(): string {
@@ -1023,7 +1024,9 @@ export class Page extends FASTElement {
   }
 
   get bossTotal(): number {
-    return this.progress?.total ?? LAUNCH_BOSS_COUNT;
+    return (
+      this.progress?.total ?? raidsFor(GAME_FLAVOR).reduce((n, raid) => n + raid.bosses.length, 0)
+    );
   }
 
   /** The visitor hero's figures: bosses down in each raid. */

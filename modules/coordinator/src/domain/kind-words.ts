@@ -1,7 +1,13 @@
 // The words around an event follow its kind (#151): "Dungeon · Cathedral run", "5-person
 // dungeon". Raids are the default, so a raid's title stays just its name. An `other` event may
 // have no size (open) and no instance, so those words drop out instead of reading "/null". Pure.
-import { KIND_LABELS, kindNoun, kindOf, type RaidEvent } from '@vintage/raids/contract';
+import {
+  instanceLabel,
+  KIND_LABELS,
+  kindNoun,
+  kindOf,
+  type RaidEvent,
+} from '@vintage/raids/contract';
 
 type Kinded = Pick<RaidEvent, 'name' | 'size'> & { kind?: RaidEvent['kind'] };
 
@@ -11,9 +17,16 @@ export function eventTitle(event: Kinded): string {
   return kind === 'raid' ? event.name : `${KIND_LABELS[kind]} · ${event.name}`;
 }
 
-/** The card's title: the event title, then the instance when there is one. */
-export const cardTitle = (event: Kinded & Pick<RaidEvent, 'instance'>): string =>
-  event.instance ? `${eventTitle(event)} · ${event.instance}` : eventTitle(event);
+/**
+ * The card's title: the event title, then the instance when there is one, with a retail raid's
+ * difficulty or a Mythic+ key's level ("Progression · The Voidspire (Mythic)").
+ */
+export const cardTitle = (
+  event: Kinded & Pick<RaidEvent, 'instance' | 'difficulty' | 'keystoneLevel'>,
+): string => {
+  const where = instanceLabel(event);
+  return where ? `${eventTitle(event)} · ${where}` : eventTitle(event);
+};
 
 /**
  * "Raid 2 of 2" for a split raid, or the split raid's own name on a night of several raids

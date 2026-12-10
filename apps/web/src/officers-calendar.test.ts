@@ -71,8 +71,14 @@ describe('the Calendar tab’s reads', () => {
       durationMinutes: 180,
       status: 'open',
       notes: 'Flasks.',
+      difficulty: null,
+      keystoneLevel: null,
       counts: { accepted: 3, late: 1, tentative: 2, bench: 0 },
     });
+    expect(
+      calendarRaid({ event: event({ kind: 'mythic-plus', keystoneLevel: 12 }) }).keystoneLevel,
+    ).toBe(12);
+    expect(calendarRaid({ event: event({ difficulty: 'mythic' }) }).difficulty).toBe('mythic');
     expect(calendarRaid({ event: event({ access: 'open' }) }).access).toBe('open');
     expect(calendarRaid({ event: event() }).counts).toBeNull();
     expect(calendarSchedule(schedule)).not.toHaveProperty('guildId');

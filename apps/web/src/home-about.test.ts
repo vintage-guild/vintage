@@ -94,14 +94,16 @@ describe('the home page’s public Progress section (#340)', () => {
         killed: raid.id === 'barrow-deeps' ? 1 : 0,
         total: raid.bosses.length,
         nextBossId: raid.id === 'barrow-deeps' ? 'elder-tangleclaw' : raid.bosses[0]!.id,
+        difficulties: [],
         bosses: raid.bosses.map((boss) =>
           raid.id === 'barrow-deeps' && boss.id === 'chillhowl'
             ? {
                 ...boss,
                 firstKillAt: killedAt,
                 loot: [{ name: 'Frostfang Greaves', quality: 'epic' }],
+                firstKills: {},
               }
-            : { ...boss, firstKillAt: null, loot: [] },
+            : { ...boss, firstKillAt: null, loot: [], firstKills: {} },
         ),
       })),
       latest: {
@@ -109,6 +111,7 @@ describe('the home page’s public Progress section (#340)', () => {
         raidName: 'Barrow Deeps',
         bossId: 'chillhowl',
         bossName: 'Chillhowl',
+        difficulty: null,
         killedAt,
         loot: [{ name: 'Frostfang Greaves', quality: 'epic' }],
       },

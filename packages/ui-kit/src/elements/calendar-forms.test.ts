@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
+import { setGameFlavor } from '../flavor';
 import { cleanup, mount, settle, shadowText } from '../test-helpers';
 import type { VintageRaidForm, VintageScheduleForm } from './calendar-forms';
 import type { CalendarRaid } from './calendar-shared';
@@ -166,5 +167,21 @@ describe('several raids in one night on the calendar forms', () => {
       command: 'raid-update',
       input: { eventId: 'r1', raidTypeId: 'onyxias-lair' },
     });
+  });
+
+  it('offers the site’s kinds and sizes: Mythic+ and flex raids on retail only', async () => {
+    const options = (form: Element, id: string) =>
+      [...(form.shadowRoot?.querySelectorAll(`#${id} option`) ?? [])].map((o) => o.textContent);
+    const forever = await scheduleForm();
+    expect(options(forever.form, 'kind')).not.toContain('Mythic+');
+    setGameFlavor('retail');
+    try {
+      const { form } = await scheduleForm();
+      expect(options(form, 'kind')).toContain('Mythic+');
+      form.setKind('raid');
+      expect(form.sizeChoices()).toContain(25);
+    } finally {
+      setGameFlavor('forever');
+    }
   });
 });

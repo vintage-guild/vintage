@@ -1,4 +1,11 @@
 import { attr, css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
+import {
+  DIFFICULTY_LABELS,
+  DIFFICULTY_SHORT,
+  difficultyTally,
+  RAID_DIFFICULTIES,
+  type RaidDifficulty,
+} from '@vintage/wow-data';
 
 /** One drop; `quality` is a Blizzard quality name (`--color-quality-<quality>`). */
 export interface LedgerLoot {
@@ -14,6 +21,8 @@ export interface LedgerBoss {
   datamined: boolean;
   firstKillAt: number | null;
   loot: LedgerLoot[];
+  /** A retail boss's first kill per difficulty; missing or empty on Forever. */
+  firstKills?: Partial<Record<RaidDifficulty, number>>;
 }
 
 export interface LedgerRaid {
@@ -21,12 +30,16 @@ export interface LedgerRaid {
   name: string;
   size: number;
   bosses: LedgerBoss[];
+  /** A retail raid's progress per difficulty; missing or empty on Forever. */
+  difficulties?: { difficulty: RaidDifficulty; killed: number; total: number }[];
 }
 
 /** The latest first kill, for the callout above the ledger. */
 export interface LedgerKill {
   raidName: string;
   bossName: string;
+  /** A retail kill's difficulty; missing or null on Forever. */
+  difficulty?: RaidDifficulty | null;
   killedAt: number;
   loot: LedgerLoot[];
 }
@@ -93,13 +106,26 @@ function slotView(
   const state = slotState(boss, open, nextId);
   const date = boss.firstKillAt === null ? '' : monthDay(boss.firstKillAt);
   const status = state === 'killed' ? `first kill ${date}` : (STATUS[state] ?? opensLabel);
-  const tip = `${boss.name} · ${status}${boss.datamined ? ' · datamined name' : ''}`;
+  // A retail boss also says when it first died on each difficulty: "M Dec 20 · H Dec 11".
+  const byDifficulty = [...RAID_DIFFICULTIES]
+    .reverse()
+    .filter((d) => boss.firstKills?.[d] !== undefined)
+    .map((d) => `${DIFFICULTY_SHORT[d]} ${monthDay(boss.firstKills![d]!)}`);
+  const tip = [boss.name, status, ...byDifficulty, ...(boss.datamined ? ['datamined name'] : [])]
+    .filter(Boolean)
+    .join(' · ');
   return { boss, state, tip, date };
 }
 
-/** "k / n" (the unlock date is said once, by the page, not on every closed row). */
-function tallyOf(killed: number, total: number): string {
-  return killed === total ? `${killed} / ${total} · cleared` : `${killed} / ${total}`;
+/**
+ * "k / n" (the unlock date is said once, by the page, not on every closed row), then a retail
+ * raid's tally per difficulty. A raid whose bosses aren't listed yet says so.
+ */
+function tallyOf(killed: number, total: number, raid: LedgerRaid): string {
+  if (total === 0) return 'bosses not listed yet';
+  const base = killed === total ? `${killed} / ${total} · cleared` : `${killed} / ${total}`;
+  const perDifficulty = difficultyTally(raid.difficulties ?? []);
+  return perDifficulty ? `${base} · ${perDifficulty}` : base;
 }
 
 const check = html`<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -118,6 +144,7 @@ const template = html<VintageBossLedger>`
             <h3 class="kill">${(x) => x.latest?.bossName}</h3>
             <p class="meta">
               ${(x) => x.latest?.raidName} ·
+              ${(x) => (x.latest?.difficulty ? `${DIFFICULTY_LABELS[x.latest.difficulty]} ·` : '')}
               <time datetime="${(x) => new Date(x.latest?.killedAt ?? 0).toISOString()}">
                 ${(x) => monthDay(x.latest?.killedAt ?? 0)}
               </time>
@@ -597,7 +624,7 @@ export class VintageBossLedger extends FASTElement {
         raid,
         art: sceneArt(art[raid.id]),
         killed,
-        tally: tallyOf(killed, raid.bosses.length),
+        tally: tallyOf(killed, raid.bosses.length, raid),
         slots: raid.bosses.map((boss) => slotView(boss, open, nextId, opensLabel)),
       };
     });

@@ -1,10 +1,49 @@
-import { classSchema, type Role, roleSchema } from '@vintage/wow-data';
+import {
+  classSchema,
+  DEFAULT_GAME_FLAVOR,
+  type GameFlavor,
+  type RaidDifficulty,
+  type Role,
+  roleSchema,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 
-/** Raid sizes the solver plans for. */
+/** WoW: Forever's raid sizes, which the solver's default comps and raid buffs are built for. */
 export const RAID_SIZES = [10, 20, 40] as const;
 export type RaidSize = (typeof RAID_SIZES)[number];
 export const raidSizeSchema = z.union([z.literal(10), z.literal(20), z.literal(40)]);
+
+/** Retail's flexible raids (Raid Finder, Normal, Heroic) seat 10 to 30 players. */
+export const FLEX_RAID_SIZE_MIN = 10;
+export const FLEX_RAID_SIZE_MAX = 30;
+export const FLEX_RAID_SIZES: readonly number[] = Array.from(
+  { length: FLEX_RAID_SIZE_MAX - FLEX_RAID_SIZE_MIN + 1 },
+  (_, i) => FLEX_RAID_SIZE_MIN + i,
+);
+/** Retail's Mythic raids seat exactly 20. */
+export const MYTHIC_RAID_SIZE = 20;
+export const flexRaidSizeSchema = z.number().int().min(FLEX_RAID_SIZE_MIN).max(FLEX_RAID_SIZE_MAX);
+
+/**
+ * The raid sizes a flavor allows: Forever's 10, 20 and 40; retail's 10 to 30, or exactly 20 for
+ * a Mythic raid. A retail raid without a difficulty takes any flex size (Mythic's 20 is one).
+ */
+export function raidSizesFor(
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+  difficulty: RaidDifficulty | null = null,
+): readonly number[] {
+  if (flavor === 'forever') return RAID_SIZES;
+  return difficulty === 'mythic' ? [MYTHIC_RAID_SIZE] : FLEX_RAID_SIZES;
+}
+
+/** Whether a raid may have `size` players in the flavor (and difficulty). */
+export function raidSizeFits(
+  size: number,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+  difficulty: RaidDifficulty | null = null,
+): boolean {
+  return raidSizesFor(flavor, difficulty).includes(size);
+}
 
 /** The largest group the solver plans for. */
 export const MAX_GROUP_SIZE = 40;

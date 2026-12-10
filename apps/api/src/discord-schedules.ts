@@ -50,8 +50,9 @@ import {
   hasSplitDpsTargets,
   instanceOptional,
   KIND_LABELS,
-  KIND_SIZES,
   kindNoun,
+  kindSizes,
+  kindsFor,
   MAX_EVENT_SIZE,
   RAID_ACCESS,
   type RaidAccess,
@@ -85,6 +86,7 @@ import {
   whatText,
   when,
 } from './discord-events';
+import { GAME_FLAVOR } from './game-flavor';
 
 export const SCHEDULE_GROUP = 'schedule';
 export const SCHED_FORM_PREFIX = 'schedform';
@@ -289,11 +291,11 @@ function scheduleCompProblems(
   targets: RoleTargets,
 ): string[] {
   const problems: string[] = [];
-  if (Number.isNaN(typedSize) || !sizeFits(draft.kind, typedSize)) {
+  if (Number.isNaN(typedSize) || !sizeFits(draft.kind, typedSize, GAME_FLAVOR)) {
     problems.push(
       draft.kind === 'other'
         ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
-        : `${AKind(draft.kind)} is ${sizesText(draft.kind)} players.`,
+        : `${AKind(draft.kind)} is ${sizesText(draft.kind, GAME_FLAVOR)} players.`,
     );
   }
   if (COUNTS.some((c) => draft[c].trim() && !isWhole(draft[c].trim()))) {
@@ -371,10 +373,11 @@ export function draftFromSchedule(user: string, schedule: Schedule): ScheduleDra
 // ── Modals & preview ─────────────────────────────────────────────────────────────────────────
 
 const KIND_DESCRIPTIONS: Record<EventKind, string> = {
-  raid: '10, 20 or 40 players',
+  raid: `${sizesText('raid', GAME_FLAVOR)} players`,
   dungeon: '5 players',
   battleground: '10, 15 or 40 players, no tanks',
   other: 'Any size or open; where is optional',
+  'mythic-plus': '5 players, a keystone run',
 };
 
 const value = (text: string | undefined) => (text ? { value: text } : {});
@@ -387,7 +390,7 @@ export function scheduleDetailsForm(
   const kind = draft.kind ?? 'raid';
   const zone = draft.timeZone ?? clock.zone;
   const selectedDays = new Set(draft.weekdays ?? []);
-  const kinds = EVENT_KINDS.map((k) => ({
+  const kinds = kindsFor(GAME_FLAVOR).map((k) => ({
     label: KIND_LABELS[k],
     value: k,
     description: KIND_DESCRIPTIONS[k],
@@ -441,7 +444,9 @@ const countsFor = (kind: EventKind): readonly Count[] =>
   kind === 'battleground' ? ['healers', 'melee', 'ranged'] : COUNTS;
 
 const onlySize = (kind: EventKind) =>
-  kind !== 'other' && KIND_SIZES[kind].length === 1 ? KIND_SIZES[kind][0]! : null;
+  kind !== 'other' && kindSizes(kind, GAME_FLAVOR).length === 1
+    ? kindSizes(kind, GAME_FLAVOR)[0]!
+    : null;
 
 function shownCounts(draft: ScheduleDraft): Record<Count, string> {
   const size = sizeOf(draft);
@@ -470,7 +475,7 @@ function sizeField(draft: ScheduleDraft): Label | null {
   }
   if (onlySize(kind) !== null) return null;
   const size = sizeOf(draft);
-  const options = KIND_SIZES[kind].map((n) => ({
+  const options = kindSizes(kind, GAME_FLAVOR).map((n) => ({
     label: `${n} players`,
     value: String(n),
     ...(n === size ? { default: true } : {}),

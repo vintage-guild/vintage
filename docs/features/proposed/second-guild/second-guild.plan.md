@@ -94,6 +94,18 @@ and B3 starts with a production backup (docs/operations/production.md).
 build time), and `commandsFor(flavor)` at slash-command registration. Buff spells stay
 Forever-only until B5's retail catalog.
 
+**B4 status (2026-12-09):** 🚧 built and tested, not merged or deployed. Raids come from
+`raidsFor(flavor)` (progress contract): Forever's launch raids unchanged, retail's from
+`RETAIL_RAID_CATALOG` in `libs/wow-data`, written by `pnpm raids:retail` from Blizzard's journal.
+No Blizzard credentials were at hand, so the committed catalog is **hand-seeded and needs a
+refresh**: Midnight's three raid names, no bosses (the fetcher and parser are tested against a
+made-up journal fixture). `raidId` is a string; kills, events and schedules take an optional
+`difficulty`, the ledger tallies first kills per difficulty, `mythic-plus` events (retail only)
+take a `keystoneLevel`, retail raids allow 10–30 players (Mythic 20), and signups and attendance
+rows take `characterRealm` (attendance fills it from `Name-Realm`; signups wait on B3). The
+officers' progress desk picks a difficulty; Discord and web event forms don't yet, and
+raid-night polls stay on the four Forever kinds.
+
 ### D. Opt-out attendance (Vintage, a guild setting in data)
 
 A coordinator setting `attendance: 'signup' | 'opt-out'`, saved with `coordinator-config-set`

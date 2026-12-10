@@ -74,6 +74,11 @@ One deployment plays one game. `VINTAGE_GAME_FLAVOR` in the Convex env picks it:
 accept and the Discord menus offer. Build the website with the same value in `VITE_GAME_FLAVOR`,
 and register slash commands with it set (`apps/gateway/README.md`). An unknown value fails loudly.
 
+A retail deployment's raids and bosses come from `libs/wow-data/src/retail-raids.generated.ts`.
+Refresh it from Blizzard's journal with `pnpm raids:retail` (the same `BLIZZARD_CLIENT_ID` and
+`BLIZZARD_CLIENT_SECRET` in your shell, optional `BLIZZARD_REGION`; `--dry-run` prints instead of
+writing) and commit the result. Kills reference the boss ids, which the script keeps stable.
+
 "Connect Battle.net" on the characters page (verifying which armory links are actually the
 member's) uses the same client in user sign-in mode (the `wow.profile` scope, authorization-code
 grant, rather than the client-credentials grant above). On that same client's page, add this

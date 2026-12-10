@@ -1,3 +1,4 @@
+import type { GameFlavor } from '@vintage/wow-data';
 import type { Kill } from './contract';
 import type { ProgressDeps, ProgressStore } from './store';
 
@@ -31,8 +32,9 @@ export function createMemoryProgressStore(): ProgressStore & { kills: Map<string
   };
 }
 
-export function createMemoryProgressDeps(): ProgressDeps & {
+/** Memory deps; pass `retail` to play the retail catalog (`deps.gameFlavor`). */
+export function createMemoryProgressDeps(gameFlavor?: GameFlavor): ProgressDeps & {
   progress: ReturnType<typeof createMemoryProgressStore>;
 } {
-  return { progress: createMemoryProgressStore() };
+  return { progress: createMemoryProgressStore(), ...(gameFlavor ? { gameFlavor } : {}) };
 }

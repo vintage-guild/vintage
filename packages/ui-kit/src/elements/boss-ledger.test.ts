@@ -140,4 +140,43 @@ describe('vintage-boss-ledger', () => {
       'Barrow Deeps 10 players · 3 bosses',
     );
   });
+
+  it('retail: tallies each difficulty, dates each first kill, and says when bosses aren’t listed', async () => {
+    const el = await mount<VintageBossLedger>(
+      `<vintage-boss-ledger open opens-on="1970-01-01"></vintage-boss-ledger>`,
+    );
+    el.raids = [
+      {
+        id: 'sample-spire',
+        name: 'Sample Spire',
+        size: 20,
+        bosses: [
+          {
+            ...boss('a', 'First Boss', DEC_10, false),
+            firstKills: { heroic: DEC_10, mythic: DEC_17 },
+          },
+          { ...boss('b', 'Second Boss', DEC_10, false), firstKills: { heroic: DEC_10 } },
+        ],
+        difficulties: [
+          { difficulty: 'heroic', killed: 2, total: 2 },
+          { difficulty: 'mythic', killed: 1, total: 2 },
+        ],
+      },
+      { id: 'sample-lair', name: "Sample's Lair", size: 20, bosses: [], difficulties: [] },
+    ];
+    el.latest = {
+      raidName: 'Sample Spire',
+      bossName: 'First Boss',
+      killedAt: DEC_17,
+      difficulty: 'mythic',
+      loot: [],
+    };
+    await settle();
+    const text = shadowText(el);
+    expect(text).toContain('1/2 M · 2/2 H');
+    expect(text).toContain('bosses not listed yet');
+    expect(text).toContain('Mythic');
+    expect(slots(el)[0]?.getAttribute('aria-label')).toContain('M Dec 17');
+    expect(slots(el)[0]?.getAttribute('aria-label')).toContain('H Dec 10');
+  });
 });

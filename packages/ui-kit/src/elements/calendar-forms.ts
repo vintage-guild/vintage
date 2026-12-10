@@ -11,13 +11,13 @@ import {
 import {
   AKind,
   defaultRoleTargets,
-  EVENT_KINDS,
   type EventKind,
   hasSplitDpsTargets,
   instanceOptional,
   KIND_LABELS,
-  KIND_SIZES,
   kindNoun,
+  kindSizes,
+  kindsFor,
   MAX_EVENT_SIZE,
   PART_GROUPS,
   type PartGroups,
@@ -32,6 +32,7 @@ import {
   sizesText,
   totalRoleTargets,
 } from '@vintage/comp-solver';
+import { gameFlavor } from '../flavor';
 import {
   browserTimeZone,
   dayKey,
@@ -329,7 +330,7 @@ const kindFields = html<KindedForm>`
     <select id="kind" :value="${(x) => x.kind}"
       @change="${(x, c) => x.setKind((c.event.target as HTMLSelectElement).value as EventKind)}">
       ${repeat(
-        () => EVENT_KINDS,
+        () => kindsFor(gameFlavor()),
         html<EventKind>`<option value="${(k) => k}">${(k) => KIND_LABELS[k]}</option>`,
       )}
     </select>
@@ -409,7 +410,7 @@ export abstract class KindedForm extends FASTElement {
 
   /** The sizes the size picker offers for the kind (`other` types one instead). */
   sizeChoices(): readonly number[] {
-    return this.kind === 'other' ? [] : KIND_SIZES[this.kind];
+    return this.kind === 'other' ? [] : kindSizes(this.kind, gameFlavor());
   }
 
   /** Kind, access, size, and counts from a stored event or schedule, or the defaults for a new one. */
@@ -546,8 +547,8 @@ export abstract class KindedForm extends FASTElement {
     }
     // Keep the size when the new kind allows it; otherwise its first (a dungeon is 5). Every
     // size fits `other`, including none.
-    if (!sizeFits(kind, this.size)) {
-      this.size = kind === 'other' ? this.size : KIND_SIZES[kind][0]!;
+    if (!sizeFits(kind, this.size, gameFlavor())) {
+      this.size = kind === 'other' ? this.size : kindSizes(kind, gameFlavor())[0]!;
     }
     this.legacyDps = null;
     this.refillCounts();
@@ -597,7 +598,7 @@ export abstract class KindedForm extends FASTElement {
   }
 
   private refillCounts(): void {
-    if (this.countsTouched || !sizeFits(this.kind, this.size)) return;
+    if (this.countsTouched || !sizeFits(this.kind, this.size, gameFlavor())) return;
     const targets = defaultRoleTargets(this.kind, this.size);
     this.tanks = targets.tank;
     this.healers = targets.healer;
@@ -617,10 +618,10 @@ export abstract class KindedForm extends FASTElement {
   kindProblem(): string {
     const partsProblem = this.partsProblem();
     if (partsProblem) return partsProblem;
-    if (!sizeFits(this.kind, this.size)) {
+    if (!sizeFits(this.kind, this.size, gameFlavor())) {
       return this.kind === 'other'
         ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
-        : `${AKind(this.kind)} is ${sizesText(this.kind)} players.`;
+        : `${AKind(this.kind)} is ${sizesText(this.kind, gameFlavor())} players.`;
     }
     const required = [this.tanks, this.healers];
     const optional = [this.melee, this.ranged].filter((n): n is number => n !== null);

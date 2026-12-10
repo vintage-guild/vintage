@@ -1,0 +1,164 @@
+// Raids on a retail deployment (second-guild B4): a raid's difficulty and its sizes, Mythic+
+// runs with a keystone, schedules that copy both, and the retail catalog as raid types. A
+// Forever guild refuses all of it and keeps working as before.
+import type { Caller } from '@vintage/guild-kit';
+import { fixedClock, makeCaller, TEST_GUILD_ID, testRegistry } from '@vintage/testing';
+import type { GameFlavor } from '@vintage/wow-data';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { raidsCommands } from '../src/commands';
+import { instanceLabel, type RaidEvent, type RaidType, type Schedule } from '../src/contract';
+import type { RaidsDeps } from '../src/store';
+import { createMemoryRaidsDeps } from '../src/testing';
+
+const NOW = Date.UTC(2027, 1, 1, 12);
+const DAY = 24 * 60 * 60 * 1000;
+const leader = makeCaller('leader', { memberId: 'leader-1' });
+
+let registry: ReturnType<typeof testRegistry<RaidsDeps>>;
+let deps: RaidsDeps;
+
+const setup = (flavor?: GameFlavor) => {
+  registry = testRegistry<RaidsDeps>([...raidsCommands], fixedClock(NOW));
+  deps = { ...createMemoryRaidsDeps(), ...(flavor ? { gameFlavor: flavor } : {}) };
+};
+
+const run = (name: string, input: unknown, caller: Caller = leader) =>
+  registry.execute({ name, input, caller }, deps);
+const code = (r: Awaited<ReturnType<typeof run>>) => (r.success ? 'OK' : r.error?.code);
+const raid = (over: Record<string, unknown>) => ({
+  name: 'Progression',
+  instance: 'The Voidspire',
+  startsAt: NOW + DAY,
+  ...over,
+});
+
+describe('a retail guild', () => {
+  beforeEach(() => setup('retail'));
+
+  it('runs a Mythic raid of 20 and flex raids of 10 to 30', async () => {
+    const mythic = await run('raid-create', raid({ size: 20, difficulty: 'mythic' }));
+    expect(mythic.data).toMatchObject({ difficulty: 'mythic', size: 20 });
+    expect(instanceLabel(mythic.data as RaidEvent)).toBe('The Voidspire (Mythic)');
+    expect(code(await run('raid-create', raid({ size: 25, difficulty: 'mythic' })))).toBe(
+      'SIZE_NOT_ALLOWED',
+    );
+    expect(code(await run('raid-create', raid({ size: 25, difficulty: 'heroic' })))).toBe('OK');
+    expect(code(await run('raid-create', raid({ size: 40 })))).toBe('SIZE_NOT_ALLOWED');
+    expect(code(await run('raid-create', raid({ size: 9 })))).toBe('SIZE_NOT_ALLOWED');
+  });
+
+  it('runs Mythic+ with a keystone, and only Mythic+ takes one', async () => {
+    const key = await run(
+      'raid-create',
+      raid({ kind: 'mythic-plus', instance: 'Sample Halls', size: 5, keystoneLevel: 12 }),
+    );
+    expect(key.data).toMatchObject({ kind: 'mythic-plus', keystoneLevel: 12, size: 5 });
+    expect(instanceLabel(key.data as RaidEvent)).toBe('Sample Halls +12');
+    expect(code(await run('raid-create', raid({ size: 20, keystoneLevel: 12 })))).toBe(
+      'KEYSTONE_NOT_ALLOWED',
+    );
+    expect(
+      code(await run('raid-create', raid({ kind: 'mythic-plus', size: 5, difficulty: 'mythic' }))),
+    ).toBe('DIFFICULTY_NOT_ALLOWED');
+    expect(code(await run('raid-create', raid({ kind: 'mythic-plus', size: 10 })))).toBe(
+      'SIZE_NOT_ALLOWED',
+    );
+    expect(
+      code(await run('raid-create', raid({ kind: 'mythic-plus', size: 5, keystoneLevel: 1 }))),
+    ).toBe('VALIDATION_ERROR');
+  });
+
+  it('changes and clears a raid’s difficulty, checking the size against it', async () => {
+    const made = (await run('raid-create', raid({ size: 25, difficulty: 'heroic' })))
+      .data as RaidEvent;
+    expect(code(await run('raid-update', { eventId: made.id, difficulty: 'mythic' }))).toBe(
+      'SIZE_NOT_ALLOWED',
+    );
+    const mythic = await run('raid-update', { eventId: made.id, size: 20, difficulty: 'mythic' });
+    expect(mythic.data).toMatchObject({ size: 20, difficulty: 'mythic' });
+    expect(mythic.reasoning).toContain('difficulty set');
+    const cleared = await run('raid-update', { eventId: made.id, difficulty: null });
+    expect((cleared.data as RaidEvent).difficulty).toBeNull();
+  });
+
+  it('copies a schedule’s difficulty to every raid it makes', async () => {
+    const made = await run('schedule-create', {
+      name: 'Mythic nights',
+      instance: 'The Voidspire',
+      size: 20,
+      difficulty: 'mythic',
+      weekdays: ['fri', 'sun'],
+      time: '19:00',
+      timeZone: 'America/Los_Angeles',
+    });
+    expect(made.data).toMatchObject({ difficulty: 'mythic' });
+    const schedule = made.data as Schedule;
+    await run('schedule-materialize', { scheduleId: schedule.id });
+    const events = await deps.raids.listEvents(TEST_GUILD_ID, { scheduleId: schedule.id });
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.every((e) => e.difficulty === 'mythic' && e.size === 20)).toBe(true);
+    expect(code(await run('schedule-update', { scheduleId: schedule.id, size: 25 }))).toBe(
+      'SIZE_NOT_ALLOWED',
+    );
+  });
+
+  it('lists the retail catalog as raid types, at Mythic’s 20 seats, and takes flex seats', async () => {
+    const listed = (await run('raid-type-list', {})).data as { types: RaidType[]; sizes: number[] };
+    expect(listed.types.filter((t) => t.builtIn).map((t) => t.id)).toEqual([
+      'march-on-queldanas',
+      'the-dreamrift',
+      'the-voidspire',
+    ]);
+    expect(listed.types.every((t) => t.size === 20)).toBe(true);
+    expect(listed.sizes[0]).toBe(10);
+    expect(listed.sizes.at(-1)).toBe(30);
+    expect(code(await run('raid-type-add', { name: 'Old Raid Farm', size: 25, bosses: 8 }))).toBe(
+      'OK',
+    );
+    expect(code(await run('raid-type-add', { name: 'Old Raid Huge', size: 40, bosses: 8 }))).toBe(
+      'SIZE_NOT_ALLOWED',
+    );
+  });
+});
+
+describe('a Forever guild', () => {
+  beforeEach(() => setup());
+
+  it('has no Mythic+ and no difficulties, and keeps its own sizes', async () => {
+    expect(
+      code(await run('raid-create', raid({ kind: 'mythic-plus', size: 5, keystoneLevel: 3 }))),
+    ).toBe('KIND_NOT_IN_GAME');
+    expect(code(await run('raid-create', raid({ size: 20, difficulty: 'heroic' })))).toBe(
+      'DIFFICULTY_NOT_ALLOWED',
+    );
+    expect(code(await run('raid-create', raid({ size: 25 })))).toBe('SIZE_NOT_ALLOWED');
+    const plain = await run('raid-create', raid({ instance: 'Molten Core', size: 40 }));
+    expect(plain.success).toBe(true);
+    // Nothing new is written on a Forever event.
+    expect(plain.data).not.toHaveProperty('difficulty');
+    expect(plain.data).not.toHaveProperty('keystoneLevel');
+    // Clearing what a Forever raid never had changes nothing, and says so.
+    const id = (plain.data as RaidEvent).id;
+    const noop = await run('raid-update', { eventId: id, difficulty: null, keystoneLevel: null });
+    expect(noop.reasoning).toBe('Progression unchanged');
+    const stored = await deps.raids.getEvent(TEST_GUILD_ID, id);
+    expect(stored).not.toHaveProperty('difficulty');
+    expect(stored).not.toHaveProperty('keystoneLevel');
+    const weekly = await run('schedule-create', {
+      name: 'Molten nights',
+      instance: 'Molten Core',
+      size: 40,
+      weekdays: ['tue'],
+      time: '19:00',
+      timeZone: 'America/Chicago',
+    });
+    const scheduleId = (weekly.data as Schedule).id;
+    expect((await run('schedule-update', { scheduleId, difficulty: null })).success).toBe(true);
+    expect(await deps.raids.getSchedule(TEST_GUILD_ID, scheduleId)).not.toHaveProperty(
+      'difficulty',
+    );
+    const types = (await run('raid-type-list', {})).data as { types: RaidType[]; sizes: number[] };
+    expect(types.sizes).toEqual([10, 20, 40]);
+    expect(types.types.map((t) => t.id)).toEqual(['barrow-deeps', 'hyjal-summit', 'onyxias-lair']);
+  });
+});

@@ -33,6 +33,17 @@ directly. Maturity: **core**.
   `other`. Raid buffs count as gaps only for raids (`eventTemplate`). The rules live in
   `@vintage/comp-solver` (`kinds.ts`) so the card and the site share them; the contract
   re-exports them.
+- **Retail** (second-guild plan B4, `deps.gameFlavor`): `mythic-plus` is a fifth kind (5
+  players, a `keystoneLevel` 2–40), refused on Forever (`KIND_NOT_IN_GAME`). Events and schedules
+  take an optional `difficulty`; a raid's size is 10–30, or 20 on Mythic (`raidSizesFor`).
+  Forever refuses a difficulty (`DIFFICULTY_NOT_ALLOWED`), and a keystone fits only Mythic+
+  (`KEYSTONE_NOT_ALLOWED`). Both are stored only when set, so Forever rows keep their shape.
+  Surfaces name the place with comp-solver's `instanceLabel` ("The Voidspire (Mythic)",
+  "Halls +12"). Raid-night polls keep the four Forever kinds (`RAID_NIGHT_KINDS`).
+- **`characterRealm`** on signups and attendance rows is optional: attendance takes it from an
+  export's `Name-Realm` (on Forever too, for cross-realm members), else the signup's; signups
+  get it once characters carry a realm (B3). `raid-update`/`schedule-update` skip a `null`
+  difficulty or keystone for a row that never had one (`withoutNoopClears`).
 - **`other` is the catch-all** (a levelling group anyone can join): `size` and `instance` are
   optional. No size (`null`) means open: no cap, so `comp-suggest` and `solveEventComp` play
   everyone going (`compSize`). No instance is stored as `''`. Zod is the
@@ -249,9 +260,10 @@ directly. Maturity: **core**.
   recorded, which is how the guildmates who went get matched; once recorded it gets the usual
   raid summary.
 - **Boss kills from the export** (#221): for a `raid` (not a dungeon or other kind), each boss
-  killed is matched to a launch boss with progress's `findBoss` (by name until the encounter
+  killed is matched to a boss of `raidsFor(flavor)` with progress's `findBoss` (by name until the encounter
   ids are filled in after the Forever spike) and sent through `RaidsProgress.recordKill`, which
-  apps/api runs as `kill-record` for the officer recording, at the night's first kill time.
+  apps/api runs as `kill-record` for the officer recording, at the night's first kill time,
+  with the event's `difficulty` when it has one.
   The preview lists `kills` (`bossId: null` for no match); the result's `ledger` says what
   happened to each: `first`, `again`, `duplicate` (kill-record already had that boss at that
   time, so a later export of the night adds nothing), `unmatched`, or `refused` (e.g. before

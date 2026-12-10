@@ -4,7 +4,6 @@ import { type Caller, type CommandResult, commandsFor } from '@vintage/guild-kit
 import type { GuildRank } from '@vintage/identity/contract';
 import type { Poll, Survey } from '@vintage/polls/contract';
 import type {
-  EventKind,
   LateMinutes,
   RaidAccess,
   RaidEvent,
@@ -21,6 +20,7 @@ import type {
   CoordinatorAction,
   CoordinatorConfig,
   RaidNight,
+  RaidNightKind,
   RaidNightOutcome,
 } from './contract';
 
@@ -203,6 +203,8 @@ export interface CoordinatorDeps {
   tickSource: TickSource;
   scheduler: TickScheduler;
   coordinatorPolls: CoordinatorPolls;
+  /** The deployment's game (`VINTAGE_GAME_FLAVOR`): which raid sizes a poll allows. Default forever. */
+  gameFlavor?: GameFlavor;
 }
 
 /** What a tick does to Discord. */
@@ -251,7 +253,7 @@ export interface CoordinatorRaids {
     raid: {
       name: string;
       instance: string;
-      kind: EventKind;
+      kind: RaidNightKind;
       access?: RaidAccess;
       size: number | null;
       roleTargets: RoleTargets | null;

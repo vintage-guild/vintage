@@ -30,6 +30,7 @@ import {
   FALLBACK_TIME_ZONE,
   type GuildClock,
   hasSplitDpsTargets,
+  instanceLabel,
   kindNoun,
   type RaidEvent,
   type RoleTargets,
@@ -189,9 +190,13 @@ function kindInput(values: OptionValues) {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** "Westfall, open event" or "5-player dungeon": the instance (when given) and the size. */
-export const whatText = (e: Pick<RaidEvent, 'instance' | 'kind' | 'size'>) =>
-  [e.instance, sizeLabel(e.kind, e.size)].filter(Boolean).join(', ');
+/**
+ * "Westfall, open event" or "5-player dungeon": the place (when given, with a retail raid's
+ * difficulty or a Mythic+ keystone) and the size.
+ */
+export const whatText = (
+  e: Pick<RaidEvent, 'instance' | 'kind' | 'size' | 'difficulty' | 'keystoneLevel'>,
+) => [instanceLabel(e), sizeLabel(e.kind, e.size)].filter(Boolean).join(', ');
 
 /** "1 tank · 1 healer · 3 DPS" (or split melee/ranged), or a note that anyone fills any slot. */
 export function rolesText(targets: RoleTargets): string {

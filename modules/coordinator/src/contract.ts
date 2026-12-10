@@ -189,14 +189,21 @@ export type RaidNightOutcome = (typeof RAID_NIGHT_OUTCOMES)[number];
  * A raid-night poll: the raid to create once members pick a time. The poll holds the candidate
  * start times (each option's `value`); this holds everything else about the raid.
  */
+/** The kinds a raid-night poll makes: every kind but retail's Mythic+ (a key is run, not polled). */
+export const RAID_NIGHT_KINDS = ['raid', 'dungeon', 'battleground', 'other'] as const;
+export type RaidNightKind = Extract<EventKind, (typeof RAID_NIGHT_KINDS)[number]>;
+
 export interface RaidNight {
   id: string;
   guildId: string;
   pollId: string;
   name: string;
   instance: string;
-  /** The kind of event the winner becomes; nights from before kinds existed are raids. */
-  kind: EventKind;
+  /**
+   * The kind of event the winner becomes; nights from before kinds existed are raids. A poll
+   * never picks a Mythic+ run's night (`RAID_NIGHT_KINDS`).
+   */
+  kind: RaidNightKind;
   /** Guild raid or open (pugs welcome); nights from before access existed are guild. */
   access: RaidAccess;
   /** Null: an open `other` event (no cap, no queue). */

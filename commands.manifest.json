@@ -2718,7 +2718,7 @@
     },
     {
       "name": "kill-list",
-      "description": "Every recorded kill for the guild (or one raid / boss), newest first, with who recorded it, what dropped, notes, and whether each entry is currently the ledger’s first kill.",
+      "description": "Every recorded kill for the guild (or one raid / boss / difficulty), newest first, with who recorded it, its difficulty (retail), what dropped, notes, and whether each entry is currently the ledger’s first kill.",
       "tier": "leader",
       "mutation": false,
       "destructive": false,
@@ -2728,22 +2728,28 @@
         "properties": {
           "raidId": {
             "type": "string",
-            "enum": [
-              "barrow-deeps",
-              "hyjal-summit",
-              "onyxias-lair"
-            ]
+            "minLength": 1,
+            "maxLength": 60
           },
           "bossId": {
             "type": "string",
             "minLength": 1
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "lfr",
+              "normal",
+              "heroic",
+              "mythic"
+            ]
           }
         }
       }
     },
     {
       "name": "kill-record",
-      "description": "Record a boss kill: the raid, the boss (ids from progress-get), when (defaults to now), and what dropped with its quality. The guild’s first kill of a boss is what the ledger shows; later kills are kept as the kill log. The same kill again (same raid, boss and time) changes nothing and answers duplicate: true.",
+      "description": "Record a boss kill: the raid, the boss (ids from progress-get), when (defaults to now), and what dropped with its quality. On retail, difficulty (lfr, normal, heroic, mythic) says which ledger it counts on; Forever raids have none. The guild’s first kill of a boss (per difficulty) is what the ledger shows; later kills are kept as the kill log. The same kill again (same raid, boss, difficulty and time) changes nothing and answers duplicate: true.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -2753,15 +2759,28 @@
         "properties": {
           "raidId": {
             "type": "string",
-            "enum": [
-              "barrow-deeps",
-              "hyjal-summit",
-              "onyxias-lair"
-            ]
+            "minLength": 1,
+            "maxLength": 60
           },
           "bossId": {
             "type": "string",
             "minLength": 1
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfr",
+                  "normal",
+                  "heroic",
+                  "mythic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "killedAt": {
             "anyOf": [
@@ -2829,7 +2848,7 @@
     },
     {
       "name": "kill-remove",
-      "description": "Remove a recorded boss kill. Officer-only and destructive: previews the boss, raid, time, and whether the ledger’s first kill moves to the next-earliest kill; confirm to delete.",
+      "description": "Remove a recorded boss kill. Officer-only and destructive: previews the boss, raid, time, and whether the ledger’s first kill moves to the next-earliest kill (on retail, the first kill on that kill’s difficulty); confirm to delete.",
       "tier": "officer",
       "mutation": true,
       "destructive": true,
@@ -3779,7 +3798,7 @@
     },
     {
       "name": "progress-get",
-      "description": "The progression ledger: the three launch raids, every boss with the guild’s first-kill time (null until it dies), the next target per raid, the totals, and the latest first kill with its loot. Before the raids unlock, `open` is false and every slot is empty. Boss names flagged `datamined` come from the beta client, not from Blizzard. Public: omits recorder ids and kill notes.",
+      "description": "The progression ledger: the guild’s raids (Forever’s three launch raids, or retail’s current expansion), every boss with the guild’s first-kill time (null until it dies) and, on retail, its first kill per difficulty, the next target per raid and difficulty, the totals, and the latest first kill with its loot. Before the raids unlock, `open` is false and every slot is empty. Boss names flagged `datamined` come from the beta client, not from Blizzard. Public: omits recorder ids and kill notes.",
       "tier": "public",
       "mutation": false,
       "destructive": false,
@@ -3856,7 +3875,7 @@
     },
     {
       "name": "raid-create",
-      "description": "Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. parts (instead of raidTypeId) runs several raids back to back on one signup, e.g. [{raidTypeId: onyxias-lair}, {raidTypeId: barrow-deeps, groups: 2}] for \"Onyxia's Lair, then Barrow Deeps ×2\": groups 2 or 4 splits that raid into sub-raids, and the night seats its largest split raid. roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring and when to be on; members see them on the signup card. An officer may give an open event (access open) a start that has passed, to record an outside run’s addon export against it (raid-export-record), e.g. a pick-up raid run in RCLootCouncil (loot-council LC9).",
+      "description": "Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. parts (instead of raidTypeId) runs several raids back to back on one signup, e.g. [{raidTypeId: onyxias-lair}, {raidTypeId: barrow-deeps, groups: 2}] for \"Onyxia's Lair, then Barrow Deeps ×2\": groups 2 or 4 splits that raid into sub-raids, and the night seats its largest split raid. roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring and when to be on; members see them on the signup card. An officer may give an open event (access open) a start that has passed, to record an outside run’s addon export against it (raid-export-record), e.g. a pick-up raid run in RCLootCouncil (loot-council LC9). A retail guild may give a raid a difficulty (lfr, normal, heroic, mythic: Mythic seats 20, the rest flex 10 to 30) and run kind mythic-plus (5 players) with a keystoneLevel (+2 and up); a Forever guild has neither.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -3881,7 +3900,8 @@
               "raid",
               "dungeon",
               "battleground",
-              "other"
+              "other",
+              "mythic-plus"
             ]
           },
           "access": {
@@ -4047,6 +4067,34 @@
               {
                 "type": "string",
                 "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfr",
+                  "normal",
+                  "heroic",
+                  "mythic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keystoneLevel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 40
               },
               {
                 "type": "null"
@@ -4502,7 +4550,7 @@
     },
     {
       "name": "raid-type-add",
-      "description": "Add a raid type (#418): a name, its seats (10, 20, or 40), and how many bosses it has. Names are unique, ignoring case, spacing, and apostrophe style, including the built-in launch raids. Raid leaders and officers.",
+      "description": "Add a raid type (#418): a name, its seats (10, 20, or 40 on Forever; 10 to 30 on retail), and how many bosses it has. Names are unique, ignoring case, spacing, and apostrophe style, including the built-in raids. Raid leaders and officers.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4535,7 +4583,7 @@
     },
     {
       "name": "raid-type-list",
-      "description": "List the raid types events can use (#418): the built-in launch raids and any the guild added, each with its name, seats, and boss count. Built-ins come first; each group by seats, then name.",
+      "description": "List the raid types events can use (#418): the built-in raids of the guild’s game (Forever’s launch raids, or retail’s current expansion) and any the guild added, each with its name, seats, and boss count, plus the seats a new type may have. Built-ins come first; each group by seats, then name.",
       "tier": "member",
       "mutation": false,
       "destructive": false,
@@ -4547,7 +4595,7 @@
     },
     {
       "name": "raid-update",
-      "description": "Update a raid after it exists: rename it, move its start time (a recurring raid rescheduled to another day still holds its original night, so the schedule won’t make a new raid there), change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and seats are kept. Moving a raid with an approved roster opens it for signups and clears the approval, so a leader approves it again.",
+      "description": "Update a raid after it exists: rename it, move its start time (a recurring raid rescheduled to another day still holds its original night, so the schedule won’t make a new raid there), change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and seats are kept. Moving a raid with an approved roster opens it for signups and clears the approval, so a leader approves it again. On retail, difficulty (a raid’s) and keystoneLevel (a Mythic+ run’s) change too; null clears either.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4704,6 +4752,34 @@
                     ]
                   }
                 ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfr",
+                  "normal",
+                  "heroic",
+                  "mythic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keystoneLevel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 40
               },
               {
                 "type": "null"
@@ -5923,7 +5999,7 @@
     },
     {
       "name": "schedule-create",
-      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts instead runs several raids back to back each night, as raid-create takes them. startDate defaults to today; endDate (inclusive) defaults to none, so the series runs indefinitely until schedule-update gives it one. notes (what to bring, when to be on) are copied to each raid. Events are created ahead of time by schedule-materialize.",
+      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts instead runs several raids back to back each night, as raid-create takes them. startDate defaults to today; endDate (inclusive) defaults to none, so the series runs indefinitely until schedule-update gives it one. notes (what to bring, when to be on) are copied to each raid. A retail guild may give a raid a difficulty (lfr, normal, heroic, mythic; Mythic seats 20, the rest 10 to 30) and run kind mythic-plus (5 players) with a keystoneLevel; both are copied to each event. Events are created ahead of time by schedule-materialize.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5948,7 +6024,8 @@
               "raid",
               "dungeon",
               "battleground",
-              "other"
+              "other",
+              "mythic-plus"
             ]
           },
           "access": {
@@ -6174,6 +6251,34 @@
                 "raidTypeId"
               ]
             }
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfr",
+                  "normal",
+                  "heroic",
+                  "mythic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keystoneLevel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6239,7 +6344,7 @@
     },
     {
       "name": "schedule-update",
-      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts sets several raids each night instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids not yet posted to Discord (more than the old leadDays ahead) are made again from the new schedule, unless they have signups or a leader edited them; raids already posted keep their time, size, comp, and notes; use raid-update for those. A new startDate or endDate that leaves open or locked raids outside the dates (posted, signed up for, or edited) is refused with RAIDS_OUTSIDE_DATES naming them, unless cancelOutside is true, which cancels them (signups stay for history).",
+      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes, and on retail its difficulty or keystoneLevel; null clears either). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts sets several raids each night instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids not yet posted to Discord (more than the old leadDays ahead) are made again from the new schedule, unless they have signups or a leader edited them; raids already posted keep their time, size, comp, and notes; use raid-update for those. A new startDate or endDate that leaves open or locked raids outside the dates (posted, signed up for, or edited) is refused with RAIDS_OUTSIDE_DATES naming them, unless cancelOutside is true, which cancels them (signups stay for history).",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -6266,7 +6371,8 @@
               "raid",
               "dungeon",
               "battleground",
-              "other"
+              "other",
+              "mythic-plus"
             ]
           },
           "access": {
@@ -6480,6 +6586,34 @@
                 "raidTypeId"
               ]
             }
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfr",
+                  "normal",
+                  "heroic",
+                  "mythic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keystoneLevel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "cancelOutside": {
             "type": "boolean"

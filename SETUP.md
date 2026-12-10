@@ -315,7 +315,8 @@ out**. Nobody is reminded or DMed, the digest has no "Not answered", and the rai
 in and who's out. Members without a main character aren't counted in; the digest names them.
 Officers bench and seat on the Tonight board as usual
 ([opt-out-attendance](docs/features/active/opt-out-attendance/opt-out-attendance.plan.md)).
-Switching back to `signup` leaves the bot's counted-in signups on upcoming raids until they pass:
+Switching back to `signup` clears the bot's counted-in signups from upcoming raids at the next tick.
+To turn opt-out on:
 
 ```bash
 npx convex run commands:runAsSystem '{"name":"coordinator-config-set","input":{"attendance":"opt-out"}}'

@@ -128,7 +128,8 @@ const signupCardOptions = (ports: TickPorts, state: Pick<TickState, 'config'>) =
 /**
  * Opt-out attendance (second-guild plan, D1): count the expected ranks in for every upcoming
  * guild raid before planning, so the card, digest, and roster read them as in. Absences and
- * members' own answers still win (signup-implicit-sync). Nothing for a signup guild, a paused
+ * members' own answers still win (signup-implicit-sync). Once a guild switches back to signups,
+ * the same sync clears the rows it made. Nothing for a paused
  * coordinator, or a port without the sync. True when any raid's signups changed.
  */
 async function syncOptOut(
@@ -138,16 +139,25 @@ async function syncOptOut(
   outcomes: TickOutcome[],
 ): Promise<boolean> {
   const { config } = state;
-  if (!isOptOut(config) || config.paused || !ports.raids.syncImplicit) return false;
+  if (config.paused || !ports.raids.syncImplicit) return false;
   const expected = new Set(config.expectedRanks);
   const memberIds = state.members
     .filter((m) => m.rank !== null && expected.has(m.rank))
     .map((m) => m.memberId);
   let changed = false;
-  for (const { event } of state.events) {
-    if (!optOutFor(config, event) || now >= event.startsAt) continue;
+  for (const { event, signups } of state.events) {
+    if (now >= event.startsAt) continue;
+    // A raid that isn't opt-out (the guild switched back to signups) keeps no implicit rows: an
+    // empty sync clears them, so absences and roster removals work again. A signup guild never
+    // has any, so Vintage's tick never makes this call.
+    const optOut = optOutFor(config, event);
+    if (!optOut && !signups.some((s) => s.implicit)) continue;
     try {
-      const result = await ports.raids.syncImplicit(state.guildId, event.id, memberIds);
+      const result = await ports.raids.syncImplicit(
+        state.guildId,
+        event.id,
+        optOut ? memberIds : [],
+      );
       changed ||= result.changed;
     } catch (err) {
       const detail = describe(err);
@@ -261,6 +271,7 @@ async function perform(
       const sent = await send(
         renderDigest(tick, state.members, action.waiting, labels, {
           optOut: optOutFor(state.config, tick.event),
+          chases: !isOptOut(state.config),
         }),
       );
       await ports.store.upsertAnnouncedState?.(

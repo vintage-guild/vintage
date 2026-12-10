@@ -111,7 +111,10 @@ describe('opt-out attendance', () => {
       synced.push([...memberIds]);
       const awayIds = new Set(away.map((a) => a.memberId));
       const before = signups.length;
-      signups = signups.filter((s) => !s.implicit || !awayIds.has(s.memberId));
+      const expected = new Set(memberIds);
+      signups = signups.filter(
+        (s) => !s.implicit || (expected.has(s.memberId) && !awayIds.has(s.memberId)),
+      );
       let changed = signups.length !== before;
       for (const id of memberIds) {
         if (id === 'dax' || awayIds.has(id) || signups.some((s) => s.memberId === id)) continue;
@@ -191,6 +194,31 @@ describe('opt-out attendance', () => {
     expect(buttonLabels(card())).toContain('Accept');
     await tick(START - 24 * HOUR);
     expect((await rules()).filter((r) => r.startsWith('remind-'))).toEqual([]);
+    // Nobody was chased, so the digest doesn't claim everyone answered.
+    await tick(START - 12 * HOUR);
+    const digest = discord.sent.find(
+      (s) => s.to === OPS && s.message.content?.includes('confirmed'),
+    );
+    expect(digest).toBeDefined();
+    expect(digest!.message.content).not.toContain('Everyone expected has answered');
+    expect(digest!.message.content).not.toContain('Not answered');
+  });
+
+  it('clears the rows it made once the guild switches back to signups', async () => {
+    await tick(START - 100 * HOUR);
+    expect(signups.filter((s) => s.implicit).map((s) => s.memberId)).toEqual(['aeryn', 'bram']);
+    await store.setConfig(
+      G,
+      { signupChannelId: SIGNUPS, opsChannelId: OPS, dmReminders: true, attendance: 'signup' },
+      1,
+    );
+    await tick(START - 99 * HOUR);
+    expect(synced.at(-1)).toEqual([]);
+    expect(signups.map((s) => s.memberId)).toEqual(['cade']);
+    // With nothing implicit left, a signup guild's tick stops calling the sync.
+    const calls = synced.length;
+    await tick(START - 98 * HOUR);
+    expect(synced.length).toBe(calls);
   });
 });
 

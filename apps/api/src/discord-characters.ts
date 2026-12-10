@@ -56,7 +56,7 @@ import {
   type MemberPorts,
   playing,
   ROLE_WORDS,
-  SLASH_COMMAND,
+  slashCommand,
   specName,
   titleCase,
 } from './discord-common';
@@ -133,7 +133,8 @@ export function isCharacterInteraction(interaction: Interaction): boolean {
     interaction.type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE
   ) {
     return (
-      interaction.data?.name === SLASH_COMMAND && subcommandPath(interaction)[0] === CHARACTER_GROUP
+      interaction.data?.name === slashCommand() &&
+      subcommandPath(interaction)[0] === CHARACTER_GROUP
     );
   }
   return (
@@ -171,7 +172,7 @@ export function findCharacter(characters: Character[], typed: string): Character
 
 const notYours = (typed: string) =>
   ephemeral(
-    `You have no character called **${typed.slice(0, 40)}**. See yours with \`/vintage character list\`.`,
+    `You have no character called **${typed.slice(0, 40)}**. See yours with \`/${slashCommand()} character list\`.`,
   );
 
 async function add(ports: CharacterPorts, caller: Caller, interaction: Interaction) {
@@ -201,7 +202,7 @@ async function list(ports: CharacterPorts, caller: Caller) {
   const mine = await myCharacters(ports, caller);
   if ('refusal' in mine) return mine.refusal;
   if (mine.characters.length === 0) {
-    return ephemeral('No characters yet. Add one with `/vintage character add`.');
+    return ephemeral(`No characters yet. Add one with \`/${slashCommand()} character add\`.`);
   }
   return ephemeral(
     [

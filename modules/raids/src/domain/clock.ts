@@ -3,7 +3,7 @@
 // raids commands, apps/api (Discord), and apps/web.
 import type { Schedule } from '../contract';
 
-/** The guild's clock when no schedule names one. */
+/** The guild's clock when no schedule names one and the host gives no default (Vintage's). */
 export const FALLBACK_TIME_ZONE = 'America/Chicago';
 /** The usual start time when no schedule names one. */
 export const FALLBACK_RAID_TIME = '20:00';
@@ -19,13 +19,16 @@ export interface GuildClock {
 
 /**
  * Resolve the guild's clock from its schedules: the first with no end date, else the first,
- * else fallbacks (`America/Chicago`, `20:00`).
+ * else fallbacks (`fallbackZone`, the deployment's default zone, and `20:00`).
  */
-export function resolveGuildClock(schedules: readonly Pick<Schedule, 'recurrence'>[]): GuildClock {
+export function resolveGuildClock(
+  schedules: readonly Pick<Schedule, 'recurrence'>[],
+  fallbackZone: string = FALLBACK_TIME_ZONE,
+): GuildClock {
   const schedule = schedules.find((s) => !s.recurrence.endDate) ?? schedules[0];
   const time = schedule?.recurrence.time ?? '';
   return {
-    zone: schedule?.recurrence.timeZone ?? FALLBACK_TIME_ZONE,
+    zone: schedule?.recurrence.timeZone ?? fallbackZone,
     time: TIME_24H.test(time) ? time : FALLBACK_RAID_TIME,
   };
 }

@@ -457,7 +457,7 @@
     },
     {
       "name": "application-check",
-      "description": "Whether you can apply right now, and if not, why: sign in with Discord, already raiding, not in the Vintage Discord yet, an application still open, too many this month, or the guild's limit reached for a few minutes (with when to try again). Read it before showing the form, so nobody fills one in only to be refused.",
+      "description": "Whether you can apply right now, and if not, why: sign in with Discord, already raiding, not in the guild's Discord yet, an application still open, too many this month, or the guild's limit reached for a few minutes (with when to try again). Read it before showing the form, so nobody fills one in only to be refused.",
       "tier": "public",
       "mutation": false,
       "destructive": false,
@@ -481,7 +481,7 @@
     },
     {
       "name": "application-config-set",
-      "description": "Set the recruitment channel new applications are posted to (a Discord channel id, or null to stop posting), the onboarding note (`{site}` becomes the website address), and the guild’s rolling limit on new applications (`limitCount` per `limitWindowMinutes`; default 10 per 30). The channel must be visible to officers only: posts carry each applicant’s answers and labels.",
+      "description": "Set the recruitment channel new applications are posted to (a Discord channel id, or null to stop posting), the onboarding note (`{site}` becomes the website address, `{guild}` the guild’s name), and the guild’s rolling limit on new applications (`limitCount` per `limitWindowMinutes`; default 10 per 30). The channel must be visible to officers only: posts carry each applicant’s answers and labels.",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -652,7 +652,7 @@
     },
     {
       "name": "application-submit",
-      "description": "Apply to raid with Vintage as a raider or flex raider: your character, what you play, a few words about you, your raiding experience, and when you can raid. Needs a Discord account (apply from Discord, or sign in with Discord on the site). Officers answer in Discord.",
+      "description": "Apply to raid with the guild as a raider or flex raider: your character, what you play, a few words about you, your raiding experience, and when you can raid. Needs a Discord account (apply from Discord, or sign in with Discord on the site). Officers answer in Discord.",
       "tier": "public",
       "mutation": true,
       "destructive": false,
@@ -809,7 +809,7 @@
     },
     {
       "name": "armory-battlenet-connect-start",
-      "description": "Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, and approve access. Vintage then marks any of your linked characters that match as verified, and lists any of your Forever characters you haven’t registered yet.",
+      "description": "Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, and approve access. The site then marks any of your linked characters that match as verified, and lists any of your Forever characters you haven’t registered yet.",
       "tier": "member",
       "mutation": false,
       "destructive": false,
@@ -1521,7 +1521,7 @@
     },
     {
       "name": "armory-link",
-      "description": "Link one of your registered characters to its WoW: Forever armory entry (Forever has no realms; the armory finds a character by first name and surname). A character registered with its last name (\"Bloodfen Il\") needs nothing more; otherwise give the surname. Vintage fetches the armory right away and keeps the level, item level, gear, and portrait fresh after that; armory-get shows them. Linking again with another surname replaces the link. Officers can link anyone’s character. A link is what the member says, not proof of ownership.",
+      "description": "Link one of your registered characters to its WoW: Forever armory entry (Forever has no realms; the armory finds a character by first name and surname). A character registered with its last name (\"Bloodfen Il\") needs nothing more; otherwise give the surname. The site fetches the armory right away and keeps the level, item level, gear, and portrait fresh after that; armory-get shows them. Linking again with another surname replaces the link. Officers can link anyone’s character. A link is what the member says, not proof of ownership.",
       "tier": "member",
       "mutation": true,
       "destructive": false,
@@ -1961,7 +1961,7 @@
     },
     {
       "name": "armory-unlink",
-      "description": "Remove a character’s armory link and what Vintage kept from the armory. Your own characters, or anyone’s for officers. Shows a preview first; confirm to remove.",
+      "description": "Remove a character’s armory link and what the site kept from the armory. Your own characters, or anyone’s for officers. Shows a preview first; confirm to remove.",
       "tier": "member",
       "mutation": true,
       "destructive": true,
@@ -2595,7 +2595,7 @@
     },
     {
       "name": "help-get",
-      "description": "How to use Random, the guild’s Discord bot: an overview, or one topic’s commands, options, and examples, for your own rank.",
+      "description": "How to use the guild’s Discord bot: an overview, or one topic’s commands, options, and examples, for your own rank.",
       "tier": "public",
       "mutation": false,
       "destructive": false,
@@ -3206,7 +3206,7 @@
     },
     {
       "name": "member-refresh",
-      "description": "Check your own Discord server membership again now, instead of waiting for the next sync (every 15 minutes): for someone who just joined the Vintage Discord. Read the result a few seconds later (application-check, member-me).",
+      "description": "Check your own Discord server membership again now, instead of waiting for the next sync (every 15 minutes): for someone who just joined the guild's Discord. Read the result a few seconds later (application-check, member-me).",
       "tier": "public",
       "mutation": true,
       "destructive": false,
@@ -4206,7 +4206,7 @@
     },
     {
       "name": "raid-night-poll",
-      "description": "Ask the raid which night works: post a poll of 2–10 start times for a one-off raid (or another kind: dungeon, battleground, other, with optional roleTargets; other may leave out size for an open event and instance). When the poll closes, the coordinator creates the event at the winning time; a tie, a missed quorum, or no votes goes to the ops channel instead. Labels use timeZone (Chicago by default); the post shows each time in every reader’s own zone.",
+      "description": "Ask the raid which night works: post a poll of 2–10 start times for a one-off raid (or another kind: dungeon, battleground, other, with optional roleTargets; other may leave out size for an open event and instance). When the poll closes, the coordinator creates the event at the winning time; a tie, a missed quorum, or no votes goes to the ops channel instead. Labels use timeZone (the guild's default zone when left out); the post shows each time in every reader’s own zone.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4362,7 +4362,6 @@
             ]
           },
           "timeZone": {
-            "default": "America/Chicago",
             "type": "string"
           },
           "question": {
@@ -5078,7 +5077,7 @@
     },
     {
       "name": "run-import",
-      "description": "Import one Farsight Crawler run summary (the `farsight.run` v1 upload, never the raw log). Vintage keeps the run, finds what each raider could do better with the evidence, and links characters to members by name. Importing the same run again does nothing.",
+      "description": "Import one Farsight Crawler run summary (the `farsight.run` v1 upload, never the raw log). The site keeps the run, finds what each raider could do better with the evidence, and links characters to members by name. Importing the same run again does nothing.",
       "tier": "raider",
       "mutation": true,
       "destructive": false,

@@ -11,8 +11,9 @@
 // command, like /random → /vintage).
 import { parseArgs } from 'node:util';
 import { createDiscordRest, DiscordRestError } from '@vintage/discord-kit';
+import { brandFromEnv } from '@vintage/guild-kit';
 import { parseGameFlavor } from '@vintage/wow-data';
-import { commandsFor } from '../src/commands';
+import { slashCommandsFor } from '../src/commands';
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -27,7 +28,13 @@ const { values } = parseArgs({ options: { prune: { type: 'boolean', default: fal
 const appId = requireEnv('DISCORD_APP_ID');
 const token = requireEnv('DISCORD_BOT_TOKEN');
 const guildId = process.env.DISCORD_GUILD_ID || undefined;
-const COMMANDS = commandsFor(parseGameFlavor(process.env.VINTAGE_GAME_FLAVOR));
+// VINTAGE_SLASH_COMMAND, VINTAGE_BOT_NAME and VINTAGE_GUILD_NAME (Vintage's when unset): the
+// command name and the descriptions that name the bot or guild. VINTAGE_GAME_FLAVOR: the classes
+// `character add` and `apply` offer.
+const COMMANDS = slashCommandsFor(
+  brandFromEnv(process.env),
+  parseGameFlavor(process.env.VINTAGE_GAME_FLAVOR),
+);
 
 const rest = createDiscordRest({ token });
 const scope = guildId ? `guild ${guildId}` : 'global';

@@ -102,7 +102,7 @@ export interface ApplicationsConfig {
   channelId: string | null;
   /**
    * The DM an accepted applicant gets once role sync promotes them. `{site}` is replaced with the
-   * website's address.
+   * website's address and `{guild}` with the guild's name.
    */
   onboarding: string;
   /**
@@ -139,8 +139,9 @@ export interface ApplyCheck {
   retryAt: number | null;
 }
 
+/** `{guild}` becomes the guild's name and `{site}` the website's address when the DM is sent. */
 export const DEFAULT_ONBOARDING =
-  "Welcome to Vintage! You're a recruit now: about two weeks of raiding with us before ranks. " +
+  "Welcome to {guild}! You're a recruit now: about two weeks of raiding with us before ranks. " +
   'Sign in at {site} to add your characters and sign up for raids, and say hi in Discord.';
 
 export function defaultApplicationsConfig(guildId: string): ApplicationsConfig {

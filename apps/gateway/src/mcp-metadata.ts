@@ -4,11 +4,16 @@
 // (`<VINTAGE_CONVEX_SITE_URL>/api/auth`). Web-standard Request → Response, like interactions.ts.
 //   VINTAGE_CONVEX_SITE_URL  the Convex deployment's HTTP actions URL (the issuer's origin)
 //   VINTAGE_MCP_URL          optional: the /mcp URL, if not https://vintage-gateway.vercel.app/mcp
+//   VINTAGE_GUILD_NAME       optional: the guild's name clients show for /mcp (default Vintage)
 
 export interface McpEnv {
   VINTAGE_CONVEX_SITE_URL?: string;
   VINTAGE_MCP_URL?: string;
+  VINTAGE_GUILD_NAME?: string;
 }
+
+/** The guild's name for MCP clients; Vintage's when unset. */
+export const guildNameOf = (env: McpEnv) => env.VINTAGE_GUILD_NAME?.trim() || 'Vintage';
 
 /** The OAuth scopes /mcp accepts (apps/api src/mcp-caller.ts: `commands`; refresh). */
 export const MCP_SCOPES = ['commands', 'offline_access'];
@@ -40,7 +45,7 @@ export function protectedResourceMetadata(env: McpEnv, issuer: string) {
     authorization_servers: [issuer],
     scopes_supported: MCP_SCOPES,
     bearer_methods_supported: ['header'],
-    resource_name: 'Vintage',
+    resource_name: guildNameOf(env),
     resource_documentation: 'https://github.com/vintage-guild/vintage',
   };
 }

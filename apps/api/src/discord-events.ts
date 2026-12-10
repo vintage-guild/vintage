@@ -39,6 +39,7 @@ import {
   targetsOf,
   totalRoleTargets,
 } from '@vintage/raids/contract';
+import { brand } from './brand';
 import {
   commandOptions,
   discordCaller,
@@ -46,7 +47,7 @@ import {
   failureText,
   type MemberPorts,
   type OptionValues,
-  SLASH_COMMAND,
+  slashCommand,
 } from './discord-common';
 
 export const EVENT_GROUP = 'event';
@@ -128,12 +129,12 @@ export async function guildTimeZone(ports: EventPorts, caller: Caller): Promise<
 
 /**
  * The guild's clock and usual raid time, resolved by raids' `resolveGuildClock`: the first
- * schedule with no end date, else the first one, else the fallbacks (Chicago, 20:00).
+ * schedule with no end date, else the first one, else the fallbacks (VINTAGE_DEFAULT_TIME_ZONE, 20:00).
  */
 export async function guildClock(ports: EventPorts, caller: Caller): Promise<GuildClock> {
   const result = await ports.run(caller, 'schedule-list', {});
   const schedules = result.success ? ((result.data as Schedule[] | undefined) ?? []) : [];
-  return resolveGuildClock(schedules);
+  return resolveGuildClock(schedules, brand().defaultTimeZone);
 }
 
 const durationMinutes = (values: OptionValues) =>
@@ -449,7 +450,7 @@ export async function handleEventAutocomplete(
 }
 
 const isEventGroup = (interaction: Interaction) =>
-  interaction.data?.name === SLASH_COMMAND && subcommandPath(interaction)[0] === EVENT_GROUP;
+  interaction.data?.name === slashCommand() && subcommandPath(interaction)[0] === EVENT_GROUP;
 
 /** Is this `/vintage event …`? */
 export function isEventInteraction(interaction: Interaction): boolean {

@@ -1,6 +1,7 @@
 import { attr, css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { classLabel, type WowClass } from '@vintage/wow-data';
+import { brand } from '../brand';
 import { getCommandClient } from '../client';
 import { flavorClasses } from '../flavor';
 import { titleCase } from '../labels';
@@ -23,7 +24,9 @@ const OPEN = new Set(['new', 'in-review']);
 const STATUS_LINE: Record<OwnApplication['status'], string> = {
   new: 'The officers have it and will answer in Discord.',
   'in-review': 'The officers are looking at it; check your Discord DMs.',
-  accepted: 'Accepted. Welcome to Vintage!',
+  get accepted() {
+    return `Accepted. Welcome to ${brand().guildName}!`;
+  },
   declined: 'Not this time.',
   withdrawn: 'You withdrew it.',
 };

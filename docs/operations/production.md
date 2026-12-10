@@ -12,6 +12,11 @@ lives (deployment names, Vercel projects, the domain) is in [SETUP.md → Deploy
 | `apps/web` (website) | Vercel `vintage-web`, https://vintageguild.gg | Vercel, on push to `main` when its paths change |
 | Slash commands | Discord | By hand: `scripts/register-commands.ts` (gateway README) |
 
+Each deployment's guild identity (name, bot name, slash command, default time zone, app emoji) is
+env, not code: [SETUP.md → Guild identity](../../SETUP.md#guild-identity). The website's Vercel
+project must set `VITE_CONVEX_URL` (Production and Preview); without it the web build fails and
+Vercel keeps serving the last good deployment.
+
 ## Deploys
 
 Every merge to `main` ships. Vercel builds the website and gateway as soon as the push lands;

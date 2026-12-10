@@ -20,6 +20,7 @@ import {
 } from '@lushly-dev/afd-server';
 import { z } from 'zod';
 import {
+  guildNameOf,
   isTokenRefusal,
   type McpEnv,
   mcpChallenge,
@@ -34,6 +35,8 @@ export interface McpConvexConfig {
   fetch?: typeof fetch;
   /** Per-request Convex timeout in milliseconds (default 15s). */
   timeoutMs?: number;
+  /** The guild's name in backend errors; Vintage's when omitted. */
+  guildName?: string;
 }
 
 const DEFAULT_CONVEX_TIMEOUT_MS = 15_000;
@@ -76,11 +79,12 @@ const CONFIRM_TOKEN_PROPERTY: JsonSchema = {
     'Short-lived confirmation token from the preview call. Omit on the first call to preview changes; pass the returned confirmToken on the second call to execute.',
 };
 
-const MCP_INSTRUCTIONS = [
-  'Vintage is an AFD guild platform. Every command returns a CommandResult JSON envelope ({ success, data, error: { code, message, suggestion } }).',
-  'Call afd-discover to list commands available to your guild rank, afd-detail for a command schema, afd-call to run one, and afd-batch or afd-pipe for multi-step calls.',
-  'Destructive commands use a two-step confirm flow: call once without confirmToken to preview changes and receive a short-lived confirmToken, then call again with confirmToken in input to confirm.',
-].join(' ');
+const mcpInstructions = (guildName: string) =>
+  [
+    `${guildName} is an AFD guild platform. Every command returns a CommandResult JSON envelope ({ success, data, error: { code, message, suggestion } }).`,
+    'Call afd-discover to list commands available to your guild rank, afd-detail for a command schema, afd-call to run one, and afd-batch or afd-pipe for multi-step calls.',
+    'Destructive commands use a two-step confirm flow: call once without confirmToken to preview changes and receive a short-lived confirmToken, then call again with confirmToken in input to confirm.',
+  ].join(' ');
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -243,6 +247,7 @@ async function callRemoteCommand(
   confirmToken?: string,
 ): Promise<CommandResult<unknown>> {
   const base = convex.siteUrl.replace(/\/$/, '');
+  const backend = `The ${convex.guildName ?? 'Vintage'} backend`;
   let res: Response;
   try {
     res = await (convex.fetch ?? fetch)(`${base}/gateway/mcp/call`, {
@@ -260,7 +265,7 @@ async function callRemoteCommand(
       signal: AbortSignal.timeout(convex.timeoutMs ?? DEFAULT_CONVEX_TIMEOUT_MS),
     });
   } catch {
-    return error('BACKEND_UNAVAILABLE', 'The Vintage backend could not complete this command', {
+    return error('BACKEND_UNAVAILABLE', `${backend} could not complete this command`, {
       suggestion: 'Retry in a moment',
       retryable: true,
     });
@@ -273,7 +278,7 @@ async function callRemoteCommand(
   }
   if (!res.ok) {
     // Never pass Convex 5xx bodies through to MCP clients.
-    return error('BACKEND_UNAVAILABLE', 'The Vintage backend could not complete this command', {
+    return error('BACKEND_UNAVAILABLE', `${backend} could not complete this command`, {
       suggestion: 'Retry in a moment',
       retryable: true,
     });
@@ -286,7 +291,7 @@ async function callRemoteCommand(
   } catch {
     // Fall through to generic unavailable error.
   }
-  return error('BACKEND_UNAVAILABLE', 'The Vintage backend returned an unexpected response', {
+  return error('BACKEND_UNAVAILABLE', `${backend} returned an unexpected response`, {
     suggestion: 'Retry in a moment',
     retryable: true,
   });
@@ -403,6 +408,7 @@ function authenticateRequest(
 export function createVintageMcpHandler(options: VintageMcpOptions) {
   const allowedHosts = computeAllowedHosts(options);
   const allowedOrigins = parseAllowedOrigins(options.env.VINTAGE_MCP_ALLOWED_ORIGINS);
+  const guildName = guildNameOf(options.env);
 
   return async function handleMcp(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (handlePreflight(req, res, allowedOrigins)) return;
@@ -431,7 +437,7 @@ export function createVintageMcpHandler(options: VintageMcpOptions) {
       return;
     }
 
-    const commands = toAfdCommands(fetched.tools, options.convex, auth.token);
+    const commands = toAfdCommands(fetched.tools, { ...options.convex, guildName }, auth.token);
     normalizeMcpUrl(req);
 
     const mcp = createMcpHandler({
@@ -443,7 +449,7 @@ export function createVintageMcpHandler(options: VintageMcpOptions) {
       allowedHosts,
       cors: allowedOrigins.length > 0,
       allowedOrigins,
-      instructions: MCP_INSTRUCTIONS,
+      instructions: mcpInstructions(guildName),
       actor: {
         kind: 'agent',
         ...(fetched.caller.memberId ? { onBehalfOf: fetched.caller.memberId } : {}),

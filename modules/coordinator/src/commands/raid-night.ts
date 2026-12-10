@@ -43,7 +43,7 @@ export const raidNightPoll = command({
     'another kind: dungeon, battleground, other, with optional roleTargets; other may leave out ' +
     'size for an open event and instance). When the poll closes, the coordinator creates the ' +
     'event at the winning time; a tie, a missed quorum, or no votes goes to the ops channel ' +
-    'instead. Labels use timeZone (Chicago by default); the post shows each time in every ' +
+    "instead. Labels use timeZone (the guild's default zone when left out); the post shows each time in every " +
     'reader’s own zone.',
   tier: 'leader',
   mutation: true,
@@ -67,7 +67,7 @@ export const raidNightPoll = command({
         .default(180),
       startTimes: z.array(instantSchema).min(2).max(10),
       closesAt: instantSchema,
-      timeZone: timeZoneSchema.default('America/Chicago'),
+      timeZone: timeZoneSchema.optional(),
       question: z.string().trim().min(1).max(300).optional(),
       eligibleTier: z
         .enum(TIERS)
@@ -77,7 +77,8 @@ export const raidNightPoll = command({
     })
     // The same rule raid-create uses (comp-solver), so the winner is never refused.
     .superRefine(kindRules),
-  handler: async (input, { caller, guildId, deps, now }) => {
+  handler: async (rawInput, { caller, guildId, deps, now, brand }) => {
+    const input = { ...rawInput, timeZone: rawInput.timeZone ?? brand.defaultTimeZone };
     // The same checks raid-create makes, so the raid made from the winner can't be refused.
     if (!sizeFits(input.kind, input.size)) {
       return error('SIZE_NOT_ALLOWED', `${AKind(input.kind)} can't be ${input.size} players`, {

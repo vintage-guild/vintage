@@ -27,7 +27,7 @@ export const armoryBattleNetConnectStart = command({
   name: 'armory-battlenet-connect-start',
   description:
     'Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, ' +
-    'and approve access. Vintage then marks any of your linked characters that match as ' +
+    'and approve access. The site then marks any of your linked characters that match as ' +
     'verified, and lists any of your Forever characters you haven’t registered yet.',
   tier: 'member',
   input: z.object({}),

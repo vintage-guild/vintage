@@ -5,6 +5,12 @@
 //
 //   node --env-file=apps/api/.env.local scripts/discord-emojis.mjs          upload missing, write map
 //   node --env-file=apps/api/.env.local scripts/discord-emojis.mjs --check  fail if the map is stale
+//   node --env-file=apps/api/.env.local scripts/discord-emojis.mjs --json   upload missing, print the
+//                                                                           map as JSON, write nothing
+//
+// The committed map is Vintage's (its app, Random). Another guild's deployment with its own bot
+// runs --json with that bot's token and app id, and sets the output as VINTAGE_APP_EMOJI in its
+// Convex environment instead of editing emoji-ids.ts.
 //
 // scripts/discord-emojis.json lists each emoji. A value is either a WoW icon name on Wowhead's
 // CDN (downloaded once into the gitignored .vendor-src/wow-icons/; Blizzard's art is never
@@ -19,6 +25,7 @@ const CACHE = join(ROOT, '.vendor-src', 'wow-icons');
 const MAP_FILE = join(ROOT, 'modules', 'coordinator', 'src', 'domain', 'emoji-ids.ts');
 const API = 'https://discord.com/api/v10';
 const check = process.argv.includes('--check');
+const json = process.argv.includes('--json');
 
 const { $comment: _comment, ...manifest } = JSON.parse(
   readFileSync(join(ROOT, 'scripts', 'discord-emojis.json'), 'utf8'),
@@ -112,6 +119,13 @@ for (const [name, source] of Object.entries(manifest)) {
   });
   ids[name] = created.id;
   uploaded++;
+}
+
+if (json) {
+  const sorted = Object.fromEntries(Object.entries(ids).sort(([a], [b]) => a.localeCompare(b)));
+  console.error(`Uploaded ${uploaded}; set this as VINTAGE_APP_EMOJI:`);
+  console.log(JSON.stringify(sorted));
+  process.exit(0);
 }
 
 const next = render(ids);

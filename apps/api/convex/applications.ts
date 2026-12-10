@@ -16,6 +16,7 @@ import type { Application, ApplicationLabels } from '@vintage/applications/contr
 import { createDiscordRest, DiscordRestError, type MessageData } from '@vintage/discord-kit';
 import { STARTER_RECRUITING } from '@vintage/site/contract';
 import { v } from 'convex/values';
+import { brand } from '../src/brand';
 import { onboardIfPromoted as onboardIfMember } from '../src/onboarding';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery } from './_generated/server';
@@ -178,7 +179,7 @@ export const sendReply = internalAction({
     if (!app?.reply) return 'no reply';
     return dm(
       app.discordId,
-      renderApplicantDm(`About your application to Vintage:\n\n${app.reply}`),
+      renderApplicantDm(`About your application to ${brand().guildName}:\n\n${app.reply}`),
     );
   },
 });
@@ -206,6 +207,7 @@ export const sendOnboarding = internalAction({
     const message = renderOnboardingDm(
       loaded.config.onboarding,
       process.env.VINTAGE_SITE_URL ?? null,
+      brand(),
     );
     return dm(loaded.application.discordId, message);
   },

@@ -3,6 +3,7 @@
 // DM. Below the threshold, or on any failure, the finding is still sent as written: the gate only
 // drops findings the model is confident are not useful, and only if a better one remains.
 import type { DecisionRequest, DecisionResult, DecisionsPort } from '@vintage/decisions';
+import { DEFAULT_BRAND } from '@vintage/guild-kit';
 import type { InsightFinding } from '../contract';
 
 /** A finding the model is at least this sure is not useful is dropped. */
@@ -63,10 +64,14 @@ export const DM_INSTRUCTIONS = [
 ].join('\n');
 
 /** The DM without the agent: the findings as written, with their evidence. */
-export function plainDm(zoneName: string, findings: readonly InsightFinding[]): string {
+export function plainDm(
+  zoneName: string,
+  findings: readonly InsightFinding[],
+  slashCommand = DEFAULT_BRAND.slashCommand,
+): string {
   return [
     `From the ${zoneName} log:`,
     ...findings.map((f) => `• ${f.text} (${f.evidence})`),
-    '-# To stop these notes, use `/vintage ask` and say "stop my raid notes".',
+    `-# To stop these notes, use \`/${slashCommand} ask\` and say "stop my raid notes".`,
   ].join('\n');
 }

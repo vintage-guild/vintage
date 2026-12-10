@@ -35,7 +35,7 @@ export const armoryLink = command({
     'Link one of your registered characters to its WoW: Forever armory entry (Forever has no ' +
     'realms; the armory finds a character by first name and surname). A character registered ' +
     'with its last name ("Bloodfen Il") needs nothing more; otherwise give the surname. ' +
-    'Vintage fetches the armory right away and keeps the level, item level, gear, and portrait ' +
+    'The site fetches the armory right away and keeps the level, item level, gear, and portrait ' +
     'fresh after that; armory-get shows them. Linking again with another surname replaces the ' +
     'link. Officers can link anyone’s character. A link is what the member says, not proof of ' +
     'ownership.',
@@ -131,7 +131,7 @@ export async function saveArmoryLink(
 export const armoryUnlink = command({
   name: 'armory-unlink',
   description:
-    'Remove a character’s armory link and what Vintage kept from the armory. Your own ' +
+    'Remove a character’s armory link and what the site kept from the armory. Your own ' +
     'characters, or anyone’s for officers. Shows a preview first; confirm to remove.',
   tier: 'member',
   destructive: true,

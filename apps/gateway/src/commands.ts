@@ -1,10 +1,14 @@
 // The slash commands the gateway answers. The register script sends these definitions to
 // Discord, and the interaction handler routes on the same names, so they cannot drift apart.
 // apps/api imports this file too (`@vintage/gateway/commands`) to build Random's help pages in
-// Convex, so it stays pure data: discord-kit and pure libs only, no Node or Vercel imports.
-// The class choices depend on the deployment's game: `commandsFor(flavor)` builds them.
+// Convex, so it stays pure data: discord-kit, guild-kit's brand and pure libs only, no Node or
+// Vercel imports. The names a member reads (the command itself, the bot's and guild's names in a
+// few descriptions) come from a `GuildBrand`, and the class choices from the deployment's game:
+// `RANDOM_COMMAND` is Vintage's, and the register script builds the deployment's own with
+// `slashCommandsFor(brandFromEnv(process.env), flavor)`.
 import { type ApplicationCommand, ApplicationCommandOptionType } from '@vintage/discord-kit';
 import { featureOn } from '@vintage/features';
+import { DEFAULT_BRAND, type GuildBrand } from '@vintage/guild-kit';
 import { classLabel, DEFAULT_GAME_FLAVOR, flavorData, type GameFlavor } from '@vintage/wow-data';
 
 const T = ApplicationCommandOptionType;
@@ -605,28 +609,54 @@ const REGISTERED_EVENT_GROUP = POLLS_ON
   ? EVENT_GROUP
   : { ...EVENT_GROUP, options: EVENT_GROUP.options.filter((o) => o.name !== 'pick-night') };
 
-export const RANDOM_COMMAND = {
-  name: 'vintage',
-  description: 'Vintage guild tools',
-  contexts: [0],
-  options: [
-    {
-      type: T.SUB_COMMAND,
-      name: 'ping',
-      description: 'Check that Random is answering',
-    },
-    HELP,
-    ...(POLLS_ON ? [POLL_GROUP] : []),
-    REGISTERED_EVENT_GROUP,
-    SCHEDULE_GROUP,
-    CHARACTER_GROUP,
-    ABSENCE_GROUP,
-    ROSTER_GROUP,
-    ASK,
-    APPLY,
-    RECRUITING,
-  ],
-} satisfies ApplicationCommand;
+/** The names a member reads in the command definitions. */
+export type SlashBrand = Pick<GuildBrand, 'guildName' | 'botName' | 'slashCommand'>;
+
+/**
+ * The bot's slash command for a deployment: its name, the descriptions that name the bot or guild,
+ * and the classes `character add` and `apply` offer for its game.
+ */
+export function slashCommandFor(
+  brand: SlashBrand = DEFAULT_BRAND,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+) {
+  const { guildName, botName } = brand;
+  return {
+    name: brand.slashCommand,
+    description: `${guildName} guild tools`,
+    contexts: [0],
+    options: [
+      {
+        type: T.SUB_COMMAND,
+        name: 'ping',
+        description: `Check that ${botName} is answering`,
+      },
+      {
+        ...HELP,
+        description: `What ${botName} can do for you, and how`,
+        options: HELP.options.map((o) => ({
+          ...o,
+          choices: o.choices.map((c) => (c.value === 'ask' ? { ...c, name: `Ask ${botName}` } : c)),
+        })),
+      },
+      ...(POLLS_ON ? [POLL_GROUP] : []),
+      REGISTERED_EVENT_GROUP,
+      SCHEDULE_GROUP,
+      characterGroup(flavor),
+      ABSENCE_GROUP,
+      ROSTER_GROUP,
+      {
+        ...ASK,
+        description: `Ask ${botName} about raids, signups, the roster, polls, or recruiting`,
+      },
+      { ...apply(flavor), description: `Apply to raid with ${guildName}` },
+      { ...RECRUITING, description: `Show who ${guildName} is recruiting` },
+    ],
+  } satisfies ApplicationCommand;
+}
+
+/** Vintage's command (the default brand): the shape help and tests read. */
+export const RANDOM_COMMAND = slashCommandFor(DEFAULT_BRAND);
 
 /** Subcommands and groups whose work runs in Convex; the gateway forwards them. */
 export const FORWARDED_GROUPS: ReadonlySet<string> = new Set([
@@ -654,17 +684,9 @@ export const AUTOCOMPLETED_GROUPS: ReadonlySet<string> = new Set([
   ABSENCE_GROUP.name,
 ]);
 
-/**
- * `/vintage` for a flavor's game: `RANDOM_COMMAND` (WoW: Forever's) with that game's classes in
- * `character add` and `apply`. The register script and the help pages use the deployment's.
- */
+/** Vintage's `/vintage` for a flavor's game: that game's classes in `character add` and `apply`. */
 export function randomCommandFor(flavor: GameFlavor): typeof RANDOM_COMMAND {
-  const swaps: Record<string, unknown> = {
-    [CHARACTER_GROUP.name]: characterGroup(flavor),
-    [APPLY.name]: apply(flavor),
-  };
-  const options = RANDOM_COMMAND.options.map((o) => swaps[o.name] ?? o);
-  return { ...RANDOM_COMMAND, options: options as typeof RANDOM_COMMAND.options };
+  return slashCommandFor(DEFAULT_BRAND, flavor);
 }
 
 /** Every command to register, for a flavor's game. */
@@ -673,3 +695,9 @@ export const commandsFor = (flavor: GameFlavor): readonly ApplicationCommand[] =
 ];
 
 export const COMMANDS: readonly ApplicationCommand[] = [RANDOM_COMMAND];
+
+/** Every command the register script sends, for one deployment's brand and game. */
+export const slashCommandsFor = (
+  brand: SlashBrand,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): readonly ApplicationCommand[] => [slashCommandFor(brand, flavor)];

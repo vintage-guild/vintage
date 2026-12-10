@@ -213,7 +213,9 @@ async function main() {
   const body = entries(spells);
   writeFileSync(out, flavor === 'retail' ? retailModule(body) : foreverModule(body));
   spawnSync(`pnpm exec biome format --write "${out}"`, { shell: true, stdio: 'inherit' });
-  console.log(`Wrote ${spells.length} spells to ${rel.replace('../', '')}`);
+  // `rel` is relative to scripts/; print it from the repo root.
+  const shown = rel.startsWith('../') ? rel.slice(3) : rel;
+  console.log(`Wrote ${spells.length} spells to ${shown}`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();

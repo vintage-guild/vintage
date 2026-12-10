@@ -11,10 +11,11 @@ import {
 } from '@vintage/discord-kit';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { Member } from '@vintage/identity/contract';
-import type { Role } from '@vintage/wow-data';
+import { classLabel, isWowClass, type Role } from '@vintage/wow-data';
+import { brand } from './brand';
 
-/** The bot's slash command; the same name as RANDOM_COMMAND in apps/gateway/src/commands.ts. */
-export const SLASH_COMMAND = 'vintage';
+/** The bot's slash command (VINTAGE_SLASH_COMMAND, "vintage" by default), as the gateway registers it. */
+export { slash, slashCommand } from './brand';
 
 export type OptionValues = Record<string, string | number | boolean>;
 
@@ -61,13 +62,15 @@ export function failureText(
   return [error.message, error.suggestion].filter(Boolean).join('. ');
 }
 
-/** `beast-mastery` → "Beast Mastery". */
+/** `beast-mastery` → "Beast Mastery"; a class id as the game writes it (`deathknight` → "Death Knight"). */
 export const titleCase = (id: string) =>
-  id
-    .split('-')
-    .filter(Boolean)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
+  isWowClass(id)
+    ? classLabel(id)
+    : id
+        .split('-')
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
 
 /** `feral-tank` → "Feral": the tank version of a spec reads as the spec, with its role beside. */
 export const specName = (spec: string) => titleCase(spec.replace(/-tank$/, ''));
@@ -101,7 +104,11 @@ export async function discordCaller(
   what: string,
 ): Promise<{ caller: Caller } | { refusal: InteractionResponse }> {
   if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
-    return { refusal: ephemeral(`Random only runs ${what} in the Vintage guild server.`) };
+    return {
+      refusal: ephemeral(
+        `${brand().botName} only runs ${what} in the ${brand().guildName} guild server.`,
+      ),
+    };
   }
   const user = interactionUser(interaction);
   const member = user ? await ports.memberByDiscordId(user.id) : null;

@@ -1058,6 +1058,10 @@ return {
 			"mage",
 			"warlock",
 			"druid",
+			"deathknight",
+			"demonhunter",
+			"evoker",
+			"monk",
 		},
 		roles = {
 			"tank",

@@ -5,9 +5,9 @@ export {
   assessmentSlot,
   buildAssessment,
   parseRaiseNeedCustomId,
-  ROLE_CLASSES,
   raiseNeedCustomId,
   renderAssessment,
+  roleClasses,
   WORDING_INSTRUCTIONS,
 } from '../domain/assessment';
 
@@ -22,6 +22,7 @@ import { buildImportString, hashMessage } from '../domain/render';
 import { command } from '../store';
 import { raidNightPoll } from './raid-night';
 
+export { type AppEmojiIds, appEmojiId, parseAppEmoji, useAppEmoji } from '../domain/app-emoji';
 export { renderRosterReply } from '../domain/card';
 export {
   type DropoutAlert,
@@ -249,13 +250,13 @@ export const coordinatorTestDm = command({
   tier: 'leader',
   mutation: true,
   input: z.object({}),
-  handler: async (_input, { caller, guildId, deps, now }) => {
+  handler: async (_input, { caller, guildId, deps, now, brand }) => {
     const state = await deps.tickSource.load(guildId, now());
     const member = caller.memberId
       ? state.members.find((m) => m.memberId === caller.memberId)
       : undefined;
     if (!member) {
-      return error('NOT_ON_DISCORD', 'Vintage has no Discord account for you', {
+      return error('NOT_ON_DISCORD', `${brand.guildName} has no Discord account for you`, {
         suggestion: 'Sign in to the site with Discord, then try again',
         retryable: false,
       });

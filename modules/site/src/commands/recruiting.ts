@@ -1,5 +1,11 @@
 import { error, success } from '@vintage/guild-kit';
-import { classRoles, classSchema } from '@vintage/wow-data';
+import {
+  classInFlavor,
+  classRoles,
+  classSchema,
+  DEFAULT_GAME_FLAVOR,
+  flavorData,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   byNeed,
@@ -66,12 +72,20 @@ export const recruitingSet = command({
         retryable: false,
       });
     }
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    const foreign = (input.needs ?? []).find((n) => !classInFlavor(n.wowClass, flavor));
+    if (foreign) {
+      return error('INVALID_CLASS', `There are no ${foreign.wowClass} characters in this game`, {
+        suggestion: `Pick one of ${flavorData(flavor).classNames.join(', ')}`,
+        retryable: false,
+      });
+    }
     const unplayable = (input.needs ?? []).find(
-      (n) => n.role !== 'any' && !classRoles(n.wowClass).includes(n.role),
+      (n) => n.role !== 'any' && !classRoles(n.wowClass, flavor).includes(n.role),
     );
     if (unplayable) {
       return error('ROLE_NOT_PLAYED', `A ${unplayable.wowClass} can't play ${unplayable.role}`, {
-        suggestion: `Pick one of ${classRoles(unplayable.wowClass).join(', ')}, or any`,
+        suggestion: `Pick one of ${classRoles(unplayable.wowClass, flavor).join(', ')}, or any`,
         retryable: false,
       });
     }

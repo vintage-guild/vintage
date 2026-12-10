@@ -72,7 +72,7 @@ import {
   failureText,
   type MemberPorts,
   type OptionValues,
-  SLASH_COMMAND,
+  slashCommand,
 } from './discord-common';
 import { hoursOptions, timeOptions, timeText, usualSize, zoneCity } from './discord-event-form';
 import {
@@ -103,7 +103,8 @@ export const SCHED_FORM_IDS = {
 
 export const NEEDS_LEADER_SCHEDULE =
   'Managing schedules from Discord needs the Raid Leader rank or higher. Ask a raid leader or officer.';
-export const NO_SCHEDULES = 'No schedules yet. Use `/vintage schedule create` to add one.';
+export const NO_SCHEDULES = () =>
+  `No schedules yet. Use \`/${slashCommand()} schedule create\` to add one.`;
 export const SCHEDULE_CANCELLED = 'Cancelled, nothing was saved.';
 
 const DRAFT_TAG = 's1.';
@@ -662,8 +663,8 @@ function findSchedule(list: readonly ScheduleListItem[], query: string): Schedul
   );
 }
 
-export const NOT_FOUND =
-  'I couldn’t find that schedule. Pick one from the suggestions, or run `/vintage schedule list`.';
+export const NOT_FOUND = () =>
+  `I couldn’t find that schedule. Pick one from the suggestions, or run \`/${slashCommand()} schedule list\`.`;
 
 async function listSchedules(ports: SchedulePorts, caller: Caller): Promise<InteractionResponse> {
   const res = await ports.run(caller, 'schedule-list', {});
@@ -671,7 +672,7 @@ async function listSchedules(ports: SchedulePorts, caller: Caller): Promise<Inte
     return ephemeral(failureText(res, 'Listing schedules needs the Member rank or higher.'));
   }
   const items = (res.data as ScheduleListItem[] | undefined) ?? [];
-  if (items.length === 0) return ephemeral(NO_SCHEDULES);
+  if (items.length === 0) return ephemeral(NO_SCHEDULES());
   const lines = items.map((s) => {
     const next = s.nextStartsAt ? ` · next ${when(s.nextStartsAt)}` : '';
     return (
@@ -790,7 +791,7 @@ async function saveSchedule(
 
   if (draft.scheduleId) {
     const existing = findSchedule(await allSchedules(ports, caller), draft.scheduleId);
-    if (!existing) return done(NOT_FOUND);
+    if (!existing) return done(NOT_FOUND());
     const patch = diffSchedulePatch(existing, check.fields);
     if (Object.keys(patch).length === 0) {
       return done(`No changes to save for **${existing.name}**.`);
@@ -824,7 +825,7 @@ async function saveSchedule(
 // ── Interaction routing & autocomplete ───────────────────────────────────────────────────────
 
 const isScheduleGroup = (interaction: Interaction) =>
-  interaction.data?.name === SLASH_COMMAND && subcommandPath(interaction)[0] === SCHEDULE_GROUP;
+  interaction.data?.name === slashCommand() && subcommandPath(interaction)[0] === SCHEDULE_GROUP;
 
 const schedFormId = (interaction: Interaction) => {
   const id = interaction.data?.custom_id ?? '';
@@ -842,10 +843,10 @@ export function isScheduleInteraction(interaction: Interaction): boolean {
   );
 }
 
-const NOT_YOURS =
-  'That form belongs to someone else. Start your own with `/vintage schedule create`.';
-const EXPIRED =
-  'I can’t read that form any more. Start again with `/vintage schedule create`; nothing was saved.';
+const NOT_YOURS = () =>
+  `That form belongs to someone else. Start your own with \`/${slashCommand()} schedule create\`.`;
+const EXPIRED = () =>
+  `I can’t read that form any more. Start again with \`/${slashCommand()} schedule create\`; nothing was saved.`;
 
 async function handleSlash(
   interaction: Interaction,
@@ -864,12 +865,12 @@ async function handleSlash(
   const query = String(values.schedule ?? '');
   if (sub === 'edit') {
     const target = findSchedule(await allSchedules(ports, caller), query);
-    if (!target) return ephemeral(NOT_FOUND);
+    if (!target) return ephemeral(NOT_FOUND());
     return reply(schedulePreviewMessage(draftFromSchedule(user, target)), { ephemeral: true });
   }
   if (sub === 'delete') {
     const target = findSchedule(await allSchedules(ports, caller), query);
-    if (!target) return ephemeral(NOT_FOUND);
+    if (!target) return ephemeral(NOT_FOUND());
     return deleteAsk(ports, caller, target, values.delete_past_raids === true);
   }
   return null;
@@ -886,11 +887,11 @@ async function handleScheduleModal(
   if (id === SCHED_FORM_IDS.details) {
     const clock = await guildClock(ports, caller);
     const draft = readDetailsForm(interaction, user, earlier, clock.zone);
-    if (!draft) return ephemeral(EXPIRED);
+    if (!draft) return ephemeral(EXPIRED());
     const preview = schedulePreviewMessage(draft);
     return earlier ? updateMessage(preview) : reply(preview, { ephemeral: true });
   }
-  if (!id.startsWith(`${SCHED_FORM_IDS.kind}:`) || !earlier) return ephemeral(EXPIRED);
+  if (!id.startsWith(`${SCHED_FORM_IDS.kind}:`) || !earlier) return ephemeral(EXPIRED());
   const kind = id.slice(`${SCHED_FORM_IDS.kind}:`.length);
   const draft = kind === earlier.kind ? readKindForm(earlier, interaction) : earlier;
   return updateMessage(schedulePreviewMessage(draft));
@@ -918,7 +919,7 @@ async function handleScheduleClick(
     const { scheduleId, deletePastRaids } = parseDeleteConfirmId(id);
     return deleteConfirm(ports, caller, scheduleId, deletePastRaids);
   }
-  if (!earlier) return done(EXPIRED);
+  if (!earlier) return done(EXPIRED());
   if (id === SCHED_FORM_IDS.next || id === SCHED_FORM_IDS.editKind) {
     return scheduleKindForm(earlier);
   }
@@ -950,7 +951,7 @@ async function handleComponentOrModal(
   }
   const id = schedFormId(interaction)!;
   const earlier = draftOf(interaction);
-  if (earlier && earlier.user !== user) return ephemeral(NOT_YOURS);
+  if (earlier && earlier.user !== user) return ephemeral(NOT_YOURS());
   return interaction.type === InteractionType.MODAL_SUBMIT
     ? handleScheduleModal(interaction, ports, caller, user, id, earlier)
     : handleScheduleClick(interaction, ports, caller, id, earlier);

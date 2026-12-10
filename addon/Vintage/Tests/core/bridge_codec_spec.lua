@@ -305,7 +305,7 @@ describe("Bridge payload schema", function()
 		import.generatedAt = 1793000000.5
 		import.raid.title = 12
 		import.loot.mode = "council"
-		import.roster[1].class = "deathknight"
+		import.roster[1].class = "death-knight"
 		import.roster[2].role = "dps"
 		assert.are.same({
 			"guildId",
@@ -320,6 +320,13 @@ describe("Bridge payload schema", function()
 	it("uses the class and role lists from @vintage/wow-data", function()
 		assert.are.same(F.wowData.classes, Schema.CLASSES)
 		assert.are.same(F.wowData.roles, Schema.ROLES)
+	end)
+
+	it("accepts retail's classes, written as the game's class token lowercased", function()
+		for _, class in ipairs({ "deathknight", "demonhunter", "evoker", "monk" }) do
+			import.roster[1].class = class
+			assert.is_true(check(import).success, class)
+		end
 	end)
 
 	it("refuses invalid UTF-8 and integers past 2^53, which the website would refuse", function()

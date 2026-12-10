@@ -46,7 +46,7 @@ const ICONS = {
 
 const LATE_BADGES = [5, 15, 30];
 
-// WoW's class colors.
+// WoW's class colors (both games: retail adds the last four).
 const CLASSES = {
   warrior: '#C69B6D',
   paladin: '#F48CBA',
@@ -57,6 +57,10 @@ const CLASSES = {
   mage: '#3FC7EB',
   warlock: '#8788EE',
   druid: '#FF7C0A',
+  deathknight: '#C41E3A',
+  demonhunter: '#A330C9',
+  evoker: '#33937F',
+  monk: '#00FF98',
 };
 
 const png = (svg) => new Resvg(svg, { fitTo: { mode: 'width', value: SIZE } }).render().asPng();

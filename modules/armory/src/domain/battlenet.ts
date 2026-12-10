@@ -2,18 +2,27 @@
 // instead of registering a duplicate, and Blizzard's class and talent-tree names as Vintage's
 // class and spec ids. The OAuth callback reads class and spec with `readBattleNetDetails`.
 import type { CharacterProfile, CharacterSpecializations } from '@vintage/forever-api';
-import { CLASS_NAMES, roleFor, type WowClass } from '@vintage/wow-data';
+import {
+  DEFAULT_GAME_FLAVOR,
+  flavorData,
+  type GameFlavor,
+  roleFor,
+  type WowClass,
+} from '@vintage/wow-data';
 import type { ArmoryLink, BattleNetCharacter, BattleNetCharacterView } from '../contract';
 import type { ArmoryCharacter } from '../store';
 import { toActiveSpec } from './fetch';
 
 const lower = (s: string) => s.toLocaleLowerCase('en-US');
 
-/** "Warrior" or "Death Knight" → `warrior` / null when Vintage has no such class. */
-export function classFromArmory(name: string | null | undefined): WowClass | null {
+/** "Warrior" or "Death Knight" → `warrior` / `deathknight`; null when the game has no such class. */
+export function classFromArmory(
+  name: string | null | undefined,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): WowClass | null {
   if (!name) return null;
   const key = lower(name).replace(/[^a-z]/g, '');
-  return CLASS_NAMES.find((c) => c.replace(/[^a-z]/g, '') === key) ?? null;
+  return flavorData(flavor).classNames.find((c) => c === key) ?? null;
 }
 
 /**
@@ -21,11 +30,15 @@ export function classFromArmory(name: string | null | undefined): WowClass | nul
  * `beast-mastery`, "Feral Combat" → `feral`. Null when the class has no such spec. A seed for the
  * raid spec only: the member confirms or changes it, since an off-spec is common out of raids.
  */
-export function specFromArmory(wowClass: WowClass, tree: string | null | undefined): string | null {
+export function specFromArmory(
+  wowClass: WowClass,
+  tree: string | null | undefined,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): string | null {
   if (!tree) return null;
   const id = lower(tree).trim().replace(/\s+/g, '-');
   const candidates = id === 'feral-combat' ? ['feral'] : [id];
-  return candidates.find((spec) => roleFor(wowClass, spec)) ?? null;
+  return candidates.find((spec) => roleFor(wowClass, spec, flavor)) ?? null;
 }
 
 /**
@@ -38,6 +51,7 @@ export function matchBattleNetCharacters(
   confirmed: readonly BattleNetCharacter[],
   mine: readonly ArmoryCharacter[],
   links: readonly ArmoryLink[],
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
 ): BattleNetCharacterView[] {
   const linkedIds = new Set(links.map((l) => l.characterId));
   const mineIds = new Set(mine.map((c) => c.id));
@@ -53,13 +67,13 @@ export function matchBattleNetCharacters(
             lower(m.name.trim()) === lower(c.name) &&
             !linkedIds.has(m.id),
         );
-    const suggestedClass = classFromArmory(c.className);
+    const suggestedClass = classFromArmory(c.className, flavor);
     return {
       ...c,
       characterId: registered,
       linkTo: near ? { characterId: near.id, name: near.name } : null,
       suggestedClass,
-      suggestedSpec: suggestedClass ? specFromArmory(suggestedClass, c.activeSpec) : null,
+      suggestedSpec: suggestedClass ? specFromArmory(suggestedClass, c.activeSpec, flavor) : null,
     };
   });
 }

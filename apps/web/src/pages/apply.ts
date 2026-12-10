@@ -2,6 +2,7 @@ import { css, FASTElement, html, observable, when } from '@lushly-dev/fast-eleme
 import type { ApplyCheck } from '@vintage/applications/contract';
 import { type Tier, tierAllows } from '@vintage/guild-kit';
 import { getCommandClient, type OwnApplication } from '@vintage/ui-kit';
+import { brand } from '@vintage/ui-kit/brand';
 import { readGuildProfile } from '../guild-profile';
 import { canSignIn, currentSession } from '../session';
 import { pageStyles } from './page-styles';
@@ -27,7 +28,7 @@ const template = html<Page>`
     )}
     ${when(
       (x) => currentSession() && x.raiding,
-      html`<p class="lead">You already raid with Vintage. Ask an officer if you want to change your rank.</p>`,
+      html`<p class="lead">You already raid with ${() => brand().guildName}. Ask an officer if you want to change your rank.</p>`,
     )}
     ${when(
       (x) => currentSession() && !x.raiding && x.loaded && x.showForm,
@@ -43,7 +44,7 @@ const template = html<Page>`
       (x) => currentSession() && !x.raiding && x.loaded && x.joinFirst,
       html<Page>`
         <violet-card appearance="outline" padding="large" class="join" data-step="join">
-          <h2 slot="header">Join the Vintage Discord first</h2>
+          <h2 slot="header">Join the ${() => brand().guildName} Discord first</h2>
           <p>
             Officers talk to applicants in the guild's Discord server, so you apply once you're in
             it. Join, come back to this page, and press "I've joined".

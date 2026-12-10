@@ -52,7 +52,7 @@ import {
 import type { Role } from '@vintage/wow-data';
 import type { AttendanceMode } from '../contract';
 import type { TickAway, TickEvent, TickMember } from '../store';
-import { EMOJI_IDS } from './emoji-ids';
+import { appEmojiId } from './app-emoji';
 import { cardTitle, countOf, eventTitle, noun, sizeWords, subRaidTitle } from './kind-words';
 import { compFor, finalRoster, recommendedSitsFromBench } from './render';
 
@@ -79,7 +79,7 @@ const GROUP_SIZE = 5;
 
 /** `<:name:id>` for one of the app's emoji, or '' when it isn't uploaded. */
 export function emoji(name: string): string {
-  const id = EMOJI_IDS[name];
+  const id = appEmojiId(name);
   return id ? `<:${name}:${id}>` : '';
 }
 

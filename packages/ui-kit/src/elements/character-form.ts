@@ -10,10 +10,10 @@ import {
 } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import {
-  CLASS_NAMES,
-  CLASSES,
   characterNameSchema,
+  classLabel,
   classRoles,
+  classSpecs,
   normalizeCharacterName,
   ROLES,
   type Role,
@@ -21,6 +21,7 @@ import {
   type WowClass,
 } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
+import { flavorClasses, gameFlavor } from '../flavor';
 import { isRole, isWowClass, roleLabel, titleCase } from '../labels';
 import '../primitives';
 import { describeError, type ElementResult, toElementResult } from '../result';
@@ -91,8 +92,8 @@ const template = html<VintageCharacterForm>`
       @change="${(x, c) => x.setClass(fieldValue(c.event))}"
     >
       ${repeat(
-        () => CLASS_NAMES,
-        html<WowClass>`<violet-option value="${(c) => c}">${(c) => titleCase(c)}</violet-option>`,
+        () => flavorClasses(),
+        html<WowClass>`<violet-option value="${(c) => c}">${(c) => classLabel(c)}</violet-option>`,
       )}
     </violet-select>
 
@@ -306,13 +307,13 @@ export class VintageCharacterForm extends FASTElement {
   }
 
   get specs(): string[] {
-    return this.wowClass ? Object.keys(CLASSES[this.wowClass]) : [];
+    return this.wowClass ? Object.keys(classSpecs(this.wowClass, gameFlavor())) : [];
   }
 
   /** The role the spec gives, or '' before a class and spec are chosen. */
   @volatile
   get guessedRole(): Role | '' {
-    return (this.wowClass && roleFor(this.wowClass, this.spec)) || '';
+    return (this.wowClass && roleFor(this.wowClass, this.spec, gameFlavor())) || '';
   }
 
   /** "Guess from spec (Tank)": the first Role choice, naming what the guess is now. */
@@ -336,7 +337,7 @@ export class VintageCharacterForm extends FASTElement {
   get alsoChoices(): Role[] {
     const role = this.role;
     if (!this.wowClass || !isRole(role)) return [];
-    const playable = classRoles(this.wowClass);
+    const playable = classRoles(this.wowClass, gameFlavor());
     return playable.length < 2 ? [] : playable.filter((r) => r !== role);
   }
 

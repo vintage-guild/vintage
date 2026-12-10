@@ -8,9 +8,13 @@ import '@fontsource/ibm-plex-mono/500.css';
 import '@vintage/design-tokens/css/themes.css';
 import '@vintage/ui-kit/violet-bridge.css';
 import './styles.css';
+// Before the elements: they read the guild's name as they render.
+import './brand-init';
 import '@vintage/ui-kit';
 import { fastRouterRegistration } from '@microsoft/fast-router';
 import { featureOn } from '@vintage/features';
+import { setGameFlavor } from '@vintage/ui-kit';
+import { GAME_FLAVOR } from './game-flavor';
 import { isOAuthPage } from './oauth';
 import { OFFICER_SECTIONS } from './officer-sections';
 import { VintageRoutes } from './routes';
@@ -18,15 +22,14 @@ import { canSignIn, currentPreview, currentSession, realSession, signIn, signOut
 import { installSectionLinks, trackScrollProgress } from './site-context';
 import { currentView } from './view';
 
-/** The guild server: VITE_CONVEX_URL, else production. */
-const convexUrl = (): Promise<string> =>
-  import('./connect').then((m) => import.meta.env.VITE_CONVEX_URL || m.PROD_CONVEX_URL);
+// The game's classes, specs and roles in every element follow the build's VITE_GAME_FLAVOR.
+setGameFlavor(GAME_FLAVOR);
 
 /** Connect for real. If the server can't be reached the site stays up, signed out. */
 async function connectLive(): Promise<void> {
   try {
-    const { connectSite } = await import('./connect');
-    await connectSite(await convexUrl());
+    const { connectSite, convexUrlFrom } = await import('./connect');
+    await connectSite(convexUrlFrom(import.meta.env));
   } catch (cause) {
     console.error('Could not reach the guild server; staying signed out.', cause);
   }

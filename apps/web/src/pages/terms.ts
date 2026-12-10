@@ -1,4 +1,5 @@
 import { FASTElement, html, observable, when } from '@lushly-dev/fast-element';
+import { brand } from '@vintage/ui-kit/brand';
 import { LEGAL_UPDATED } from '../content/legal';
 import { readGuildProfile } from '../guild-profile';
 import { pageStyles } from './page-styles';
@@ -7,13 +8,13 @@ const template = html<Page>`
   <article class="page">
     <header>
       <h1>Terms</h1>
-      <p class="lead">The ground rules for using this site and the Vintage bot. Updated
+      <p class="lead">The ground rules for using this site and the ${() => brand().assistantName} bot. Updated
         ${LEGAL_UPDATED}.</p>
     </header>
 
     <section aria-labelledby="what">
       <h2 id="what">What this is</h2>
-      <p>A free tool the guild's officers run for Vintage members: the calendar, signups, roster,
+      <p>A free tool the guild's officers run for ${() => brand().guildName} members: the calendar, signups, roster,
         polls, and progress. It's provided as is, by volunteers, with no guarantee it's always up
         or error free.</p>
     </section>
@@ -43,7 +44,7 @@ const template = html<Page>`
     <section aria-labelledby="blizzard">
       <h2 id="blizzard">Not affiliated with Blizzard</h2>
       <p>World of Warcraft and Blizzard Entertainment are trademarks of Blizzard Entertainment,
-        Inc. Vintage is a player guild; this site isn't made, endorsed, or supported by Blizzard.
+        Inc. ${() => brand().guildName} is a player guild; this site isn't made, endorsed, or supported by Blizzard.
         The guild's art and logo belong to their creators and aren't covered by the site's code
         license.</p>
     </section>

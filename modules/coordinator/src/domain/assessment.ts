@@ -15,15 +15,40 @@ import {
   truncate,
 } from '@vintage/discord-kit';
 import { type ClassNeed, needNote } from '@vintage/site/contract';
-import type { WowClass } from '@vintage/wow-data';
+import {
+  classRoles,
+  DEFAULT_GAME_FLAVOR,
+  flavorData,
+  type GameFlavor,
+  type WowClass,
+} from '@vintage/wow-data';
 import type { TickEvent, TickMember } from '../store';
 import { compFor } from './render';
 
-/** Classes that can fill each role the assessment suggests for (DPS gaps are left to officers). */
-export const ROLE_CLASSES: Partial<Record<CompRole, WowClass[]>> = {
-  tank: ['warrior', 'druid', 'paladin'],
-  healer: ['priest', 'shaman', 'druid', 'paladin'],
+/** The roles the assessment suggests classes for; DPS gaps are left to officers. */
+const SUGGESTED_ROLES = ['tank', 'healer'] as const;
+
+/**
+ * Suggested first: classes built around tanking or healing, then the hybrids. Classes not
+ * listed follow in the game's class order.
+ */
+const SUGGESTION_ORDER: readonly WowClass[] = ['warrior', 'priest', 'shaman', 'druid', 'paladin'];
+const suggestionRank = (c: WowClass) => {
+  const i = SUGGESTION_ORDER.indexOf(c);
+  return i === -1 ? SUGGESTION_ORDER.length : i;
 };
+
+/** The game's classes that can fill each role the assessment suggests for (from wow-data). */
+export function roleClasses(
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): Record<(typeof SUGGESTED_ROLES)[number], WowClass[]> {
+  const { classNames } = flavorData(flavor);
+  const fill = (role: (typeof SUGGESTED_ROLES)[number]) =>
+    classNames
+      .filter((c) => classRoles(c, flavor).includes(role))
+      .sort((a, b) => suggestionRank(a) - suggestionRank(b));
+  return { tank: fill('tank'), healer: fill('healer') };
+}
 
 /** At most this many raids are looked at, and this many buttons offered (one action row). */
 export const ASSESSMENT_RAIDS = 3;
@@ -82,6 +107,7 @@ export function buildAssessment(
   events: readonly TickEvent[],
   members: readonly TickMember[],
   needs: readonly ClassNeed[],
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
 ): Assessment {
   const coming = events.slice(0, ASSESSMENT_RAIDS);
   const gaps: RoleGap[] = coming.flatMap((tick) =>
@@ -102,9 +128,10 @@ export function buildAssessment(
   );
   const short = new Set(gaps.map((g) => g.role));
   const suggestions: Suggestion[] = [];
-  for (const role of ['tank', 'healer'] as const) {
+  const fillers = roleClasses(flavor);
+  for (const role of SUGGESTED_ROLES) {
     if (!short.has(role)) continue;
-    const candidates = (ROLE_CLASSES[role] ?? [])
+    const candidates = fillers[role]
       .map((wowClass) => ({
         wowClass,
         role,

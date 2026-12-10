@@ -540,7 +540,7 @@ describe('stage 1', () => {
         hours: '3',
       }),
     );
-    expect(dataOf(old)).toMatchObject({ content: OLD_DRAFT, flags: MessageFlags.EPHEMERAL });
+    expect(dataOf(old)).toMatchObject({ content: OLD_DRAFT(), flags: MessageFlags.EPHEMERAL });
   });
 });
 
@@ -908,14 +908,14 @@ describe('the draft', () => {
     for (const oldMsg of [v1, v2]) {
       for (const id of [FORM_IDS.post, FORM_IDS.next, FORM_IDS.edit, FORM_IDS.editKind]) {
         const r = await run(click('rook', id, oldMsg));
-        expect(dataOf(r)).toMatchObject({ content: OLD_DRAFT, embeds: [], components: [] });
+        expect(dataOf(r)).toMatchObject({ content: OLD_DRAFT(), embeds: [], components: [] });
       }
     }
     // A stage 2 opened from that preview before the deploy and submitted after it.
     const late = await run(
       submit('rook', 'evform:kind:raid', { size: ['20'], tanks: '4', healers: '5', dps: '11' }, v1),
     );
-    expect(dataOf(late).content).toBe(OLD_DRAFT);
+    expect(dataOf(late).content).toBe(OLD_DRAFT());
     expect(dataOf(await run(click('rook', FORM_IDS.cancel, v1))).content).toBe(CANCELLED);
     expect(await deps.raids.listEvents(GUILD)).toEqual([]);
   });

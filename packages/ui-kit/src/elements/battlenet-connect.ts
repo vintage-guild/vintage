@@ -1,9 +1,11 @@
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
-import { CLASSES, type WowClass } from '@vintage/wow-data';
+import { classSpecs, type WowClass } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
+import { gameFlavor } from '../flavor';
 import { isWowClass, titleCase } from '../labels';
 import '../primitives';
+import { brand } from '../brand';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
 /** One Forever character Battle.net confirmed, as `armory-battlenet-get` answers it. */
@@ -100,7 +102,7 @@ const template = html<VintageBattlenetConnect>`
                     </button>`,
                     html<BattleNetConnectCharacter>`<span class="why" part="why" title="${(c) =>
                       c.className === undefined
-                        ? 'This sign-in is from before Vintage read classes. Sign in again to read it.'
+                        ? `This sign-in is from before ${brand().guildName} read classes. Sign in again to read it.`
                         : BLOCKED_HINT}">${(c) => addBlockedReason(c)}</span>`,
                   )}
                 </li>`,
@@ -370,7 +372,7 @@ export class VintageBattlenetConnect extends FASTElement {
   }
 
   get addSpecs(): string[] {
-    return this.addClass ? Object.keys(CLASSES[this.addClass]) : [];
+    return this.addClass ? Object.keys(classSpecs(this.addClass, gameFlavor())) : [];
   }
 
   get specHint(): string {

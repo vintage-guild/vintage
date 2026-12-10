@@ -1,6 +1,6 @@
 import { type Caller, error, success } from '@vintage/guild-kit';
 import type { GuildRank } from '@vintage/identity/contract';
-import { CLASSES, roleFor } from '@vintage/wow-data';
+import { classSpecs, DEFAULT_GAME_FLAVOR, roleFor } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   describeOverSizeGroups,
@@ -455,9 +455,10 @@ export const rosterSpec = command({
     // Their own spec is the same as no roster spec: back as signed up.
     const target = spec === null || spec === signup.spec ? null : spec;
     if (target === null) return asSignedUp(deps, guildId, signup, by, now());
-    const role = roleFor(signup.class, target);
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    const role = roleFor(signup.class, target, flavor);
     if (role === undefined) {
-      const specs = Object.keys(CLASSES[signup.class]).map(specWords).join(', ');
+      const specs = Object.keys(classSpecs(signup.class, flavor)).map(specWords).join(', ');
       return error('INVALID_SPEC', `"${target}" is not a ${signup.class} spec`, {
         suggestion: `Pick one of ${specs}, or null to play them as they signed up`,
         retryable: false,

@@ -8,6 +8,7 @@ import { createDiscordRest, DiscordRestError } from '@vintage/discord-kit';
 import { DM_INSTRUCTIONS, gateFindings, plainDm } from '@vintage/insights/commands';
 import type { InsightFinding } from '@vintage/insights/contract';
 import { v } from 'convex/values';
+import { slashCommand } from '../src/brand';
 import { internal } from './_generated/api';
 import { internalAction, internalQuery } from './_generated/server';
 import { GUILD_ID } from './commands';
@@ -78,7 +79,7 @@ export const send = internalAction({
     let skipped = 0;
     for (const r of loaded.recipients) {
       const picked = await gateFindings(decisionsFor(ctx, 'insights-gate'), r.findings, GUILD_ID);
-      const facts = plainDm(loaded.zoneName, picked);
+      const facts = plainDm(loaded.zoneName, picked, slashCommand());
       const worded = await writeWording(ctx, 'insights-dm', DM_INSTRUCTIONS, facts).catch(
         () => null,
       );

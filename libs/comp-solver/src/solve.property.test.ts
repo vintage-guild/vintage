@@ -1,4 +1,4 @@
-import { CLASS_NAMES, CLASSES, roleFor, type WowClass } from '@vintage/wow-data';
+import { classSpecs, flavorData, roleFor, type WowClass } from '@vintage/wow-data';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
@@ -22,7 +22,7 @@ const targetFor = (targets: RoleTargets, role: CompRole) =>
 const signupArb = (id: number): fc.Arbitrary<CompSignup> =>
   fc
     .record({
-      class: fc.constantFrom(...CLASS_NAMES),
+      class: fc.constantFrom(...flavorData('forever').classNames),
       specIndex: fc.nat(),
       status: fc.constantFrom(...SIGNUP_STATUSES),
       priority: fc.option(fc.integer({ min: 0, max: 5 }), { nil: undefined }),
@@ -30,7 +30,7 @@ const signupArb = (id: number): fc.Arbitrary<CompSignup> =>
       name: fc.constantFrom('Aeryn', 'Bram', 'Cael', 'Dara', 'Eli'),
     })
     .map(({ specIndex, priority, ...s }): CompSignup => {
-      const specs = Object.keys(CLASSES[s.class as WowClass]);
+      const specs = Object.keys(classSpecs(s.class as WowClass));
       const spec = specs[specIndex % specs.length] ?? 'unknown';
       return { id: `s${id}`, spec, ...s, ...(priority === undefined ? {} : { priority }) };
     });

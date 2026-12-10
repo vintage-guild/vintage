@@ -20,6 +20,7 @@ import {
   textInput,
   truncate,
 } from '@vintage/discord-kit';
+import { DEFAULT_BRAND, type GuildBrand } from '@vintage/guild-kit';
 import { CLASS_NAMES, type WowClass } from '@vintage/wow-data';
 import {
   APPLICATION_LIMITS,
@@ -31,6 +32,9 @@ import {
   type GiveRole,
   OPEN_STATUSES,
 } from '../contract';
+
+/** The names a renderer shows: the guild's and the bot's (Vintage's by default). */
+export type BrandNames = Pick<GuildBrand, 'guildName' | 'botName'>;
 
 const PREFIX = 'app';
 export const APPLICATION_ACTIONS = ['form', 'start', 'open', 'ok', 're', 'rs', 'no', 'nn'] as const;
@@ -92,10 +96,13 @@ export const APPLY_FIELDS = {
   availability: 'availability',
 };
 
-export function applyModal(form: ApplyForm): InteractionResponse {
+export function applyModal(
+  form: ApplyForm,
+  brand: BrandNames = DEFAULT_BRAND,
+): InteractionResponse {
   return modal(
     applyFormCustomId(form),
-    'Apply to Vintage',
+    `Apply to ${brand.guildName}`,
     textInput(APPLY_FIELDS.about, 'A few words about you', {
       style: TextInputStyle.PARAGRAPH,
       max_length: APPLICATION_LIMITS.about,
@@ -117,11 +124,20 @@ export function applyModal(form: ApplyForm): InteractionResponse {
 /** The button-opened modal adds the short answers the slash command would have taken. */
 export const START_FIELDS = { character: 'character', classSpec: 'class-spec' };
 
+/** Discord caps a modal title at 45 characters; a long guild name falls back to a shorter title. */
+const raidTitle = (guildName: string): string => {
+  const title = `Apply to raid with ${guildName}`;
+  return title.length <= 45 ? title : 'Apply to raid with us';
+};
+
 /** The whole application in one modal (five inputs, Discord's limit), opened from the recruiting post. */
-export function applyFullModal(role: ApplyRole): InteractionResponse {
+export function applyFullModal(
+  role: ApplyRole,
+  brand: BrandNames = DEFAULT_BRAND,
+): InteractionResponse {
   return modal(
     applyStartCustomId('open', role),
-    role === 'raider' ? 'Apply to raid with Vintage' : 'Apply as a flex raider',
+    role === 'raider' ? raidTitle(brand.guildName) : 'Apply as a flex raider',
     textInput(START_FIELDS.character, 'Your character', {
       style: TextInputStyle.SHORT,
       max_length: 12,
@@ -150,19 +166,30 @@ export function applyFullModal(role: ApplyRole): InteractionResponse {
   );
 }
 
+const isClass = (word: string): word is WowClass => CLASS_NAMES.includes(word as WowClass);
+
 /**
- * "Restoration Shaman", "shaman resto", "Holy priest": the class is the word that names one, the
- * spec is the rest. Null when no class is named or nothing is left for the spec.
+ * "Restoration Shaman", "shaman resto", "Havoc Demon Hunter": the class is the word, or two words
+ * ("Death Knight", "Demon Hunter"), that name one; the spec is the rest. Two-word classes are
+ * tried first, so "Demon Hunter" isn't read as a hunter. Null when no class is named or nothing
+ * is left for the spec.
  */
 export function parseClassSpec(text: string): { wowClass: WowClass; spec: string } | null {
   const words = text.trim().split(/\s+/).filter(Boolean);
-  const index = words.findIndex((w) => CLASS_NAMES.includes(w.toLowerCase() as WowClass));
-  if (index < 0) return null;
+  const lower = words.map((w) => w.toLowerCase());
+  let at = lower.findIndex((w, i) => i + 1 < lower.length && isClass(w + lower[i + 1]));
+  let span = 2;
+  if (at < 0) {
+    at = lower.findIndex(isClass);
+    span = 1;
+  }
+  if (at < 0) return null;
+  const wowClass = lower.slice(at, at + span).join('') as WowClass;
   const spec = words
-    .filter((_, i) => i !== index)
+    .filter((_, i) => i < at || i >= at + span)
     .join(' ')
     .slice(0, APPLICATION_LIMITS.spec);
-  return spec ? { wowClass: words[index]!.toLowerCase() as WowClass, spec } : null;
+  return spec ? { wowClass, spec } : null;
 }
 
 export const REPLY_FIELD = 'reply';
@@ -255,22 +282,35 @@ export function renderApplicantDm(text: string): MessageData {
   return { content: truncate(text, 2000), allowed_mentions: { parse: [] } };
 }
 
-/** The onboarding DM: the guild's note with `{site}` replaced by the website's address. */
-export function renderOnboardingDm(onboarding: string, siteUrl: string | null): MessageData {
-  const site = siteUrl ? withoutTrailingSlashes(siteUrl) : 'the Vintage website';
-  return renderApplicantDm(onboarding.replaceAll('{site}', site));
+/**
+ * The onboarding DM: the guild's note with `{site}` replaced by the website's address and
+ * `{guild}` by the guild's name.
+ */
+export function renderOnboardingDm(
+  onboarding: string,
+  siteUrl: string | null,
+  brand: BrandNames = DEFAULT_BRAND,
+): MessageData {
+  const site = siteUrl ? withoutTrailingSlashes(siteUrl) : `the ${brand.guildName} website`;
+  return renderApplicantDm(
+    onboarding.replaceAll('{site}', site).replaceAll('{guild}', brand.guildName),
+  );
 }
 
 /**
  * The private reply to the officer who accepted: which Discord role to give. A role mention shows
  * the role's name without pinging anyone.
  */
-export function renderAcceptReply(application: Application, giveRole: GiveRole): MessageData {
+export function renderAcceptReply(
+  application: Application,
+  giveRole: GiveRole,
+  { botName }: BrandNames = DEFAULT_BRAND,
+): MessageData {
   const who = `${application.characterName} (<@${application.discordId}>)`;
   return {
     content: giveRole.roleId
-      ? `Accepted ${who}. Give them <@&${giveRole.roleId}> in Discord: role sync promotes them within 15 minutes, and Random DMs them the onboarding note.`
-      : `Accepted ${who}. No Discord role is mapped to recruit yet: map one with \`guild-roles-set\`, then give it to them. Role sync promotes them and Random DMs the onboarding note.`,
+      ? `Accepted ${who}. Give them <@&${giveRole.roleId}> in Discord: role sync promotes them within 15 minutes, and ${botName} DMs them the onboarding note.`
+      : `Accepted ${who}. No Discord role is mapped to recruit yet: map one with \`guild-roles-set\`, then give it to them. Role sync promotes them and ${botName} DMs the onboarding note.`,
     allowed_mentions: { parse: [] },
   };
 }
@@ -306,6 +346,7 @@ export function renderRecruitingPost(
   headline: string,
   needs: readonly NeedLineView[],
   siteUrl: string | null,
+  brand: BrandNames = DEFAULT_BRAND,
 ): MessageData {
   const open = needs.filter((n) => n.need !== 'closed');
   const lines = open.length
@@ -323,7 +364,7 @@ export function renderRecruitingPost(
   return {
     embeds: [
       embed({
-        title: 'Vintage is recruiting',
+        title: `${brand.guildName} is recruiting`,
         description: [
           headline,
           '',

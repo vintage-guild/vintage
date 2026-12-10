@@ -2,7 +2,14 @@
 // system-only commands (the sync never calls Blizzard directly; apps/api's action does, then
 // hands the results back here — same split as armory-sweep/armory-record).
 import { error, success, tierAllows } from '@vintage/guild-kit';
-import { classRoles, cleanAlsoRoles, isWowClass, type WowClass } from '@vintage/wow-data';
+import {
+  classRoles,
+  cleanAlsoRoles,
+  DEFAULT_GAME_FLAVOR,
+  type GameFlavor,
+  isWowClass,
+  type WowClass,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   ROSTER_ROLES,
@@ -29,6 +36,7 @@ function classOf(className: string | null): WowClass | null {
  * role while the class is unknown) and main role; otherwise the old list without the main role.
  */
 function entryAlsoRoles(
+  flavor: GameFlavor,
   entry: RosterEntry,
   preferredRole: RosterRole,
   alsoRoles: RosterRole[] | undefined,
@@ -38,7 +46,7 @@ function entryAlsoRoles(
     return { alsoRoles: (entry.alsoRoles ?? []).filter((r) => r !== preferredRole) };
   }
   // An entry not yet enriched has no class: let a druid's every role through until it does.
-  const cleaned = cleanAlsoRoles(wowClass ?? 'druid', preferredRole, alsoRoles);
+  const cleaned = cleanAlsoRoles(wowClass ?? 'druid', preferredRole, alsoRoles, flavor);
   if (wowClass && cleaned.rejected.length > 0) return { rejected: cleaned.rejected, wowClass };
   return { alsoRoles: cleaned.alsoRoles };
 }
@@ -118,11 +126,14 @@ export const armoryGuildRosterRoleSet = command({
         retryable: false,
       });
     }
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
     const also =
-      preferredRole === null ? { alsoRoles: [] } : entryAlsoRoles(entry, preferredRole, alsoRoles);
+      preferredRole === null
+        ? { alsoRoles: [] }
+        : entryAlsoRoles(flavor, entry, preferredRole, alsoRoles);
     if ('rejected' in also) {
       return error('INVALID_ROLE', `A ${also.wowClass} can't play ${also.rejected.join(' or ')}`, {
-        suggestion: `alsoRoles takes the roles a ${also.wowClass} can play: ${classRoles(also.wowClass).join(', ')}`,
+        suggestion: `alsoRoles takes the roles a ${also.wowClass} can play: ${classRoles(also.wowClass, flavor).join(', ')}`,
         retryable: false,
       });
     }

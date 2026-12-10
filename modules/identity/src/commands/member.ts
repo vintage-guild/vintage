@@ -66,7 +66,7 @@ export const memberRefresh = command({
   name: 'member-refresh',
   description:
     'Check your own Discord server membership again now, instead of waiting for the next sync ' +
-    '(every 15 minutes): for someone who just joined the Vintage Discord. Read the result a few ' +
+    "(every 15 minutes): for someone who just joined the guild's Discord. Read the result a few " +
     'seconds later (application-check, member-me).',
   tier: 'public',
   mutation: true,

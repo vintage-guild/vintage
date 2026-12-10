@@ -6,6 +6,7 @@ import {
   nullableNumberConverter,
   when,
 } from '@lushly-dev/fast-element';
+import { brand } from '../brand';
 
 const template = html<VintageLogoHeader>`
   <header class="bar" part="bar">
@@ -282,7 +283,7 @@ const styles = css`
  */
 export class VintageLogoHeader extends FASTElement {
   /** The guild name next to the logo; empty hides the wordmark (the logo already says it). */
-  @attr heading = 'Vintage';
+  @attr heading = brand().guildName;
   /** The line under the guild name. */
   @attr tagline = '';
   /** Accessible name of the navigation landmark. */

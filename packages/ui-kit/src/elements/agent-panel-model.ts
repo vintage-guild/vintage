@@ -1,3 +1,4 @@
+import { brand } from '../brand';
 // What one turn of the officers' assistant panel shows, from an agent run (#168). Pure: the
 // panel element renders this, and the tests check it without a DOM. The run is the agent
 // module's `agent-run-get` answer; ui-kit keeps its own slice of it, as the desks do.
@@ -169,7 +170,10 @@ export function contextLabel(context: AgentPanelContext | null | undefined): str
 function statusOf(run: AgentPanelRun): Pick<TurnView, 'statusText' | 'tone'> {
   if (run.status === 'answered') return { statusText: null, tone: 'default' };
   if (run.status === 'failed') {
-    return { statusText: run.error ?? 'Vintage couldn’t answer that.', tone: 'error' };
+    return {
+      statusText: run.error ?? `${brand().assistantName} couldn’t answer that.`,
+      tone: 'error',
+    };
   }
   if (run.status === 'cancelled') return { statusText: 'Stopped', tone: 'muted' };
   return { statusText: run.cancelRequested ? 'Stopping…' : 'Working on it', tone: 'muted' };
@@ -209,7 +213,10 @@ export const STARTER_PROMPTS: Record<string, string[]> = {
     'Who signed up late?',
   ],
   calendar: ['What raids are coming up this month?', 'Which raid nights have the fewest signups?'],
-  coordinator: ['What has Vintage posted this week?', 'Is Vintage paused?'],
+  coordinator: [
+    `What has ${brand().assistantName} posted this week?`,
+    `Is ${brand().assistantName} paused?`,
+  ],
   recruiting: ['What are we recruiting for?', 'Which classes are we short of?'],
   applications: ['Summarize the open applications', 'Which applications are waiting longest?'],
   polls: ['Which polls are open?', 'What did the last poll decide?'],

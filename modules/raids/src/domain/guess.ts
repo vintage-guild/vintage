@@ -2,7 +2,7 @@
 // reads the signup, the series history, and the characters, and this picks one with a reason.
 import { hasSplitDpsTargets } from '@vintage/comp-solver';
 import type { Character } from '@vintage/identity/contract';
-import { type Role, roleFor } from '@vintage/wow-data';
+import { DEFAULT_GAME_FLAVOR, type GameFlavor, type Role, roleFor } from '@vintage/wow-data';
 import type { RaidAttendance, RaidEvent, Signup } from '../contract';
 import { targetsOf } from './kinds';
 
@@ -91,20 +91,29 @@ export function seriesWindow(event: RaidEvent, past: PastNight[]): PastNight[] {
  * The role a character plays in `spec`: its saved role for its saved spec (which may be a role
  * the member picked, like a Fury warrior who tanks), otherwise the spec's own role.
  */
-export function roleForSpec(character: Character, spec: string): Role | undefined {
-  return spec === character.spec ? character.role : roleFor(character.class, spec);
+export function roleForSpec(
+  character: Character,
+  spec: string,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): Role | undefined {
+  return spec === character.spec ? character.role : roleFor(character.class, spec, flavor);
 }
 
 /** The spec to play: `spec` when it belongs to the character's class, else the saved one. */
-function specFor(character: Character, spec: string) {
-  const role = roleForSpec(character, spec);
+function specFor(character: Character, spec: string, flavor: GameFlavor) {
+  const role = roleForSpec(character, spec, flavor);
   return role ? { spec, role } : { spec: character.spec, role: character.role };
 }
 
-const guessOf = (character: Character, spec: string, reason: string): SignupGuess => ({
+const guessOf = (
+  character: Character,
+  spec: string,
+  reason: string,
+  flavor: GameFlavor,
+): SignupGuess => ({
   characterId: character.id,
   characterName: character.name,
-  ...specFor(character, spec),
+  ...specFor(character, spec, flavor),
   reason,
 });
 
@@ -172,6 +181,7 @@ export function guessCharacter(
   existing: Signup | null,
   characters: Character[],
   window: PastNight[],
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
 ): SignupGuess | null {
   const byId = new Map(characters.map((c) => [c.id, c]));
   const signedUp = existing && byId.get(existing.characterId);
@@ -186,16 +196,17 @@ export function guessCharacter(
   }
 
   const main = characters.find((c) => c.isMain);
-  if (main) return guessOf(main, main.spec, 'your main');
+  if (main) return guessOf(main, main.spec, 'your main', flavor);
 
   const best = mostBrought(window, byId);
   if (best) {
-    return guessOf(best.character, best.spec, seriesReason(event, best.count, window.length));
+    const reason = seriesReason(event, best.count, window.length);
+    return guessOf(best.character, best.spec, reason, flavor);
   }
 
   if (characters.length === 1) {
     const only = characters[0]!;
-    return guessOf(only, only.spec, 'your only character');
+    return guessOf(only, only.spec, 'your only character', flavor);
   }
   return null;
 }

@@ -99,6 +99,24 @@ describe('recruiting-set', () => {
     expect(code(result)).toBe('ROLE_NOT_PLAYED');
   });
 
+  it('takes only the deployment game’s classes, and its roles', async () => {
+    const monk = { needs: [{ wowClass: 'monk', role: 'tank', need: 'high' }] };
+    expect(code(await run('recruiting-set', monk, officer))).toBe('INVALID_CLASS');
+    const retail = { ...deps, gameFlavor: 'retail' as const };
+    const saved = await registry.execute(
+      { name: 'recruiting-set', input: monk, caller: officer },
+      retail,
+    );
+    expect(code(saved)).toBe('OK');
+    const meleeHunter = { needs: [{ wowClass: 'hunter', role: 'melee', need: 'low' }] };
+    expect(code(await run('recruiting-set', meleeHunter, officer))).toBe('ROLE_NOT_PLAYED');
+    const retailHunter = await registry.execute(
+      { name: 'recruiting-set', input: meleeHunter, caller: officer },
+      retail,
+    );
+    expect(code(retailHunter)).toBe('OK');
+  });
+
   it('answers needs high, medium, closed whatever order they were saved in', async () => {
     await run(
       'recruiting-set',
@@ -141,7 +159,7 @@ describe('recruiting-set', () => {
     );
     expect(code(twice)).toBe('DUPLICATE_CLASS');
     expect(
-      code(await run('recruiting-set', { needs: [{ wowClass: 'monk', need: 'high' }] }, officer)),
+      code(await run('recruiting-set', { needs: [{ wowClass: 'tinker', need: 'high' }] }, officer)),
     ).toBe('VALIDATION_ERROR');
     expect(code(await run('recruiting-set', {}, officer))).toBe('NOTHING_TO_CHANGE');
     expect(code(await run('recruiting-set', { headline: '   ' }, officer))).toBe(

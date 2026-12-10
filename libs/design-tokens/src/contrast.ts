@@ -28,6 +28,10 @@ export const CLASS_KEYS = [
   'mage',
   'warlock',
   'druid',
+  'deathknight',
+  'demonhunter',
+  'evoker',
+  'monk',
 ];
 
 /**

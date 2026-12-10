@@ -15,6 +15,7 @@ import {
 import { type Caller, type CommandResult, tierAllows } from '@vintage/guild-kit';
 import type { Member } from '@vintage/identity/contract';
 import type { RaidEvent } from '@vintage/raids/contract';
+import { brand } from './brand';
 
 const NEEDS_LEADER = 'That needs the Raid Leader rank.';
 
@@ -74,7 +75,9 @@ export async function handleLeadsInteraction(
   const parsed = parseLeadsInteraction(interaction);
   if (!parsed) return null;
   if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
-    return ephemeral('Random only handles raid lead buttons in the Vintage guild server.');
+    return ephemeral(
+      `${brand().botName} only handles raid lead buttons in the ${brand().guildName} guild server.`,
+    );
   }
   const user = interactionUser(interaction);
   const member = user ? await ports.memberByDiscordId(user.id) : null;

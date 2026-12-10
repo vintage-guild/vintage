@@ -2,6 +2,7 @@ import {
   type AnyGuildCommand,
   type Caller,
   createGuildRegistry,
+  type GuildBrand,
   type GuildRegistry,
   type Tier,
 } from '@vintage/guild-kit';
@@ -34,11 +35,13 @@ export function fixedClock(start = Date.UTC(2026, 10, 4, 23)) {
 export function testRegistry<Deps>(
   commands: readonly AnyGuildCommand<Deps>[],
   clock = fixedClock(),
+  brand?: GuildBrand,
 ): GuildRegistry<Deps> {
   return createGuildRegistry<Deps>({
     commands,
     confirmSecret: 'test-confirm-secret',
     now: clock.now,
+    ...(brand ? { brand } : {}),
   });
 }
 

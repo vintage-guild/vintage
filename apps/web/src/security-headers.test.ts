@@ -7,12 +7,10 @@ import { describe, expect, it } from 'vitest';
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (path: string) => readFileSync(join(here, path), 'utf8');
 
-// connect.ts pulls in the elements and Better Auth, so read the constant from its source.
-const PROD_CONVEX_URL = /PROD_CONVEX_URL = '([^']+)'/.exec(read('./connect.ts'))?.[1] ?? '';
-
 // The session token lives in localStorage (@vintage/web-session), so a script injected into the
 // page could take it. The Content-Security-Policy in vercel.json only lets our own scripts run
-// and only lets the page talk to the guild's Convex deployment; these checks keep it that way.
+// and only lets the page talk to Convex cloud deployments (each guild's copy of the site has its
+// own, from VITE_CONVEX_URL); these checks keep it that way.
 interface HeaderRule {
   source: string;
   headers: { key: string; value: string }[];
@@ -59,11 +57,9 @@ describe('security headers', () => {
     expect(directives().get('frame-ancestors')).toEqual(["'none'"]);
   });
 
-  it('connects only to the production Convex deployment (HTTPS, its WebSocket, its HTTP routes)', () => {
-    const host = new URL(PROD_CONVEX_URL).host;
-    const site = host.replace(/\.convex\.cloud$/, '.convex.site');
+  it('connects only to Convex deployments (HTTPS, their WebSocket, their HTTP routes)', () => {
     expect(directives().get('connect-src')?.sort()).toEqual(
-      ["'self'", `https://${host}`, `wss://${host}`, `https://${site}`].sort(),
+      ["'self'", 'https://*.convex.cloud', 'wss://*.convex.cloud', 'https://*.convex.site'].sort(),
     );
   });
 

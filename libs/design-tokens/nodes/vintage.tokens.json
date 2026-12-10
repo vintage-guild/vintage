@@ -147,7 +147,11 @@
         "shaman": { "$value": "#0070dd", "$description": "Shaman." },
         "mage": { "$value": "#3fc7eb", "$description": "Mage." },
         "warlock": { "$value": "#8788ee", "$description": "Warlock." },
-        "druid": { "$value": "#ff7c0a", "$description": "Druid." }
+        "druid": { "$value": "#ff7c0a", "$description": "Druid." },
+        "deathknight": { "$value": "#c41e3a", "$description": "Death Knight (retail)." },
+        "demonhunter": { "$value": "#a330c9", "$description": "Demon Hunter (retail)." },
+        "evoker": { "$value": "#33937f", "$description": "Evoker (retail)." },
+        "monk": { "$value": "#00ff98", "$description": "Monk (retail)." }
       },
       "role": {
         "$description": "Raid roles. Tuned for text on iron; parchment overrides them darker.",

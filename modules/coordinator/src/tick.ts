@@ -1216,7 +1216,7 @@ async function runAssessment(
   if (!claimed) return [];
   try {
     const needs = (await ports.recruiting?.needs(state.guildId)) ?? [];
-    const assessment = buildAssessment(state.events, state.members, needs);
+    const assessment = buildAssessment(state.events, state.members, needs, ports.gameFlavor);
     const wording = await (
       ports.wording?.write(WORDING_INSTRUCTIONS, assessmentFacts(assessment)) ??
       Promise.resolve(null)

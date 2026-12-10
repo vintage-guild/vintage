@@ -32,10 +32,10 @@ import {
   failureText,
   type MemberPorts,
   type OptionValues,
-  SLASH_COMMAND,
+  slashCommand,
 } from './discord-common';
 
-export { SLASH_COMMAND } from './discord-common';
+export { slashCommand } from './discord-common';
 
 export const DEFAULT_POLL_HOURS = 24;
 
@@ -186,7 +186,7 @@ async function pollFor(ports: PollPorts, caller: Caller, pollId: string): Promis
 /** Is this one of ours? A poll control, or `/vintage poll …`. */
 export function isPollInteraction(interaction: Interaction): boolean {
   if (interaction.type === InteractionType.APPLICATION_COMMAND) {
-    return interaction.data?.name === SLASH_COMMAND && subcommandPath(interaction)[0] === 'poll';
+    return interaction.data?.name === slashCommand() && subcommandPath(interaction)[0] === 'poll';
   }
   return (
     interaction.type === InteractionType.MESSAGE_COMPONENT &&

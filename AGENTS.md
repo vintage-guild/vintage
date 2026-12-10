@@ -92,7 +92,7 @@ than no check.
 | 2026-10-25 | Boundary checks are a dependency-free script (`scripts/check-boundaries.mjs`), not dependency-cruiser. |
 | 2026-10-25 | FAST-AF is vendored as built output in `vendor/`, pinned to a commit, until it's on npm. Never edit it ([VENDORED.md](vendor/VENDORED.md)). |
 | 2026-10-26 | Dungeons, battlegrounds and other events are raids-module events with a `kind`, not a separate system; Discord calls them `/random event` (#151). |
-| 2026-10-26 | `apps/api` may import `@vintage/gateway/commands` (pure slash definitions, discord-kit only) so help pages are built from what Discord registers; no other app-to-app imports. |
+| 2026-10-26 | `apps/api` may import `@vintage/gateway/commands` (pure slash definitions: discord-kit and pure libs only) so help pages are built from what Discord registers; no other app-to-app imports. |
 | 2026-10-27 | The addon targets WoW: Forever only (`## Interface: 16001`) and lives in `addon/Vintage`; `_dev_/Vintage` is a junction to it for Mechanic. |
 | 2026-10-27 | Addon libraries are committed as synced from `_dev_/Libs` and shipped as is (no `.pkgmeta` externals); `addon/Vintage/Tools/validate.py` pins their versions. |
 | 2026-10-27 | Addon actions are kebab-case and mirror the service commands (`session-get`, `raid-import`), not PLAN §3.6's dotted names. |
@@ -100,3 +100,5 @@ than no check.
 | 2026-10-30 | Standing by on the bench counts as full attendance (#222, #29): a recorded export credits everyone the leader confirmed stood by, as a `stoodBy` attendance row. |
 | 2026-11-23 | Silence Vercel PR comments (`"github": { "silent": true }` in `apps/web/vercel.json` and `apps/gateway/vercel.json`) while keeping deployment status checks (#247). |
 | 2026-12-07 | Loot council runs in the Vintage addon, behind a setting that is off until verified in a live raid; RCLootCouncil is a reference (LGPL-3.0), and Vintage imports its history for good ([loot-council](docs/features/active/loot-council/loot-council.plan.md)). |
+| 2026-12-09 | Guild identity is env, not code: name, bot, slash command, zone, app emoji (`VINTAGE_*`, `VITE_*`; Vintage's when unset). Handlers read `ctx.brand`; manifest descriptions say "the guild" ([SETUP.md](SETUP.md#guild-identity)). |
+| 2026-12-09 | Class ids have no hyphens (`deathknight`, `demonhunter`); `classSchema` is the union of both flavors; the deployment's flavor comes from `VINTAGE_GAME_FLAVOR`. |

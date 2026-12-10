@@ -11,17 +11,20 @@ import {
 } from '@lushly-dev/fast-element';
 import { command, failure, success } from '@lushly-dev/fast-element/command.js';
 import {
-  CLASS_NAMES,
-  CLASSES,
+  classLabel,
+  classSpecs,
+  isWowClass,
   PROFESSION_ICONS,
   SPELLS,
   type SpellTooltip,
   spellIconUrl,
 } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
+import { flavorClasses, gameFlavor } from '../flavor';
 import { roleLabel, titleCase } from '../labels';
 import type { RaidTypePicked } from './raid-type-select';
 import './raid-type-select';
+import { brand } from '../brand';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
 /** The raid the Tonight view is about: the slice of `raid-get` / `raid-list` it shows. */
@@ -90,8 +93,9 @@ export interface TonightWaiting {
 const roleKind = (role: string): 'tank' | 'healer' | 'dps' =>
   role === 'tank' || role === 'healer' ? role : 'dps';
 
-/** wow-data's class → spec → role table, keyed by plain strings for the board's loose types. */
-const CLASS_SPECS: Readonly<Record<string, Readonly<Record<string, string>> | undefined>> = CLASSES;
+/** The site game's spec → role table for a class, keyed by plain strings for the board's loose types. */
+const classSpecsOf = (cls: string): Readonly<Record<string, string>> | undefined =>
+  isWowClass(cls) ? classSpecs(cls, gameFlavor()) : undefined;
 
 /**
  * The specs a chip can switch to for this raid's roster (#411), in the class's order: the spec
@@ -99,7 +103,7 @@ const CLASS_SPECS: Readonly<Record<string, Readonly<Record<string, string>> | un
  * mage has nothing to switch to). The signup itself never changes.
  */
 const specChoices = (s: TonightSignup): string[] => {
-  const specs = CLASS_SPECS[s.class];
+  const specs = classSpecsOf(s.class);
   const own = s.signedUpSpec ?? s.spec;
   if (!specs?.[own]) return [s.spec];
   const ownRole = s.signedUpRole ?? s.role;
@@ -108,7 +112,8 @@ const specChoices = (s: TonightSignup): string[] => {
 };
 
 /** The role a spec plays for a class, or the chip's own role when unknown. */
-const specRole = (s: TonightSignup, spec: string): string => CLASS_SPECS[s.class]?.[spec] ?? s.role;
+const specRole = (s: TonightSignup, spec: string): string =>
+  classSpecsOf(s.class)?.[spec] ?? s.role;
 
 /** "Restoration", "Feral (tank)": a spec as the picker and chip show it. */
 const specLabel = (spec: string): string =>
@@ -902,7 +907,7 @@ const template = html<VintageTonight>`
                 )}
                 ${when(
                   (x) => !x.exportRecorded?.unchanged,
-                  html<VintageTonight>`<p class="names">Vintage posts the raid summary in Discord on the next tick.</p>`,
+                  html<VintageTonight>`<p class="names">${() => brand().assistantName} posts the raid summary in Discord on the next tick.</p>`,
                 )}
               </div>
             `,
@@ -996,7 +1001,7 @@ const template = html<VintageTonight>`
           (x) => x.postsLabel,
           html<VintageTonight>`
             <span class="eyebrow">Not posted yet</span>
-            <p class="muted">Vintage posts this signup on Discord ${(x) => x.postsLabel}. Raiders can still answer early on the website.</p>
+            <p class="muted">${() => brand().assistantName} posts this signup on Discord ${(x) => x.postsLabel}. Raiders can still answer early on the website.</p>
           `,
         )}
         ${when(
@@ -2558,12 +2563,12 @@ export class VintageTonight extends FASTElement {
       .filter((r) => r.target > 0 || r.seated > 0);
   }
 
-  /** Every class, with who seated plays it; a class nobody plays is dimmed. */
+  /** Every class of the site's game, with who seated plays it; a class nobody plays is dimmed. */
   @volatile
   get compClasses(): CompIcon[] {
     const seated = this.seated;
-    return CLASS_NAMES.map((cls) => {
-      const label = titleCase(cls);
+    return flavorClasses().map((cls) => {
+      const label = classLabel(cls);
       return {
         key: cls,
         label,

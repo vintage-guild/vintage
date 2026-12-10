@@ -14,6 +14,7 @@ import type {
   Signup,
 } from '@vintage/raids/contract';
 import type { ClassNeed } from '@vintage/site/contract';
+import type { GameFlavor } from '@vintage/wow-data';
 import type {
   ActionStatus,
   AnnouncedMemberState,
@@ -291,6 +292,8 @@ export interface TickPorts {
   decisions?: DecisionsPort | null;
   /** Where server events link to: the signup card (needs the Discord server id), else the site. */
   links?: { discordGuildId: string | null; siteUrl: string | null };
+  /** The deployment's game: which classes the weekly assessment suggests. Default `forever`. */
+  gameFlavor?: GameFlavor;
   /** The site's recruiting needs, for the weekly assessment (#130). Absent: none listed. */
   recruiting?: { needs(guildId: string): Promise<ClassNeed[]> };
   /** Rewords the assessment's facts (AI); null or a throw keeps the facts as written. */

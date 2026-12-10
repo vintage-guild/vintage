@@ -1,9 +1,13 @@
 import { type Caller, error, success, tierAllows } from '@vintage/guild-kit';
 import {
   characterNameSchema,
+  classInFlavor,
   classRoles,
   classSchema,
   cleanAlsoRoles,
+  DEFAULT_GAME_FLAVOR,
+  flavorData,
+  type GameFlavor,
   normalizeCharacterName,
   type Role,
   roleFor,
@@ -27,9 +31,16 @@ const badSpec = (wowClass: string, spec: string) =>
     retryable: false,
   });
 
-const cantPlay = (wowClass: WowClass, rejected: Role[]) =>
+/** A class from the other game (a death knight in a WoW: Forever guild). */
+const badClass = (wowClass: string, flavor: GameFlavor) =>
+  error('INVALID_CLASS', `There are no ${wowClass} characters in this guild's game`, {
+    suggestion: `Pick one of ${flavorData(flavor).classNames.join(', ')}`,
+    retryable: false,
+  });
+
+const cantPlay = (wowClass: WowClass, rejected: Role[], flavor: GameFlavor) =>
   error('INVALID_ROLE', `A ${wowClass} can't play ${rejected.join(' or ')}`, {
-    suggestion: `alsoRoles takes the roles a ${wowClass} can play: ${classRoles(wowClass).join(', ')}`,
+    suggestion: `alsoRoles takes the roles a ${wowClass} can play: ${classRoles(wowClass, flavor).join(', ')}`,
     retryable: false,
   });
 
@@ -47,12 +58,13 @@ const nameTaken = (name: string) =>
  * earlier is kept (unless `role` is null: back to guessing), and a guessed one follows the spec.
  */
 function roleOf(
+  flavor: GameFlavor,
   wowClass: WowClass,
   spec: string,
   role: Role | null | undefined,
   before?: Pick<Character, 'role' | 'rolePicked'>,
 ): { role: Role; rolePicked: boolean } | null {
-  const guessed = roleFor(wowClass, spec);
+  const guessed = roleFor(wowClass, spec, flavor);
   if (!guessed) return null;
   if (role) return { role, rolePicked: true };
   if (role === undefined && before?.rolePicked) return { role: before.role, rolePicked: true };
@@ -69,13 +81,17 @@ interface PlayEdit {
  * Class, spec and role after an edit: {} when none of them changes, null when the spec isn't one
  * of the class's.
  */
-function playPatch(character: Character, input: PlayEdit): Partial<Character> | null {
+function playPatch(
+  flavor: GameFlavor,
+  character: Character,
+  input: PlayEdit,
+): Partial<Character> | null {
   if (input.class === undefined && input.spec === undefined && input.role === undefined) return {};
   const wowClass = input.class ?? character.class;
   const spec = input.spec ?? character.spec;
   // A new class starts the role over: a picked role belonged to the old class.
   const before = wowClass === character.class ? character : undefined;
-  const role = roleOf(wowClass, spec, input.role, before);
+  const role = roleOf(flavor, wowClass, spec, input.role, before);
   return role ? { class: wowClass, spec, ...role } : null;
 }
 
@@ -85,6 +101,7 @@ function playPatch(character: Character, input: PlayEdit): Partial<Character> | 
  * answered in `rejected`.
  */
 function alsoRolesPatch(
+  flavor: GameFlavor,
   character: Character,
   play: Partial<Character>,
   alsoRoles: Role[] | undefined,
@@ -92,7 +109,7 @@ function alsoRolesPatch(
   const wowClass = play.class ?? character.class;
   const role = play.role ?? character.role;
   if (alsoRoles !== undefined) {
-    const cleaned = cleanAlsoRoles(wowClass, role, alsoRoles);
+    const cleaned = cleanAlsoRoles(wowClass, role, alsoRoles, flavor);
     if (cleaned.rejected.length > 0) return { rejected: cleaned.rejected, wowClass };
     return { patch: { alsoRoles: cleaned.alsoRoles } };
   }
@@ -134,10 +151,12 @@ export const characterAdd = command({
   }),
   handler: async (input, { caller, guildId, deps }) => {
     if (!caller.memberId) return notSignedIn();
-    const role = roleOf(input.class, input.spec, input.role);
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    if (!classInFlavor(input.class, flavor)) return badClass(input.class, flavor);
+    const role = roleOf(flavor, input.class, input.spec, input.role);
     if (!role) return badSpec(input.class, input.spec);
-    const also = cleanAlsoRoles(input.class, role.role, input.alsoRoles);
-    if (also.rejected.length > 0) return cantPlay(input.class, also.rejected);
+    const also = cleanAlsoRoles(input.class, role.role, input.alsoRoles, flavor);
+    if (also.rejected.length > 0) return cantPlay(input.class, also.rejected, flavor);
 
     const name = normalizeCharacterName(input.name);
     const all = await deps.identity.listCharacters(guildId);
@@ -188,10 +207,14 @@ export const characterUpdate = command({
     const character = await deps.identity.getCharacter(guildId, characterId);
     if (!character || !canEdit(caller, character)) return notFound();
 
-    const play = playPatch(character, input);
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    if (input.class !== undefined && !classInFlavor(input.class, flavor)) {
+      return badClass(input.class, flavor);
+    }
+    const play = playPatch(flavor, character, input);
     if (!play) return badSpec(input.class ?? character.class, input.spec ?? character.spec);
-    const also = alsoRolesPatch(character, play, input.alsoRoles);
-    if ('rejected' in also) return cantPlay(also.wowClass, also.rejected);
+    const also = alsoRolesPatch(flavor, character, play, input.alsoRoles);
+    if ('rejected' in also) return cantPlay(also.wowClass, also.rejected, flavor);
     const patch: Partial<Character> = { ...play, ...also.patch };
     const name = input.name === undefined ? character.name : normalizeCharacterName(input.name);
     if (name !== character.name) {

@@ -1,8 +1,25 @@
 /// <reference types="vite/client" />
 
+// Build env. Every brand value defaults to Vintage's (src/brand-env.ts).
 interface ImportMetaEnv {
-  /** The guild server (Convex deployment). Unset uses production (src/connect.ts). */
+  /** The guild server (Convex deployment). Required: a Vercel build fails without it (vite.config.ts). */
   readonly VITE_CONVEX_URL?: string;
+  /** The guild's game: `forever` (default) or `retail` (src/game-flavor.ts). */
+  readonly VITE_GAME_FLAVOR?: string;
+  /** The guild's name (default "Vintage"). */
+  readonly VITE_GUILD_NAME?: string;
+  /** The Discord bot's name; the site calls the bot by it (default: the guild's name, as Vintage's site does). */
+  readonly VITE_BOT_NAME?: string;
+  /** The slash command, without the slash (default "vintage"). */
+  readonly VITE_SLASH_COMMAND?: string;
+  /** The public site address (default "https://vintageguild.gg"). */
+  readonly VITE_SITE_URL?: string;
+  /** The page description and link-preview text (default Vintage's). */
+  readonly VITE_SITE_DESCRIPTION?: string;
+  /** Alt text for public/og-image.jpg (default "The <guild> logo beside an orc warrior facing a dragon"). */
+  readonly VITE_OG_IMAGE_ALT?: string;
+  /** The header logo, repo-relative: .svg is inlined, .png/.webp/.jpg is an image (default assets/brand/vintage-logo.svg). */
+  readonly VITE_BRAND_LOGO?: string;
 }
 
 /** When this build was made (ISO 8601), from vite.config.ts `define`. */

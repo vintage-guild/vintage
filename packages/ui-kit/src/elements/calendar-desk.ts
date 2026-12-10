@@ -44,6 +44,7 @@ import {
 import type { CoordinatorDeskRaid } from './coordinator-desk';
 import { deskStyles } from './desk-styles';
 import './raid-month';
+import { brand } from '../brand';
 
 /** One raid as an agenda row reads it, everything worded already. */
 export interface AgendaRow {
@@ -163,7 +164,7 @@ const agendaRow = html<AgendaRow, AgendaDay>`
       (r) => r.bot,
       html<AgendaRow>`
         <dl class="bot">
-          <dt>Vintage did</dt>
+          <dt>${() => brand().assistantName} did</dt>
           <dd>${(r) => r.bot?.done || 'Nothing yet'}</dd>
           ${when(
             (r) => r.bot?.due,
@@ -216,7 +217,7 @@ const agendaRow = html<AgendaRow, AgendaDay>`
               <button
                 type="button"
                 ?disabled="${(r, c) => host(c).busy || !r.bot?.canRepost}"
-                title="${(r) => (r.bot?.canRepost ? '' : 'Vintage hasn’t posted this raid yet')}"
+                title="${(r) => (r.bot?.canRepost ? '' : `${brand().assistantName} hasn’t posted this raid yet`)}"
                 @click="${(r, c) => host(c).repost(r.raid.id)}"
               >Replace the signup post</button>
             `,
@@ -399,7 +400,7 @@ const template = html<VintageCalendarDesk>`
       </header>
       ${when(
         (x) => x.schedules.length === 0 && !x.loading,
-        html`<p class="empty">No recurring events yet. Add one and Vintage posts signups for each raid night.</p>`,
+        html`<p class="empty">No recurring events yet. Add one and ${() => brand().assistantName} posts signups for each raid night.</p>`,
       )}
       <ul class="list">
         ${repeat((x) => x.schedules, scheduleCard)}
@@ -1226,7 +1227,7 @@ export class VintageCalendarDesk extends FASTElement {
 
   @command('vintage.schedule-materialize', {
     label: 'Create raids from recurring events',
-    description: `Create the raids each active recurring event needs over the next ${SCHEDULE_AHEAD_DAYS} days now, instead of waiting for Vintage's next pass.`,
+    description: `Create the raids each active recurring event needs over the next ${SCHEDULE_AHEAD_DAYS} days now, instead of waiting for ${brand().assistantName}'s next pass.`,
     category: 'Officers',
   })
   async materialize(): Promise<ElementResult<unknown>> {
@@ -1319,7 +1320,7 @@ export class VintageCalendarDesk extends FASTElement {
 
   @command('vintage.coordinator-repost', {
     label: 'Replace a signup post',
-    description: 'Delete a raid’s signup post and have Vintage post a fresh one. Signups are kept.',
+    description: `Delete a raid’s signup post and have ${brand().assistantName} post a fresh one. Signups are kept.`,
     category: 'Officers',
     parameters: {
       type: 'object',

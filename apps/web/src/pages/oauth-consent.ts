@@ -1,4 +1,5 @@
 import { FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
+import { brand } from '@vintage/ui-kit/brand';
 import { oauth, oauthError, returnTarget, scopeWords } from '../oauth';
 import { canSignIn, currentSession } from '../session';
 import { failure, type OAuthPageState, oauthStyles, unavailable } from './oauth-shared';
@@ -25,12 +26,12 @@ const template = html<Page>`
       html<Page>`
         <section class="panel" aria-labelledby="asks">
           <p class="lead" id="asks"><strong>${(x) => x.appName}</strong> wants to use
-            Vintage as you, ${() => currentSession()?.displayName}. It will be able to:</p>
+            ${() => brand().guildName} as you, ${() => currentSession()?.displayName}. It will be able to:</p>
           <ul>
             ${repeat((x) => x.scopes, html<string>`<li>${(s) => scopeWords(s)}</li>`)}
           </ul>
           <p>Your answer goes back to <strong>${(x) => x.target}</strong>.</p>
-          <p class="note">Apps name themselves, so Vintage can’t vouch for the name. Check where
+          <p class="note">Apps name themselves, so ${() => brand().guildName} can’t vouch for the name. Check where
             your answer goes, and approve only an app you just started connecting.</p>
           <div class="actions">
             <button type="button" class="primary" ?disabled="${(x) => x.busy}" @click="${(x) => x.answer(true)}">Approve</button>

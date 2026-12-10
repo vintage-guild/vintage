@@ -38,6 +38,10 @@ afd-site → vintage → vintage-dark (default) / vintage-parchment
   `tokenValue(theme, id)` for a resolved literal.
 - **Addon:** `generated/lua/VintageTokens.lua` feeds `FenUI:RegisterTheme`.
 - **Brand:** the logo maps to `--logo-ink` / `--logo-paper` (see `assets/brand/README.md`).
+- **Guild colors:** another guild's accent, highlight, and second accent are data
+  (`guild-theme-set`), applied over these tokens at runtime. `src/accent-theme.ts` derives what
+  they paint and checks contrast; read a color through its semantic or component token, never a
+  palette step (`--color-verdigris-400`), or a guild's colors can't reach it.
 
 ## Don'ts
 

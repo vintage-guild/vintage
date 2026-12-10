@@ -55,6 +55,23 @@ visitors read what is true now.
 - [ ] For members, the calendar's line under "Coming up" names the raid nights and signup
   timings from `schedule-list` in their time zone; change a schedule and it follows.
 
+### J93 · Put the guild's own colors on the site
+**When** our guild runs its own copy of the site, **I (officer) want** to set the buttons,
+highlighted words, and second accent to our brand's colors, **so** the site looks like our guild
+and not like Vintage.
+- [ ] Before anyone saves, `guild-theme-get` as a visitor answers no colors and empty `css`, and
+  the site shows the default colors.
+- [ ] In the quarters' Theme tab, Ana picks a tan accent and highlight for the dark theme and a
+  red accent for the light one. Each theme's preview and contrast lines follow as she picks; she
+  saves, and the site repaints at once.
+- [ ] A visitor's home page shows tan buttons with dark text and tan highlighted words; switching
+  to the light theme shows the red buttons. A reload shows the guild's colors from the first
+  paint.
+- [ ] A highlight too dark for the dark page answers `LOW_CONTRAST`, names the pair, and saves
+  nothing; the Theme tab won't save it either.
+- [ ] **Reset to default**, then Save, puts every color back to the default.
+- [ ] Rook sees the Theme tab read-only; `guild-theme-set` as Rook answers `COMMAND_NOT_FOUND`.
+
 ### J76 · Apply from Discord and hear back
 
 When I want to raid with Vintage, I want to apply in the guild's Discord and hear back there, so

@@ -630,6 +630,8 @@ export function siteStore(ctx: Ctx): SiteStore {
     putRecruiting: (record) => writable(ctx).runMutation(site.recruiting.put, record),
     getProfile: (guildId) => ctx.runQuery(site.profile.get, { guildId }),
     putProfile: (record) => writable(ctx).runMutation(site.profile.put, record),
+    getTheme: (guildId) => ctx.runQuery(site.theme.get, { guildId }),
+    putTheme: (record) => writable(ctx).runMutation(site.theme.put, record),
   };
 }
 

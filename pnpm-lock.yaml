@@ -766,6 +766,9 @@ importers:
 
   modules/site:
     dependencies:
+      '@vintage/design-tokens':
+        specifier: workspace:*
+        version: link:../../libs/design-tokens
       '@vintage/guild-kit':
         specifier: workspace:*
         version: link:../../packages/guild-kit

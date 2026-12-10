@@ -3,9 +3,11 @@
 import type { Caller } from '@vintage/guild-kit';
 import {
   type GuildProfile,
+  type GuildTheme,
   type Recruiting,
   STARTER_PROFILE,
   STARTER_RECRUITING,
+  STARTER_THEME,
 } from '@vintage/site/contract';
 import { describe, expect, it } from 'vitest';
 import { createHost, DAY, OPS_CHANNEL, ROLES, SIGNUP_CHANNEL, SITE_URL } from './host';
@@ -330,5 +332,41 @@ describe('JTBD: recruiting', () => {
     const refused = await host.run(rook, 'guild-profile-set', { intro: 'Rogues!' });
     expect(refused.success ? 'OK' : refused.error?.code).toBe('COMMAND_NOT_FOUND');
     expect((await profile(rook)).intro).toBe('Old raiders, new realm.');
+  });
+
+  it('J93 · an officer sets the guild’s colors, and the site gets them as CSS', async () => {
+    const host = createHost(NOW);
+    const ana = await host.discordMember('500000000000000001', 'Ana', [ROLES.officer]);
+    const rook = await host.discordMember('500000000000000002', 'Rook', [ROLES.raidLeader]);
+    const visitor = await host.as('500000000000000099');
+    const theme = (who: Caller) => host.ok<GuildTheme>(who, 'guild-theme-get');
+
+    // Before anyone saves, the site keeps its default colors.
+    expect(await theme(visitor)).toEqual(STARTER_THEME);
+
+    await host.ok(ana, 'guild-theme-set', {
+      dark: { accent: '#d19a55', highlight: '#e0ae6e' },
+      light: { accent: '#a62f1a' },
+    });
+    const now = await theme(visitor);
+    expect(now.css['vintage-dark']).toMatchObject({
+      '--color-accent-primary': '#d19a55',
+      '--color-accent-contrast': '#100f15',
+      '--color-text-accent': '#e0ae6e',
+    });
+    expect(now.css['vintage-parchment']).toMatchObject({ '--color-accent-primary': '#a62f1a' });
+
+    // A highlight too dark to read on the dark page is refused, and nothing changes.
+    const dim = await host.run(ana, 'guild-theme-set', { dark: { highlight: '#5c4a3a' } });
+    expect(dim.success ? 'OK' : dim.error?.code).toBe('LOW_CONTRAST');
+    expect((await theme(visitor)).dark.highlight).toBe('#e0ae6e');
+
+    // A raid leader reads the colors but can't change them.
+    const refused = await host.run(rook, 'guild-theme-set', {});
+    expect(refused.success ? 'OK' : refused.error?.code).toBe('COMMAND_NOT_FOUND');
+
+    // Reset: every color back to the default.
+    await host.ok(ana, 'guild-theme-set', {});
+    expect((await theme(visitor)).css).toEqual(STARTER_THEME.css);
   });
 });

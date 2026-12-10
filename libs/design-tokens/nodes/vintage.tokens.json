@@ -263,7 +263,11 @@
       "primary": {
         "$type": "color",
         "bg": { "$value": "{color.accent.primary}", "$description": "Primary button fill." },
-        "text": { "$value": "{color.accent.contrast}", "$description": "Primary button label." }
+        "text": { "$value": "{color.accent.contrast}", "$description": "Primary button label." },
+        "hover-bg": {
+          "$value": "{color.verdigris.400}",
+          "$description": "Primary button fill under the pointer. A guild theme's accent sets it (guild-theme-set)."
+        }
       }
     },
     "logo": {

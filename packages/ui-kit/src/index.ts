@@ -93,6 +93,7 @@ export {
   type GuildProfileSection,
   VintageGuildProfileDesk,
 } from './elements/guild-profile-desk';
+export { type GuildThemeDeskTheme, VintageGuildThemeDesk } from './elements/guild-theme-desk';
 export { VintageHero } from './elements/hero';
 export { VintageLogoHeader } from './elements/logo-header';
 export { VintageMarkdown } from './elements/markdown-text';

@@ -1,6 +1,6 @@
 import { commandsFor } from '@vintage/guild-kit';
 import type { GameFlavor } from '@vintage/wow-data';
-import type { AboutSection, ClassNeed, ProfileHeadline } from './contract';
+import type { AboutSection, ClassNeed, GuildThemeColors, ProfileHeadline } from './contract';
 
 /** The saved recruiting copy for one guild. */
 export interface StoredRecruiting {
@@ -27,6 +27,13 @@ export interface StoredProfile {
   updatedBy: string;
 }
 
+/** The saved guild colors for one guild (`guild-theme-set`). */
+export interface StoredTheme extends GuildThemeColors {
+  guildId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 /**
  * The site module's data port. Commands depend on this, not on Convex: production wires it to
  * the module's Convex component, tests use the memory store in `./testing`.
@@ -40,6 +47,10 @@ export interface SiteStore {
   getProfile(guildId: string): Promise<StoredProfile | null>;
   /** Insert or replace the guild's one profile record. */
   putProfile(record: StoredProfile): Promise<StoredProfile>;
+  /** Null until an officer saves the guild's colors for the first time. */
+  getTheme(guildId: string): Promise<StoredTheme | null>;
+  /** Insert or replace the guild's one theme record. */
+  putTheme(record: StoredTheme): Promise<StoredTheme>;
 }
 
 /** Keyed `site` so it never collides with another module's deps in apps/api. */

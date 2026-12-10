@@ -16,6 +16,7 @@
     "type-check": "tsc6 -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@vintage/design-tokens": "workspace:*",
     "@vintage/guild-kit": "workspace:*",
     "@vintage/wow-data": "workspace:*",
     "convex": "catalog:",

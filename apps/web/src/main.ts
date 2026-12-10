@@ -15,6 +15,7 @@ import { fastRouterRegistration } from '@microsoft/fast-router';
 import { featureOn } from '@vintage/features';
 import { setGameFlavor } from '@vintage/ui-kit';
 import { GAME_FLAVOR } from './game-flavor';
+import { loadGuildTheme } from './guild-theme';
 import { isOAuthPage } from './oauth';
 import { OFFICER_SECTIONS } from './officer-sections';
 import { VintageRoutes } from './routes';
@@ -52,6 +53,10 @@ if (import.meta.env.DEV) {
 } else {
   await connectLive();
 }
+
+// The guild's colors (guild-theme-get). The page waits for them, within the reveal cap below, so
+// a first visit doesn't show the default colors before the guild's.
+const guildTheme = loadGuildTheme();
 
 // Leaders and officers can preview the site as a lower tier (src/preview.ts), except on the OAuth
 // pages: an app connects as who is really signed in, and the control would rewrite the signed query.
@@ -158,7 +163,7 @@ const firstPage = new Promise<void>((resolve) => {
   check();
 });
 await Promise.race([
-  Promise.all([firstPage, document.fonts?.ready]),
+  Promise.all([firstPage, document.fonts?.ready, guildTheme]),
   new Promise((resolve) => setTimeout(resolve, READY_CAP_MS)),
 ]);
 document.documentElement.dataset.ready = '';

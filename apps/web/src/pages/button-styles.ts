@@ -31,7 +31,7 @@ export const buttonStyles = css`
   }
 
   .btn.primary:hover {
-    background: var(--color-verdigris-400);
-    border-color: color-mix(in srgb, var(--color-verdigris-400) 55%, black);
+    background: var(--button-primary-hover-bg);
+    border-color: color-mix(in srgb, var(--button-primary-hover-bg) 55%, black);
   }
 `;

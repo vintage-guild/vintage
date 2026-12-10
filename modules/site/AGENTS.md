@@ -3,8 +3,9 @@
 The website's editable copy: the recruiting band on the Recruitment page (headline, pitch, and
 the lines the guild is recruiting: a class, the role it's wanted for, special notes, and how much)
 and the guild profile (the
-hero's title, facts and intro, the About page, the Discord invite, the contact email). Officers set them
-from the officers' quarters (Recruiting and Guild tabs), Discord, or an agent; everyone reads them.
+hero's title, facts and intro, the About page, the Discord invite, the contact email), and the guild's
+colors over the site's themes. Officers set them from the officers' quarters (Recruiting, Guild,
+and Theme tabs), Discord, or an agent; everyone reads them.
 Maturity: **official**.
 
 ## Shape
@@ -12,10 +13,11 @@ Maturity: **official**.
 | Path | Holds |
 |---|---|
 | `src/contract.ts` | `ClassNeed`, `NEED_LEVELS` (high, medium, low, closed), `NEED_ROLES` (any, tank, healer, melee, ranged), `RECRUITING_LIMITS`, the `Recruiting` view, `STARTER_RECRUITING`; `ProfileHeadline`, `PROFILE_LIMITS`, the `GuildProfile` view, `STARTER_PROFILE`. The only import other modules may use |
-| `src/store.ts` | `SiteStore` port (`getRecruiting`, `putRecruiting`, `getProfile`, `putProfile`), `SiteDeps`, `command` |
-| `src/commands/` | `recruiting-get` / `guild-profile-get` (public) and `recruiting-set` / `guild-profile-set` (officer) |
+| `src/theme.ts` | The guild colors' view (`GuildTheme`, `GUILD_THEMES`, `STARTER_THEME`), re-exported by the contract |
+| `src/store.ts` | `SiteStore` port (`getRecruiting`, `putRecruiting`, `getProfile`, `putProfile`, `getTheme`, `putTheme`), `SiteDeps`, `command` |
+| `src/commands/` | `recruiting-get` / `guild-profile-get` / `guild-theme-get` (public) and `recruiting-set` / `guild-profile-set` / `guild-theme-set` (officer) |
 | `src/testing.ts` | Memory store, same behavior as the component |
-| `convex/` | The `site` Convex component: the `recruiting` and `profile` tables, one row each per guild |
+| `convex/` | The `site` Convex component: the `recruiting`, `profile`, and `theme` tables, one row each per guild |
 
 ## Rules
 
@@ -56,4 +58,16 @@ Maturity: **official**.
 - **No text on two pages.** `aboutSections` are the About page and nothing else; the home page
   has no About block. `aboutLead` is stored but shown nowhere, kept so `guild-profile-set` keeps
   its contract.
+- **The theme is the guild's accent colors, nothing more.** Per theme (`dark` is
+  `vintage-dark`, `light` is `vintage-parchment`): `accent` (buttons and focus), `highlight`
+  (highlighted words and links), `secondary` (the second accent), each `#rrggbb` or absent for
+  Vintage's. Surfaces, text, and game colors stay Vintage's. The derivation and the contrast
+  checks live in `@vintage/design-tokens` (`accentOverrides`, `accentChecks`), so the command, the
+  site, and the Theme tab's preview agree.
+- **`guild-theme-set` replaces the whole theme.** A color left out goes back to Vintage's, so `{}`
+  resets. Every pair the colors make must pass (text 4.5:1, the accent 3:1 against the page) or
+  it answers `LOW_CONTRAST` and saves nothing. Unknown roles or themes are `VALIDATION_ERROR`
+  (the input is strict), so a misspelling can't save silently.
+- **`guild-theme-get` answers `css`,** the custom properties the site sets per `data-theme`; the
+  site applies them as given and never derives colors itself.
 - **`guildId` on every row**, read through `by_guild`.

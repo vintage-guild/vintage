@@ -57,9 +57,26 @@ export const profileFields = {
   updatedBy: v.string(),
 };
 
+// A theme's colors: each optional, absent for Vintage's (see `guild-theme-set`).
+const accentColors = v.object({
+  accent: v.optional(v.string()),
+  highlight: v.optional(v.string()),
+  secondary: v.optional(v.string()),
+});
+
+export const themeFields = {
+  guildId: v.string(),
+  dark: accentColors,
+  light: accentColors,
+  updatedAt: v.number(),
+  updatedBy: v.string(),
+};
+
 // Every table carries guildId and is read through a guild-scoped index. One recruiting row and one
 // profile row per guild; until one exists the commands answer the starter text from the contract.
 export default defineSchema({
   recruiting: defineTable(recruitingFields).index('by_guild', ['guildId']),
   profile: defineTable(profileFields).index('by_guild', ['guildId']),
+  // Added after launch: a new table, so no existing row has to change.
+  theme: defineTable(themeFields).index('by_guild', ['guildId']),
 });

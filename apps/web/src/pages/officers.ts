@@ -21,7 +21,7 @@ import {
   type Signup,
   targetsOf,
 } from '@vintage/raids/contract';
-import type { GuildProfile, Recruiting } from '@vintage/site/contract';
+import type { GuildProfile, GuildTheme, Recruiting } from '@vintage/site/contract';
 import {
   type AgentPanelContext,
   type ApplicationsDeskRow,
@@ -50,6 +50,7 @@ import {
 import { brand } from '@vintage/ui-kit/brand';
 import { formatDateTime, formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
 import { GAME_FLAVOR } from '../game-flavor';
+import { applyGuildTheme } from '../guild-theme';
 import { markCurrentLink } from '../nav';
 import {
   type OfficerSection,
@@ -92,6 +93,7 @@ const TABS = [
   { id: 'coordinator', label: 'Bot', ready: true, hint: '' },
   { id: 'roles', label: 'Discord roles', ready: true, hint: '' },
   { id: 'guild', label: 'Guild', ready: true, hint: '' },
+  { id: 'theme', label: 'Theme', ready: true, hint: '' },
   { id: 'recruiting', label: 'Recruiting', ready: true, hint: '' },
   { id: 'applications', label: 'Applications', ready: true, hint: '' },
   { id: 'polls', label: 'Polls', ready: true, hint: '' },
@@ -451,6 +453,19 @@ const template = html<Page>`
         )}
 
         ${when(
+          (x) => x.tab === 'theme',
+          html<Page>`
+            <vintage-guild-theme-desk
+              time-zone="${() => preferredTimeZone() ?? ''}"
+              ?can-edit="${(x) => x.canEditRecruiting}"
+              :theme="${(x) => x.theme}"
+              :error="${(x) => x.themeError}"
+              @theme-changed="${(x) => x.loadTheme()}"
+            ></vintage-guild-theme-desk>
+          `,
+        )}
+
+        ${when(
           (x) => x.tab === 'tonight' && x.raids.length > 1,
           html<Page>`
             <label class="picker">
@@ -701,7 +716,8 @@ const styles = css`
  * Calendar reads `raid-list`, `schedule-list`, and `coordinator-status`; Bot reads
  * `coordinator-status`, `coordinator-log`, and `coordinator-plan-preview` and runs the
  * coordinator's leader commands (officers save the weekly plan with `coordinator-plan-set`); Recruiting reads `recruiting-get` and saves with `recruiting-set`; Guild reads
- * `guild-profile-get` and saves with `guild-profile-set` (both officers only to save); Progress
+ * `guild-profile-get` and saves with `guild-profile-set` (both officers only to save); Theme reads
+ * `guild-theme-get` and saves with `guild-theme-set` (officers), then repaints the site; Progress
  * reads `progress-get` and records with `kill-record`; Discord roles reads `member-list` (for the
  * last sync) and `guild-roles-get` and saves the role map with `guild-roles-set` (officers,
  * preview then confirm). The tabs come in three sections, each a header link
@@ -767,6 +783,9 @@ export class Page extends FASTElement {
   @observable recruitingError = '';
   @observable profile: GuildProfile | null = null;
   @observable profileError = '';
+  /** `guild-theme-get`, for the Theme tab's editor. */
+  @observable theme: GuildTheme | null = null;
+  @observable themeError = '';
   @observable calendarRaids: CalendarRaid[] = [];
   @observable calendarSchedules: CalendarSchedule[] = [];
   /** Vintage's progress on the raids coming up, shown on their rows; empty if it can't be read. */
@@ -937,6 +956,7 @@ export class Page extends FASTElement {
     if (this.tab === 'recruiting') void this.loadRecruiting();
     if (this.tab === 'applications') void this.loadApplications();
     if (this.tab === 'guild') void this.loadProfile();
+    if (this.tab === 'theme') void this.loadTheme();
     if (this.tab === 'calendar') void this.loadCalendar();
     if (this.tab === 'coordinator') void this.loadCoordinator();
     if (this.tab === 'progress') void this.loadProgress();
@@ -961,6 +981,7 @@ export class Page extends FASTElement {
     if (this.tab === 'recruiting') void this.loadRecruiting();
     if (this.tab === 'applications') void this.loadApplications();
     if (this.tab === 'guild') void this.loadProfile();
+    if (this.tab === 'theme') void this.loadTheme();
     if (this.tab === 'calendar') void this.loadCalendar();
     if (this.tab === 'coordinator') void this.loadCoordinator();
     if (this.tab === 'progress') void this.loadProgress();
@@ -988,6 +1009,7 @@ export class Page extends FASTElement {
     if (id === 'recruiting') void this.loadRecruiting();
     if (id === 'applications') void this.loadApplications();
     if (id === 'guild') void this.loadProfile();
+    if (id === 'theme') void this.loadTheme();
     if (id === 'calendar') void this.loadCalendar();
     if (id === 'coordinator') void this.loadCoordinator();
     if (id === 'progress') void this.loadProgress();
@@ -1210,6 +1232,16 @@ export class Page extends FASTElement {
     const result = await getCommandClient().read<GuildProfile>('guild-profile-get');
     this.profileError = result.success ? '' : siteReadError('guild profile', result.error);
     if (result.success && result.data) this.profile = result.data;
+  }
+
+  /** The guild's colors, for the editor; after a save they repaint the site too. */
+  async loadTheme(): Promise<void> {
+    const result = await getCommandClient().read<GuildTheme>('guild-theme-get');
+    this.themeError = result.success ? '' : siteReadError('guild colors', result.error);
+    if (result.success && result.data) {
+      this.theme = result.data;
+      applyGuildTheme(result.data.css);
+    }
   }
 
   pick(eventId: string): void {

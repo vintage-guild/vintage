@@ -91,4 +91,26 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         Name
       >;
     };
+    theme: {
+      get: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string },
+        any,
+        Name
+      >;
+      put: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          dark: { accent?: string; highlight?: string; secondary?: string };
+          guildId: string;
+          light: { accent?: string; highlight?: string; secondary?: string };
+          updatedAt: number;
+          updatedBy: string;
+        },
+        any,
+        Name
+      >;
+    };
   };

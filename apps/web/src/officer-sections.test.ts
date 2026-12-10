@@ -12,7 +12,7 @@ describe('the officers’ sections', () => {
   it('splits the tabs into Event Management, Guild, and Bot, with no Roster or Polls tab', () => {
     expect(OFFICER_SECTIONS.map((s) => [s.label, s.path, [...s.tabs]])).toEqual([
       ['Event Management', '/officers/events', ['tonight', 'calendar', 'progress']],
-      ['Guild', '/officers/guild', ['guild', 'recruiting', 'applications', 'roles']],
+      ['Guild', '/officers/guild', ['guild', 'theme', 'recruiting', 'applications', 'roles']],
       ['Bot', '/officers/bot', ['coordinator']],
     ]);
   });

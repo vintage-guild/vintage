@@ -9,6 +9,7 @@ export type OfficerTabId =
   | 'calendar'
   | 'progress'
   | 'guild'
+  | 'theme'
   | 'recruiting'
   | 'applications'
   | 'roles'
@@ -38,6 +39,7 @@ export const OFFICER_SECTIONS: readonly OfficerSection[] = [
     // Polls are off (@vintage/features); their tab comes back with the flag.
     tabs: [
       'guild',
+      'theme',
       'recruiting',
       'applications',
       'roles',

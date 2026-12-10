@@ -273,5 +273,9 @@ export const SITE_COMMANDS = [
   'recruiting-set',
   'guild-profile-get',
   'guild-profile-set',
+  'guild-theme-get',
+  'guild-theme-set',
 ] as const;
 export type SiteCommandName = (typeof SITE_COMMANDS)[number];
+
+export * from './theme';

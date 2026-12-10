@@ -2762,6 +2762,68 @@
       }
     },
     {
+      "name": "guild-theme-get",
+      "description": "The guild’s colors over the site’s two themes (dark and light): per theme, the `accent` (buttons and focus), `highlight` (highlighted words and links), and `secondary` (the second accent), each a #rrggbb or absent for the default. `css` is the custom properties the site sets from them. `updatedAt` is null while the site shows its default colors.",
+      "tier": "public",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "guild-theme-set",
+      "description": "Set the guild’s colors on the site. Give the whole theme: `dark` and `light`, each with any of `accent` (buttons and focus), `highlight` (highlighted words and links), `secondary` (the second accent) as #rrggbb. A color left out uses the site’s default, so {} resets every color. Text on a button is chosen to read; every color must reach WCAG AA (4.5:1 for text, 3:1 for the accent against the page) on the theme’s surfaces, or nothing is saved.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "dark": {
+            "type": "object",
+            "properties": {
+              "accent": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "highlight": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "secondary": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          "light": {
+            "type": "object",
+            "properties": {
+              "accent": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "highlight": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "secondary": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "help-get",
       "description": "How to use the guild’s Discord bot: an overview, or one topic’s commands, options, and examples, for your own rank.",
       "tier": "public",

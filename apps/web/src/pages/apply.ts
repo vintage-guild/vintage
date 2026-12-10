@@ -109,7 +109,7 @@ const styles = css`
   }
 
   .join-link:hover {
-    background: var(--color-verdigris-400);
+    background: var(--button-primary-hover-bg);
   }
 
   .note {

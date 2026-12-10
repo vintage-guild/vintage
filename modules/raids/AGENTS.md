@@ -110,9 +110,14 @@ directly. Maturity: **core**.
   absence an `implicit: true` signup for a guild raid (`takesImplicit`): accepted, or late on a
   weekly late night, on their main or only character, `updatedBy: null`. It deletes implicit
   signups whose member is no longer expected or is now away, and never touches a signup without
-  the flag. Any `signup-set` clears the flag; roster commands keep it, and `roster-remove`
-  refuses an implicit signup (`SIGNUP_IMPLICIT`; the next sync would re-add it). `absence-add`'s
+  the flag. Any `signup-set` clears the flag; roster commands keep it. `absence-add`'s
   `stillSignedUp` skips implicit signups.
+- **Removed by a leader (#508).** `roster-remove` on a guild raid (`takesImplicit`), implicit or
+  not, also records `{ memberId, by, at }` in `event.removedMembers`, and the sync leaves those
+  members out (`held` in its result) so the removal sticks. The member's next `signup-set` (or a
+  leader's for them) clears their mark, and so does `roster-restore` (leader). Other events
+  record no mark. Raids doesn't know the attendance mode, so a signup guild's guild raids get
+  the mark too; the coordinator reads it only for an opt-out guild.
 - **One signup per member per raid.** `signedUpAt` is when the member first answered, kept as
   a record through every later change (character, status, spec). Seating is comp-based, so it
   only orders `signup-list` within a status. Swapping characters or declining drops the roster

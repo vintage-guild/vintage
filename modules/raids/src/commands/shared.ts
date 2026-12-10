@@ -32,6 +32,7 @@ import {
   type RaidEvent,
   type RaidPart,
   type RaidType,
+  type RemovedMember,
   sizeFits,
   sizesText,
 } from '../contract';
@@ -397,4 +398,18 @@ export function targetsTooBig(size: number | null, targets: RoleTargets | null) 
     suggestion: 'Lower the role targets so they fit the size',
     retryable: false,
   });
+}
+
+/**
+ * The raid's removal marks with `memberId` marked (replacing an older mark) or cleared; null
+ * when none are left.
+ */
+export function withRemoved(
+  event: Pick<RaidEvent, 'removedMembers'>,
+  memberId: string,
+  mark: RemovedMember | null,
+): RemovedMember[] | null {
+  const kept = (event.removedMembers ?? []).filter((r) => r.memberId !== memberId);
+  const next = mark ? [...kept, mark] : kept;
+  return next.length ? next : null;
 }

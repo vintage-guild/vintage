@@ -5207,7 +5207,7 @@
     },
     {
       "name": "roster-remove",
-      "description": "Remove someone's signup from a raid entirely. Shows a preview first; confirm to remove.",
+      "description": "Remove someone's signup from a raid entirely. Shows a preview first; confirm to remove. On a guild raid it also marks them removed, so opt-out attendance doesn't count them back in until they answer themselves or a leader runs roster-restore.",
       "tier": "leader",
       "mutation": true,
       "destructive": true,
@@ -5222,6 +5222,31 @@
         },
         "required": [
           "signupId"
+        ]
+      }
+    },
+    {
+      "name": "roster-restore",
+      "description": "Undo roster-remove for a member on a guild raid: clear the mark that keeps opt-out attendance from counting them in, so the next tick counts them in again. Their signup itself is not restored; in a signup guild they answer again as usual.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "memberId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "eventId",
+          "memberId"
         ]
       }
     },
@@ -6781,7 +6806,7 @@
     },
     {
       "name": "signup-implicit-sync",
-      "description": "Opt-out attendance: count the given expected members in for a guild raid. Each one with no answer gets a signup flagged implicit (accepted, or late on a weekly late night) for their main or only character, unless an absence covers the raid. Implicit signups whose member is no longer expected or is now away are removed; answering (signup-set) makes a signup the member's own, which this never touches. The coordinator runs it on every tick (system only: it trusts the member list it is given).",
+      "description": "Opt-out attendance: count the given expected members in for a guild raid. Each one with no answer gets a signup flagged implicit (accepted, or late on a weekly late night) for their main or only character, unless an absence covers the raid. Implicit signups whose member is no longer expected or is now away are removed; answering (signup-set) makes a signup the member's own, which this never touches. Members a leader removed (roster-remove) stay out until they answer or roster-restore clears the mark. The coordinator runs it on every tick (system only: it trusts the member list it is given).",
       "tier": "officer",
       "mutation": true,
       "destructive": false,

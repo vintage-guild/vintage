@@ -229,4 +229,44 @@ describe('JTBD: opt-out attendance', () => {
     expect(messageText(edited.at(-1)!.message)).toContain('**Out** Bramble, Cade');
     expect(planPosts()).toHaveLength(1);
   });
+
+  it('J92 · a leader takes someone off a raid in an opt-out guild, and it sticks until undone', async () => {
+    const wed = await optOutNights(g);
+    const signups = await g.host.ok<Signup[]>(g.rook, 'signup-list', { eventId: wed.id });
+    // Cade said "I'm in" themselves; Bramble was counted in without answering.
+    await g.host.discordUi.click(g.cade.discordId!, `signup:${wed.id}:accepted`);
+    const cadence = (await g.host.ok<Signup[]>(g.rook, 'signup-list', { eventId: wed.id })).find(
+      (s) => s.characterName === 'Cadence',
+    )!;
+    const bramble = signups.find((s) => s.characterName === 'Bramble')!;
+    expect(bramble.implicit).toBe(true);
+
+    // Rook takes both off the night; ticks no longer count them back in.
+    for (const signup of [cadence, bramble]) {
+      expect(await g.host.run(g.rook, 'roster-remove', { signupId: signup.id })).toMatchObject({
+        success: true,
+        data: { staysOff: true },
+      });
+    }
+    await g.host.tick();
+    await g.host.tick();
+    expect(await inNames(g, wed.id)).toEqual(['Aeryn', 'Anarra', 'Daralis', 'Rookwood']);
+    const { event } = await g.host.ok<{ event: RaidEvent }>(g.rook, 'raid-get', {
+      eventId: wed.id,
+    });
+    expect(event.removedMembers?.map((r) => r.memberId).sort()).toEqual(
+      [g.bram.memberId, g.cade.memberId].sort(),
+    );
+    const latest = g.host.editsTo(SIGNUP_CHANNEL).at(-1)!.message;
+    expect(messageText(latest)).toContain('**Out** Bram · Cade');
+
+    // Rook changes their mind about Bram: roster-restore, and the next tick counts him in.
+    await g.host.ok(g.rook, 'roster-restore', { eventId: wed.id, memberId: g.bram.memberId });
+    await g.host.tick();
+    expect(await inNames(g, wed.id)).toContain('Bramble');
+    // Cade answers "I'm in" again: their own answer wins, as always.
+    await g.host.discordUi.click(g.cade.discordId!, `signup:${wed.id}:accepted`);
+    await g.host.tick();
+    expect(await inNames(g, wed.id)).toContain('Cadence');
+  });
 });

@@ -124,7 +124,10 @@ export interface TickEvent {
   /** The schedule's timings, or the raids defaults for one-off raids. */
   timings: ScheduleTimings;
   signups: Signup[];
-  /** Guild-raid members covered as away by an active absence (no signup yet). */
+  /**
+   * Guild-raid members covered as away by an active absence (no signup yet), and in an opt-out
+   * guild, members a leader removed from the raid (`roster-remove`, reason "removed by a leader").
+   */
   away?: TickAway[];
   /** Guild-raid members whose weekly rule marks this night as late (no signup yet). */
   usuallyLate?: TickUsuallyLate[];

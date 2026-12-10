@@ -2,9 +2,10 @@
 // in for a guild raid, and absences and members' own answers still win.
 import { type Caller, createGuildRegistry, systemCaller } from '@vintage/guild-kit';
 import type { Character, Member } from '@vintage/identity/contract';
+import { previewAndConfirm } from '@vintage/testing';
 import { describe, expect, it } from 'vitest';
 import { raidsCommands } from '../src/commands';
-import type { Signup } from '../src/contract';
+import type { RaidEvent, Signup } from '../src/contract';
 import { createMemoryRaidsDeps } from '../src/testing';
 
 const NOW = Date.UTC(2026, 11, 1, 17, 0); // Tue 2026-12-01 12:00 EST
@@ -107,6 +108,7 @@ type Sync = {
   added: string[];
   updated: string[];
   removed: string[];
+  held?: string[];
   skipped: { memberId: string; reason: string }[];
 };
 const byName = (signups: Signup[]) => new Map(signups.map((s) => [s.characterName, s]));
@@ -233,25 +235,140 @@ describe('signup-implicit-sync', () => {
     }
     expect(await deps.raids.listSignups('vintage', eventId)).toEqual([]);
   });
+});
 
-  it('roster-remove refuses an implicit signup, which the next sync would only re-add', async () => {
+// #508: a leader's roster-remove in an opt-out guild used to be undone by the next tick, which
+// counted the member back in. Removing now leaves a mark on the raid that the sync honours.
+describe('roster-remove in an opt-out raid', () => {
+  const leader = caller('leader', 'm-rook');
+  const remove = (registry: ReturnType<typeof setup>['registry'], deps: Deps, signupId: string) =>
+    previewAndConfirm(
+      registry,
+      { name: 'roster-remove', input: { signupId }, caller: leader },
+      deps,
+    );
+  type Deps = ReturnType<typeof setup>['deps'];
+  const staysOff = (preview: { data?: unknown }) =>
+    (preview.data as { preview: { staysOff: boolean } }).preview.staysOff;
+
+  it("sticks for a member's own answer: the next sync doesn't count them back in", async () => {
+    const { registry, deps, run } = setup();
+    const eventId = await raid(run);
+    const own = await run<Signup>(
+      'signup-set',
+      { eventId, characterId: 'c-cade', status: 'accepted' },
+      caller('raider', 'm-cade'),
+    );
+    await run('signup-implicit-sync', { eventId, memberIds: EXPECTED });
+    const { result } = await remove(registry, deps, own.id);
+    expect(result.success).toBe(true);
+
+    const sync = await run<Sync>('signup-implicit-sync', { eventId, memberIds: EXPECTED });
+    expect(sync.added).toEqual([]);
+    expect(byName(await deps.raids.listSignups('vintage', eventId)).has('Cade')).toBe(false);
+  });
+
+  it('sticks for an implicit signup, and the raid shows who removed them and when', async () => {
     const { registry, deps, run } = setup();
     const eventId = await raid(run);
     await run('signup-implicit-sync', { eventId, memberIds: EXPECTED });
-    const implicit = (await deps.raids.listSignups('vintage', eventId))[0];
-    if (!implicit) throw new Error('no implicit signup');
-    const refused = await registry.execute(
+    const dara = byName(await deps.raids.listSignups('vintage', eventId)).get('Dara');
+    if (!dara) throw new Error('Dara was not counted in');
+
+    const { preview, result } = await remove(registry, deps, dara.id);
+    expect(preview.success).toBe(true);
+    expect(staysOff(preview)).toBe(true);
+    expect(result.success).toBe(true);
+    const sync = await run<Sync>('signup-implicit-sync', { eventId, memberIds: EXPECTED });
+    expect(sync.added).toEqual([]);
+    expect(sync.held).toEqual(['m-dara']);
+    expect([...byName(await deps.raids.listSignups('vintage', eventId)).keys()]).toEqual(['Cade']);
+    const { event } = await run<{ event: RaidEvent }>('raid-get', { eventId }, leader);
+    expect(event.removedMembers).toEqual([{ memberId: 'm-dara', by: 'm-rook', at: NOW }]);
+  });
+
+  it("the preview changes nothing, and an absence can't bring a removed member back", async () => {
+    const { registry, deps, run } = setup();
+    const eventId = await raid(run);
+    await run('signup-implicit-sync', { eventId, memberIds: EXPECTED });
+    const cade = byName(await deps.raids.listSignups('vintage', eventId)).get('Cade')!;
+    const preview = await registry.execute(
+      { name: 'roster-remove', input: { signupId: cade.id }, caller: leader },
+      deps,
+    );
+    expect(preview.success).toBe(true);
+    expect((await deps.raids.getEvent('vintage', eventId))?.removedMembers ?? null).toBeNull();
+    await remove(registry, deps, cade.id);
+    await run('absence-add', { from: '2026-12-03' }, caller('raider', 'm-cade'));
+    const absence = (await deps.raids.listAbsences('vintage', { activeOnly: true }))[0]!;
+    await run('absence-remove', { absenceId: absence.id }, caller('raider', 'm-cade'));
+    await run('signup-implicit-sync', { eventId, memberIds: EXPECTED });
+    expect(byName(await deps.raids.listSignups('vintage', eventId)).has('Cade')).toBe(false);
+  });
+
+  it("is undone by the member's own answer, which wins as always", async () => {
+    const { registry, deps, run } = setup();
+    const eventId = await raid(run);
+    await run('signup-implicit-sync', { eventId, memberIds: EXPECTED });
+    const cade = byName(await deps.raids.listSignups('vintage', eventId)).get('Cade')!;
+    await remove(registry, deps, cade.id);
+    await run(
+      'signup-set',
+      { eventId, characterId: 'c-cade', status: 'late', lateMinutes: 15 },
+      caller('raider', 'm-cade'),
+    );
+    expect((await deps.raids.getEvent('vintage', eventId))?.removedMembers).toBeNull();
+    // Their own answer: saying they're in after a removal counts, as in a signup guild.
+    const cadeNow = byName(await deps.raids.listSignups('vintage', eventId)).get('Cade');
+    expect(cadeNow).toMatchObject({ status: 'late', updatedBy: 'm-cade' });
+    expect(cadeNow?.implicit).toBeFalsy();
+  });
+
+  it('is undone by roster-restore, after which the next sync counts them in again', async () => {
+    const { registry, deps, run } = setup();
+    const eventId = await raid(run);
+    await run('signup-implicit-sync', { eventId, memberIds: EXPECTED });
+    const cade = byName(await deps.raids.listSignups('vintage', eventId)).get('Cade')!;
+    await remove(registry, deps, cade.id);
+    const restored = await run<RaidEvent>(
+      'roster-restore',
+      { eventId, memberId: 'm-cade' },
+      leader,
+    );
+    expect(restored.removedMembers).toBeNull();
+    const sync = await run<Sync>('signup-implicit-sync', { eventId, memberIds: EXPECTED });
+    expect(sync.added).toEqual(['Cade']);
+
+    const again = await registry.execute(
+      { name: 'roster-restore', input: { eventId, memberId: 'm-cade' }, caller: leader },
+      deps,
+    );
+    expect(again.success).toBe(false);
+    expect(again.error?.code).toBe('MEMBER_NOT_REMOVED');
+    const raider = await registry.execute(
       {
-        name: 'roster-remove',
-        input: { signupId: implicit.id },
-        caller: caller('leader', 'm-rook'),
+        name: 'roster-restore',
+        input: { eventId, memberId: 'm-cade' },
+        caller: caller('raider', 'm-cade'),
       },
       deps,
     );
-    expect(refused.success).toBe(false);
-    expect(refused.error?.code).toBe('SIGNUP_IMPLICIT');
-    expect((await deps.raids.listSignups('vintage', eventId)).map((s) => s.id)).toContain(
-      implicit.id,
-    );
+    expect(raider.success).toBe(false);
+  });
+
+  it('leaves no mark on events nobody is counted in for (dungeons, open raids)', async () => {
+    const { registry, deps, run } = setup();
+    for (const over of [{ kind: 'dungeon', size: 5, name: 'Cathedral run' }, { access: 'open' }]) {
+      const eventId = await raid(run, over);
+      const own = await run<Signup>(
+        'signup-set',
+        { eventId, characterId: 'c-cade', status: 'accepted' },
+        caller('raider', 'm-cade'),
+      );
+      const { preview, result } = await remove(registry, deps, own.id);
+      expect(staysOff(preview)).toBe(false);
+      expect(result.success).toBe(true);
+      expect((await deps.raids.getEvent('vintage', eventId))?.removedMembers ?? null).toBeNull();
+    }
   });
 });

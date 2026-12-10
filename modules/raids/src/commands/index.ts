@@ -20,6 +20,7 @@ import {
   rosterLock,
   rosterMove,
   rosterRemove,
+  rosterRestore,
   rosterSpec,
   rosterUnlock,
 } from './roster';
@@ -72,6 +73,7 @@ export const raidsCommands = [
   rosterMove,
   rosterSpec,
   rosterRemove,
+  rosterRestore,
   compSuggest,
   raidExportCheck,
   raidExportRecord,

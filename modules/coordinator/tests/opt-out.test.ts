@@ -111,6 +111,9 @@ describe('opt-out attendance', () => {
       synced.push([...memberIds]);
       const awayIds = new Set(away.map((a) => a.memberId));
       const before = signups.length;
+      // A leader's roster-remove keeps a member out of this raid (#508).
+      const removed = new Set((event.removedMembers ?? []).map((r) => r.memberId));
+      memberIds = memberIds.filter((id) => !removed.has(id));
       const expected = new Set(memberIds);
       signups = signups.filter(
         (s) => !s.implicit || (expected.has(s.memberId) && !awayIds.has(s.memberId)),
@@ -185,6 +188,50 @@ describe('opt-out attendance', () => {
     expect(content).not.toContain('Everyone expected has answered');
     // Dax has no main, so the bot couldn't count them in: the officers hear it.
     expect(content).toContain('Not counted in, no main character (1): dax');
+  });
+
+  it('shows a member a leader removed as out, with the reason only in the digest (#508)', async () => {
+    await tick(START - 100 * HOUR);
+    // A leader's roster-remove: the signup goes and the raid keeps the mark.
+    signups = signups.filter((s) => s.memberId !== 'aeryn');
+    event = {
+      ...event,
+      removedMembers: [{ memberId: 'aeryn', by: 'rook', at: START - 99 * HOUR }],
+    };
+    await tick(START - 99 * HOUR);
+    expect(signups.some((s) => s.memberId === 'aeryn')).toBe(false);
+    const text = messageText(card());
+    expect(text).toContain('**1** in');
+    expect(text).toContain('**Out** aeryn · Cade');
+    expect(text).not.toContain('removed by a leader');
+    await tick(START - 12 * HOUR); // digest
+    const content =
+      discord.sent.find((s) => s.to === OPS && s.message.content?.includes('confirmed'))?.message
+        .content ?? '';
+    expect(content).toContain('aeryn (removed by a leader)');
+    // Not "couldn't count in": the bot left them out on purpose.
+    expect(content).toContain('Not counted in, no main character (1): dax');
+  });
+
+  it("ignores a removal mark once the guild takes signups again: they're just unanswered", async () => {
+    await store.setConfig(
+      G,
+      { signupChannelId: SIGNUPS, opsChannelId: OPS, dmReminders: true, attendance: 'signup' },
+      1,
+    );
+    event = {
+      ...event,
+      removedMembers: [{ memberId: 'aeryn', by: 'rook', at: START - 101 * HOUR }],
+    };
+    await tick(START - 100 * HOUR);
+    expect(messageText(card())).not.toContain('aeryn');
+    expect(
+      nonResponders(await ports.source.load(G, START - 100 * HOUR), {
+        event,
+        timings: TIMINGS,
+        signups,
+      }).map((m) => m.memberId),
+    ).toContain('aeryn');
   });
 
   it('leaves dungeons and open raids to sign-ups, without chasing anyone', async () => {

@@ -50,3 +50,14 @@ collecting absences by hand and members read one post for the week.
 - [ ] At the post time one **Plan for the week of …** post goes up with the plan text and
   **Out** Cade, and a second tick doesn't post again.
 - [ ] Bram presses **I'm out** on the raid post: the plan post is edited to list Bramble too.
+
+### J92 · A leader takes someone off a raid, and it sticks
+**When** a raider who's counted in shouldn't come to one night, **I (raid leader) want** to take
+them off that raid and have it last, **so I can** set the night without the bot putting them
+back on every tick.
+- [ ] Cade says **I'm in**, and Bramble is counted in without answering. Rook removes both
+  (`roster-remove`, previewed then confirmed; the preview says `staysOff: true`).
+- [ ] After two ticks neither is back in `signup-list`; the post lists **Out** Bram · Cade, and
+  `raid-get` shows both in `removedMembers` with Rook and the time.
+- [ ] Rook runs `roster-restore` for Bram: the next tick counts Bramble in again.
+- [ ] Cade presses **I'm in**: their own answer puts them back in.

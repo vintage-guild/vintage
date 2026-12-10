@@ -81,6 +81,9 @@ and posts the final roster and addon import string. Maturity: **core**.
   instead of Not answered, and the card (`CardOptions.attendance`) reads "Everyone's in unless
   they're out", counts in and out, lists **Out**, and swaps the buttons for I'm in / Late /
   Tentative / I'm out (the same `signup:` ids). `signup` renders byte for byte as before.
+  Members a leader removed from an opt-out raid (`event.removedMembers`, #508) are added to
+  `tick.away` in `loadTickState` (reason "removed by a leader"), so they read as Out and never as
+  not counted in; a signup guild's ticks ignore the mark.
   `coordinator-attendance-get` (friend) lets the site word its card.
 - **Failures** are logged as `failed`, reported to the ops channel (deduplicated per failure kind
   per hour via `TickPorts.opsAlert` in `apps/api/convex/opsAlerts.ts`, #262), and retried next

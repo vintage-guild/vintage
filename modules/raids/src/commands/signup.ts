@@ -20,7 +20,7 @@ import {
   seriesWindow,
 } from '../domain/guess';
 import { command, type RaidsDeps } from '../store';
-import { eventNotFound, isLeader, notSignedIn, raidClosed } from './shared';
+import { eventNotFound, isLeader, notSignedIn, raidClosed, withRemoved } from './shared';
 
 const characterNotFound = () =>
   error('CHARACTER_NOT_FOUND', 'No such character, or it is not yours', {
@@ -259,6 +259,17 @@ function signupReasoning(characterName: string, event: RaidEvent, written: Signu
   return `${characterName}: ${written.status} for ${event.name}`;
 }
 
+/**
+ * An answer, the member's own or a leader's for them, puts a member a leader removed back on the
+ * raid (#508): opt-out attendance may count them in again.
+ */
+async function clearRemoved(deps: RaidsDeps, event: RaidEvent, memberId: string) {
+  if (!(event.removedMembers ?? []).some((r) => r.memberId === memberId)) return;
+  await deps.raids.updateEvent(event.guildId, event.id, {
+    removedMembers: withRemoved(event, memberId, null),
+  });
+}
+
 export const signupSet = command({
   name: 'signup-set',
   description:
@@ -327,6 +338,7 @@ export const signupSet = command({
       },
       now(),
     );
+    await clearRemoved(deps, event, character.memberId);
     if (signupChanged(existing, written)) {
       await deps.events.emit(guildId, 'signup-changed', {
         eventId,

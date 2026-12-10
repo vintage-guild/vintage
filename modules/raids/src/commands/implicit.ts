@@ -37,6 +37,8 @@ interface SyncResult {
   added: string[];
   updated: string[];
   removed: string[];
+  /** Expected members a leader took off this raid (`roster-remove`), left out until restored. */
+  held: string[];
   /** Expected members the sync couldn't count in, and why. */
   skipped: { memberId: string; reason: 'no-character' | 'no-main' }[];
 }
@@ -130,8 +132,9 @@ export const signupImplicitSync = command({
     'answer gets a signup flagged implicit (accepted, or late on a weekly late night) for their ' +
     'main or only character, unless an absence covers the raid. Implicit signups whose member is ' +
     'no longer expected or is now away are removed; answering (signup-set) makes a signup the ' +
-    "member's own, which this never touches. The coordinator runs it on every tick (system only: " +
-    'it trusts the member list it is given).',
+    "member's own, which this never touches. Members a leader removed (roster-remove) stay out " +
+    'until they answer or roster-restore clears the mark. The coordinator runs it on every ' +
+    'tick (system only: it trusts the member list it is given).',
   tier: 'officer',
   systemOnly: true,
   mutation: true,
@@ -147,11 +150,14 @@ export const signupImplicitSync = command({
     if (event.status !== 'open' && event.status !== 'locked') {
       return raidClosed(event);
     }
-    const result: SyncResult = { added: [], updated: [], removed: [], skipped: [] };
+    const result: SyncResult = { added: [], updated: [], removed: [], held: [], skipped: [] };
     if (!takesImplicit(event) || event.startsAt <= at) {
       return success(result, { reasoning: `${event.name}: nobody is counted in implicitly` });
     }
-    const expected = new Set(memberIds);
+    // A leader's roster-remove sticks for this raid (#508): those members aren't expected here.
+    const removed = new Set((event.removedMembers ?? []).map((r) => r.memberId));
+    result.held = memberIds.filter((id) => removed.has(id));
+    const expected = new Set(memberIds.filter((id) => !removed.has(id)));
     const [signups, absences] = await Promise.all([
       deps.raids.listSignups(guildId, eventId),
       deps.raids.listAbsences(guildId, { activeOnly: true }),

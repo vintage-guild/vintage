@@ -20,9 +20,10 @@ import {
   type Signup,
   type SignupHoldings,
   solveEventComp,
+  takesImplicit,
 } from '../contract';
 import { command, type RaidsDeps } from '../store';
-import { eventNotFound, flavorOf, isLive, raidClosed, signupNotFound } from './shared';
+import { eventNotFound, flavorOf, isLive, raidClosed, signupNotFound, withRemoved } from './shared';
 
 const GROUP_SIZE = PARTY_SIZE;
 
@@ -39,18 +40,6 @@ async function liveSignup(deps: RaidsDeps, guildId: string, signupId: string) {
 const declined = (signup: Signup) =>
   error('SIGNUP_DECLINED', `${signup.characterName} declined this raid`, {
     suggestion: 'They need to change their answer (or a raid leader can with signup-set) first',
-    retryable: false,
-  });
-
-/**
- * Opt-out attendance re-adds a removed implicit signup on the next tick, so removing one would
- * not last: the member's own answer, or an absence, is what takes them out.
- */
-const countedIn = (signup: Signup) =>
-  error('SIGNUP_IMPLICIT', `${signup.characterName} is counted in, not signed up`, {
-    suggestion:
-      'Set them out instead (signup-set declined), or add an absence for them; removing them ' +
-      'would only last until the next tick',
     retryable: false,
   });
 
@@ -498,22 +487,39 @@ export const rosterSpec = command({
 export const rosterRemove = command({
   name: 'roster-remove',
   description:
-    "Remove someone's signup from a raid entirely. Shows a preview first; confirm to remove.",
+    "Remove someone's signup from a raid entirely. Shows a preview first; confirm to remove. On " +
+    "a guild raid it also marks them removed, so opt-out attendance doesn't count them back in " +
+    'until they answer themselves or a leader runs roster-restore.',
   tier: 'leader',
   destructive: true,
   input: z.object({ signupId: z.string().min(1) }),
-  handler: async ({ signupId }, { guildId, deps, dryRun }) => {
+  handler: async ({ signupId }, { caller, guildId, deps, dryRun, now }) => {
     const found = await liveSignup(deps, guildId, signupId);
     if (found.failure) return found.failure;
     const { signup, event } = found;
-    if (signup.implicit) return countedIn(signup);
+    // Only guild raids count anyone in implicitly, so only they need the mark (#508).
+    const staysOff = takesImplicit(event);
     if (dryRun) {
       return success(
-        { willRemove: signup },
-        { reasoning: `Removes ${signup.characterName} from ${event.name}` },
+        { willRemove: signup, staysOff },
+        {
+          reasoning:
+            `Removes ${signup.characterName} from ${event.name}` +
+            (staysOff ? '; they stay off this raid until they answer or are restored' : ''),
+        },
       );
     }
     await deps.raids.deleteSignup(guildId, signupId);
+    if (staysOff) {
+      const mark = {
+        memberId: signup.memberId,
+        by: caller.memberId ?? caller.discordId ?? null,
+        at: now(),
+      };
+      await deps.raids.updateEvent(guildId, event.id, {
+        removedMembers: withRemoved(event, signup.memberId, mark),
+      });
+    }
     await deps.events.emit(guildId, 'signup-changed', {
       eventId: event.id,
       memberId: signup.memberId,
@@ -521,6 +527,34 @@ export const rosterRemove = command({
       from: signup.status,
       to: null,
     });
-    return success({ removed: signup });
+    return success({ removed: signup, staysOff });
+  },
+});
+
+export const rosterRestore = command({
+  name: 'roster-restore',
+  description:
+    'Undo roster-remove for a member on a guild raid: clear the mark that keeps opt-out ' +
+    'attendance from counting them in, so the next tick counts them in again. Their signup ' +
+    'itself is not restored; in a signup guild they answer again as usual.',
+  tier: 'leader',
+  mutation: true,
+  input: z.object({ eventId: z.string().min(1), memberId: z.string().min(1) }),
+  handler: async ({ eventId, memberId }, { guildId, deps }) => {
+    const event = await deps.raids.getEvent(guildId, eventId);
+    if (!event) return eventNotFound();
+    if (!isLive(event)) return raidClosed(event);
+    if (!(event.removedMembers ?? []).some((r) => r.memberId === memberId)) {
+      return error('MEMBER_NOT_REMOVED', `Nobody removed that member from ${event.name}`, {
+        suggestion: 'Check raid-get: removedMembers lists who a leader took off this raid',
+        retryable: false,
+      });
+    }
+    const updated = await deps.raids.updateEvent(guildId, eventId, {
+      removedMembers: withRemoved(event, memberId, null),
+    });
+    return success(updated, {
+      reasoning: `Restored to ${event.name}; opt-out attendance counts them in at the next tick`,
+    });
   },
 });

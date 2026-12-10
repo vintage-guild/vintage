@@ -53,7 +53,7 @@ import { DEFAULT_TIMINGS, onDiscord, professionsByCharacterFrom } from '@vintage
 import { createMemoryRaidsStore, createRecordingEventSink } from '@vintage/raids/testing';
 import { type SiteDeps, siteCommands } from '@vintage/site/commands';
 import { createMemorySiteStore } from '@vintage/site/testing';
-import type { CommandClient, Unsubscribe } from '@vintage/ui-kit';
+import { type CommandClient, titleCase, type Unsubscribe } from '@vintage/ui-kit';
 import { type WishlistDeps, wishlistCommands } from '@vintage/wishlist/commands';
 import { createMemoryWishlistStore, createWishlistReader } from '@vintage/wishlist/testing';
 import { createFixtureAgent } from './agent';
@@ -235,7 +235,6 @@ export function createFixtureHost(
     // talents), and sends the page straight back, like a round trip that always succeeds.
     armoryBattleNetAuth: {
       authorizeUrl: async (g, memberId) => {
-        const title = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
         const registered = (await identity.listCharacters(g, { memberId }))
           .map((c) => {
             const [name, surname] = c.name.split(' ');
@@ -245,8 +244,8 @@ export function createFixtureHost(
                   surname,
                   slug: `${name}-${surname}`.toLowerCase(),
                   level: 42,
-                  className: title(c.class),
-                  activeSpec: title(c.spec),
+                  className: titleCase(c.class),
+                  activeSpec: titleCase(c.spec),
                 }
               : null;
           })

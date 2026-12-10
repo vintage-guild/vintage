@@ -46,6 +46,7 @@ import { type Caller, type CommandResult, publicCaller, tierAllows } from '@vint
 import type { Member } from '@vintage/identity/contract';
 import { CLASS_NAMES, type WowClass } from '@vintage/wow-data';
 import { brand } from './brand';
+import { titleCase } from './discord-common';
 import { slashCommand } from './discord-polls';
 
 export const APPLY_SUBCOMMAND = 'apply';
@@ -193,7 +194,7 @@ async function raiseNeed(
     ? needs.map((n) => (line(n) ? { ...n, need: 'high' } : n))
     : [...needs, { wowClass, role, specs: '', need: 'high' }];
   const result = await ports.run(caller, 'recruiting-set', { needs: next });
-  const name = `${wowClass.charAt(0).toUpperCase()}${wowClass.slice(1)}${role === 'any' ? '' : ` ${role}`}`;
+  const name = `${titleCase(wowClass)}${role === 'any' ? '' : ` ${role}`}`;
   return result.success ? ephemeral(`${name} is now a high need on the site.`) : refusal(result);
 }
 

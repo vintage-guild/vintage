@@ -21,7 +21,7 @@ import {
   truncate,
 } from '@vintage/discord-kit';
 import { DEFAULT_BRAND, type GuildBrand } from '@vintage/guild-kit';
-import { CLASS_NAMES, type WowClass } from '@vintage/wow-data';
+import { CLASS_NAMES, classLabel, type WowClass } from '@vintage/wow-data';
 import {
   APPLICATION_LIMITS,
   APPLY_ROLES,
@@ -244,7 +244,7 @@ export function renderApplicationPost(application: Application): MessageData {
     ...(application.reply ? [{ name: 'Officers replied', value: application.reply }] : []),
   ];
   const post: Embed = embed({
-    title: `${application.characterName} · ${title(application.spec)} ${title(application.wowClass)}`,
+    title: `${application.characterName} · ${title(application.spec)} ${classLabel(application.wowClass)}`,
     fields,
     footer: { text: `${STATUS_LINE[application.status]} · application ${application.id}` },
     timestamp: new Date(application.createdAt).toISOString(),
@@ -352,7 +352,7 @@ export function renderRecruitingPost(
   const lines = open.length
     ? open.map((n) =>
         [
-          `**${title(n.wowClass)}**`,
+          `**${classLabel(n.wowClass)}**`,
           n.role && n.role !== 'any' ? title(n.role) : '',
           note(n.specs),
           DEMAND_WORDS[n.need],

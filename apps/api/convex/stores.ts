@@ -48,7 +48,7 @@ import {
   makeFunctionReference,
 } from 'convex/server';
 import { battleNetAuthEnv, buildAuthorizeUrl } from '../src/battlenet-oauth';
-import { GAME_FLAVOR, GUILD_REALM } from '../src/game-flavor';
+import { gameFlavor, guildRealm } from '../src/game-flavor';
 import { createLootRaidReader } from '../src/loot-raids';
 import { createTickSource } from '../src/tick-source';
 import { components } from './_generated/api';
@@ -682,6 +682,16 @@ export function coordinatorStore(ctx: Ctx): CoordinatorStore {
       writable(ctx).runMutation(coordinator.raidNights.insert, raidNight),
     updateRaidNight: (guildId, raidNightId, patch) =>
       writable(ctx).runMutation(coordinator.raidNights.update, { guildId, raidNightId, patch }),
+    listWeeklyPlans: (guildId, filter = {}) =>
+      ctx.runQuery(coordinator.weeklyPlans.list, { guildId, ...filter }),
+    setWeeklyPlan: (guildId, week, text, updatedBy, now) =>
+      writable(ctx).runMutation(coordinator.weeklyPlans.set, {
+        guildId,
+        week,
+        text,
+        updatedBy,
+        updatedAt: now,
+      }),
     listAnnouncedState: (guildId, eventIds) =>
       ctx.runQuery(coordinator.announcedState.listByEvents, { guildId, eventIds }),
     upsertAnnouncedState: async (rows) => {
@@ -1028,7 +1038,7 @@ export function insightsDeps(ctx: Ctx): InsightsDeps {
         ownersByName(
           players,
           await identityStore(ctx).listCharacters(guildId),
-          GAME_FLAVOR === 'retail' ? { guildRealm: GUILD_REALM } : null,
+          gameFlavor() === 'retail' ? { guildRealm: guildRealm() } : null,
         ),
     },
     insightsEffects: {

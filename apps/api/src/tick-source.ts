@@ -8,7 +8,12 @@ import type {
   TickSource,
   TickUsuallyLate,
 } from '@vintage/coordinator/commands';
-import { SUMMARY_WINDOW_MS, WEEK_POST_EVENT_ID } from '@vintage/coordinator/contract';
+import {
+  PLAN_POST_EVENT_ID,
+  planLookback,
+  SUMMARY_WINDOW_MS,
+  WEEK_POST_EVENT_ID,
+} from '@vintage/coordinator/contract';
 import type { IdentityStore } from '@vintage/identity/commands';
 import type { LootStore } from '@vintage/loot/commands';
 import type { RaidsStore } from '@vintage/raids/commands';
@@ -204,17 +209,19 @@ export function createTickSource(stores: {
       };
       const ticks = await Promise.all(events.map(toTick));
       const { completed, recorded } = await completedAndRecorded(guildId, now);
-      // The week post's rows too: a tick can't list actions itself, so it reads them here.
+      // The week and plan posts' rows too: a tick can't list actions itself, so it reads them here.
       const eventIds = [
         ...[...events, ...cancelled, ...completed].map((e) => e.id),
         WEEK_POST_EVENT_ID,
+        PLAN_POST_EVENT_ID,
       ];
       const liveEventIds = events.map((e) => e.id);
-      const [actions, announced] = await Promise.all([
+      const [actions, announced, plans] = await Promise.all([
         coordinator.listActions(guildId, { eventIds }),
         liveEventIds.length && coordinator.listAnnouncedState
           ? coordinator.listAnnouncedState(guildId, liveEventIds)
           : Promise.resolve([]),
+        coordinator.listWeeklyPlans(guildId, { from: planLookback(now) }),
       ]);
       return {
         guildId,
@@ -227,6 +234,7 @@ export function createTickSource(stores: {
         members,
         actions,
         announced,
+        plans,
       };
     },
   };

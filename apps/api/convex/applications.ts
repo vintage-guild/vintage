@@ -17,7 +17,7 @@ import { createDiscordRest, DiscordRestError, type MessageData } from '@vintage/
 import { starterRecruiting } from '@vintage/site/contract';
 import { v } from 'convex/values';
 import { brand } from '../src/brand';
-import { GAME_FLAVOR } from '../src/game-flavor';
+import { gameFlavor } from '../src/game-flavor';
 import { onboardIfPromoted as onboardIfMember } from '../src/onboarding';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery } from './_generated/server';
@@ -71,7 +71,7 @@ export const load = internalQuery({
     return {
       application,
       config,
-      needs: recruiting?.needs ?? starterRecruiting(GAME_FLAVOR).needs,
+      needs: recruiting?.needs ?? starterRecruiting(gameFlavor()).needs,
     };
   },
 });

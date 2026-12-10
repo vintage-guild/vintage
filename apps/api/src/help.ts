@@ -19,7 +19,7 @@ import {
   tierAllows,
 } from '@vintage/guild-kit';
 import { z } from 'zod';
-import { GAME_FLAVOR } from './game-flavor';
+import { gameFlavor } from './game-flavor';
 import { ALL_TOPIC_KEYS, HELP_TOPICS, type HelpTopic } from './help-topics';
 
 export const HELP_SUBCOMMAND = 'help';
@@ -33,7 +33,7 @@ export interface SlashLeaf {
 
 /** Every `/vintage` leaf subcommand except the help ones, in definition order. */
 export function slashLeaves(
-  options: readonly ApplicationCommandOption[] = randomCommandFor(GAME_FLAVOR).options,
+  options: readonly ApplicationCommandOption[] = randomCommandFor(gameFlavor()).options,
 ): SlashLeaf[] {
   const leaves: SlashLeaf[] = [];
   for (const o of options) {
@@ -200,7 +200,7 @@ export interface HelpPage {
 
 /** Everything the topic offers, with the tier each needs, in definition order. */
 function topicActions(topic: HelpTopic, ctx: HelpContext) {
-  const leaves = slashLeaves(slashCommandFor(brandOf(ctx), GAME_FLAVOR).options);
+  const leaves = slashLeaves(slashCommandFor(brandOf(ctx), gameFlavor()).options);
   const slashActions = Object.entries(topic.runs).map(([path, command]) => ({
     kind: 'slash' as const,
     path,

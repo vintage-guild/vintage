@@ -38,3 +38,15 @@ counted in and have the night credit them, **so I can** keep attendance fair for
   board). The next tick leaves her on the bench and still in.
 - [ ] After the raid, the officer records the addon export with Dara on standby;
   `attendance-list` shows Dara stood by (full credit).
+
+### J91 · Officers post the week's plan with who's out
+**When** our week is planned on one day (MWM posts Wednesdays), **I (officer) want** to write the
+week's plan once and have the bot post it with who's out of each raid, **so I can** stop
+collecting absences by hand and members read one post for the week.
+- [ ] `coordinator-config-set {"planPost": true, "planPostDay": …, "planPostTime": …}`; Aeryn
+  (a raider) can't run `coordinator-plan-set`, Ana can (`week: "next"` ahead of the post day).
+- [ ] Before the post time, Rook's `coordinator-plan-preview` shows the plan and Cade out (an
+  absence); nothing is posted yet.
+- [ ] At the post time one **Plan for the week of …** post goes up with the plan text and
+  **Out** Cade, and a second tick doesn't post again.
+- [ ] Bram presses **I'm out** on the raid post: the plan post is edited to list Bramble too.

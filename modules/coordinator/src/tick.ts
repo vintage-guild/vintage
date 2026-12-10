@@ -19,6 +19,8 @@ import {
   type CoordinatorAction,
   type CoordinatorConfig,
   isOptOut,
+  PLAN_POST_EVENT_ID,
+  planPostRule,
   type RaidNight,
   TEST_RULE_PREFIX,
   WEEK_POST_EVENT_ID,
@@ -48,6 +50,7 @@ import {
 } from './domain/changes';
 import { triageNotes } from './domain/notes';
 import { optOutFor, type PlannedAction, planTick } from './domain/plan';
+import { livePlanWeek, planClock, renderPlanPost } from './domain/plan-post';
 import {
   decideRaidNight,
   type RaidNightDecision,
@@ -981,6 +984,7 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   }
   const postedCard = outcomes.some((o) => o.rule === 'post' && o.status === 'sent');
   outcomes.push(...(await runWeekPost(ports, state, config, now, postedCard)));
+  outcomes.push(...(await runPlanPost(ports, state, now)));
   outcomes.push(...(await runAssessment(ports, state, config, now)));
   outcomes.push(...(await runSurveys(ports, state, config, now)));
   return { outcomes };
@@ -1221,6 +1225,87 @@ async function runWeekPost(
       config,
       ports,
       { key: 'coordinator:week-post', step: WEEK_POST_RULE, error: detail },
+      now,
+    );
+    return [{ ...key, status: 'failed', detail }];
+  }
+}
+
+/**
+ * The weekly plan post (`planPost`, D5): from the week's post time, one message in the plan
+ * channel with the officers' plan and who's out of each guild raid left in the week, claimed once
+ * per week (`plan-post-<week>`), then edited whenever what it shows changes, until the next
+ * week's post time. One deleted in Discord is marked failed, so the next tick posts it again.
+ */
+async function runPlanPost(
+  ports: TickPorts,
+  state: TickState,
+  now: number,
+): Promise<TickOutcome[]> {
+  const { config } = state;
+  const channel = config.planPostChannelId ?? config.signupChannelId;
+  if (!config.planPost || !channel) return [];
+  const week = livePlanWeek(now, planClock(config, ports.timeZone));
+  const key = {
+    guildId: state.guildId,
+    eventId: PLAN_POST_EVENT_ID,
+    rule: planPostRule(week.week),
+    target: channel,
+  };
+  const plan = state.plans?.find((p) => p.week === week.week) ?? null;
+  const message = renderPlanPost({ week, plan, state, now, links: ports.links });
+  const renderHash = hashMessage(message);
+  const current = state.actions.find(
+    (a) =>
+      a.eventId === key.eventId &&
+      a.rule === key.rule &&
+      a.target === channel &&
+      a.status === 'sent' &&
+      a.discordMessageId,
+  );
+  try {
+    if (current?.discordMessageId) {
+      if (current.renderHash === renderHash) return [];
+      await ports.discord.edit(channel, current.discordMessageId, message);
+      await ports.store.setRenderHash(state.guildId, current.id, renderHash);
+      return [{ ...key, status: 'edited' }];
+    }
+    const claimed = await ports.store.claimAction(key, now, CLAIM_STALE_MS);
+    if (!claimed) return [];
+    try {
+      const sent = await ports.discord.post(channel, message);
+      const detail = plan ? 'with the plan' : 'no plan saved yet';
+      await ports.store.completeAction(
+        state.guildId,
+        claimed.action.id,
+        { status: 'sent', discordMessageId: sent.id, renderHash, detail },
+        now,
+      );
+      return [{ ...key, status: 'sent', detail }];
+    } catch (err) {
+      await ports.store.completeAction(
+        state.guildId,
+        claimed.action.id,
+        { status: 'failed', detail: describe(err) },
+        now,
+      );
+      throw err;
+    }
+  } catch (err) {
+    if (current && err instanceof DiscordRestError && err.code === 10008) {
+      await ports.store.completeAction(
+        state.guildId,
+        current.id,
+        { status: 'failed', detail: 'the post was deleted in Discord; reposting' },
+        now,
+      );
+      return [{ ...key, status: 'failed', detail: 'post deleted; it will be reposted' }];
+    }
+    const detail = describe(err);
+    await reportTickFailure(
+      config,
+      ports,
+      { key: 'coordinator:plan-post', step: 'plan-post', error: detail },
       now,
     );
     return [{ ...key, status: 'failed', detail }];

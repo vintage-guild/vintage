@@ -13,8 +13,11 @@ import {
   type CoordinatorAction,
   type CoordinatorConfig,
   defaultConfig,
+  PLAN_POST_EVENT_ID,
+  planLookback,
   type RaidNight,
   WEEK_POST_EVENT_ID,
+  type WeeklyPlan,
 } from './contract';
 import type {
   CoordinatorDeps,
@@ -32,11 +35,13 @@ export function createMemoryCoordinatorStore(): CoordinatorStore & {
   actions: Map<string, CoordinatorAction>;
   raidNights: Map<string, RaidNight>;
   announcedState: Map<string, AnnouncedMemberState>;
+  weeklyPlans: Map<string, WeeklyPlan>;
 } {
   const configs = new Map<string, CoordinatorConfig>();
   const actions = new Map<string, CoordinatorAction>();
   const raidNights = new Map<string, RaidNight>();
   const announcedState = new Map<string, AnnouncedMemberState>();
+  const weeklyPlans = new Map<string, WeeklyPlan>();
   let seq = 0;
 
   return {
@@ -44,6 +49,7 @@ export function createMemoryCoordinatorStore(): CoordinatorStore & {
     actions,
     raidNights,
     announcedState,
+    weeklyPlans,
     async getConfig(guildId) {
       return configs.get(guildId) ?? defaultConfig(guildId);
     },
@@ -127,6 +133,23 @@ export function createMemoryCoordinatorStore(): CoordinatorStore & {
       const next = { ...current, ...patch };
       raidNights.set(raidNightId, next);
       return next;
+    },
+    async listWeeklyPlans(guildId, filter = {}) {
+      return [...weeklyPlans.values()]
+        .filter(
+          (p) => p.guildId === guildId && (filter.from === undefined || p.week >= filter.from),
+        )
+        .sort((a, b) => a.week.localeCompare(b.week));
+    },
+    async setWeeklyPlan(guildId, week, text, updatedBy, now) {
+      const key = `${guildId}|${week}`;
+      if (text === null) {
+        weeklyPlans.delete(key);
+        return null;
+      }
+      const plan = { guildId, week, text, updatedBy, updatedAt: now };
+      weeklyPlans.set(key, plan);
+      return plan;
     },
     async listAnnouncedState(guildId, eventIds) {
       const ids = new Set(eventIds);
@@ -299,7 +322,7 @@ export function createStateSource(
   store: CoordinatorStore,
 ): TickSource {
   return {
-    async load(guildId) {
+    async load(guildId, now) {
       const base = state();
       const eventIds = [
         ...base.events,
@@ -310,10 +333,11 @@ export function createStateSource(
         ...base,
         guildId,
         config: await store.getConfig(guildId),
-        // The week post's rows too, as apps/api's tick source loads them.
+        // The week and plan posts' rows too, as apps/api's tick source loads them.
         actions: await store.listActions(guildId, {
-          eventIds: [...eventIds, WEEK_POST_EVENT_ID],
+          eventIds: [...eventIds, WEEK_POST_EVENT_ID, PLAN_POST_EVENT_ID],
         }),
+        plans: await store.listWeeklyPlans(guildId, { from: planLookback(now) }),
         ...(store.listAnnouncedState
           ? { announced: await store.listAnnouncedState(guildId, eventIds) }
           : {}),

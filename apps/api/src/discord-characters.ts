@@ -60,7 +60,7 @@ import {
   specName,
   titleCase,
 } from './discord-common';
-import { GAME_FLAVOR } from './game-flavor';
+import { gameFlavor } from './game-flavor';
 
 export const CHARACTER_GROUP = 'character';
 const REMOVE_PREFIX = 'char-rm';
@@ -106,7 +106,7 @@ export function parseAlsoRoles(
   wowClass: unknown,
 ): { alsoRoles: Role[] } | { unknown: string[] } | null {
   if (typeof typed !== 'string' || !typed.trim()) return null;
-  if (isClass(String(wowClass)) && classRoles(wowClass as WowClass, GAME_FLAVOR).length < 2) {
+  if (isClass(String(wowClass)) && classRoles(wowClass as WowClass, gameFlavor()).length < 2) {
     return null;
   }
   const words = typed
@@ -122,9 +122,10 @@ const isRole = (s: string | undefined): s is Role =>
   !!s && (ROLES as readonly string[]).includes(s);
 /** A class of this deployment's game. */
 const isClass = (s: string | undefined): s is WowClass =>
-  !!s && isWowClass(s) && classInFlavor(s, GAME_FLAVOR);
+  !!s && isWowClass(s) && classInFlavor(s, gameFlavor());
 /** This deployment's classes, in display order. */
-const FLAVOR_CLASSES = flavorData(GAME_FLAVOR).classNames;
+/** The game's classes (read per call: see src/game-flavor.ts). */
+const flavorClasses = () => flavorData(gameFlavor()).classNames;
 
 /** Is this one of ours? `/vintage character …`, its autocomplete, or the remove confirm. */
 export function isCharacterInteraction(interaction: Interaction): boolean {
@@ -290,11 +291,11 @@ export async function handleCharacterInteraction(
 /** The specs to suggest: the chosen class's, or every class's when none is chosen yet. */
 function specChoices(wowClass: string | undefined, typed: string): AutocompleteChoice[] {
   const q = typed.trim().toLowerCase();
-  const classes = isClass(wowClass) ? [wowClass] : FLAVOR_CLASSES;
+  const classes = isClass(wowClass) ? [wowClass] : flavorClasses();
   const seen = new Set<string>();
   const choices: AutocompleteChoice[] = [];
   for (const c of classes) {
-    for (const [spec, role] of Object.entries(classSpecs(c, GAME_FLAVOR))) {
+    for (const [spec, role] of Object.entries(classSpecs(c, gameFlavor()))) {
       if (seen.has(spec) || (q && !spec.includes(q) && !specName(spec).toLowerCase().includes(q))) {
         continue;
       }
@@ -356,8 +357,8 @@ export async function handleCharacterAutocomplete(
 /** One option per spec name across the classes, with the classes that have it. */
 function allSpecOptions(): SelectOption[] {
   const byName = new Map<string, WowClass[]>();
-  for (const c of FLAVOR_CLASSES) {
-    for (const spec of Object.keys(classSpecs(c, GAME_FLAVOR))) {
+  for (const c of flavorClasses()) {
+    for (const spec of Object.keys(classSpecs(c, gameFlavor()))) {
       byName.set(spec, [...(byName.get(spec) ?? []), c]);
     }
   }
@@ -368,14 +369,11 @@ function allSpecOptions(): SelectOption[] {
   }));
 }
 
-const SPEC_OPTIONS = allSpecOptions();
 /** The spec list fits one select menu; if the class data ever outgrows it, ask for class only. */
-const SPEC_SELECT_FITS = SPEC_OPTIONS.length <= 25;
+const SPEC_SELECT_MAX = 25;
 
-const CLASS_OPTIONS: SelectOption[] = FLAVOR_CLASSES.map((c) => ({
-  label: classLabel(c),
-  value: c,
-}));
+const classOptions = (): SelectOption[] =>
+  flavorClasses().map((c) => ({ label: classLabel(c), value: c }));
 
 const ROLE_OPTIONS: SelectOption[] = [
   { label: 'Guess from the spec', value: GUESS_ROLE, default: true },
@@ -398,6 +396,7 @@ export interface NoteField {
  * without `note`, the fifth modal slot asks for the other roles it can play.
  */
 export function newCharacterForm(customId: string, title: string, note?: NoteField) {
+  const specOptions = allSpecOptions();
   return modal(
     customId,
     title.slice(0, 45),
@@ -405,12 +404,12 @@ export function newCharacterForm(customId: string, title: string, note?: NoteFie
       'Character name',
       labelledTextInput('name', { required: true, max_length: 25, placeholder: 'Aeryn' }),
     ),
-    label('Class', stringSelect('class', CLASS_OPTIONS, { placeholder: 'Pick a class' })),
-    ...(SPEC_SELECT_FITS
+    label('Class', stringSelect('class', classOptions(), { placeholder: 'Pick a class' })),
+    ...(specOptions.length <= SPEC_SELECT_MAX
       ? [
           label(
             'Spec',
-            stringSelect('spec', SPEC_OPTIONS, { placeholder: 'Pick a spec of that class' }),
+            stringSelect('spec', specOptions, { placeholder: 'Pick a spec of that class' }),
             'Pick one of your class’s specs',
           ),
         ]
@@ -458,10 +457,12 @@ export function readNewCharacter(interaction: Interaction): {
   const picked = modalSelections(interaction);
   const wowClass = picked.class?.[0] ?? '';
   // Without a spec list the class's first spec stands in, and Change spec fixes it after.
-  const firstSpec = isClass(wowClass) ? Object.keys(classSpecs(wowClass, GAME_FLAVOR))[0]! : '';
+  const firstSpec = isClass(wowClass) ? Object.keys(classSpecs(wowClass, gameFlavor()))[0]! : '';
   const role = picked.role?.[0];
   // The form can't narrow the list to the class picked beside it, so other roles drop here.
-  const playable: readonly string[] = isClass(wowClass) ? classRoles(wowClass, GAME_FLAVOR) : ROLES;
+  const playable: readonly string[] = isClass(wowClass)
+    ? classRoles(wowClass, gameFlavor())
+    : ROLES;
   const alsoRoles = (picked.also ?? []).filter((r): r is Role => isRole(r) && playable.includes(r));
   const note = text.note?.trim();
   return {

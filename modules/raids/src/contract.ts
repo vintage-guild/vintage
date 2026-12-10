@@ -127,7 +127,7 @@ export {
   raidTypeKey,
   raidTypeSizes,
 } from './domain/raid-types';
-export { nextOccurrence } from './domain/recurrence';
+export { nextOccurrence, type WallClock, zonedTime } from './domain/recurrence';
 export {
   generateShortCode,
   isValidShortCode,

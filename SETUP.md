@@ -72,7 +72,10 @@ records an error saying Vintage isn't connected yet.
 One deployment plays one game. `VINTAGE_GAME_FLAVOR` in the Convex env picks it: `forever`
 (WoW: Forever, the default when unset) or `retail`. It decides which classes and specs commands
 accept and the Discord menus offer. Build the website with the same value in `VITE_GAME_FLAVOR`,
-and register slash commands with it set (`apps/gateway/README.md`). An unknown value fails loudly.
+and register slash commands with it set (`apps/gateway/README.md`). An unknown value fails loudly:
+the website build and slash-command registration stop. In Convex every module still loads, so the
+HTTP routes, sign-in and ops alerts keep running, and whatever needs the game (running a command,
+class menus, the coordinator's tick, armory syncs) fails with an error naming `VINTAGE_GAME_FLAVOR`.
 A retail guild also sets `BLIZZARD_GUILD_REALM` (its home realm, "Area 52" or `area-52`): the
 guild roster call needs it, and characters registered without a realm get it. Forever ignores it.
 

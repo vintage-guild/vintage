@@ -22,6 +22,7 @@ import type {
   RaidNight,
   RaidNightKind,
   RaidNightOutcome,
+  WeeklyPlan,
 } from './contract';
 
 export interface ActionKey {
@@ -76,6 +77,17 @@ export interface CoordinatorStore {
     raidNightId: string,
     patch: Partial<Pick<RaidNight, 'outcome' | 'raidEventId' | 'detail'>>,
   ): Promise<RaidNight>;
+
+  /** The officers' weekly plans for weeks on or after `from` (`YYYY-MM-DD`), oldest first. */
+  listWeeklyPlans(guildId: string, filter?: { from?: string }): Promise<WeeklyPlan[]>;
+  /** Save one week's plan text, or clear it with null (then it returns null). */
+  setWeeklyPlan(
+    guildId: string,
+    week: string,
+    text: string | null,
+    updatedBy: string | null,
+    now: number,
+  ): Promise<WeeklyPlan | null>;
 
   /** Last announced member state for `#leads` change-feed diffing (optional on legacy stores). */
   listAnnouncedState?(guildId: string, eventIds: string[]): Promise<AnnouncedMemberState[]>;
@@ -173,6 +185,11 @@ export interface TickState {
    * Absent on legacy sources; empty array means no rows seeded yet.
    */
   announced?: AnnouncedMemberState[];
+  /**
+   * The officers' weekly plans from about a week back on (`PLAN_LOOKBACK_DAYS`), for the weekly
+   * plan post. Absent means none (sources that predate it).
+   */
+  plans?: WeeklyPlan[];
 }
 
 /** Reads raids, identity, and the coordinator's log. apps/api adapts this over the stores. */
@@ -299,6 +316,11 @@ export interface TickPorts {
   decisions?: DecisionsPort | null;
   /** Where server events link to: the signup card (needs the Discord server id), else the site. */
   links?: { discordGuildId: string | null; siteUrl: string | null };
+  /**
+   * The guild's default IANA zone (`VINTAGE_DEFAULT_TIME_ZONE`): the weekly plan post's clock
+   * when its config names none. Absent: raids' fallback zone.
+   */
+  timeZone?: string;
   /** The deployment's game: which classes the weekly assessment suggests. Default `forever`. */
   gameFlavor?: GameFlavor;
   /** The site's recruiting needs, for the weekly assessment (#130). Absent: none listed. */

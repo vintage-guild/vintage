@@ -14,7 +14,8 @@ import {
 import { createDiscordRest } from '@vintage/discord-kit';
 import { starterRecruiting } from '@vintage/site/contract';
 import { v } from 'convex/values';
-import { GAME_FLAVOR } from '../src/game-flavor';
+import { brand } from '../src/brand';
+import { gameFlavor } from '../src/game-flavor';
 import { describeError } from '../src/ops-alerts';
 import { components, internal } from './_generated/api';
 import {
@@ -80,7 +81,7 @@ export const recruitingNeeds = internalQuery({
   args: {},
   // Until an officer saves the band, the site shows the starter needs; assess against the same.
   handler: async (ctx) =>
-    (await siteStore(ctx).getRecruiting(GUILD_ID))?.needs ?? starterRecruiting(GAME_FLAVOR).needs,
+    (await siteStore(ctx).getRecruiting(GUILD_ID))?.needs ?? starterRecruiting(gameFlavor()).needs,
 });
 
 export const config = internalQuery({
@@ -325,7 +326,9 @@ function discordPorts(token: string, discordGuildId: string | undefined): Coordi
 /** The tick's ports over Convex and the Discord REST API; the test DMs share them. */
 function tickPorts(ctx: ActionCtx, token: string): TickPorts {
   return {
-    gameFlavor: GAME_FLAVOR,
+    gameFlavor: gameFlavor(),
+    // The weekly plan post's clock when its config names no zone.
+    timeZone: brand().defaultTimeZone,
     store: {
       getConfig: (guildId) => ctx.runQuery(internal.coordinator.config, { guildId }),
       setConfig: () => Promise.reject(new Error('a tick never changes config')),
@@ -366,6 +369,8 @@ function tickPorts(ctx: ActionCtx, token: string): TickPorts {
         if (rows.length === 0) return;
         await ctx.runMutation(internal.coordinator.upsertAnnouncedState, { rows });
       },
+      listWeeklyPlans: () => Promise.reject(new Error('a tick reads plans through state')),
+      setWeeklyPlan: () => Promise.reject(new Error('a tick never changes a plan')),
     },
     polls: {
       get: (guildId, pollId) => ctx.runQuery(internal.coordinator.poll, { guildId, pollId }),

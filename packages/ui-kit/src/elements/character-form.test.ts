@@ -2,6 +2,7 @@ import { CommandRegistry } from '@lushly-dev/fast-element/command.js';
 import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, NOT_CONNECTED, setCommandClient } from '../client';
+import { setGameFlavor } from '../flavor';
 import { cleanup, mount, settle } from '../test-helpers';
 import type { VintageCharacterForm } from './character-form';
 import './character-form';
@@ -362,5 +363,59 @@ describe('vintage-character-form', () => {
 
     form.remove();
     expect(CommandRegistry.get('vintage.character-add')).toBeUndefined();
+  });
+});
+
+describe('vintage-character-form on retail', () => {
+  afterEach(() => setGameFlavor('forever'));
+
+  it('asks for a realm, takes one-word names, and sends a typed realm', async () => {
+    setGameFlavor('retail');
+    const form = await mount<VintageCharacterForm>(
+      '<vintage-character-form></vintage-character-form>',
+    );
+    expect(form.shadowRoot!.querySelector('violet-text-field[name="realm"]')).not.toBeNull();
+    form.setName('Go Thrall');
+    form.setClass('shaman');
+    form.setSpec('enhancement');
+    await settle();
+    expect(form.nameError).toBe('A name of 2–12 letters, one word');
+    expect(form.input).toBeNull();
+    form.setName('thrall');
+    expect(form.input).toMatchObject({ name: 'thrall', class: 'shaman' });
+    expect(form.input).not.toHaveProperty('realm');
+    form.setRealm('Area/52');
+    expect(form.realmError).toBe('A realm name, like Area 52');
+    expect(form.input).toBeNull();
+    form.setRealm('Area 52');
+    expect(form.input).toMatchObject({ realm: 'Area 52' });
+  });
+
+  it('sends a realm change while editing, and nothing for the same realm', async () => {
+    setGameFlavor('retail');
+    const form = await mount<VintageCharacterForm>(
+      '<vintage-character-form></vintage-character-form>',
+    );
+    form.character = {
+      id: 'c1',
+      name: 'Thrall',
+      class: 'shaman',
+      spec: 'enhancement',
+      role: 'melee',
+      isMain: true,
+      realm: 'area-52',
+    };
+    await settle();
+    expect(form.realm).toBe('Area 52');
+    expect(form.patch).toBeNull();
+    form.setRealm('Terenas');
+    expect(form.patch).toEqual({ characterId: 'c1', realm: 'Terenas' });
+  });
+
+  it('shows no realm field on WoW: Forever', async () => {
+    const form = await mount<VintageCharacterForm>(
+      '<vintage-character-form></vintage-character-form>',
+    );
+    expect(form.shadowRoot!.querySelector('violet-text-field[name="realm"]')).toBeNull();
   });
 });

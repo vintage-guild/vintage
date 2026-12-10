@@ -6,6 +6,7 @@ import { insightsCommands } from '../src/commands';
 import type { InsightFinding } from '../src/contract';
 import { findingsFor } from '../src/domain/findings';
 import { gateFindings, plainDm } from '../src/domain/gate';
+import { logRealm, ownersByName } from '../src/domain/owners';
 import { type RunSummaryV1, runUploadSchema } from '../src/farsight/run-summary';
 import type { InsightsDeps } from '../src/store';
 import { createMemoryInsightsDeps } from '../src/testing';
@@ -398,5 +399,33 @@ describe('the DM gate', () => {
     expect(text).toMatch(/^From the Molten Core log:/);
     expect(text).toMatch(/\(at 2:05, 30:10\)/);
     expect(text).toMatch(/stop my raid notes/);
+  });
+});
+
+describe('ownersByName', () => {
+  const characters = [
+    { name: 'Thrall', memberId: 'm-a', realm: 'area-52' },
+    { name: 'Thrall', memberId: 'm-b' },
+    { name: 'Jaina', memberId: 'm-c', realm: 'kelthuzad' },
+  ];
+
+  it('matches by name only on WoW: Forever, first character wins', () => {
+    const owners = ownersByName(['Thrall-Terenas', 'Jaina'], characters, null);
+    expect([...owners]).toEqual([
+      ['Thrall', 'm-a'],
+      ['Jaina', 'm-c'],
+    ]);
+  });
+
+  it('matches the log’s realm on retail, the guild’s for characters without one', () => {
+    const realms = { guildRealm: 'terenas' };
+    expect(logRealm('Thrall-Area52-US')).toBe('area52');
+    expect(logRealm('Thrall')).toBeNull();
+    expect(ownersByName(['Thrall-Area52-US'], characters, realms).get('Thrall')).toBe('m-a');
+    expect(ownersByName(['Thrall-Terenas-US'], characters, realms).get('Thrall')).toBe('m-b');
+    expect(ownersByName(["Jaina-Kel'Thuzad"], characters, realms).get('Jaina')).toBe('m-c');
+    expect(ownersByName(['Jaina-Stormrage'], characters, realms).has('Jaina')).toBe(false);
+    // A log without a realm still matches by name.
+    expect(ownersByName(['Jaina'], characters, realms).get('Jaina')).toBe('m-c');
   });
 });

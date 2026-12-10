@@ -73,6 +73,8 @@ One deployment plays one game. `VINTAGE_GAME_FLAVOR` in the Convex env picks it:
 (WoW: Forever, the default when unset) or `retail`. It decides which classes and specs commands
 accept and the Discord menus offer. Build the website with the same value in `VITE_GAME_FLAVOR`,
 and register slash commands with it set (`apps/gateway/README.md`). An unknown value fails loudly.
+A retail guild also sets `BLIZZARD_GUILD_REALM` (its home realm, "Area 52" or `area-52`): the
+guild roster call needs it, and characters registered without a realm get it. Forever ignores it.
 
 "Connect Battle.net" on the characters page (verifying which armory links are actually the
 member's) uses the same client in user sign-in mode (the `wow.profile` scope, authorization-code

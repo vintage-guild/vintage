@@ -10,7 +10,7 @@ import {
 import { type Infer, v } from 'convex/values';
 import { hasAdminAccess } from '../src/admin-access';
 import { brand } from '../src/brand';
-import { GAME_FLAVOR } from '../src/game-flavor';
+import { GAME_FLAVOR, GUILD_REALM } from '../src/game-flavor';
 import { onboardAfterSync } from '../src/onboarding';
 import { refuseMutationInRead } from '../src/read-only';
 import { commands, type VintageDeps } from '../src/registry';
@@ -86,6 +86,7 @@ export const deps = (ctx: Ctx, options: { agentDelivery?: AgentDelivery } = {}):
   ...armoryDeps(ctx, (caller, name, input) => runAs(ctx, caller, { name, input })),
   ...wishlistDeps(ctx),
   gameFlavor: GAME_FLAVOR,
+  ...(GUILD_REALM ? { guildRealm: GUILD_REALM } : {}),
 });
 
 /** The website caller: the signed-in member from the token's Discord id (convex/auth.ts), else public. */

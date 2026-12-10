@@ -577,6 +577,19 @@ describe('toRosterMembers', () => {
       { blizzardId: 8, name: 'Quill', surname: '', slug: 'quill-', level: 0, guildRank: 7 },
     ]);
   });
+
+  it('keeps a Forever slug by surname even when Blizzard sends a realm too', () => {
+    const [member] = toRosterMembers({
+      members: [
+        {
+          character: { id: 7, name: 'Lornn', surname: 'Arcos', realm: { slug: 'forever' } },
+          rank: 4,
+        },
+      ],
+    });
+    expect(member).toMatchObject({ surname: 'Arcos', slug: 'lornn-arcos' });
+    expect(member?.realm).toBeUndefined();
+  });
 });
 
 describe('fetchRosterEntry', () => {
@@ -626,7 +639,7 @@ describe('fetchRosterEntry', () => {
   });
 
   it('maps class, race, spec, professions, portrait, and the armory link', async () => {
-    expect(await fetchRosterEntry(client(), 'us', 'Judgement', 'Judy')).toEqual({
+    expect(await fetchRosterEntry(client(), 'us', { name: 'Judgement', surname: 'Judy' })).toEqual({
       status: 'found',
       className: 'Paladin',
       raceName: 'Human',
@@ -645,12 +658,10 @@ describe('fetchRosterEntry', () => {
 
   it('answers an error, not a throw, when the profile is missing or fails', async () => {
     expect(
-      await fetchRosterEntry(
-        client({ characterProfile: async () => null }),
-        'us',
-        'Judgement',
-        'Judy',
-      ),
+      await fetchRosterEntry(client({ characterProfile: async () => null }), 'us', {
+        name: 'Judgement',
+        surname: 'Judy',
+      }),
     ).toEqual({ status: 'error', error: 'Not in the armory yet' });
     const failing = await fetchRosterEntry(
       client({
@@ -659,8 +670,7 @@ describe('fetchRosterEntry', () => {
         },
       }),
       'us',
-      'Judgement',
-      'Judy',
+      { name: 'Judgement', surname: 'Judy' },
     );
     expect(failing).toEqual({ status: 'error', error: 'Blizzard: 503' });
   });
@@ -678,8 +688,7 @@ describe('fetchRosterEntry', () => {
         characterMedia: async () => null,
       }),
       'us',
-      'Judgement',
-      'Judy',
+      { name: 'Judgement', surname: 'Judy' },
     );
     expect(result).toMatchObject({ status: 'found', className: 'Paladin', avatarUrl: null });
     expect(result).not.toHaveProperty('professions');

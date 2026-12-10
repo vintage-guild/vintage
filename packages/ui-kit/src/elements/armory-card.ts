@@ -1,6 +1,7 @@
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { getCommandClient } from '../client';
+import { characterLabel, hasRealms } from '../flavor';
 import { titleCase } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
@@ -10,6 +11,8 @@ export interface ArmoryCardCharacter {
   /** "Bloodfen" or "Bloodfen Il": a registered last name is the armory surname. */
   name: string;
   class: string;
+  /** Retail's realm slug, when registered with one. */
+  realm?: string;
 }
 
 /** One equipped item, as `armory-get` / `armory-list` answer it. */
@@ -26,6 +29,8 @@ export interface ArmoryCardEntry {
   characterId: string;
   name: string;
   surname: string;
+  /** Retail's realm slug; absent on WoW: Forever. */
+  realm?: string;
   slug: string;
   status: 'pending' | 'found' | 'not-found' | 'error';
   profile: {
@@ -165,8 +170,25 @@ const template = html<VintageArmoryCard>`
       (x) => x.showLinkForm,
       html<VintageArmoryCard>`<form class="link" part="link-form" @submit="${(x, c) => {
         c.event.preventDefault();
-        void x.link(x.surnameDraft);
+        void x.link(x.surnameDraft, x.realmDraft);
       }}">
+        ${when(
+          (x) => x.asksRealm,
+          html<VintageArmoryCard>`<label>
+            <span>Realm</span>
+            <input
+              name="realm"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="48"
+              placeholder="The guild’s realm"
+              .value="${(x) => x.realmDraft}"
+              @input="${(x, c) => {
+                x.realmDraft = (c.event.target as HTMLInputElement).value;
+              }}"
+            />
+          </label>`,
+        )}
         ${when(
           (x) => x.needsSurname,
           html<VintageArmoryCard>`<label>
@@ -478,10 +500,11 @@ const styles = css`
 `;
 
 /**
- * One registered character's WoW: Forever armory card: the portrait, level, race, class and
- * spec, guild, item level, and gear the armory last gave, with Refresh (`armory-refresh`) and
- * Unlink (`armory-unlink`: the server's preview, then confirm). Unlinked, it offers to find the
- * character (`armory-link`), asking for a surname only when the registered name has none. Feed
+ * One registered character's armory card: the portrait, level, race, class and spec, guild,
+ * item level, and gear the armory last gave, with Refresh (`armory-refresh`) and Unlink
+ * (`armory-unlink`: the server's preview, then confirm). Unlinked, it offers to find the
+ * character (`armory-link`), asking on WoW: Forever for a surname only when the registered name
+ * has none, and on retail for a realm only when the character has none (empty: the guild's). Feed
  * it the character and its `armory-list` entry; it emits `armory-changed` after a change so the
  * page re-reads (a fetch lands a few seconds later). The `raid` slot takes the character's
  * raid setup (`vintage-raid-setup`), so one card holds what the armory says and how they raid.
@@ -510,6 +533,8 @@ export class VintageArmoryCard extends FASTElement {
   @observable now = Date.now();
   @observable busy = false;
   @observable surnameDraft = '';
+  /** Retail only: a realm other than the character's (or the guild's). */
+  @observable realmDraft = '';
   @observable pendingUnlink: { token: string } | null = null;
   @observable statusText = '';
   @observable statusKind: 'idle' | 'error' | 'success' = 'idle';
@@ -528,8 +553,17 @@ export class VintageArmoryCard extends FASTElement {
     return this.entry ? this.entry.status : 'unlinked';
   }
 
-  /** The registered name has no last name, so linking needs one typed. */
+  /**
+   * Retail finds a character by realm. One registered with its realm needs nothing more (the
+   * character form changes it); otherwise the form offers a realm, and empty means the guild's.
+   */
+  get asksRealm(): boolean {
+    return hasRealms() && !this.character?.realm;
+  }
+
+  /** The registered name has no last name, so linking needs one typed (WoW: Forever only). */
   get needsSurname(): boolean {
+    if (hasRealms()) return false;
     return !!this.character && registeredLast(this.character.name) === null;
   }
 
@@ -543,12 +577,17 @@ export class VintageArmoryCard extends FASTElement {
   }
 
   get showLinkForm(): boolean {
-    return this.state === 'unlinked' || (this.state === 'not-found' && this.needsSurname);
+    const fixable = this.needsSurname || this.asksRealm;
+    return this.state === 'unlinked' || (this.state === 'not-found' && fixable);
+  }
+
+  /** The linked character as the game writes it: "Bloodfen Il", or "Thrall-Terenas". */
+  get linkedName(): string {
+    return this.entry ? characterLabel(this.entry) : '';
   }
 
   get title(): string {
-    const e = this.entry;
-    return e ? `${e.name} ${e.surname}` : (this.character?.name ?? '');
+    return this.entry ? this.linkedName : (this.character?.name ?? '');
   }
 
   /** "Level 20 Orc Warrior · Protection · <Vintage>" once found. */
@@ -572,17 +611,21 @@ export class VintageArmoryCard extends FASTElement {
       const left = Math.ceil((e.requestedAt + REFRESH_COOLDOWN_MS - this.now) / 60_000);
       const retry =
         left > 0 ? `press Refresh in ${left} minute${left === 1 ? '' : 's'}` : 'press Refresh';
-      return `Saved as ${e.name} ${e.surname}. The last lookup was under 10 minutes ago, so this one runs within the hour, or ${retry}.`;
+      return `Saved as ${this.linkedName}. The last lookup was under 10 minutes ago, so this one runs within the hour, or ${retry}.`;
     }
     const asked = e.checkedAt === null || e.requestedAt > e.checkedAt;
     if (e.status === 'pending' || (asked && e.status !== 'found')) {
-      return `Looking up ${e.name} ${e.surname} on the armory…`;
+      return `Looking up ${this.linkedName} on the armory…`;
     }
     if (e.status === 'not-found') {
       const fix = this.needsSurname
         ? 'check the surname below'
-        : 'if the name is misspelled, edit the character above';
-      return `The armory has no ${e.name} ${e.surname}. Characters show up from level 10, once they've logged out; ${fix}.`;
+        : this.asksRealm
+          ? 'check the realm below, or the name above'
+          : hasRealms()
+            ? 'if the name or realm is wrong, edit the character above'
+            : 'if the name is misspelled, edit the character above';
+      return `The armory has no ${this.linkedName}. Characters show up from level 10, once they've logged out; ${fix}.`;
     }
     if (e.status === 'error') return `The armory didn't answer: ${e.error ?? 'unknown error'}`;
     const checked = e.checkedAt === null ? '' : `Checked ${ago(e.checkedAt, this.now)}`;
@@ -591,24 +634,33 @@ export class VintageArmoryCard extends FASTElement {
 
   @command('vintage.armory-link', {
     label: 'Find on the armory',
-    description: 'Link this character to its WoW: Forever armory entry.',
+    description: 'Link this character to its armory entry.',
     category: 'Characters',
     parameters: {
       type: 'object',
-      properties: { surname: { type: 'string', description: 'Only when the name has none' } },
+      properties: {
+        surname: { type: 'string', description: 'WoW: Forever, only when the name has none' },
+        realm: {
+          type: 'string',
+          description: 'Retail, only when the character has no realm (empty: the guild’s)',
+        },
+      },
     },
   })
-  async link(surname?: unknown): Promise<ElementResult<unknown>> {
+  async link(surname?: unknown, realm?: unknown): Promise<ElementResult<unknown>> {
     const character = this.character;
     if (!character) return failure({ code: 'NO_CHARACTER', message: 'No character on this card' });
     const typed = typeof surname === 'string' ? surname.trim() : '';
+    const typedRealm = this.asksRealm && typeof realm === 'string' ? realm.trim() : '';
     if (this.needsSurname && !typed) {
       this.say('error', 'Type the surname first');
       return failure({ code: 'INVALID_PARAMETERS', message: 'Give the surname' });
     }
     const input = this.needsSurname
       ? { characterId: character.id, surname: typed }
-      : { characterId: character.id };
+      : typedRealm
+        ? { characterId: character.id, realm: typedRealm }
+        : { characterId: character.id };
     return this.run('armory-link', input, `Linked ${character.name}`);
   }
 

@@ -48,6 +48,11 @@ export interface IdentityDeps {
   roleSync?: RoleSyncScheduler;
   /** The deployment's game; classes and specs are checked against it. Default `forever`. */
   gameFlavor?: GameFlavor;
+  /**
+   * Retail only: the guild's home realm slug (`terenas`), the realm a character gets when the
+   * member names none. Unset on WoW: Forever, which has no realms.
+   */
+  guildRealm?: string;
 }
 
 export const command = commandsFor<IdentityDeps>();

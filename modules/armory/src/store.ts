@@ -41,6 +41,8 @@ export interface ArmoryCharacter {
   role?: RosterRole;
   /** Other roles it plays (identity's `Character.alsoRoles`). */
   alsoRoles?: RosterRole[];
+  /** Retail's realm slug (identity's `Character.realm`); absent on Forever. */
+  realm?: string;
 }
 
 /**
@@ -68,6 +70,8 @@ export interface ArmoryNewCharacter {
   spec: string;
   role?: Role;
   isMain: boolean;
+  /** Retail's realm slug; left out on Forever. */
+  realm?: string;
 }
 
 export type ArmoryAddResult =
@@ -174,6 +178,11 @@ export interface ArmoryDeps {
   armory: ArmoryStore;
   /** The deployment's game; specs and roles are read in it. Default `forever`. */
   gameFlavor?: GameFlavor;
+  /**
+   * Retail only: the guild's home realm slug (`terenas`), for characters registered without a
+   * realm. Unset on WoW: Forever, which has no realms.
+   */
+  guildRealm?: string;
   armoryCharacters: ArmoryCharacters;
   /** Optional: hosts supporting `armory-battlenet-add` wire identity's `character-add`. */
   armoryCharacterAdd?: ArmoryCharacterAdd;

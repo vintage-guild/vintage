@@ -223,6 +223,74 @@ describe('identity commands', () => {
     expect(toMonk).toMatchObject({ error: { code: 'INVALID_CLASS' } });
   });
 
+  it('keeps realms for retail (the guild’s by default) and refuses them on Forever', async () => {
+    const retail = { ...deps, gameFlavor: 'retail' as const, guildRealm: 'terenas' };
+    const add = (input: Record<string, unknown>, on: IdentityDeps = retail) =>
+      registry.execute({ name: 'character-add', input, caller: asAeryn }, on);
+    const thrall = { name: 'Thrall', class: 'shaman', spec: 'enhancement' };
+
+    const home = await add(thrall);
+    expect(home).toMatchObject({ success: true, data: { name: 'Thrall', realm: 'terenas' } });
+    // The same name on another realm is another character; typed names are slugged.
+    const away = await add({ ...thrall, realm: 'Area 52' });
+    expect(away).toMatchObject({ success: true, data: { realm: 'area-52' } });
+    expect(await add({ ...thrall, realm: 'terenas' })).toMatchObject({
+      error: { code: 'CHARACTER_EXISTS', message: 'Thrall-terenas is already registered' },
+    });
+    expect(await add({ ...thrall, name: 'Go Thrall' })).toMatchObject({
+      error: { code: 'INVALID_NAME' },
+    });
+
+    // Moving one onto the other's realm is a clash; a free realm is fine.
+    const awayId = (away.data as Character).id;
+    const update = (input: Record<string, unknown>) =>
+      registry.execute(
+        { name: 'character-update', input: { characterId: awayId, ...input }, caller: asAeryn },
+        retail,
+      );
+    expect(await update({ realm: 'Terenas' })).toMatchObject({
+      error: { code: 'CHARACTER_EXISTS' },
+    });
+    expect(await update({ realm: 'Stormrage' })).toMatchObject({ data: { realm: 'stormrage' } });
+
+    // WoW: Forever has no realms, and its characters never get one.
+    expect(await add({ ...thrall, name: 'Vess', realm: 'terenas' }, deps)).toMatchObject({
+      error: { code: 'INVALID_REALM' },
+    });
+    const forever = await add({ name: 'Vess Il', class: 'rogue', spec: 'combat' }, deps);
+    expect(forever).toMatchObject({ success: true });
+    expect((forever.data as Character).realm).toBeUndefined();
+  });
+
+  it('reads a retail character without a realm as on the guild’s home realm', async () => {
+    // Registered before BLIZZARD_GUILD_REALM was set: no realm stored.
+    const unset = { ...deps, gameFlavor: 'retail' as const };
+    const retail = { ...unset, guildRealm: 'terenas' };
+    const thrall = { name: 'Thrall', class: 'shaman', spec: 'enhancement' };
+    const first = await registry.execute(
+      { name: 'character-add', input: thrall, caller: asAeryn },
+      unset,
+    );
+    expect((first.data as Character).realm).toBeUndefined();
+
+    // Now on terenas, the same name there is the same character.
+    expect(
+      await registry.execute({ name: 'character-add', input: thrall, caller: asAeryn }, retail),
+    ).toMatchObject({ error: { code: 'CHARACTER_EXISTS' } });
+    // Editing it neither clashes with itself nor writes the home realm.
+    const id = (first.data as Character).id;
+    const edited = await registry.execute(
+      {
+        name: 'character-update',
+        input: { characterId: id, spec: 'elemental' },
+        caller: asAeryn,
+      },
+      retail,
+    );
+    expect(edited).toMatchObject({ success: true, data: { spec: 'elemental' } });
+    expect((edited.data as Character).realm).toBeUndefined();
+  });
+
   it('rejects a spec from the wrong class and duplicate names', async () => {
     const bad = await run('character-add', { name: 'Aeryn', class: 'mage', spec: 'holy' }, asAeryn);
     expect(bad).toMatchObject({ success: false, error: { code: 'INVALID_SPEC' } });

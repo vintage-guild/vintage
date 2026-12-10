@@ -27,7 +27,14 @@ export const rosterRankAudit = command({
       deps.armory.listLinks(guildId),
       deps.armoryCharacters.listCharacters(guildId),
     ]);
-    const report = auditRosterRanks(members, entries, links, characters, section ?? 'all');
+    const report = auditRosterRanks(
+      members,
+      entries,
+      links,
+      characters,
+      section ?? 'all',
+      deps.guildRealm,
+    );
     const { mismatches, discordWithoutInGame, leftDiscordStillInGame } = report.summary;
     const reasoning =
       mismatches === 0 && leftDiscordStillInGame === 0

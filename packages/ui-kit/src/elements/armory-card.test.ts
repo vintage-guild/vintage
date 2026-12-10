@@ -1,6 +1,7 @@
 import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
+import { setGameFlavor } from '../flavor';
 import { cleanup, mount, settle, shadowText } from '../test-helpers';
 import { type ArmoryCardEntry, ago, slotLabel, type VintageArmoryCard } from './armory-card';
 import './armory-card';
@@ -53,7 +54,7 @@ const FOUND: ArmoryCardEntry = {
 };
 
 async function card(
-  character: { id: string; name: string; class: string },
+  character: { id: string; name: string; class: string; realm?: string },
   entry: ArmoryCardEntry | null,
 ) {
   const el = await mount<VintageArmoryCard>('<vintage-armory-card></vintage-armory-card>');
@@ -297,5 +298,37 @@ describe('vintage-armory-card', () => {
     );
     expect(changed).toHaveBeenCalledOnce();
     expect(shadowText(el)).toContain('Unlinked Bloodfen Il');
+  });
+});
+
+describe('vintage-armory-card on retail', () => {
+  afterEach(() => setGameFlavor('forever'));
+
+  it('asks for a realm (empty: the guild’s) instead of a surname, and sends one typed', async () => {
+    setGameFlavor('retail');
+    const client = useClient(() => ({ success: true, data: {} }));
+    const el = await card({ id: 'c3', name: 'Thrall', class: 'shaman' }, null);
+    const inputs = [...el.shadowRoot!.querySelectorAll('input')].map((i) => i.name);
+    expect(inputs).toEqual(['realm']);
+    button(el, 'Find on the armory')!.click();
+    await settle();
+    expect(client.run).toHaveBeenLastCalledWith('armory-link', { characterId: 'c3' });
+    el.realmDraft = 'Area 52';
+    button(el, 'Find on the armory')!.click();
+    await settle();
+    expect(client.run).toHaveBeenLastCalledWith('armory-link', {
+      characterId: 'c3',
+      realm: 'Area 52',
+    });
+  });
+
+  it('needs no field for a character registered on its realm, and names it Name-Realm', async () => {
+    setGameFlavor('retail');
+    const el = await card(
+      { id: 'c4', name: 'Jaina', class: 'mage', realm: 'area-52' },
+      { ...FOUND, name: 'Jaina', surname: '', realm: 'area-52', slug: 'jaina-area-52' },
+    );
+    expect(el.shadowRoot!.querySelectorAll('input')).toHaveLength(0);
+    expect(el.title).toBe('Jaina-Area 52');
   });
 });

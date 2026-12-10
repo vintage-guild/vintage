@@ -24,6 +24,16 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
   its slug, lowercased (`characterSlug` in forever-api). Identity's names are "First" or
   "First Last" (`armoryName`): a registered last name is the surname, otherwise the member gives
   one. One slug links to at most one registered character per guild.
+- **On retail a character is `{name}-{realm}`** (second-guild B2/B3). `deps.gameFlavor` is
+  `retail` and `deps.guildRealm` is the guild's home realm slug (`BLIZZARD_GUILD_REALM`, read by
+  apps/api; modules never read env). Rows store `surname: ''` plus `realm` (a realm slug,
+  `area-52`); the slug is `characterRefSlug` in forever-api. A registered character's realm is
+  identity's `realm`, else the guild's (`registeredSlug` in `src/domain/names.ts`), and labels
+  read "Name-Realm" (`characterLabel`). Forever rows have no `realm` and never get one: every
+  realm field is optional, and a missing realm means Forever, so no backfill is needed.
+- **Retail professions keep the current expansion only.** Retail lists one skill tier per
+  expansion; `currentTiers` / `currentProfessionTiers` keep the highest tier id (the newest).
+  Forever keeps every tier. The newest-id rule hasn't been checked live.
 - **A link is a claim, not proof.** Anyone can link any armory character whose name matches a
   character they registered. Never use a link for permissions or ownership decisions; `verified`
   (below) is how ownership gets confirmed, from Battle.net sign-in.
@@ -54,7 +64,10 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
   characters. Errors: `CHARACTER_NOT_FOUND` (not yours, or no such id),
   `ARMORY_ALREADY_LINKED` (another character has that slug), `ARMORY_SURNAME_NEEDED` (no
   registered last name and none given), `ARMORY_SURNAME_MISMATCH` (one given that differs from
-  the registered last name), `VALIDATION_ERROR` (a surname that isn't 1–12 letters).
+  the registered last name), `VALIDATION_ERROR` (a surname that isn't 1–12 letters). A `realm`
+  on Forever is `ARMORY_REALM_NOT_USED`. On retail `realm` defaults to the character's, else the
+  guild's: `ARMORY_SURNAME_NOT_USED` (a surname given), `ARMORY_REALM_MISMATCH` (one that differs
+  from the registered realm), `ARMORY_REALM_NEEDED` (no realm anywhere).
 - `armory-get` answers `{ link }`, null when unlinked; another member's character needs recruit
   and is otherwise answered `CHARACTER_NOT_FOUND`. `armory-list` is yours by default; another
   member's or `allGuild` needs recruit (as `character-list`).
@@ -124,7 +137,8 @@ Every character in the Forever guild's in-game roster, independent of links
 ([feature doc](../../docs/features/active/guild-roster/guild-roster.plan.md)).
 
 - **Blizzard's roster is the membership.** Every 30 minutes apps/api's `armory:rosterSync` reads
-  `guildRoster(BLIZZARD_GUILD_SLUG)` (default `vintage`) and hands the full member list to
+  `guildRoster(BLIZZARD_GUILD_SLUG)` (default `vintage`; retail adds `BLIZZARD_GUILD_REALM` and
+  errors without it) and hands the full member list to
   `armory-guild-roster-record`, which inserts new characters as `pending`, updates level and
   rank, and deletes characters no longer in the guild with their recipes. Rows match by
   Blizzard's character id (`blizzardId`) only: a rename keeps its row (its armory link is
@@ -168,7 +182,8 @@ Every character in the Forever guild's in-game roster, independent of links
 
 ## Recipe catalog
 
-Every recipe each crafting profession has, from Blizzard's game data (`static-forever-{region}`),
+Every recipe each crafting profession has, from Blizzard's game data (the static namespace:
+`static-forever-{region}`, or `static-{region}` on retail),
 so the website can show recipes nobody in the guild knows
 ([feature doc](../../docs/features/active/recipe-search/recipe-search.plan.md)).
 

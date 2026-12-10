@@ -22,9 +22,13 @@ export interface InsightsStore {
   listOptedIn(guildId: string): Promise<string[]>;
 }
 
-/** Which guild member plays each character name (identity's characters, matched by name). */
+/**
+ * Which guild member plays each player on a run's roster (identity's characters; apps/api
+ * matches with `ownersByName`). `players` are the log's names, realm and all ("Thrall-Area52");
+ * the answer is keyed by `shortName`.
+ */
 export interface CharacterOwners {
-  ownersOf(guildId: string, names: readonly string[]): Promise<Map<string, string>>;
+  ownersOf(guildId: string, players: readonly string[]): Promise<Map<string, string>>;
 }
 
 /** Sends a run's DMs outside the transaction (apps/api: gate, word, DM). */

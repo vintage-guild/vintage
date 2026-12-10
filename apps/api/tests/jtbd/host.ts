@@ -35,6 +35,7 @@ import type { Caller, CommandResult } from '@vintage/guild-kit';
 import { systemCaller, toManifest } from '@vintage/guild-kit';
 import type { Character } from '@vintage/identity/contract';
 import { createMemoryIdentityDeps } from '@vintage/identity/testing';
+import { ownersByName } from '@vintage/insights/commands';
 import { createMemoryInsightsStore } from '@vintage/insights/testing';
 import { createMemoryLootStore } from '@vintage/loot/testing';
 import {
@@ -226,14 +227,8 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     site: siteStore,
     insights: createMemoryInsightsStore(),
     characterOwners: {
-      ownersOf: async (g, names) => {
-        const owners = new Map<string, string>();
-        for (const c of await identity.listCharacters(g)) {
-          const name = names.find((n) => n.toLowerCase() === c.name.toLowerCase());
-          if (name && !owners.has(name)) owners.set(name, c.memberId);
-        }
-        return owners;
-      },
+      // As convex/stores.ts does on WoW: Forever: by name, no realms.
+      ownersOf: async (g, players) => ownersByName(players, await identity.listCharacters(g), null),
     },
     insightsEffects: { send: async (_g, runId) => void insightsSent.push(runId) },
     applications: applicationsStore,
@@ -483,7 +478,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     for (const id of ids) {
       const link = await armoryStore.getLink(GUILD, id);
       if (!link) continue;
-      const result = await fetchArmory(client, link.name, link.surname);
+      const result = await fetchArmory(client, link);
       await ok(system, 'armory-record', { linkId: id, slug: link.slug, result });
     }
     return ids.length;

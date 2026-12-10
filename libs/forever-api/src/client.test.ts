@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   armoryProfileUrl,
+  characterRefSlug,
   characterSlug,
   createForeverApi,
   exchangeUserCode,
   type FetchLike,
   ForeverApiError,
   guildSlug,
+  namespaces,
   parseRegion,
+  realmSlug,
   userAuthorizeUrl,
   userCharacters,
 } from './client';
@@ -77,19 +80,88 @@ describe('slugs', () => {
   });
 
   it('builds the public armory page url, not an API call', () => {
-    expect(armoryProfileUrl('us', 'Lornn', 'Arcos')).toBe(
+    expect(armoryProfileUrl('us', { name: 'Lornn', surname: 'Arcos' })).toBe(
       'https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/lornn-arcos',
     );
-    expect(armoryProfileUrl('eu', ' Ærin ', 'Stormwind')).toBe(
+    expect(armoryProfileUrl('eu', { name: ' Ærin ', surname: 'Stormwind' })).toBe(
       'https://worldofwarcraft.blizzard.com/en-us/forever/eu/armory/character/ærin-stormwind',
     );
+  });
+
+  it('builds a retail armory page by realm and name', () => {
+    expect(armoryProfileUrl('us', { name: 'Thrall', realm: 'terenas' }, 'retail')).toBe(
+      'https://worldofwarcraft.blizzard.com/en-us/character/us/terenas/thrall',
+    );
+    expect(armoryProfileUrl('us', { name: 'Ærin', realm: 'Area 52' }, 'retail')).toBe(
+      'https://worldofwarcraft.blizzard.com/en-us/character/us/area-52/%C3%A6rin',
+    );
+  });
+
+  it('slugs a realm character as name-realm and a Forever one as name-surname', () => {
+    expect(characterRefSlug({ name: 'Thrall', surname: '', realm: 'area-52' })).toBe(
+      'thrall-area-52',
+    );
+    expect(characterRefSlug({ name: 'Judgement', surname: 'Judy' })).toBe('judgement-judy');
+    expect(realmSlug("Kel'Thuzad")).toBe('kelthuzad');
+  });
+
+  it('names each game’s namespaces', () => {
+    expect(namespaces('us')).toEqual({
+      profile: 'profile-forever-us',
+      static: 'static-forever-us',
+      dynamic: 'dynamic-forever-us',
+    });
+    expect(namespaces('eu', 'retail')).toEqual({
+      profile: 'profile-eu',
+      static: 'static-eu',
+      dynamic: 'dynamic-eu',
+    });
+  });
+});
+
+describe('createForeverApi (retail)', () => {
+  it('reads characters by realm and the guild roster by realm, in the retail namespace', async () => {
+    const { fetch, calls } = fakeFetch(
+      tokenOk,
+      json(200, { id: 7, name: 'Thrall', level: 90, realm: { slug: 'terenas', name: 'Terenas' } }),
+      json(200, {
+        members: [
+          {
+            character: { id: 7, name: 'Thrall', level: 90, realm: { slug: 'terenas', id: 1 } },
+            rank: 0,
+          },
+        ],
+      }),
+    );
+    const client = createForeverApi({
+      region: 'us',
+      flavor: 'retail',
+      clientId: 'id',
+      clientSecret: 'secret',
+      fetch,
+    });
+    expect(client.flavor).toBe('retail');
+    const profile = await client.characterProfile({
+      name: 'Thrall',
+      surname: '',
+      realm: 'terenas',
+    });
+    expect(profile?.realm?.slug).toBe('terenas');
+    const roster = await client.guildRoster('mistakes-were-made', 'terenas');
+    expect(roster?.members[0]?.character.realm?.slug).toBe('terenas');
+    const urls = calls.slice(1).map((c) => new URL(c.url));
+    expect(urls.map((u) => u.pathname)).toEqual([
+      '/profile/wow/character/terenas/thrall',
+      '/data/wow/guild/terenas/mistakes-were-made/roster',
+    ]);
+    expect(urls.map((u) => u.searchParams.get('namespace'))).toEqual(['profile-us', 'profile-us']);
   });
 });
 
 describe('createForeverApi', () => {
   it('takes a client-credentials token, then reads the profile in the Forever namespace', async () => {
     const { fetch, calls } = fakeFetch(tokenOk, json(200, PROFILE));
-    const profile = await api(fetch).characterProfile('Judgement', 'Judy');
+    const profile = await api(fetch).characterProfile({ name: 'Judgement', surname: 'Judy' });
     expect(profile).toMatchObject({
       id: 3889172,
       name: 'Judgement',
@@ -127,11 +199,11 @@ describe('createForeverApi', () => {
       json(200, PROFILE),
     );
     const client = api(fetch, () => at);
-    await client.characterProfile('Judgement', 'Judy');
+    await client.characterProfile({ name: 'Judgement', surname: 'Judy' });
     at = 86_000_000;
-    await client.characterProfile('Judgement', 'Judy');
+    await client.characterProfile({ name: 'Judgement', surname: 'Judy' });
     at = 86_399_000 - 60_000 + 1;
-    await client.characterProfile('Judgement', 'Judy');
+    await client.characterProfile({ name: 'Judgement', surname: 'Judy' });
     expect(calls.map((c) => c.url.split('?')[0]!.split('/').pop())).toEqual([
       'token',
       'judgement-judy',
@@ -153,9 +225,9 @@ describe('createForeverApi', () => {
     };
     const client = api(fetch);
     await Promise.all([
-      client.characterProfile('Judgement', 'Judy'),
-      client.characterProfile('Judgement', 'Judy'),
-      client.characterProfile('Judgement', 'Judy'),
+      client.characterProfile({ name: 'Judgement', surname: 'Judy' }),
+      client.characterProfile({ name: 'Judgement', surname: 'Judy' }),
+      client.characterProfile({ name: 'Judgement', surname: 'Judy' }),
     ]);
     expect(tokens).toBe(1);
   });
@@ -167,13 +239,15 @@ describe('createForeverApi', () => {
       json(200, { access_token: 'tok-2', expires_in: 86399 }),
       json(200, PROFILE),
     );
-    expect(await api(fetch).characterProfile('Judgement', 'Judy')).toMatchObject({ id: 3889172 });
+    expect(await api(fetch).characterProfile({ name: 'Judgement', surname: 'Judy' })).toMatchObject(
+      { id: 3889172 },
+    );
     expect((calls[3]!.init.headers as Record<string, string>).authorization).toBe('Bearer tok-2');
   });
 
   it('answers null for a character the armory does not have', async () => {
     const { fetch } = fakeFetch(tokenOk, json(404, { code: 404, type: 'BLZWEBAPI00000404' }));
-    expect(await api(fetch).characterProfile('Nobody', 'Here')).toBeNull();
+    expect(await api(fetch).characterProfile({ name: 'Nobody', surname: 'Here' })).toBeNull();
   });
 
   it('reads equipment, media, and a guild roster', async () => {
@@ -211,13 +285,15 @@ describe('createForeverApi', () => {
       }),
     );
     const client = api(fetch);
-    const equipment = await client.characterEquipment('Judgement', 'Judy');
+    const equipment = await client.characterEquipment({ name: 'Judgement', surname: 'Judy' });
     expect(equipment?.equipped_items[0]).toMatchObject({
       item: { id: 2017 },
       slot: { type: 'HEAD' },
       level: { value: 38 },
     });
-    expect((await client.characterMedia('Judgement', 'Judy'))?.assets[0]?.key).toBe('avatar');
+    expect(
+      (await client.characterMedia({ name: 'Judgement', surname: 'Judy' }))?.assets[0]?.key,
+    ).toBe('avatar');
     const roster = await client.guildRoster('vintage');
     expect(roster?.members[0]).toMatchObject({ character: { surname: 'Judy' }, rank: 0 });
     expect(calls.slice(1).map((c) => new URL(c.url).pathname)).toEqual([
@@ -324,13 +400,17 @@ describe('createForeverApi', () => {
         ],
       }),
     );
-    const professions = await api(fetch).characterProfessions('Judgement', 'Judy');
+    const professions = await api(fetch).characterProfessions({
+      name: 'Judgement',
+      surname: 'Judy',
+    });
     expect(professions?.primaries[0]).toEqual({
       profession: { id: 164, name: 'Blacksmithing' },
       tiers: [
         {
           skill_points: 150,
           max_skill_points: 225,
+          tier: { id: 2938, name: 'Blacksmithing' },
           known_recipes: [{ id: 1993, name: 'Green Iron Bracers' }],
         },
       ],
@@ -344,7 +424,7 @@ describe('createForeverApi', () => {
   it('refuses a body that no longer has the shape Vintage reads', async () => {
     const { fetch } = fakeFetch(tokenOk, json(200, { ...PROFILE, level: 'forty-one' }));
     const err = await api(fetch)
-      .characterProfile('Judgement', 'Judy')
+      .characterProfile({ name: 'Judgement', surname: 'Judy' })
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ForeverApiError);
     expect(err).toMatchObject({ kind: 'shape', retryable: false });
@@ -353,7 +433,7 @@ describe('createForeverApi', () => {
 
   it('says a 429 or 5xx may work later and a 403 will not', async () => {
     const busy = await api(fakeFetch(tokenOk, json(429, {})).fetch)
-      .characterProfile('A', 'B')
+      .characterProfile({ name: 'A', surname: 'B' })
       .then(
         () => {
           throw new Error('expected a failure');
@@ -363,7 +443,7 @@ describe('createForeverApi', () => {
     expect(busy).toMatchObject({ kind: 'http', status: 429, retryable: true });
 
     const down = await api(fakeFetch(tokenOk, json(503, {})).fetch)
-      .characterProfile('A', 'B')
+      .characterProfile({ name: 'A', surname: 'B' })
       .then(
         () => {
           throw new Error('expected a failure');
@@ -373,7 +453,7 @@ describe('createForeverApi', () => {
     expect(down).toMatchObject({ status: 503, retryable: true });
 
     const denied = await api(fakeFetch(tokenOk, json(403, {})).fetch)
-      .characterProfile('A', 'B')
+      .characterProfile({ name: 'A', surname: 'B' })
       .then(
         () => {
           throw new Error('expected a failure');
@@ -385,7 +465,7 @@ describe('createForeverApi', () => {
 
   it('reports bad credentials and dropped connections', async () => {
     const bad = await api(fakeFetch(json(401, { error: 'invalid_client' })).fetch)
-      .characterProfile('A', 'B')
+      .characterProfile({ name: 'A', surname: 'B' })
       .then(
         () => {
           throw new Error('expected a failure');
@@ -400,7 +480,7 @@ describe('createForeverApi', () => {
       throw new TypeError('fetch failed');
     };
     const dropped = await api(offline)
-      .characterProfile('A', 'B')
+      .characterProfile({ name: 'A', surname: 'B' })
       .then(
         () => {
           throw new Error('expected a failure');
@@ -501,11 +581,46 @@ describe('userCharacters', () => {
     });
   });
 
-  it('drops a character with no surname (unslugged, so unmatchable)', async () => {
+  it('keeps retail characters by realm, in the retail namespace', async () => {
+    const { fetch, calls } = fakeFetch(
+      json(200, {
+        id: 9,
+        wow_accounts: [
+          {
+            characters: [
+              { id: 1, name: 'Thrall', level: 90, realm: { slug: 'terenas', name: 'Terenas' } },
+              { id: 2, name: 'Jaina', level: 12, realm: { slug: 'area-52', name: 'Area 52' } },
+            ],
+          },
+        ],
+      }),
+    );
+    const result = await userCharacters({ region: 'us', flavor: 'retail', fetch }, 'tok');
+    expect(calls[0]?.url).toContain('namespace=profile-us&');
+    expect(result?.characters).toEqual([
+      { name: 'Thrall', surname: '', realm: 'terenas', slug: 'thrall-terenas', level: 90 },
+      { name: 'Jaina', surname: '', realm: 'area-52', slug: 'jaina-area-52', level: 12 },
+    ]);
+  });
+
+  it('drops a character with neither a surname nor a realm (unslugged, so unmatchable)', async () => {
     const { fetch } = fakeFetch(
       json(200, {
         id: 1,
         wow_accounts: [{ characters: [{ id: 1, name: 'Nameless', level: 1 }] }],
+      }),
+    );
+    const result = await userCharacters({ region: 'us', fetch }, 'tok');
+    expect(result).toEqual({ bnetAccountId: 1, characters: [] });
+  });
+
+  it('keeps realm-only characters on retail alone, never on Forever', async () => {
+    const { fetch } = fakeFetch(
+      json(200, {
+        id: 1,
+        wow_accounts: [
+          { characters: [{ id: 1, name: 'Vess', level: 20, realm: { slug: 'terenas' } }] },
+        ],
       }),
     );
     const result = await userCharacters({ region: 'us', fetch }, 'tok');

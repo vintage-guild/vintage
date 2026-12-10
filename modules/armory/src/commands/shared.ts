@@ -14,7 +14,7 @@ export const characterNotFound = () =>
 
 export const notLinked = (name: string) =>
   error('ARMORY_NOT_LINKED', `${name} isn’t linked to the armory`, {
-    suggestion: 'Link it with armory-link, giving the character’s surname',
+    suggestion: 'Link it with armory-link, giving the character’s surname (retail: its realm)',
     retryable: false,
   });
 

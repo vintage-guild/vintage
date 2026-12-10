@@ -41,6 +41,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             className?: string | null;
             level: number | null;
             name: string;
+            realm?: string;
             slug: string;
             surname: string;
           }>;
@@ -77,6 +78,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               className?: string | null;
               level: number | null;
               name: string;
+              realm?: string;
               slug: string;
               surname: string;
             }>;
@@ -213,6 +215,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             raceName: string | null;
             surname: string;
           } | null;
+          realm?: string;
           requestedAt: number;
           slug: string;
           status: "pending" | "found" | "not-found" | "error";
@@ -272,6 +275,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               raceName: string | null;
               surname: string;
             } | null;
+            realm?: string;
             requestedAt?: number;
             slug?: string;
             status?: "pending" | "found" | "not-found" | "error";
@@ -313,6 +317,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           }>;
           profileUrl: string | null;
           raceName: string | null;
+          realm?: string;
           slug: string;
           status: "pending" | "found" | "error";
           surname: string;
@@ -376,6 +381,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             }>;
             profileUrl?: string | null;
             raceName?: string | null;
+            realm?: string;
             slug?: string;
             status?: "pending" | "found" | "error";
             surname?: string;

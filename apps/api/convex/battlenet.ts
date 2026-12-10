@@ -18,6 +18,7 @@ import {
 } from '@vintage/forever-api';
 import { v } from 'convex/values';
 import { battleNetAuthEnv, battleNetRedirectUri, verifyState } from '../src/battlenet-oauth';
+import { GAME_FLAVOR } from '../src/game-flavor';
 import { components, internal } from './_generated/api';
 import { httpAction, internalMutation, internalQuery } from './_generated/server';
 import { runSystemCommand } from './commands';
@@ -79,12 +80,12 @@ export const callback = httpAction(async (ctx, request) => {
       code,
       battleNetRedirectUri(env.convexSiteUrl),
     );
-    const profile = await userCharacters({ region }, token);
+    const profile = await userCharacters({ region, flavor: GAME_FLAVOR }, token);
     if (!profile) return redirect(charactersUrl('error'));
     // Class and talent spec for each, with the app's own credentials, so adding one from the
     // characters page needs no Blizzard call (armory-battlenet-add). Never throws.
     const characters = await readBattleNetDetails(
-      createForeverApi({ region, clientId: env.clientId, clientSecret }),
+      createForeverApi({ region, flavor: GAME_FLAVOR, clientId: env.clientId, clientSecret }),
       profile.characters,
       await ctx.runQuery(internal.battlenet.previous, {
         guildId: claims.guildId,

@@ -174,7 +174,7 @@ export function createFixtureHost(
     for (const id of ids) {
       const link = await armory.getLink(g, id);
       if (!link) continue;
-      const result = await fetchArmory(armoryClient, link.name, link.surname);
+      const result = await fetchArmory(armoryClient, link);
       await registry.execute(
         { name: 'armory-record', input: { linkId: id, slug: link.slug, result }, caller: system },
         deps,

@@ -1,8 +1,12 @@
-// A small client for the WoW: Forever profile API. `fetch` is injected so it runs anywhere
-// (Convex actions, scripts, tests) and tests never touch Blizzard. It takes a client-credentials
-// token and keeps it until a minute before it expires (or a 401 says it's gone), sends the
-// region's namespace and locale, answers null for a 404, checks every body with Zod, and turns
-// everything else into a ForeverApiError that says whether a retry could help.
+// A small client for Blizzard's WoW profile and game-data APIs, for WoW: Forever (the default) and
+// retail. `fetch` is injected so it runs anywhere (Convex actions, scripts, tests) and tests never
+// touch Blizzard. It takes a client-credentials token and keeps it until a minute before it
+// expires (or a 401 says it's gone), sends the flavor's and region's namespace and locale, answers
+// null for a 404, checks every body with Zod, and turns everything else into a ForeverApiError
+// that says whether a retry could help.
+//
+// The two games find a character differently: Forever has no realms and a character is
+// `{name}-{surname}`; retail finds it by realm and name. A `CharacterRef` carries either.
 import type { z } from 'zod';
 import {
   type CharacterEquipment,
@@ -44,15 +48,45 @@ const LOCALES: Record<ForeverRegion, string> = {
   tw: 'zh_TW',
 };
 
+/** The games this client reads: WoW: Forever and retail (matches `@vintage/wow-data`'s flavors). */
+export const BLIZZARD_FLAVORS = ['forever', 'retail'] as const;
+export type BlizzardFlavor = (typeof BLIZZARD_FLAVORS)[number];
+
 export const OAUTH_TOKEN_URL = 'https://oauth.battle.net/token';
 export const apiBase = (region: ForeverRegion) => `https://${region}.api.blizzard.com`;
-/** Character and guild data. Forever has no realms, so this is the only profile namespace. */
-export const profileNamespace = (region: ForeverRegion) => `profile-forever-${region}`;
-/** Game data that doesn't change per character: professions and their recipe catalogs. */
-export const staticNamespace = (region: ForeverRegion) => `static-forever-${region}`;
+
+/** Blizzard's namespaces for one game and region. Forever's carry `-forever`; retail's don't. */
+export interface Namespaces {
+  /** Character and guild data. */
+  profile: string;
+  /** Game data that doesn't change per character: professions and their recipe catalogs. */
+  static: string;
+  /** Game data that changes between patches: realms, auctions. Unused by Vintage so far. */
+  dynamic: string;
+}
+
+export const namespaces = (
+  region: ForeverRegion,
+  flavor: BlizzardFlavor = 'forever',
+): Namespaces => {
+  const game = flavor === 'forever' ? '-forever' : '';
+  return {
+    profile: `profile${game}-${region}`,
+    static: `static${game}-${region}`,
+    dynamic: `dynamic${game}-${region}`,
+  };
+};
+/** Character and guild data (`profile-forever-us`, retail `profile-us`). */
+export const profileNamespace = (region: ForeverRegion, flavor: BlizzardFlavor = 'forever') =>
+  namespaces(region, flavor).profile;
+/** Professions and their recipe catalogs (`static-forever-us`, retail `static-us`). */
+export const staticNamespace = (region: ForeverRegion, flavor: BlizzardFlavor = 'forever') =>
+  namespaces(region, flavor).static;
 
 export interface ForeverApiOptions {
   region: ForeverRegion;
+  /** The game: `forever` (the default) or `retail`. Picks the namespaces. */
+  flavor?: BlizzardFlavor;
   clientId: string;
   clientSecret: string;
   fetch?: FetchLike;
@@ -91,18 +125,50 @@ export const characterSlug = (name: string, surname: string) =>
 export const guildSlug = (name: string) =>
   name.trim().toLocaleLowerCase('en-US').replace(/['’]/g, '').replace(/\s+/g, '-');
 
-/**
- * The character's public armory page (not an API call): confirmed format, checked live
- * 2026-11-19 (`https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/lornn-arcos`).
- */
-export const armoryProfileUrl = (region: ForeverRegion, name: string, surname: string) =>
-  `https://worldofwarcraft.blizzard.com/en-us/forever/${region}/armory/character/${characterSlug(name, surname)}`;
+/** A realm's slug, built like a guild's: `Area 52` → `area-52`, `Kel'Thuzad` → `kelthuzad`. */
+export const realmSlug = guildSlug;
 
-/** One Forever character Battle.net confirmed belongs to the signed-in account. */
+/**
+ * How Blizzard finds one character. Forever: `name` and `surname` (no realms). Retail: `name` and
+ * `realm`, the realm's slug (`terenas`). A ref with a realm is a realm character; its surname is
+ * empty or left out.
+ */
+export interface CharacterRef {
+  name: string;
+  surname?: string;
+  realm?: string | null;
+}
+
+/**
+ * Vintage's key for a character, unique in a region: Forever's `{name}-{surname}`, retail's
+ * `{name}-{realm}` (`thrall-terenas`), lowercased. Names are letters only, so a realm slug with
+ * a hyphen (`area-52`) still reads back one way.
+ */
+export const characterRefSlug = (ref: CharacterRef) =>
+  ref.realm ? characterSlug(ref.name, ref.realm) : characterSlug(ref.name, ref.surname ?? '');
+
+/**
+ * The character's public armory page (not an API call). Forever's format was checked live
+ * 2026-11-19 (`https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/lornn-arcos`);
+ * retail's is `…/en-us/character/us/{realm}/{name}`.
+ */
+export const armoryProfileUrl = (
+  region: ForeverRegion,
+  ref: CharacterRef,
+  flavor: BlizzardFlavor = 'forever',
+) =>
+  flavor === 'retail' && ref.realm
+    ? `https://worldofwarcraft.blizzard.com/en-us/character/${region}/${encodeURIComponent(realmSlug(ref.realm))}/${encodeURIComponent(ref.name.trim().toLocaleLowerCase('en-US'))}`
+    : `https://worldofwarcraft.blizzard.com/en-us/forever/${region}/armory/character/${characterRefSlug(ref)}`;
+
+/** One character Battle.net confirmed belongs to the signed-in account. */
 export interface BattleNetCharacterRef {
   name: string;
+  /** Forever's last name; empty for a realm character. */
   surname: string;
-  /** `{name}-{surname}`, lowercased: matches `ArmoryLink.slug` and `RosterEntry.slug`. */
+  /** Retail's realm slug (`terenas`); absent for a Forever character. */
+  realm?: string;
+  /** `characterRefSlug`: matches `ArmoryLink.slug` and `RosterEntry.slug`. */
   slug: string;
   level: number | null;
 }
@@ -179,19 +245,19 @@ export async function exchangeUserCode(
 }
 
 /**
- * `/profile/user/wow`, Forever namespace only, with a user access token: every Forever character
- * on the signed-in Battle.net account, flattened across its WoW accounts. Null for a 404 (no
- * WoW profile at all); a character with no surname is left out, since Forever always gives one
- * and it can't be matched to anything without it.
+ * `/profile/user/wow` in the flavor's profile namespace, with a user access token: every character
+ * of that game on the signed-in Battle.net account, flattened across its WoW accounts. Null for a
+ * 404 (no WoW profile at all). Forever characters come with a surname, retail ones with a realm
+ * (kept only when `flavor` is retail); any other is left out, since it can't be found or matched.
  */
 export async function userCharacters(
-  options: { region: ForeverRegion; fetch?: FetchLike },
+  options: { region: ForeverRegion; flavor?: BlizzardFlavor; fetch?: FetchLike },
   userAccessToken: string,
 ): Promise<UserCharactersResult | null> {
   const doFetch = options.fetch ?? ((url, init) => fetch(url, init));
   const path = '/profile/user/wow';
   const query = new URLSearchParams({
-    namespace: profileNamespace(options.region),
+    namespace: profileNamespace(options.region, options.flavor),
     locale: LOCALES[options.region],
   });
   const url = `${apiBase(options.region)}${path}?${query}`;
@@ -213,24 +279,31 @@ export async function userCharacters(
   }
   const characters = parsed.data.wow_accounts
     .flatMap((account) => account.characters)
-    .filter((c): c is typeof c & { surname: string } => !!c.surname)
-    .map((c) => ({
-      name: c.name,
-      surname: c.surname,
-      slug: characterSlug(c.name, c.surname),
-      level: c.level ?? null,
-    }));
+    .flatMap((c): BattleNetCharacterRef[] => {
+      const level = c.level ?? null;
+      if (c.surname) {
+        return [
+          { name: c.name, surname: c.surname, slug: characterSlug(c.name, c.surname), level },
+        ];
+      }
+      const realm = c.realm?.slug;
+      if (!realm || options.flavor !== 'retail') return [];
+      const ref = { name: c.name, surname: '', realm };
+      return [{ ...ref, slug: characterRefSlug(ref), level }];
+    });
   return { bnetAccountId: parsed.data.id, characters };
 }
 
 export interface ForeverApi {
   readonly region: ForeverRegion;
-  characterProfile(name: string, surname: string): Promise<CharacterProfile | null>;
-  characterEquipment(name: string, surname: string): Promise<CharacterEquipment | null>;
-  characterMedia(name: string, surname: string): Promise<CharacterMedia | null>;
-  characterSpecializations(name: string, surname: string): Promise<CharacterSpecializations | null>;
-  characterProfessions(name: string, surname: string): Promise<CharacterProfessions | null>;
-  guildRoster(slug: string): Promise<GuildRoster | null>;
+  readonly flavor: BlizzardFlavor;
+  characterProfile(ref: CharacterRef): Promise<CharacterProfile | null>;
+  characterEquipment(ref: CharacterRef): Promise<CharacterEquipment | null>;
+  characterMedia(ref: CharacterRef): Promise<CharacterMedia | null>;
+  characterSpecializations(ref: CharacterRef): Promise<CharacterSpecializations | null>;
+  characterProfessions(ref: CharacterRef): Promise<CharacterProfessions | null>;
+  /** Forever: `/data/wow/guild/{slug}/roster`; with a realm (retail) `…/{realm}/{slug}/roster`. */
+  guildRoster(slug: string, realm?: string | null): Promise<GuildRoster | null>;
   professionIndex(): Promise<ProfessionIndex | null>;
   profession(id: number): Promise<Profession | null>;
   professionSkillTier(professionId: number, tierId: number): Promise<ProfessionSkillTier | null>;
@@ -242,6 +315,8 @@ const EXPIRY_MARGIN_MS = 60_000;
 
 export function createForeverApi(options: ForeverApiOptions): ForeverApi {
   const { region, clientId, clientSecret } = options;
+  const flavor = options.flavor ?? 'forever';
+  const ns = namespaces(region, flavor);
   const doFetch: FetchLike = options.fetch ?? ((url, init) => fetch(url, init));
   const now = options.now ?? Date.now;
   let token: { value: string; expiresAt: number } | null = null;
@@ -296,7 +371,7 @@ export function createForeverApi(options: ForeverApiOptions): ForeverApi {
   async function get<S extends z.ZodType>(
     path: string,
     schema: S,
-    namespace = profileNamespace(region),
+    namespace = ns.profile,
   ): Promise<z.infer<S> | null> {
     const query = new URLSearchParams({ namespace, locale: LOCALES[region] });
     const url = `${apiBase(region)}${path}?${query}`;
@@ -327,34 +402,39 @@ export function createForeverApi(options: ForeverApiOptions): ForeverApi {
     return parsed.data;
   }
 
-  const character = (name: string, surname: string, suffix = '') =>
-    `/profile/wow/character/${encodeURIComponent(characterSlug(name, surname))}${suffix}`;
+  /** Forever: `/character/{name}-{surname}`; a realm character: `/character/{realm}/{name}`. */
+  const character = (ref: CharacterRef, suffix = '') => {
+    const key = ref.realm
+      ? `${encodeURIComponent(realmSlug(ref.realm))}/${encodeURIComponent(ref.name.trim().toLocaleLowerCase('en-US'))}`
+      : encodeURIComponent(characterRefSlug(ref));
+    return `/profile/wow/character/${key}${suffix}`;
+  };
 
   return {
     region,
-    characterProfile: (name, surname) => get(character(name, surname), characterProfileSchema),
-    characterEquipment: (name, surname) =>
-      get(character(name, surname, '/equipment'), characterEquipmentSchema),
-    characterMedia: (name, surname) =>
-      get(character(name, surname, '/character-media'), characterMediaSchema),
-    characterSpecializations: (name, surname) =>
-      get(character(name, surname, '/specializations'), characterSpecializationsSchema),
-    characterProfessions: (name, surname) =>
-      get(character(name, surname, '/professions'), characterProfessionsSchema),
-    guildRoster: (slug) =>
-      get(`/data/wow/guild/${encodeURIComponent(slug)}/roster`, guildRosterSchema),
-    professionIndex: () =>
-      get('/data/wow/profession/index', professionIndexSchema, staticNamespace(region)),
-    profession: (id) =>
-      get(`/data/wow/profession/${id}`, professionSchema, staticNamespace(region)),
+    flavor,
+    characterProfile: (ref) => get(character(ref), characterProfileSchema),
+    characterEquipment: (ref) => get(character(ref, '/equipment'), characterEquipmentSchema),
+    characterMedia: (ref) => get(character(ref, '/character-media'), characterMediaSchema),
+    characterSpecializations: (ref) =>
+      get(character(ref, '/specializations'), characterSpecializationsSchema),
+    characterProfessions: (ref) => get(character(ref, '/professions'), characterProfessionsSchema),
+    guildRoster: (slug, realm) => {
+      const guild = realm
+        ? `${encodeURIComponent(realmSlug(realm))}/${encodeURIComponent(slug)}`
+        : encodeURIComponent(slug);
+      return get(`/data/wow/guild/${guild}/roster`, guildRosterSchema);
+    },
+    professionIndex: () => get('/data/wow/profession/index', professionIndexSchema, ns.static),
+    profession: (id) => get(`/data/wow/profession/${id}`, professionSchema, ns.static),
     professionSkillTier: (professionId, tierId) =>
       get(
         `/data/wow/profession/${professionId}/skill-tier/${tierId}`,
         professionSkillTierSchema,
-        staticNamespace(region),
+        ns.static,
       ),
-    recipe: (id) => get(`/data/wow/recipe/${id}`, recipeSchema, staticNamespace(region)),
-    item: (id) => get(`/data/wow/item/${id}`, itemSchema, staticNamespace(region)),
+    recipe: (id) => get(`/data/wow/recipe/${id}`, recipeSchema, ns.static),
+    item: (id) => get(`/data/wow/item/${id}`, itemSchema, ns.static),
   };
 }
 

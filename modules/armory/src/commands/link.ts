@@ -1,5 +1,6 @@
-import { characterSlug } from '@vintage/forever-api';
+import { characterRefSlug } from '@vintage/forever-api';
 import { type Caller, type CommandResult, error, success } from '@vintage/guild-kit';
+import { DEFAULT_GAME_FLAVOR, realmSchema, realmSlug } from '@vintage/wow-data';
 import { z } from 'zod';
 import { ARMORY_REFRESH_COOLDOWN_MS, type ArmoryLink } from '../contract';
 import type { ArmoryCharacter, ArmoryDeps } from '../store';
@@ -29,22 +30,72 @@ export function armoryName(
   return chosen ? { first, surname: chosen } : 'needed';
 }
 
+const realmNotUsed = () =>
+  error('ARMORY_REALM_NOT_USED', 'WoW: Forever has no realms', {
+    suggestion: 'Leave out realm and give the surname instead',
+    retryable: false,
+  });
+
+/**
+ * Retail's ref for a registered character: its first name and realm. A given realm must agree
+ * with the registered one; without either, the guild's home realm.
+ */
+function retailRef(
+  character: ArmoryCharacter,
+  given: { surname?: string | undefined; realm?: string | undefined },
+  guildRealm: string | undefined,
+): { name: string; surname: string; realm: string } | ReturnType<typeof error> {
+  if (given.surname !== undefined) {
+    return error('ARMORY_SURNAME_NOT_USED', 'Retail characters have no surname', {
+      suggestion: 'Leave out surname; give the character’s realm instead (or none for the guild’s)',
+      retryable: false,
+    });
+  }
+  const realm = given.realm === undefined ? undefined : realmSlug(given.realm);
+  if (realm && character.realm && realm !== character.realm) {
+    return error('ARMORY_REALM_MISMATCH', `${character.name} is registered on another realm`, {
+      suggestion: 'Leave out realm, or fix the character’s realm with character-update',
+      retryable: false,
+    });
+  }
+  const chosen = realm ?? character.realm ?? guildRealm;
+  if (!chosen) {
+    return error('ARMORY_REALM_NEEDED', `${character.name} has no realm to look up`, {
+      suggestion: 'Give the realm, or set it on the character with character-update',
+      retryable: false,
+    });
+  }
+  const [first = character.name] = character.name.trim().split(/\s+/);
+  return { name: first, surname: '', realm: chosen };
+}
+
 export const armoryLink = command({
   name: 'armory-link',
   description:
-    'Link one of your registered characters to its WoW: Forever armory entry (Forever has no ' +
-    'realms; the armory finds a character by first name and surname). A character registered ' +
-    'with its last name ("Bloodfen Il") needs nothing more; otherwise give the surname. ' +
-    'The site fetches the armory right away and keeps the level, item level, gear, and portrait ' +
-    'fresh after that; armory-get shows them. Linking again with another surname replaces the ' +
-    'link. Officers can link anyone’s character. A link is what the member says, not proof of ' +
-    'ownership.',
+    'Link one of your registered characters to its armory entry. WoW: Forever has no realms: ' +
+    'the armory finds a character by first name and surname, so a character registered with ' +
+    'its last name ("Bloodfen Il") needs nothing more; otherwise give the surname. Retail ' +
+    'guilds find it by name and realm: the character’s registered realm, else the guild’s, ' +
+    'unless realm is given. The site fetches the armory right away and keeps the level, item ' +
+    'level, gear, and portrait fresh after that; armory-get shows them. Linking again with ' +
+    'another surname replaces the link. Officers can link anyone’s character. A link is what ' +
+    'the member says, not proof of ownership.',
   tier: 'member',
   mutation: true,
-  input: z.object({ characterId: z.string().min(1), surname: surnameSchema.optional() }),
-  handler: async ({ characterId, surname: given }, { caller, guildId, deps, now }) => {
+  input: z.object({
+    characterId: z.string().min(1),
+    surname: surnameSchema.optional(),
+    realm: realmSchema.optional(),
+  }),
+  handler: async ({ characterId, surname: given, realm }, { caller, guildId, deps, now }) => {
     const character = await editableCharacter(deps, guildId, caller, characterId);
     if (!character) return characterNotFound();
+    if ((deps.gameFlavor ?? DEFAULT_GAME_FLAVOR) === 'retail') {
+      const ref = retailRef(character, { surname: given, realm }, deps.guildRealm);
+      if ('success' in ref) return ref;
+      return saveArmoryLink(deps, guildId, caller, character, ref, now);
+    }
+    if (realm !== undefined) return realmNotUsed();
     const names = armoryName(character.name, given);
     if (names === 'needed') {
       return error('ARMORY_SURNAME_NEEDED', `${character.name} has no last name to look up`, {
@@ -58,25 +109,25 @@ export const armoryLink = command({
         retryable: false,
       });
     }
-    return saveArmoryLink(deps, guildId, caller, character, names.first, names.surname, now);
+    const ref = { name: names.first, surname: names.surname };
+    return saveArmoryLink(deps, guildId, caller, character, ref, now);
   },
 });
 
 /**
- * Save `character`'s link as `{first}-{surname}` and fetch it (or let the sweep, inside the
- * refresh cooldown). Shared by `armory-link` and `armory-battlenet-add`; the caller has already
- * checked the caller may edit the character.
+ * Save `character`'s link as `{first}-{surname}` (retail `{first}-{realm}`) and fetch it (or let
+ * the sweep, inside the refresh cooldown). Shared by `armory-link` and `armory-battlenet-add`;
+ * the caller has already checked the caller may edit the character.
  */
 export async function saveArmoryLink(
   deps: ArmoryDeps,
   guildId: string,
   caller: Caller,
   character: ArmoryCharacter,
-  first: string,
-  surname: string,
+  ref: { name: string; surname: string; realm?: string | undefined },
   now: () => number,
 ): Promise<CommandResult<ArmoryLink>> {
-  const slug = characterSlug(first, surname);
+  const slug = characterRefSlug(ref);
   const taken = await deps.armory.getLinkBySlug(guildId, slug);
   if (taken && taken.characterId !== character.id) {
     return error('ARMORY_ALREADY_LINKED', `${slug} is linked to another character`, {
@@ -96,8 +147,9 @@ export async function saveArmoryLink(
   // saved and the sweep fetches it once the cooldown is over.
   const wait = existing ? existing.requestedAt + ARMORY_REFRESH_COOLDOWN_MS - at : 0;
   const fresh = {
-    name: first,
-    surname,
+    name: ref.name,
+    surname: ref.surname,
+    ...(ref.realm ? { realm: ref.realm } : {}),
     slug,
     status: 'pending' as const,
     profile: null,

@@ -17,11 +17,14 @@ import {
   normalizeCharacterName,
   ROLES,
   type Role,
+  realmLabel,
+  realmSchema,
+  realmSlug,
   roleFor,
   type WowClass,
 } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
-import { flavorClasses, gameFlavor } from '../flavor';
+import { flavorClasses, gameFlavor, hasRealms } from '../flavor';
 import { isRole, isWowClass, roleLabel, titleCase } from '../labels';
 import '../primitives';
 import { describeError, type ElementResult, toElementResult } from '../result';
@@ -37,6 +40,8 @@ export interface CharacterInput {
   /** Other roles it can play, besides its main role; only roles its class can play. */
   alsoRoles?: Role[];
   isMain: boolean;
+  /** Retail only: the realm as typed; the server slugs it, and leaving it out means the guild's. */
+  realm?: string;
 }
 
 /** The character being edited: the slice of `character-list` / `member-me` the form needs. */
@@ -51,6 +56,8 @@ export interface EditableCharacter {
   /** Other roles it also plays, as saved. */
   alsoRoles?: string[];
   isMain: boolean;
+  /** Retail's realm slug, as saved. */
+  realm?: string;
 }
 
 /** What `character-update` takes: only the fields that changed. `role: null` guesses again. */
@@ -62,6 +69,7 @@ export interface CharacterPatch {
   role?: Role | null;
   alsoRoles?: Role[];
   isMain?: true;
+  realm?: string;
 }
 
 /** The role select's value for "guess it from the spec". */
@@ -80,9 +88,21 @@ const template = html<VintageCharacterForm>`
       required
       :value="${(x) => x.name}"
       ?invalid="${(x) => Boolean(x.nameError)}"
-      supporting-text="${(x) => x.nameError || 'As it appears in game, last name included'}"
+      supporting-text="${(x) => x.nameError || x.nameHint}"
       @input="${(x, c) => x.setName(fieldValue(c.event))}"
     ></violet-text-field>
+
+    ${when(
+      () => hasRealms(),
+      html<VintageCharacterForm>`<violet-text-field
+        label="Realm"
+        name="realm"
+        :value="${(x) => x.realm}"
+        ?invalid="${(x) => Boolean(x.realmError)}"
+        supporting-text="${(x) => x.realmError || 'Leave empty for the guild’s realm'}"
+        @input="${(x, c) => x.setRealm(fieldValue(c.event))}"
+      ></violet-text-field>`,
+    )}
 
     <violet-select
       label="Class"
@@ -288,6 +308,8 @@ export class VintageCharacterForm extends FASTElement {
   @observable statusKind: 'idle' | 'error' | 'success' = 'idle';
   /** Set once the name field has been touched, so an empty form isn't shown as invalid. */
   @observable nameTouched = false;
+  /** Retail only: the realm as typed ("Area 52"); empty means the guild's. */
+  @observable realm = '';
 
   /** Editing starts from the character as saved, its role pick included. */
   characterChanged(_old: EditableCharacter | null, next: EditableCharacter | null): void {
@@ -302,6 +324,7 @@ export class VintageCharacterForm extends FASTElement {
     this.rolePick = next.rolePicked && isRole(next.role) ? next.role : GUESS;
     this.alsoPicks = (next.alsoRoles ?? []).filter(isRole);
     this.isMain = next.isMain;
+    this.realm = next.realm ? realmLabel(next.realm) : '';
     this.statusKind = 'idle';
     this.statusText = '';
   }
@@ -341,28 +364,47 @@ export class VintageCharacterForm extends FASTElement {
     return playable.length < 2 ? [] : playable.filter((r) => r !== role);
   }
 
+  /** WoW: Forever names carry a last name; retail's are one word, with a realm. */
+  get nameHint(): string {
+    return hasRealms() ? 'As it appears in game' : 'As it appears in game, last name included';
+  }
+
+  /** The name as the game allows it: one word on retail, an optional last name on Forever. */
+  private parsedName(): string | null {
+    const parsed = characterNameSchema.safeParse(this.name);
+    if (!parsed.success) return null;
+    return hasRealms() && parsed.data.includes(' ') ? null : parsed.data;
+  }
+
   @volatile
   get nameError(): string {
-    if (!this.nameTouched) return '';
-    const parsed = characterNameSchema.safeParse(this.name);
-    return parsed.success
-      ? ''
+    if (!this.nameTouched || this.parsedName() !== null) return '';
+    return hasRealms()
+      ? 'A name of 2–12 letters, one word'
       : 'A first name of 2–12 letters, then an optional last name (letters only)';
+  }
+
+  @volatile
+  get realmError(): string {
+    const realm = this.realm.trim();
+    return realm && !realmSchema.safeParse(realm).success ? 'A realm name, like Area 52' : '';
   }
 
   /** The command input, or null while the form is incomplete. */
   get input(): CharacterInput | null {
-    const name = characterNameSchema.safeParse(this.name);
-    if (!name.success || !this.wowClass || !this.role) return null;
+    const name = this.parsedName();
+    if (name === null || !this.wowClass || !this.role || this.realmError) return null;
     const choices = this.alsoChoices;
     const alsoRoles = this.alsoPicks.filter((r) => choices.includes(r));
+    const realm = hasRealms() ? this.realm.trim() : '';
     return {
-      name: name.data,
+      name,
       class: this.wowClass,
       spec: this.spec,
       ...(this.rolePick ? { role: this.rolePick } : {}),
       ...(alsoRoles.length > 0 ? { alsoRoles } : {}),
       isMain: this.isMain,
+      ...(realm ? { realm } : {}),
     };
   }
 
@@ -389,6 +431,8 @@ export class VintageCharacterForm extends FASTElement {
       patch.alsoRoles = next;
     }
     if (input.isMain && !c.isMain) patch.isMain = true;
+    // An emptied realm keeps the saved one: the server only ever moves a character to a realm.
+    if (input.realm && realmSlug(input.realm) !== c.realm) patch.realm = input.realm;
     return Object.keys(patch).length > 1 ? patch : null;
   }
 
@@ -407,6 +451,10 @@ export class VintageCharacterForm extends FASTElement {
   setName(value: string): void {
     this.name = value;
     this.nameTouched = true;
+  }
+
+  setRealm(value: string): void {
+    this.realm = value;
   }
 
   setClass(value: string): void {
@@ -511,6 +559,7 @@ export class VintageCharacterForm extends FASTElement {
     this.rolePick = GUESS;
     this.alsoPicks = [];
     this.isMain = false;
+    this.realm = '';
   }
 
   private report(result: ElementResult<unknown>, name: string): void {

@@ -366,3 +366,30 @@ export function normalizeCharacterName(name: string): string {
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
     .join(' ');
 }
+
+/**
+ * A retail realm as a member types it ("Area 52", "Kel'Thuzad") or as Blizzard slugs it
+ * (`area-52`). WoW: Forever has no realms. Store it as `realmSlug`.
+ */
+export const realmSchema = z
+  .string()
+  .trim()
+  .regex(/^[\p{L}\p{N}][\p{L}\p{N}'’ -]{0,47}$/u, 'a realm name, like Terenas or Area 52');
+
+/** A realm's slug, the way Blizzard builds them: `Area 52` → `area-52`, `Kel'Thuzad` → `kelthuzad`. */
+export function realmSlug(realm: string): string {
+  return realm
+    .trim()
+    .toLocaleLowerCase('en-US')
+    .replace(/['’]/g, '')
+    .replace(/[\s-]+/g, '-');
+}
+
+/** A realm slug for people: `area-52` → "Area 52". Apostrophes are lost in the slug. */
+export function realmLabel(slug: string): string {
+  return slug
+    .split('-')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}

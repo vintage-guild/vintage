@@ -24,10 +24,42 @@ import type { FunctionReference } from "convex/server";
 export type ComponentApi<Name extends string | undefined = string | undefined> =
   {
     battlenet: {
+      byAccount: FunctionReference<
+        "query",
+        "internal",
+        { bnetAccountId: number; guildId: string },
+        any,
+        Name
+      >;
       get: FunctionReference<
         "query",
         "internal",
         { guildId: string; memberId: string },
+        any,
+        Name
+      >;
+      hold: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          now: number;
+          pending: {
+            bnetAccountId: number;
+            characters: Array<{
+              activeSpec?: string | null;
+              className?: string | null;
+              level: number | null;
+              name: string;
+              realm?: string;
+              slug: string;
+              surname: string;
+            }>;
+            claimId: string;
+            expiresAt: number;
+            guildId: string;
+            memberId: string;
+          };
+        },
         any,
         Name
       >;
@@ -56,38 +88,6 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "mutation",
         "internal",
         { guildId: string; memberId: string },
-        any,
-        Name
-      >;
-      byAccount: FunctionReference<
-        "query",
-        "internal",
-        { bnetAccountId: number; guildId: string },
-        any,
-        Name
-      >;
-      hold: FunctionReference<
-        "mutation",
-        "internal",
-        {
-          now: number;
-          pending: {
-            bnetAccountId: number;
-            characters: Array<{
-              activeSpec?: string | null;
-              className?: string | null;
-              level: number | null;
-              name: string;
-              realm?: string;
-              slug: string;
-              surname: string;
-            }>;
-            claimId: string;
-            expiresAt: number;
-            guildId: string;
-            memberId: string;
-          };
-        },
         any,
         Name
       >;

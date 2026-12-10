@@ -40,6 +40,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           contactEmail: string | null;
           discordInvite: string | null;
           guildId: string;
+          headline?: { accent: string; lead: string };
           intro: string;
           pills: Array<string>;
           updatedAt: number;

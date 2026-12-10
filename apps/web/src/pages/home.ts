@@ -154,7 +154,10 @@ const template = html<Page>`
           (x) => (x.guild ? x.guild.pills : []),
           html<string>`<span slot="eyebrow" class="pill">${(p) => p}</span>`,
         )}
-        <h1>Forming for <em>Forever.</em></h1>
+        <h1 ?data-pending="${(x) => !x.guild}">${(x) => x.profile.headline.lead}${when(
+          (x) => x.profile.headline.accent,
+          html<Page>` <em>${(x) => x.profile.headline.accent}</em>`,
+        )}</h1>
       `,
     )}
     ${when(
@@ -708,6 +711,7 @@ const styles = css`
   }
 
   /* Until guild-profile-get answers, the text keeps its place but shows nothing. */
+  vintage-hero > h1[data-pending],
   [slot='standfirst'][data-pending],
   .how[data-pending] {
     visibility: hidden;
@@ -1351,7 +1355,7 @@ export class Page extends FASTElement {
     return describeTimings(this.schedules, Date.now());
   }
 
-  /** The hero's facts and intro and the Discord invite. */
+  /** The hero's title, facts and intro, and the Discord invite. */
   async loadGuild(): Promise<void> {
     this.guild = await readGuildProfile();
   }

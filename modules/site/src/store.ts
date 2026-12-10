@@ -1,6 +1,6 @@
 import { commandsFor } from '@vintage/guild-kit';
 import type { GameFlavor } from '@vintage/wow-data';
-import type { AboutSection, ClassNeed } from './contract';
+import type { AboutSection, ClassNeed, ProfileHeadline } from './contract';
 
 /** The saved recruiting copy for one guild. */
 export interface StoredRecruiting {
@@ -15,6 +15,8 @@ export interface StoredRecruiting {
 /** The saved guild profile for one guild. */
 export interface StoredProfile {
   guildId: string;
+  /** Missing on rows saved before the headline existed; commands read that as the starter's. */
+  headline?: ProfileHeadline;
   pills: string[];
   intro: string;
   aboutLead: string;

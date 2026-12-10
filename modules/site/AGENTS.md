@@ -3,7 +3,7 @@
 The website's editable copy: the recruiting band on the Recruitment page (headline, pitch, and
 the lines the guild is recruiting: a class, the role it's wanted for, special notes, and how much)
 and the guild profile (the
-hero's facts and intro, the About page, the Discord invite, the contact email). Officers set them
+hero's title, facts and intro, the About page, the Discord invite, the contact email). Officers set them
 from the officers' quarters (Recruiting and Guild tabs), Discord, or an agent; everyone reads them.
 Maturity: **official**.
 
@@ -11,8 +11,8 @@ Maturity: **official**.
 
 | Path | Holds |
 |---|---|
-| `src/contract.ts` | `ClassNeed`, `NEED_LEVELS` (high, medium, low, closed), `NEED_ROLES` (any, tank, healer, melee, ranged), `RECRUITING_LIMITS`, the `Recruiting` view, `STARTER_RECRUITING`. The only import other modules may use |
-| `src/store.ts` | `SiteStore` port (`getRecruiting`, `putRecruiting`), `SiteDeps`, `command` |
+| `src/contract.ts` | `ClassNeed`, `NEED_LEVELS` (high, medium, low, closed), `NEED_ROLES` (any, tank, healer, melee, ranged), `RECRUITING_LIMITS`, the `Recruiting` view, `STARTER_RECRUITING`; `ProfileHeadline`, `PROFILE_LIMITS`, the `GuildProfile` view, `STARTER_PROFILE`. The only import other modules may use |
+| `src/store.ts` | `SiteStore` port (`getRecruiting`, `putRecruiting`, `getProfile`, `putProfile`), `SiteDeps`, `command` |
 | `src/commands/` | `recruiting-get` / `guild-profile-get` (public) and `recruiting-set` / `guild-profile-set` (officer) |
 | `src/testing.ts` | Memory store, same behavior as the component |
 | `convex/` | The `site` Convex component: the `recruiting` and `profile` tables, one row each per guild |
@@ -42,6 +42,13 @@ Maturity: **official**.
   `discordInvite` / `contactEmail` take null to clear. The invite must match
   `DISCORD_INVITE_PATTERN` (https discord.gg or discord.com/invite), so the site's "Join the
   Discord" can never point anywhere else.
+- **The headline is two plain-text parts.** `headline` is `{ lead, accent }`: the visitor
+  hero's title reads lead then accent, the accent in the accent color ("Forming for" +
+  "Forever."). Pages bind each part as text, never HTML, so there is no markup to escape or
+  sanitize; an empty accent shows no `<em>`. `lead` is required (60 characters), `accent` may be
+  empty (40). The component's `headline` is optional, and profiles saved before it existed read
+  as `STARTER_PROFILE.headline` (in the command, so the memory store and the component agree);
+  the next `guild-profile-set` writes it.
 - **Raid nights mostly aren't here.** Signed-in pages derive them and the signup timings from
   the raids module's `schedule-list`. That command is members-only, so the public pages keep
   them as copy officers keep true: the hero's `pills` and the About page's Raid Schedule

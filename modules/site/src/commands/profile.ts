@@ -12,6 +12,7 @@ import { command, type StoredProfile } from '../store';
 const toProfile = (stored: StoredProfile | null): GuildProfile =>
   stored
     ? {
+        headline: stored.headline ?? STARTER_PROFILE.headline,
         pills: stored.pills,
         intro: stored.intro,
         aboutLead: stored.aboutLead,
@@ -25,8 +26,9 @@ const toProfile = (stored: StoredProfile | null): GuildProfile =>
 export const guildProfileGet = command({
   name: 'guild-profile-get',
   description:
-    'The guild’s own words on the public pages: the hero’s pills (ruleset, raid nights, sizes, ' +
-    'style) and intro, the About page’s lead and sections, the public Discord invite, and the ' +
+    'The guild’s own words on the public pages: the hero’s headline ({lead, accent}: the title ' +
+    'reads lead then accent, the accent in the accent color), its pills (ruleset, raid nights, ' +
+    'sizes, style) and intro, the About page’s lead and sections, the public Discord invite, and the ' +
     'contact email for privacy and terms questions. `updatedAt` is null while it shows the ' +
     'starter text no officer has saved.',
   tier: 'public',
@@ -40,7 +42,9 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 export const guildProfileSet = command({
   name: 'guild-profile-set',
   description:
-    'Change the guild profile the public pages show. Give any of: `pills` (short hero facts, ' +
+    'Change the guild profile the public pages show. Give any of: `headline` ({lead, accent}: ' +
+    'the visitor title, plain text, lead then accent in the accent color; accent may be empty), ' +
+    '`pills` (short hero facts, ' +
     'in order), `intro` (the hero paragraph), `aboutLead` (stored but no longer shown on any ' +
     'page), `aboutSections` (the About page: the whole list of ' +
     '{heading, body}; separate paragraphs in a body with a blank line), `discordInvite` (a ' +
@@ -49,6 +53,12 @@ export const guildProfileSet = command({
   tier: 'officer',
   mutation: true,
   input: z.object({
+    headline: z
+      .object({
+        lead: text(PROFILE_LIMITS.headlineLead),
+        accent: z.string().trim().max(PROFILE_LIMITS.headlineAccent),
+      })
+      .optional(),
     pills: z.array(text(PROFILE_LIMITS.pill)).min(1).max(PROFILE_LIMITS.pills).optional(),
     intro: text(PROFILE_LIMITS.intro).optional(),
     aboutLead: text(PROFILE_LIMITS.aboutLead).optional(),
@@ -78,6 +88,7 @@ export const guildProfileSet = command({
     const current = toProfile(await deps.site.getProfile(guildId));
     const saved = await deps.site.putProfile({
       guildId,
+      headline: input.headline ?? current.headline,
       pills: input.pills ?? current.pills,
       intro: input.intro ?? current.intro,
       aboutLead: input.aboutLead ?? current.aboutLead,

@@ -45,6 +45,8 @@ export const recruitingFields = {
 
 export const profileFields = {
   guildId: v.string(),
+  // Optional: profiles saved before the headline existed have none, and read as the starter's.
+  headline: v.optional(v.object({ lead: v.string(), accent: v.string() })),
   pills: v.array(v.string()),
   intro: v.string(),
   aboutLead: v.string(),

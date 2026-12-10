@@ -302,6 +302,7 @@ describe('JTBD: recruiting', () => {
     expect(await profile(visitor)).toEqual(STARTER_PROFILE);
 
     await host.ok(ana, 'guild-profile-set', {
+      headline: { lead: 'Old raiders,', accent: 'new realm.' },
       pills: ['Normal ruleset', 'Wed + Thu · 8 pm ET', 'Semi-hardcore'],
       intro: 'Old raiders, new realm.',
       discordInvite: 'https://discord.gg/vintage',
@@ -310,6 +311,7 @@ describe('JTBD: recruiting', () => {
 
     const now = await profile(visitor);
     expect(now).toMatchObject({
+      headline: { lead: 'Old raiders,', accent: 'new realm.' },
       pills: ['Normal ruleset', 'Wed + Thu · 8 pm ET', 'Semi-hardcore'],
       intro: 'Old raiders, new realm.',
       discordInvite: 'https://discord.gg/vintage',

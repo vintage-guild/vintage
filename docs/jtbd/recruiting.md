@@ -41,13 +41,13 @@ public recruiting band and the hero's figures change without a deploy.
 
 ### J23 · Set the guild's public words without a deploy
 **When** our raid nights, style, or invite change, **I (officer) want** to edit the home page's
-facts and intro, the About page, the Discord invite, and the contact email on the site, **so**
+title, facts and intro, the About page, the Discord invite, and the contact email on the site, **so**
 visitors read what is true now.
 - [ ] Before anyone saves, `guild-profile-get` as a visitor answers the starter profile; "Join
   the Discord" points at the Recruitment page; Privacy and Terms say to ask an officer in Discord.
-- [ ] In the quarters' Guild tab, Ana changes the intro, sets the invite, adds an About section
-  with two paragraphs, and saves. The tab says when it saved.
-- [ ] The home page's intro and "Join the Discord" link follow; a visitor sees the facts under the
+- [ ] In the quarters' Guild tab, Ana changes the title (its accented end too) and the intro,
+  sets the invite, adds an About section with two paragraphs, and saves. The tab says when it saved.
+- [ ] The home page's title, intro and "Join the Discord" link follow; a visitor sees the facts under the
   title; About shows the new section as two paragraphs.
 - [ ] With a contact email set, Privacy and Terms list it under Contact.
 - [ ] An invite that isn't a discord.gg or discord.com/invite link answers `VALIDATION_ERROR`.

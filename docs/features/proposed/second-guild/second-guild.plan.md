@@ -76,7 +76,7 @@ and B3 starts with a production backup (docs/operations/production.md).
 | A2 | Web identity from build env: `VITE_GUILD_NAME`, `VITE_SITE_URL`, logo path | `index.html` title and OG tags through `vite.config.ts`'s `transformIndexHtml`, the router title, and ui-kit copy. Remove the `dusty-sardine-902` fallback (`apps/web/src/connect.ts:13`) and the CSP pin in `apps/web/vercel.json` (allow `*.convex.cloud` and `*.convex.site`) |
 | A3 | Gateway: slash command name and MCP defaults from env at registration | `apps/gateway/src/commands.ts:609`, `mcp-metadata.ts:19,43`, `apps/cli/src/args.ts:5` |
 | A4 | App emoji ids as data, not a committed file | `modules/coordinator/src/domain/emoji-ids.ts` belongs to one Discord application |
-| A5 | Starter copy and defaults read from config | `modules/site/src/contract.ts` `STARTER_*`; time zone defaults in `raids/src/domain/clock.ts:7` and `coordinator/src/commands/raid-night.ts:70` |
+| A5 | Starter copy and defaults read from config | `modules/site/src/contract.ts` `STARTER_*` (the hero title is already officer-set: `guild-profile-set headline`, the Guild tab's Title fields); time zone defaults in `raids/src/domain/clock.ts:7` and `coordinator/src/commands/raid-night.ts:70` |
 
 ### B. Game flavor seam (Vintage)
 
@@ -171,7 +171,7 @@ decision 11).
 | C5 | Battle.net API client with MWM's redirect URIs | Jason |
 | C6 | Domain: none for now. Launch on the Vercel URLs. Someone in MWM may buy one later; then add it to Vercel, the Discord and Battle.net redirect URIs, and `VINTAGE_SITE_URL`/`SITE_URL` | Later |
 | C7 | Brand assets: logo, emblem, icons, OG image, bot avatar | Jason (art) |
-| C8 | Seed data: guild profile, recruiting copy, coordinator channels, raid schedule | Officers, through commands |
+| C8 | Seed data: guild profile (the hero title, facts and intro too), recruiting copy, coordinator channels, raid schedule | Officers, through commands |
 
 **Env for MWM (Convex):** `VINTAGE_GUILD_ID`, `VINTAGE_GAME_FLAVOR=retail`, the A1 identity
 vars, `VINTAGE_CONFIRM_SECRET`, `VINTAGE_BNET_STATE_SECRET`, `VINTAGE_GATEWAY_SECRET`,

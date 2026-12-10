@@ -3,7 +3,7 @@
 // Forever guild refuses all of it and keeps working as before.
 import type { Caller } from '@vintage/guild-kit';
 import { fixedClock, makeCaller, TEST_GUILD_ID, testRegistry } from '@vintage/testing';
-import type { GameFlavor } from '@vintage/wow-data';
+import { type GameFlavor, RETAIL_RAID_CATALOG } from '@vintage/wow-data';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { raidsCommands } from '../src/commands';
 import { instanceLabel, type RaidEvent, type RaidType, type Schedule } from '../src/contract';
@@ -104,11 +104,14 @@ describe('a retail guild', () => {
 
   it('lists the retail catalog as raid types, at Mythic’s 20 seats, and takes flex seats', async () => {
     const listed = (await run('raid-type-list', {})).data as { types: RaidType[]; sizes: number[] };
-    expect(listed.types.filter((t) => t.builtIn).map((t) => t.id)).toEqual([
-      'march-on-queldanas',
-      'the-dreamrift',
-      'the-voidspire',
-    ]);
+    // Every raid in the generated catalog, whatever the journal held when it was last fetched.
+    expect(
+      listed.types
+        .filter((t) => t.builtIn)
+        .map((t) => t.id)
+        .sort(),
+    ).toEqual(RETAIL_RAID_CATALOG.raids.map((r) => r.id).sort());
+    expect(listed.types.map((t) => t.id)).toContain('the-voidspire');
     expect(listed.types.every((t) => t.size === 20)).toBe(true);
     expect(listed.sizes[0]).toBe(10);
     expect(listed.sizes.at(-1)).toBe(30);

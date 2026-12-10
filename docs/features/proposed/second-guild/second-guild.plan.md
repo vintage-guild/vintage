@@ -107,9 +107,12 @@ retail. Left out: storing the profile's realm on a link, and keying insights fin
 **B4 status (2026-12-09):** 🚧 built and tested, not merged or deployed. Raids come from
 `raidsFor(flavor)` (progress contract): Forever's launch raids unchanged, retail's from
 `RETAIL_RAID_CATALOG` in `libs/wow-data`, written by `pnpm raids:retail` from Blizzard's journal.
-No Blizzard credentials were at hand, so the committed catalog is **hand-seeded and needs a
-refresh**: Midnight's three raid names, no bosses (the fetcher and parser are tested against a
-made-up journal fixture). `raidId` is a string; kills, events and schedules take an optional
+The catalog was hand-seeded at first; on 2026-12-10 it was fetched live with MWM's Battle.net
+client (#512): Midnight's seven raids in the journal's Current Season, with their bosses. The
+journal's world-boss instance (named after the expansion) is left out. The same client
+confirmed the retail guild roster (`us/terenas`) and character, spec and profession fetches. Run
+`pnpm raids:retail` again when patch 12.2 (Season 3, The Worldcore; on the PTR in December 2026)
+goes live, since the journal adds a raid only once it ships. `raidId` is a string; kills, events and schedules take an optional
 `difficulty`, the ledger tallies first kills per difficulty, `mythic-plus` events (retail only)
 take a `keystoneLevel`, retail raids allow 10–30 players (Mythic 20), and signups and attendance
 rows take `characterRealm` (attendance fills it from `Name-Realm`; signups are a follow-up now that B3 has landed). The

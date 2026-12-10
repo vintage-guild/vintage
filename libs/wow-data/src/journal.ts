@@ -96,6 +96,14 @@ export function parseJournalEncounter(json: unknown): JournalRef {
 }
 
 /**
+ * The journal files an expansion's world bosses as a raid named after the expansion (Midnight's
+ * is instance 1312, "Midnight"). Nobody schedules a night for them, so the catalog leaves it out.
+ */
+function isWorldBosses(instance: JournalInstance, expansion: JournalRef): boolean {
+  return instance.name.trim().toLowerCase() === expansion.name.trim().toLowerCase();
+}
+
+/**
  * Keeps ids stable across refreshes: a raid or boss the previous catalog already had (same
  * journal id) keeps its id even if Blizzard renamed it, since kills reference ids.
  */
@@ -133,7 +141,7 @@ export function buildRaidCatalog(input: {
   }
   const raidIds = new Set<string>();
   const raids: CatalogRaid[] = input.instances
-    .filter((i) => i.raid)
+    .filter((i) => i.raid && !isWorldBosses(i, input.expansion))
     .map((instance) => {
       const bossIds = new Set<string>();
       const bosses: CatalogBoss[] = instance.encounters.map((ref, index) => {

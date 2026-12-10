@@ -72,6 +72,22 @@ describe('the journal parser', () => {
     ]);
   });
 
+  it('leaves out the world-boss instance the journal names after the expansion', () => {
+    const worldBosses = parseJournalInstance({
+      ...INSTANCE_LAIR,
+      id: 9300,
+      name: 'Sample Expansion',
+      modes: [{ mode: { type: 'NORMAL' } }],
+    });
+    const catalog = buildRaidCatalog({
+      expansion: expansionRaids(EXPANSION).expansion,
+      instances: [worldBosses, parseJournalInstance(INSTANCE_SPIRE)],
+      encounters: new Map(ENCOUNTERS.map((e) => [e.id, parseJournalEncounter(e)])),
+      generatedAt: '2026-12-10T00:00:00.000Z',
+    });
+    expect(catalog.raids.map((r) => r.id)).toEqual(['sample-spire']);
+  });
+
   it('keeps ids from the previous catalog by journal id, so a refresh never orphans a kill', () => {
     const first = build();
     const renamed: typeof first = JSON.parse(JSON.stringify(first));

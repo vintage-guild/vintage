@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { brandIndexHtml, rasterLogo, siteBrand, VINTAGE_DESCRIPTION } from './brand-env';
+import {
+  brandFileUrl,
+  brandIndexHtml,
+  rasterLogo,
+  siteBrand,
+  VINTAGE_DESCRIPTION,
+} from './brand-env';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const LOGO = '<svg data-logo></svg>';
@@ -24,6 +30,8 @@ describe('siteBrand', () => {
       timeZone: 'America/Chicago',
       logo: null,
       logoScale: '1',
+      heroArt: null,
+      heroArtPhone: null,
     });
   });
 
@@ -49,6 +57,17 @@ describe('siteBrand', () => {
       logoScale: '1.4',
       timeZone: 'America/Los_Angeles',
     });
+  });
+
+  it('takes a guild hero, served from /brand/ by its file name', () => {
+    const brand = siteBrand({
+      VITE_HERO_ART: ' assets/brand/mwm-hero.webp ',
+      VITE_HERO_ART_PHONE: 'assets/brand/mwm-hero phone.webp',
+    });
+    expect(brand.heroArt).toBe('assets/brand/mwm-hero.webp');
+    expect(brandFileUrl(brand.heroArt ?? '')).toBe('/brand/mwm-hero.webp');
+    expect(brandFileUrl(brand.heroArtPhone ?? '')).toBe('/brand/mwm-hero%20phone.webp');
+    expect(brandFileUrl('C:\\art\\hero.webp')).toBe('/brand/hero.webp');
   });
 
   it('fails the build on a logo scale that is not a number from 0.5 to 2.5', () => {

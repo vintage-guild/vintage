@@ -28,6 +28,13 @@ export interface SiteBrand {
    * needs more width than Vintage's tag to read at the same height.
    */
   logoScale: string;
+  /**
+   * The home hero's art, a repo-relative raster file (VITE_HERO_ART), served at `/brand/<file>`;
+   * null is Vintage's. Same layout as Vintage's: subject right, dark left where the text sits.
+   */
+  heroArt: string | null;
+  /** The hero on phones (VITE_HERO_ART_PHONE), dark at the top; null falls back to `heroArt`. */
+  heroArtPhone: string | null;
 }
 
 export const VINTAGE_DESCRIPTION =
@@ -74,6 +81,8 @@ export function siteBrand(env: BrandEnv): SiteBrand {
     timeZone: timeZoneOf(env.VITE_DEFAULT_TIME_ZONE),
     logo: set(env.VITE_BRAND_LOGO) ?? null,
     logoScale: logoScaleOf(env.VITE_BRAND_LOGO_SCALE),
+    heroArt: set(env.VITE_HERO_ART) ?? null,
+    heroArtPhone: set(env.VITE_HERO_ART_PHONE) ?? null,
   };
 }
 
@@ -99,7 +108,11 @@ export function brandIndexHtml(html: string, brand: SiteBrand, logo: string): st
     .replace('<!-- brand:logo -->', logo);
 }
 
+/** Where the build serves a brand file (vite.config.ts): `/brand/<its file name>`. */
+export const brandFileUrl = (path: string): string =>
+  `/brand/${encodeURIComponent(path.split(/[\\/]/).pop() ?? path)}`;
+
 /** The header markup for a raster logo, served from `/brand/<file>` (vite.config.ts). */
 export function rasterLogo(file: string): string {
-  return `<img src="/brand/${encodeURIComponent(file)}" alt="" width="86" decoding="async" />`;
+  return `<img src="${brandFileUrl(file)}" alt="" width="86" decoding="async" />`;
 }

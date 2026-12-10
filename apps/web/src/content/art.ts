@@ -1,4 +1,10 @@
 import type { LedgerArt } from '@vintage/ui-kit';
+import { brandFileUrl } from '../brand-env';
+import { SITE_BRAND } from '../brand-init';
+
+/** A guild's own hero (VITE_HERO_ART, VITE_HERO_ART_PHONE), served by the build at /brand/. */
+const ownHero = SITE_BRAND.heroArt ? brandFileUrl(SITE_BRAND.heroArt) : null;
+const ownHeroPhone = SITE_BRAND.heroArtPhone ? brandFileUrl(SITE_BRAND.heroArtPhone) : ownHero;
 
 /**
  * The site's art: Bloodfen's generated pieces, used with permission and not covered by the code
@@ -6,10 +12,13 @@ import type { LedgerArt } from '@vintage/ui-kit';
  * guidance (docs/features/completed/home-page).
  */
 export const ART = {
-  /** The home hero: the orc and the dragon, subject right, dark left where the text sits. */
-  hero: '/art/forever-dragon.webp',
+  /**
+   * The home hero: the orc and the dragon, subject right, dark left where the text sits. A guild
+   * with its own (VITE_HERO_ART) uses that instead.
+   */
+  hero: ownHero ?? '/art/forever-dragon.webp',
   /** The hero on phones: the same pair stacked, dark at the top where the headline goes. */
-  heroPhone: '/art/hero-phone.webp',
+  heroPhone: ownHeroPhone ?? '/art/hero-phone.webp',
   /**
    * One scene per launch raid, keyed by the progress module's raid id, behind its ledger row.
    * The position is where the subject is, since the strip shows a slice of the 3:1 scene:

@@ -22,6 +22,10 @@ interface ImportMetaEnv {
   readonly VITE_BRAND_LOGO?: string;
   /** How much bigger the header logo is than Vintage's, 0.5 to 2.5 (default 1), e.g. 1.4 for a wide wordmark. */
   readonly VITE_BRAND_LOGO_SCALE?: string;
+  /** The home hero's art, repo-relative .png/.webp/.jpg, subject right (default Vintage's orc and dragon). */
+  readonly VITE_HERO_ART?: string;
+  /** The hero on phones, repo-relative, dark at the top (default VITE_HERO_ART, else Vintage's). */
+  readonly VITE_HERO_ART_PHONE?: string;
   /** IANA time zone for the guild's clock before it has a schedule (src/brand-env.ts). */
   readonly VITE_DEFAULT_TIME_ZONE?: string;
 }

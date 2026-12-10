@@ -43,6 +43,18 @@ function brandHtml(brand: SiteBrand): Plugin {
   const file = logoFile(brand);
   const raster = RASTER_TYPES[extname(file).toLowerCase()];
   const name = basename(file);
+  // Every raster brand file, served and emitted at /brand/<name> (brandFileUrl in the app).
+  const served = new Map<string, string>();
+  const serve = (path: string) => {
+    const taken = served.get(basename(path));
+    if (taken && taken !== path) {
+      throw new Error(`Two brand files share the name ${basename(path)}: ${taken} and ${path}`);
+    }
+    served.set(basename(path), path);
+  };
+  if (raster) serve(file);
+  if (brand.heroArt) serve(rasterFile('VITE_HERO_ART', brand.heroArt));
+  if (brand.heroArtPhone) serve(rasterFile('VITE_HERO_ART_PHONE', brand.heroArtPhone));
   return {
     name: 'vintage-brand',
     transformIndexHtml: (html) => {
@@ -56,17 +68,29 @@ function brandHtml(brand: SiteBrand): Plugin {
       return brandIndexHtml(html, brand, logo);
     },
     configureServer(server) {
-      if (!raster) return;
-      server.middlewares.use(`/brand/${encodeURIComponent(name)}`, (_req, res) => {
-        res.setHeader('Content-Type', raster);
-        res.end(readFileSync(file));
-      });
+      for (const [fileName, path] of served) {
+        server.middlewares.use(`/brand/${encodeURIComponent(fileName)}`, (_req, res) => {
+          res.setHeader('Content-Type', RASTER_TYPES[extname(path).toLowerCase()] ?? '');
+          res.end(readFileSync(path));
+        });
+      }
     },
     generateBundle() {
-      if (raster)
-        this.emitFile({ type: 'asset', fileName: `brand/${name}`, source: readFileSync(file) });
+      for (const [fileName, path] of served) {
+        this.emitFile({ type: 'asset', fileName: `brand/${fileName}`, source: readFileSync(path) });
+      }
     },
   };
+}
+
+/** A raster brand file named by `name` (VITE_HERO_ART, VITE_HERO_ART_PHONE), repo-relative or absolute. */
+function rasterFile(name: string, path: string): string {
+  const file = isAbsolute(path) ? path : resolve(repoRoot, path);
+  if (!existsSync(file)) throw new Error(`${name}: no file at ${file}`);
+  if (!RASTER_TYPES[extname(file).toLowerCase()]) {
+    throw new Error(`${name}: use a .png, .webp, or .jpg file, not ${file}`);
+  }
+  return file;
 }
 
 /**

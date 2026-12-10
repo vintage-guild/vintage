@@ -12,6 +12,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFixtureHost, createHostClient, type FixtureHost } from '../fixtures/host';
 import { seedFixtures } from '../fixtures/seed';
+import { statusWords } from '../raids';
 import { setSession } from '../session';
 import { COMP_NOTE, type Page, SIGNUPS_NOTE } from './raid';
 
@@ -129,10 +130,10 @@ describe('/raids/<id>', () => {
     // card says it; nothing once that's passed.
     expect(page.locksAt).toBe((page.event?.startsAt ?? 0) - 2 * 3_600_000);
     expect(page.lockLine).toMatch(/^(sign up by \w+ |$)/);
-    expect(page.facts).toBe(
-      `${page.facts.split(' · ')[0]} · Barrow Deeps · 10 players · ${page.lockLine}`,
-    );
-    expect(card(page)?.lockLabel).toBe(page.lockLine);
+    // Past the lock (the fixture raid is a real date), the line falls back to the status words.
+    const lock = page.lockLine || statusWords(page.event?.status ?? '');
+    expect(page.facts).toBe(`${page.facts.split(' · ')[0]} · Barrow Deeps · 10 players · ${lock}`);
+    expect(card(page)?.lockLabel).toBe(lock);
     expect(card(page)?.eyebrow).toBe('Raid');
     expect(card(page)?.textContent).toContain('Barrow Deeps · 10 players');
     // The signups in the Discord post's layout replace the card's counts row, already open.

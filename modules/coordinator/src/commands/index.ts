@@ -5,9 +5,9 @@ export {
   assessmentSlot,
   buildAssessment,
   parseRaiseNeedCustomId,
-  ROLE_CLASSES,
   raiseNeedCustomId,
   renderAssessment,
+  roleClasses,
   WORDING_INSTRUCTIONS,
 } from '../domain/assessment';
 

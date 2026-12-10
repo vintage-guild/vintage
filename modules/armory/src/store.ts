@@ -1,5 +1,5 @@
 import { type Caller, commandsFor } from '@vintage/guild-kit';
-import type { Role, WowClass } from '@vintage/wow-data';
+import type { GameFlavor, Role, WowClass } from '@vintage/wow-data';
 import type {
   ArmoryLink,
   BattleNetLink,
@@ -172,6 +172,8 @@ export interface CatalogEffects {
 /** Keys are prefixed so they never collide with another module's deps in apps/api. */
 export interface ArmoryDeps {
   armory: ArmoryStore;
+  /** The deployment's game; specs and roles are read in it. Default `forever`. */
+  gameFlavor?: GameFlavor;
   armoryCharacters: ArmoryCharacters;
   /** Optional: hosts supporting `armory-battlenet-add` wire identity's `character-add`. */
   armoryCharacterAdd?: ArmoryCharacterAdd;

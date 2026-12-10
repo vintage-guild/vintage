@@ -12,14 +12,15 @@ import {
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { SIGNUP_STATUSES, type SignupStatus } from '@vintage/comp-solver';
 import {
-  CLASSES,
   classRoles,
+  classSpecs,
   cleanAlsoRoles,
   ROLES,
   type Role,
   type WowClass,
 } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
+import { gameFlavor } from '../flavor';
 import { isRole, roleLabel, titleCase } from '../labels';
 import '../primitives';
 import { describeError, type ElementResult, toElementResult } from '../result';
@@ -868,7 +869,7 @@ export class VintageSignupCard extends FASTElement {
     const c = this.current;
     if (!c) return '';
     if (this.activeSpec === c.spec) return c.role;
-    return (CLASSES[c.class] as Record<string, Role>)[this.activeSpec] ?? c.role;
+    return classSpecs(c.class, gameFlavor())[this.activeSpec] ?? c.role;
   }
 
   /** The role being played: the one picked for this raid, else the spec's. */
@@ -882,7 +883,7 @@ export class VintageSignupCard extends FASTElement {
   get otherRoleChoices(): Role[] {
     const c = this.current;
     if (!c || !this.activeRole) return [];
-    return classRoles(c.class).filter((r) => r !== this.activeRole);
+    return classRoles(c.class, gameFlavor()).filter((r) => r !== this.activeRole);
   }
 
   /** Active `alsoRoles`, falling back to the character's defaults when unanswered. */
@@ -892,7 +893,7 @@ export class VintageSignupCard extends FASTElement {
     if (!c || !this.activeRole) return [];
     const source =
       this.alsoRolesTouched || this.answered !== null ? this.alsoRoles : (c.alsoRoles ?? []);
-    return cleanAlsoRoles(c.class, this.activeRole, source).alsoRoles;
+    return cleanAlsoRoles(c.class, this.activeRole, source, gameFlavor()).alsoRoles;
   }
 
   /** "Aerbark · Feral Druid · Tank", or the `character-label` attribute without characters. */
@@ -928,7 +929,7 @@ export class VintageSignupCard extends FASTElement {
   get specChoices(): [string, string][] {
     const c = this.current;
     if (!c) return [];
-    const specs: Record<string, Role> = CLASSES[c.class];
+    const specs = classSpecs(c.class, gameFlavor());
     return Object.entries(specs).map(([spec, role]) => [
       spec,
       `${specName(spec)} · ${roleLabel(role)}${neededFor(role, this.needed)}`,
@@ -1043,7 +1044,7 @@ export class VintageSignupCard extends FASTElement {
   })
   async changeSpec(spec: unknown): Promise<ElementResult<unknown>> {
     const c = this.current;
-    if (!c || typeof spec !== 'string' || !Object.hasOwn(CLASSES[c.class], spec)) {
+    if (!c || typeof spec !== 'string' || !Object.hasOwn(classSpecs(c.class, gameFlavor()), spec)) {
       return failure({ code: 'INVALID_PARAMETERS', message: 'Pick one of this class’s specs' });
     }
     if (!this.changeSpecCanExecute) {
@@ -1094,7 +1095,7 @@ export class VintageSignupCard extends FASTElement {
         message: 'Pick roles your class can flex to',
       });
     }
-    const cleaned = cleanAlsoRoles(c.class, mainRole, roles as Role[]);
+    const cleaned = cleanAlsoRoles(c.class, mainRole, roles as Role[], gameFlavor());
     if (cleaned.rejected.length > 0) {
       return failure({
         code: 'INVALID_PARAMETERS',

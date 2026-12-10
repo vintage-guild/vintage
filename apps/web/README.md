@@ -51,6 +51,10 @@ pnpm --filter @vintage/web build   # dist/
   and is `public`, so they see the storefront. The server is production
   (`PROD_CONVEX_URL`) unless `VITE_CONVEX_URL` says otherwise; if it can't be reached the site
   stays up, signed out.
+- **Game flavor:** `VITE_GAME_FLAVOR` (`forever`, the default, or `retail`; `src/game-flavor.ts`)
+  is read at build time and matches the Convex env's `VINTAGE_GAME_FLAVOR`. `main.ts` hands it to
+  ui-kit (`setGameFlavor`) before anything renders, so class pickers, specs, roles, the roster's
+  class chart, level cap and secondary skills, and Wowhead links follow the guild's game.
 - **Fonts** are self-hosted from Fontsource (Bitter variable for display, IBM Plex Sans and
   Mono), imported in `src/main.ts`; the families are design tokens. `index.html` preloads one
   file, Bitter's latin upright woff2 (variable, so every weight), for the hero headline; Vite

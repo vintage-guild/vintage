@@ -8,6 +8,7 @@ import {
   parseRaiseNeedCustomId,
   raiseNeedCustomId,
   renderAssessment,
+  roleClasses,
 } from '../src/domain/assessment';
 import type { TickEvent, TickMember } from '../src/store';
 
@@ -77,6 +78,20 @@ describe('the weekly slot', () => {
     expect(assessmentRule(Date.UTC(2026, 10, 2, 15))).toBeNull();
     expect(assessmentRule(Date.UTC(2026, 10, 8, 23))).toBe('assessment-2026-11-02'); // Sunday
     expect(assessmentRule(Date.UTC(2026, 10, 9, 16))).toBe('assessment-2026-11-09');
+  });
+});
+
+describe('roleClasses', () => {
+  it('derives the tank and healer classes from the game’s specs', () => {
+    // WoW: Forever's lists and order as they were written by hand before the flavor registry.
+    expect(roleClasses()).toEqual({
+      tank: ['warrior', 'druid', 'paladin'],
+      healer: ['priest', 'shaman', 'druid', 'paladin'],
+    });
+    expect(roleClasses('retail')).toEqual({
+      tank: ['warrior', 'druid', 'paladin', 'deathknight', 'demonhunter', 'monk'],
+      healer: ['priest', 'shaman', 'druid', 'paladin', 'evoker', 'monk'],
+    });
   });
 });
 

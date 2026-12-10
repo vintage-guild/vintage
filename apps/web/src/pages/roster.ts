@@ -14,8 +14,16 @@ import {
   type RosterRole,
 } from '@vintage/armory/contract';
 import { getCommandClient } from '@vintage/ui-kit';
-import { classRoles, isWowClass, type WowClass } from '@vintage/wow-data';
+import {
+  classInFlavor,
+  classLabel,
+  classRoles,
+  flavorData,
+  isWowClass,
+  type WowClass,
+} from '@vintage/wow-data';
 import { classIcon, professionIcon } from '../class-icons';
+import { GAME_FLAVOR } from '../game-flavor';
 import { currentSession } from '../session';
 import { pageStyles } from './page-styles';
 
@@ -44,18 +52,12 @@ const POOL_RANKS: ReadonlySet<number> = new Set([0, 1, 3, FLEX_RANK, RECRUIT_RAN
 /** Blizzard's armory hides characters below this level, so the roster leaves them out. */
 const MIN_LEVEL = 10;
 
-/** Canonical display order for the nine launch-era classes in the composition chart. */
-const CLASS_ORDER: readonly { name: string; slug: WowClass }[] = [
-  { name: 'Warrior', slug: 'warrior' },
-  { name: 'Paladin', slug: 'paladin' },
-  { name: 'Hunter', slug: 'hunter' },
-  { name: 'Rogue', slug: 'rogue' },
-  { name: 'Priest', slug: 'priest' },
-  { name: 'Shaman', slug: 'shaman' },
-  { name: 'Mage', slug: 'mage' },
-  { name: 'Warlock', slug: 'warlock' },
-  { name: 'Druid', slug: 'druid' },
-];
+/** The game's classes in display order for the composition chart, by Blizzard's class name. */
+const GAME = flavorData(GAME_FLAVOR);
+const CLASS_ORDER: readonly { name: string; slug: WowClass }[] = GAME.classNames.map((slug) => ({
+  name: classLabel(slug),
+  slug,
+}));
 
 const ROLE_META: Record<RosterRole, { label: string; token: string }> = {
   tank: { label: 'Tank', token: '--color-role-tank' },
@@ -136,8 +138,8 @@ const newTab = html`<svg class="new-tab" viewBox="0 0 16 16" width="11" height="
 const chevron = (cls: string) =>
   html`<svg class="${cls}" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-/** Classic's secondary skills: shown smaller, after the two primaries. */
-const SECONDARY: ReadonlySet<string> = new Set(['Cooking', 'First Aid', 'Fishing']);
+/** The game's secondary skills: shown smaller, after the two primaries. */
+const SECONDARY: ReadonlySet<string> = new Set(GAME.professions.secondary);
 const primaries = (e: RosterListing) => e.professions.filter((p) => !SECONDARY.has(p.name));
 const secondaries = (e: RosterListing) => e.professions.filter((p) => SECONDARY.has(p.name));
 const profLabel = (p: RosterProfession) =>
@@ -171,7 +173,9 @@ const secondary = profession(true);
 /** The roles a roster character's class can play; every role while its class is unknown. */
 function playableRoles(e: RosterListing): readonly RosterRole[] {
   const key = e.className?.toLowerCase().replace(/\s+/g, '') ?? '';
-  return isWowClass(key) ? classRoles(key) : ROSTER_ROLES;
+  return isWowClass(key) && classInFlavor(key, GAME_FLAVOR)
+    ? classRoles(key, GAME_FLAVOR)
+    : ROSTER_ROLES;
 }
 
 /** The page, from inside the role editor's repeat of roles. */
@@ -2016,11 +2020,11 @@ export class Page extends FASTElement {
   get compMeta(): string {
     const total = this.compPool.length;
     if (total === 0) return 'No raiders yet';
-    const at60 = this.compPool.filter((e) => e.level >= 60).length;
+    const atMax = this.compPool.filter((e) => e.level >= GAME.maxLevel).length;
     const melee = this.compPool.filter((e) => e.preferredRole === 'melee').length;
     const ranged = this.compPool.filter((e) => e.preferredRole === 'ranged').length;
     const dps = melee + ranged;
-    const parts = [`${at60} at lv 60`];
+    const parts = [`${atMax} at lv ${GAME.maxLevel}`];
     if (dps > 0) parts.push(`${dps} DPS (${melee} melee · ${ranged} ranged)`);
     if (this.compUnsetCount > 0) parts.push(`${this.compUnsetCount} role unset`);
     return parts.join(' · ');

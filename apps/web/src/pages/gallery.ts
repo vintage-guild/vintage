@@ -17,8 +17,9 @@ import {
   type SignupStatus,
   type TonightSignup,
 } from '@vintage/ui-kit';
-import { CLASS_NAMES, CLASSES, ROLES, type Role, type WowClass } from '@vintage/wow-data';
+import { classSpecs, flavorData, ROLES, type Role, type WowClass } from '@vintage/wow-data';
 import { ART } from '../content/art';
+import { GAME_FLAVOR } from '../game-flavor';
 import { pageStyles } from './page-styles';
 
 /**
@@ -176,7 +177,7 @@ const GALLERY_COORDINATOR_LOG: CoordinatorDeskEntry[] = [
   who: who as string | null,
 }));
 
-const firstSpec = (c: WowClass) => Object.keys(CLASSES[c])[0] ?? '';
+const firstSpec = (c: WowClass) => Object.keys(classSpecs(c, GAME_FLAVOR))[0] ?? '';
 
 /** The launch raids with no kills: what the ledger shows before Dec 9. */
 const emptyLedger = (): LedgerRaid[] =>
@@ -531,7 +532,7 @@ const template = html<Page>`
       <h2>Class badges</h2>
       <p class="row">
         ${repeat(
-          () => CLASS_NAMES,
+          () => flavorData(GAME_FLAVOR).classNames,
           html<WowClass>`<vintage-class-badge wow-class="${(c) => c}" spec="${firstSpec}"></vintage-class-badge>`,
         )}
       </p>

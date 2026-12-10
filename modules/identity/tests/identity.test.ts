@@ -169,6 +169,60 @@ describe('identity commands', () => {
     ]);
   });
 
+  it('checks the class and spec against the deployment’s game (Forever by default)', async () => {
+    const dk = { name: 'Morrow', class: 'deathknight', spec: 'blood' };
+    expect(await run('character-add', dk, asAeryn)).toMatchObject({
+      success: false,
+      error: { code: 'INVALID_CLASS' },
+    });
+    const outlaw = { name: 'Vess', class: 'rogue', spec: 'outlaw' };
+    expect(await run('character-add', outlaw, asAeryn)).toMatchObject({
+      error: { code: 'INVALID_SPEC' },
+    });
+
+    const retail = { ...deps, gameFlavor: 'retail' as const };
+    const added = await registry.execute(
+      { name: 'character-add', input: dk, caller: asAeryn },
+      retail,
+    );
+    expect(added).toMatchObject({ success: true, data: { class: 'deathknight', role: 'tank' } });
+    const combat = await registry.execute(
+      {
+        name: 'character-add',
+        input: { name: 'Vess', class: 'rogue', spec: 'combat' },
+        caller: asAeryn,
+      },
+      retail,
+    );
+    expect(combat).toMatchObject({ error: { code: 'INVALID_SPEC' } });
+    // A retail survival hunter is melee; also plays ranged, which a Forever hunter only is.
+    const hunter = await registry.execute(
+      {
+        name: 'character-add',
+        input: { name: 'Tarn', class: 'hunter', spec: 'survival', alsoRoles: ['ranged'] },
+        caller: asAeryn,
+      },
+      retail,
+    );
+    expect(hunter).toMatchObject({ data: { role: 'melee', alsoRoles: ['ranged'] } });
+    const id = (added.data as Character).id;
+    const toForeverOnly = await registry.execute(
+      {
+        name: 'character-update',
+        input: { characterId: id, class: 'rogue', spec: 'combat' },
+        caller: asAeryn,
+      },
+      retail,
+    );
+    expect(toForeverOnly).toMatchObject({ error: { code: 'INVALID_SPEC' } });
+    const toMonk = await run(
+      'character-update',
+      { characterId: id, class: 'monk', spec: 'mistweaver' },
+      asAeryn,
+    );
+    expect(toMonk).toMatchObject({ error: { code: 'INVALID_CLASS' } });
+  });
+
   it('rejects a spec from the wrong class and duplicate names', async () => {
     const bad = await run('character-add', { name: 'Aeryn', class: 'mage', spec: 'holy' }, asAeryn);
     expect(bad).toMatchObject({ success: false, error: { code: 'INVALID_SPEC' } });

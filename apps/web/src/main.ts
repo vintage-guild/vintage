@@ -11,12 +11,17 @@ import './styles.css';
 import '@vintage/ui-kit';
 import { fastRouterRegistration } from '@microsoft/fast-router';
 import { featureOn } from '@vintage/features';
+import { setGameFlavor } from '@vintage/ui-kit';
+import { GAME_FLAVOR } from './game-flavor';
 import { isOAuthPage } from './oauth';
 import { OFFICER_SECTIONS } from './officer-sections';
 import { VintageRoutes } from './routes';
 import { canSignIn, currentPreview, currentSession, realSession, signIn, signOut } from './session';
 import { installSectionLinks, trackScrollProgress } from './site-context';
 import { currentView } from './view';
+
+// The game's classes, specs and roles in every element follow the build's VITE_GAME_FLAVOR.
+setGameFlavor(GAME_FLAVOR);
 
 /** The guild server: VITE_CONVEX_URL, else production. */
 const convexUrl = (): Promise<string> =>

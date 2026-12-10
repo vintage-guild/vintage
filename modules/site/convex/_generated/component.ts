@@ -76,7 +76,11 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               | "shaman"
               | "mage"
               | "warlock"
-              | "druid";
+              | "druid"
+              | "deathknight"
+              | "demonhunter"
+              | "evoker"
+              | "monk";
           }>;
           pitch: string;
           updatedAt: number;

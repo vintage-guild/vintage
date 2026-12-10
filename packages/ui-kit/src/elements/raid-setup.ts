@@ -9,8 +9,9 @@ import {
   when,
 } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
-import { CLASSES, classRoles, ROLES, type Role, roleFor } from '@vintage/wow-data';
+import { classRoles, classSpecs, ROLES, type Role, roleFor } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
+import { gameFlavor } from '../flavor';
 import { isRole, isWowClass, roleLabel, titleCase } from '../labels';
 import '../primitives';
 import { describeError, type ElementResult, toElementResult } from '../result';
@@ -263,13 +264,13 @@ export class VintageRaidSetup extends FASTElement {
 
   get specs(): string[] {
     const cls = this.character?.class ?? '';
-    return isWowClass(cls) ? Object.keys(CLASSES[cls]) : [];
+    return isWowClass(cls) ? Object.keys(classSpecs(cls, gameFlavor())) : [];
   }
 
   @volatile
   get guessedRole(): Role | '' {
     const c = this.character;
-    return (c && isWowClass(c.class) && roleFor(c.class, c.spec)) || '';
+    return (c && isWowClass(c.class) && roleFor(c.class, c.spec, gameFlavor())) || '';
   }
 
   @volatile
@@ -283,7 +284,7 @@ export class VintageRaidSetup extends FASTElement {
   get alsoChoices(): Role[] {
     const c = this.character;
     if (!c || !isWowClass(c.class) || !isRole(c.role)) return [];
-    const playable = classRoles(c.class);
+    const playable = classRoles(c.class, gameFlavor());
     return playable.length < 2 ? [] : playable.filter((r) => r !== c.role);
   }
 

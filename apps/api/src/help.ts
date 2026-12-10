@@ -4,7 +4,7 @@
 // the pages to every surface, so `/vintage help` and the agent answer from the same text.
 import type { ApplicationCommandOption } from '@vintage/discord-kit';
 import { ApplicationCommandOptionType as T } from '@vintage/discord-kit';
-import { RANDOM_COMMAND } from '@vintage/gateway/commands';
+import { RANDOM_COMMAND, randomCommandFor } from '@vintage/gateway/commands';
 import {
   type AnyGuildCommand,
   defineGuildCommand,
@@ -13,6 +13,7 @@ import {
   tierAllows,
 } from '@vintage/guild-kit';
 import { z } from 'zod';
+import { GAME_FLAVOR } from './game-flavor';
 import { ALL_TOPIC_KEYS, HELP_TOPICS, type HelpTopic } from './help-topics';
 
 export const HELP_SUBCOMMAND = 'help';
@@ -26,7 +27,7 @@ export interface SlashLeaf {
 
 /** Every `/vintage` leaf subcommand except the help ones, in definition order. */
 export function slashLeaves(
-  options: readonly ApplicationCommandOption[] = RANDOM_COMMAND.options,
+  options: readonly ApplicationCommandOption[] = randomCommandFor(GAME_FLAVOR).options,
 ): SlashLeaf[] {
   const leaves: SlashLeaf[] = [];
   for (const o of options) {

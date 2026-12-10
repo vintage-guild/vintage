@@ -69,6 +69,11 @@ create a client at https://develop.battle.net/access/clients, then set `BLIZZARD
 `tw`) in the Convex environment. Without them `armory-link` still saves links, and each fetch
 records an error saying Vintage isn't connected yet.
 
+One deployment plays one game. `VINTAGE_GAME_FLAVOR` in the Convex env picks it: `forever`
+(WoW: Forever, the default when unset) or `retail`. It decides which classes and specs commands
+accept and the Discord menus offer. Build the website with the same value in `VITE_GAME_FLAVOR`,
+and register slash commands with it set (`apps/gateway/README.md`). An unknown value fails loudly.
+
 "Connect Battle.net" on the characters page (verifying which armory links are actually the
 member's) uses the same client in user sign-in mode (the `wow.profile` scope, authorization-code
 grant, rather than the client-credentials grant above). On that same client's page, add this

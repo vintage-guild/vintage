@@ -1,4 +1,5 @@
 import { commandsFor } from '@vintage/guild-kit';
+import type { GameFlavor } from '@vintage/wow-data';
 import type { AboutSection, ClassNeed } from './contract';
 
 /** The saved recruiting copy for one guild. */
@@ -42,6 +43,8 @@ export interface SiteStore {
 /** Keyed `site` so it never collides with another module's deps in apps/api. */
 export interface SiteDeps {
   site: SiteStore;
+  /** The deployment's game; recruiting needs are checked against its classes. Default `forever`. */
+  gameFlavor?: GameFlavor;
 }
 
 export const command = commandsFor<SiteDeps>();

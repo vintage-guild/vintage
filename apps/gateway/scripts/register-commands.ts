@@ -1,7 +1,9 @@
 // Register the gateway's slash commands with Discord.
 //
-//   DISCORD_APP_ID=… DISCORD_BOT_TOKEN=… [DISCORD_GUILD_ID=…] pnpm --filter @vintage/gateway register-commands [--prune]
+//   DISCORD_APP_ID=… DISCORD_BOT_TOKEN=… [DISCORD_GUILD_ID=…] [VINTAGE_GAME_FLAVOR=retail] pnpm --filter @vintage/gateway register-commands [--prune]
 //
+// VINTAGE_GAME_FLAVOR (forever by default, like Convex's) picks the classes `character add` and
+// `apply` offer; set it to the same value as the deployment's Convex env.
 // With DISCORD_GUILD_ID the commands are guild-scoped and appear instantly (use this while
 // developing). Without it they are global and can take up to an hour to show up. Each command is
 // upserted by name, so re-running is safe and leaves other commands alone. With --prune it also
@@ -9,7 +11,8 @@
 // command, like /random → /vintage).
 import { parseArgs } from 'node:util';
 import { createDiscordRest, DiscordRestError } from '@vintage/discord-kit';
-import { COMMANDS } from '../src/commands';
+import { parseGameFlavor } from '@vintage/wow-data';
+import { commandsFor } from '../src/commands';
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -24,6 +27,7 @@ const { values } = parseArgs({ options: { prune: { type: 'boolean', default: fal
 const appId = requireEnv('DISCORD_APP_ID');
 const token = requireEnv('DISCORD_BOT_TOKEN');
 const guildId = process.env.DISCORD_GUILD_ID || undefined;
+const COMMANDS = commandsFor(parseGameFlavor(process.env.VINTAGE_GAME_FLAVOR));
 
 const rest = createDiscordRest({ token });
 const scope = guildId ? `guild ${guildId}` : 'global';

@@ -5,7 +5,7 @@
 // the sign-in claims it from the signed-in site (`armory-battlenet-claim`, #454). No command
 // ever talks to Blizzard directly.
 import { type Caller, error, success } from '@vintage/guild-kit';
-import { roleSchema } from '@vintage/wow-data';
+import { DEFAULT_GAME_FLAVOR, type GameFlavor, roleSchema } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   type BattleNetCharacter,
@@ -79,7 +79,8 @@ async function withMatches(
     deps.armory.listLinks(guildId),
   ]);
   const mine = characters.filter((c) => c.memberId === memberId);
-  return { ...link, characters: matchBattleNetCharacters(link.characters, mine, links) };
+  const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+  return { ...link, characters: matchBattleNetCharacters(link.characters, mine, links, flavor) };
 }
 
 const specNeeded = (fullName: string) =>
@@ -163,10 +164,15 @@ async function linkExisting(ctx: AddContext) {
 }
 
 /** Blizzard's class (never given or guessed), and the given spec, else the talents'. */
-function classAndSpec(input: AddInput, confirmed: BattleNetCharacter, fullName: string) {
-  const wowClass = classFromArmory(confirmed.className);
+function classAndSpec(
+  input: AddInput,
+  confirmed: BattleNetCharacter,
+  fullName: string,
+  flavor: GameFlavor,
+) {
+  const wowClass = classFromArmory(confirmed.className, flavor);
   if (!wowClass) return classUnknown(confirmed, fullName);
-  const spec = input.spec ?? specFromArmory(wowClass, confirmed.activeSpec);
+  const spec = input.spec ?? specFromArmory(wowClass, confirmed.activeSpec, flavor);
   if (!spec) return specNeeded(fullName);
   return { wowClass, spec };
 }
@@ -175,7 +181,7 @@ function classAndSpec(input: AddInput, confirmed: BattleNetCharacter, fullName: 
 async function registerAndLink(ctx: AddContext, input: AddInput) {
   const { deps, guildId, caller, now, confirmed } = ctx;
   const fullName = `${confirmed.name} ${confirmed.surname}`;
-  const details = classAndSpec(input, confirmed, fullName);
+  const details = classAndSpec(input, confirmed, fullName, deps.gameFlavor ?? DEFAULT_GAME_FLAVOR);
   if ('success' in details) return details;
   if (!deps.armoryCharacterAdd) {
     return error('ARMORY_BNET_ADD_UNAVAILABLE', 'Adding from Battle.net isn’t available here', {

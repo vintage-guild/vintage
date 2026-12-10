@@ -89,6 +89,11 @@ and B3 starts with a production backup (docs/operations/production.md).
 | B5 | comp-solver: a retail buff and debuff catalog, plus default role targets per difficulty | M |
 | B6 | Addon: `Context:Flavor()` from `WOW_PROJECT_ID`, a `Vintage_Mainline.toc` (`Tools/retail_toc.py` renders one), class colors and icons from the game's globals, `difficultyID` recorded, a `personal` loot mode with master-loot actions off on retail, and retail tier tokens. The new loot mode is a bridge-format version bump, released together with the site | M |
 
+**B1 status (2026-12-09):** 🚧 built and tested, not merged or deployed. `flavorData(flavor)` in
+`libs/wow-data`; `deps.gameFlavor` from `VINTAGE_GAME_FLAVOR` (Convex), `VITE_GAME_FLAVOR` (web,
+build time), and `commandsFor(flavor)` at slash-command registration. Buff spells stay
+Forever-only until B5's retail catalog.
+
 ### D. Opt-out attendance (Vintage, a guild setting in data)
 
 A coordinator setting `attendance: 'signup' | 'opt-out'`, saved with `coordinator-config-set`

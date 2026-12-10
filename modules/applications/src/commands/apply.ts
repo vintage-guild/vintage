@@ -1,5 +1,12 @@
 import { error, success, tierAllows } from '@vintage/guild-kit';
-import { characterNameSchema, classSchema, normalizeCharacterName } from '@vintage/wow-data';
+import {
+  characterNameSchema,
+  classInFlavor,
+  classSchema,
+  DEFAULT_GAME_FLAVOR,
+  flavorData,
+  normalizeCharacterName,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   APPLICATION_LIMITS,
@@ -49,6 +56,13 @@ export const applicationSubmit = command({
     applicantName: z.string().trim().min(1).max(64).optional(),
   }),
   handler: async (input, { caller, guildId, deps, now }) => {
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    if (!classInFlavor(input.wowClass, flavor)) {
+      return error('INVALID_CLASS', `There are no ${input.wowClass} characters in this game`, {
+        suggestion: `Pick one of ${flavorData(flavor).classNames.join(', ')}`,
+        retryable: false,
+      });
+    }
     const at = now();
     const check = await checkApply(caller, deps, guildId, at);
     if (!check.canApply || !caller.discordId) {

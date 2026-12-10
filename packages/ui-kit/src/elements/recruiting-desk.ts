@@ -1,8 +1,8 @@
 import { attr, css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
-import { CLASS_NAMES, classRoles, type Role, type WowClass } from '@vintage/wow-data';
+import { classInFlavor, classLabel, classRoles, type Role, type WowClass } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
-import { titleCase } from '../labels';
+import { flavorClasses, gameFlavor } from '../flavor';
 import { describeError, type ElementResult, toElementResult } from '../result';
 import { deskStyles } from './desk-styles';
 
@@ -43,9 +43,17 @@ const NEED_CHOICES: { value: RecruitingNeed; label: string }[] = [
 const NEED_ORDER: Record<RecruitingNeed, number> = { high: 0, medium: 1, low: 2, closed: 3 };
 
 /** Any, then the roles the class plays. */
-const roleChoices = (wowClass: WowClass): RecruitingRole[] => ['any', ...classRoles(wowClass)];
+const roleChoices = (wowClass: WowClass): RecruitingRole[] => [
+  'any',
+  ...classRoles(wowClass, gameFlavor()),
+];
 /** Whether the line's class plays a role: the role menu hides the others. */
-const plays = (row: Row, role: Role) => classRoles(row.wowClass).includes(role);
+/**
+ * Whether the site's game has the class. The class list is static markup (a select's value binds
+ * before repeated options exist), so classes of the other game are hidden instead.
+ */
+const inGame = (wowClass: WowClass) => classInFlavor(wowClass, gameFlavor());
+const plays = (row: Row, role: Role) => classRoles(row.wowClass, gameFlavor()).includes(role);
 
 let nextKey = 0;
 const toRow = (n: RecruitingDeskNeed): Row => ({ ...n, key: nextKey++ });
@@ -130,23 +138,27 @@ const template = html<VintageRecruitingDesk>`
             <div class="row">
               <select
                 class="cls"
-                aria-label="${(r) => `${titleCase(r.wowClass)} class`}"
+                aria-label="${(r) => `${classLabel(r.wowClass)} class`}"
                 :value="${(r) => r.wowClass}"
                 @change="${(r, c) => c.parent.setClass(r, (c.event.target as HTMLSelectElement).value)}"
               >
-                <option value="warrior">Warrior</option>
-                <option value="paladin">Paladin</option>
-                <option value="hunter">Hunter</option>
-                <option value="rogue">Rogue</option>
-                <option value="priest">Priest</option>
-                <option value="shaman">Shaman</option>
-                <option value="mage">Mage</option>
-                <option value="warlock">Warlock</option>
-                <option value="druid">Druid</option>
+                <option value="warrior" ?hidden="${() => !inGame('warrior')}" ?disabled="${() => !inGame('warrior')}">Warrior</option>
+                <option value="paladin" ?hidden="${() => !inGame('paladin')}" ?disabled="${() => !inGame('paladin')}">Paladin</option>
+                <option value="hunter" ?hidden="${() => !inGame('hunter')}" ?disabled="${() => !inGame('hunter')}">Hunter</option>
+                <option value="rogue" ?hidden="${() => !inGame('rogue')}" ?disabled="${() => !inGame('rogue')}">Rogue</option>
+                <option value="priest" ?hidden="${() => !inGame('priest')}" ?disabled="${() => !inGame('priest')}">Priest</option>
+                <option value="shaman" ?hidden="${() => !inGame('shaman')}" ?disabled="${() => !inGame('shaman')}">Shaman</option>
+                <option value="mage" ?hidden="${() => !inGame('mage')}" ?disabled="${() => !inGame('mage')}">Mage</option>
+                <option value="warlock" ?hidden="${() => !inGame('warlock')}" ?disabled="${() => !inGame('warlock')}">Warlock</option>
+                <option value="druid" ?hidden="${() => !inGame('druid')}" ?disabled="${() => !inGame('druid')}">Druid</option>
+                <option value="deathknight" ?hidden="${() => !inGame('deathknight')}" ?disabled="${() => !inGame('deathknight')}">Death Knight</option>
+                <option value="demonhunter" ?hidden="${() => !inGame('demonhunter')}" ?disabled="${() => !inGame('demonhunter')}">Demon Hunter</option>
+                <option value="evoker" ?hidden="${() => !inGame('evoker')}" ?disabled="${() => !inGame('evoker')}">Evoker</option>
+                <option value="monk" ?hidden="${() => !inGame('monk')}" ?disabled="${() => !inGame('monk')}">Monk</option>
               </select>
               <select
                 class="role"
-                aria-label="${(r) => `${titleCase(r.wowClass)} role`}"
+                aria-label="${(r) => `${classLabel(r.wowClass)} role`}"
                 :value="${(r) => r.role}"
                 @change="${(r, c) => c.parent.setRole(r, (c.event.target as HTMLSelectElement).value)}"
               >
@@ -158,14 +170,14 @@ const template = html<VintageRecruitingDesk>`
               </select>
               <input
                 class="specs"
-                aria-label="${(r) => `${titleCase(r.wowClass)} special notes`}"
+                aria-label="${(r) => `${classLabel(r.wowClass)} special notes`}"
                 maxlength="100"
                 :value="${(r) => r.specs}"
                 @input="${(r, c) => c.parent.setSpecs(r, (c.event.target as HTMLInputElement).value)}"
               />
               <select
                 class="need"
-                aria-label="${(r) => `${titleCase(r.wowClass)} demand`}"
+                aria-label="${(r) => `${classLabel(r.wowClass)} demand`}"
                 :value="${(r) => r.need}"
                 @change="${(r, c) => c.parent.setNeed(r, (c.event.target as HTMLSelectElement).value)}"
               >
@@ -177,7 +189,7 @@ const template = html<VintageRecruitingDesk>`
               <button
                 type="button"
                 class="remove"
-                aria-label="${(r) => `Remove ${titleCase(r.wowClass)} ${r.role === 'any' ? '' : r.role}`.trim()}"
+                aria-label="${(r) => `Remove ${classLabel(r.wowClass)} ${r.role === 'any' ? '' : r.role}`.trim()}"
                 @click="${(r, c) => c.parent.removeRow(r)}"
               >Remove</button>
             </div>
@@ -345,7 +357,7 @@ export class VintageRecruitingDesk extends FASTElement {
    * class can't play goes back to any.
    */
   setClass(row: Row, value: string): void {
-    if (!(CLASS_NAMES as readonly string[]).includes(value)) return;
+    if (!(flavorClasses() as readonly string[]).includes(value)) return;
     const wowClass = value as WowClass;
     const role = roleChoices(wowClass).includes(row.role) ? row.role : 'any';
     this.rows = this.rows.map((r) => (r === row ? { ...r, wowClass, role } : r));

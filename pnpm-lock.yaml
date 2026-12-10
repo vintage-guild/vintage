@@ -202,6 +202,9 @@ importers:
       '@vintage/features':
         specifier: workspace:*
         version: link:../../libs/features
+      '@vintage/wow-data':
+        specifier: workspace:*
+        version: link:../../libs/wow-data
       zod:
         specifier: 'catalog:'
         version: 4.6.7

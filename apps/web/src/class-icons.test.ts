@@ -23,6 +23,16 @@ describe('spec icons', () => {
     );
     expect(fromData).toEqual(fromEmoji);
   });
+
+  it('give every class of both games a class emoji and a class-colored square', () => {
+    const emoji = JSON.parse(
+      readFileSync(new URL('../../../scripts/discord-emojis.json', import.meta.url), 'utf8'),
+    ) as Record<string, string>;
+    for (const c of CLASS_NAMES) {
+      expect(emoji[`class_${c}`], c).toBe(`classicon_${c}`);
+      expect(emoji[`square_${c}`], c).toBe(`file:assets/emoji/square_${c}.png`);
+    }
+  });
 });
 
 describe('professionIcon', () => {
@@ -31,6 +41,9 @@ describe('professionIcon', () => {
       'https://wow.zamimg.com/images/wow/icons/medium/spell_holy_sealofsacrifice.jpg',
     );
     expect(professionIcon('Jewelcrafting', 'small')).toBe(
+      'https://wow.zamimg.com/images/wow/icons/small/inv_misc_gem_01.jpg',
+    );
+    expect(professionIcon('Basket Weaving', 'small')).toBe(
       'https://wow.zamimg.com/images/wow/icons/small/inv_misc_questionmark.jpg',
     );
   });

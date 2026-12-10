@@ -14,6 +14,7 @@ import {
 import { createDiscordRest } from '@vintage/discord-kit';
 import { STARTER_RECRUITING } from '@vintage/site/contract';
 import { v } from 'convex/values';
+import { GAME_FLAVOR } from '../src/game-flavor';
 import { describeError } from '../src/ops-alerts';
 import { components, internal } from './_generated/api';
 import {
@@ -306,6 +307,7 @@ function discordPorts(token: string, discordGuildId: string | undefined): Coordi
 /** The tick's ports over Convex and the Discord REST API; the test DMs share them. */
 function tickPorts(ctx: ActionCtx, token: string): TickPorts {
   return {
+    gameFlavor: GAME_FLAVOR,
     store: {
       getConfig: (guildId) => ctx.runQuery(internal.coordinator.config, { guildId }),
       setConfig: () => Promise.reject(new Error('a tick never changes config')),

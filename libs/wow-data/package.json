@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Pure WoW: Forever reference data: classes, specs, roles, and buff spells from Wowhead.",
+  "description": "Pure WoW reference data per game flavor (WoW: Forever, retail): classes, specs, roles, icons, professions, and Forever's buff spells from Wowhead.",
   "exports": {
     ".": "./src/index.ts"
   },

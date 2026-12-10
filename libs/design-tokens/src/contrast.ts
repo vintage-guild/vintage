@@ -49,7 +49,7 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   ...on(group('role', ROLE_KEYS), PAGE),
   ...on(group('signup', SIGNUP_KEYS), PAGE),
   ...on(['card.text'], ['card.bg']),
-  ...on(['button.primary.text'], ['button.primary.bg']),
+  ...on(['button.primary.text'], ['button.primary.bg', 'button.primary.hover-bg']),
   ...on(['wow-frame.text'], ['wow-frame.bg']),
   ...on([...group('quality', QUALITY_KEYS), ...group('class', CLASS_KEYS)], ['wow-frame.bg'], 3),
 ];

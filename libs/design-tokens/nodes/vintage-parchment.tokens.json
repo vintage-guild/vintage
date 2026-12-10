@@ -57,5 +57,15 @@
         "strong": { "$value": "#2b211873", "$description": "Leather 900 at 45%." }
       }
     }
+  },
+  "component": {
+    "button": {
+      "primary": {
+        "hover-bg": {
+          "$value": "{color.crimson.500}",
+          "$description": "A step lighter than the crimson fill, so the gold label still reads (dark's verdigris hover didn't)."
+        }
+      }
+    }
   }
 }

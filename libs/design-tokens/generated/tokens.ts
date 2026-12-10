@@ -316,7 +316,7 @@ export const tokens = {
     'wow-frame.text': '#f3ead7',
     'button.primary.bg': '#5e0a0e',
     'button.primary.text': '#fdde8a',
-    'button.primary.hover-bg': '#5fb8bf',
+    'button.primary.hover-bg': '#750a0e',
     'logo.ink': '#4f0b0e',
     'logo.paper': '#fbd275',
     'desk.space.xs': '0.375rem',

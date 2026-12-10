@@ -17,6 +17,8 @@ export interface Brand {
   readonly slashCommand: string;
   /** The public site address, without a trailing slash. */
   readonly siteUrl: string;
+  /** IANA time zone for the guild's clock when no schedule names one, e.g. "America/Chicago". */
+  readonly timeZone: string;
 }
 
 /** Vintage's identity: what every field is when nothing sets it. */
@@ -26,6 +28,7 @@ export const DEFAULT_BRAND: Brand = Object.freeze({
   assistantName: 'Vintage',
   slashCommand: 'vintage',
   siteUrl: 'https://vintageguild.gg',
+  timeZone: 'America/Chicago',
 });
 
 let current: Brand = DEFAULT_BRAND;

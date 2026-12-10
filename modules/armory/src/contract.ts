@@ -1,8 +1,9 @@
 // Public surface of the armory module. Other modules import only this file.
 //
-// A member links one of their registered characters (identity) to its WoW: Forever armory
-// entry by giving the character's surname: Forever has no realms, and `{name}-{surname}` is how
-// Blizzard's profile API finds a character. Vintage then keeps what the armory says about it
+// A member links one of their registered characters (identity) to its armory entry. On WoW:
+// Forever, by the character's surname: Forever has no realms, and `{name}-{surname}` is how
+// Blizzard's profile API finds a character. On retail, by its realm (`realm`, a slug), with
+// `surname` left empty; the slug is then `{name}-{realm}`. Vintage then keeps what the armory says about it
 // (level, item level, gear, portrait) and refreshes it in the background. The armory is public
 // data: a link says which armory character a member says is theirs, not proof that it is.
 
@@ -54,8 +55,11 @@ export interface ArmoryLink {
   characterId: string;
   /** The armory first name when it was linked: the registered name without its last name. */
   name: string;
+  /** Forever's last name; empty on retail. */
   surname: string;
-  /** `{name}-{surname}`, lowercased: unique per guild. */
+  /** Retail's realm slug (`terenas`); absent on Forever. */
+  realm?: string;
+  /** `{name}-{surname}` (retail `{name}-{realm}`), lowercased: unique per guild. */
   slug: string;
   status: ArmoryStatus;
   /** The last profile the armory gave. Kept through later errors and misses. */
@@ -102,11 +106,14 @@ export const ARMORY_STALE_MS = 12 * 60 * 60 * 1000;
 // who started the sign-in to claim (`armory-battlenet-claim`, #454); the actual Blizzard calls
 // never happen in a command, same as the rest of the armory.
 
-/** One Forever character Battle.net confirmed belongs to the signed-in account. */
+/** One character Battle.net confirmed belongs to the signed-in account. */
 export interface BattleNetCharacter {
   name: string;
+  /** Forever's last name; empty on retail. */
   surname: string;
-  /** `{name}-{surname}`, lowercased: matches `ArmoryLink.slug` and `RosterEntry.slug`. */
+  /** Retail's realm slug; absent on Forever. */
+  realm?: string;
+  /** `characterRefSlug`, lowercased: matches `ArmoryLink.slug` and `RosterEntry.slug`. */
   slug: string;
   level: number | null;
   /**
@@ -215,8 +222,11 @@ export interface RosterEntry {
   /** Blizzard's character id; stays the same through a rename. */
   blizzardId: number;
   name: string;
+  /** Forever's last name; empty on retail. */
   surname: string;
-  /** `{name}-{surname}`, lowercased: unique per guild. */
+  /** Retail's realm slug: guild members can be on other connected realms. Absent on Forever. */
+  realm?: string;
+  /** `{name}-{surname}` (retail `{name}-{realm}`), lowercased: unique per guild. */
   slug: string;
   level: number;
   /** Blizzard's native in-game guild rank, 0 = Guild Master. Undocumented: no rank name yet. */
@@ -259,6 +269,7 @@ export interface RosterListing extends RosterEntry {
 export interface RecipeCrafter {
   name: string;
   surname: string;
+  realm?: string;
   slug: string;
   level: number;
   className: string | null;
@@ -320,6 +331,8 @@ export interface RosterMember {
   blizzardId: number;
   name: string;
   surname: string;
+  /** Retail's realm slug; absent on Forever. */
+  realm?: string;
   slug: string;
   level: number;
   guildRank: number;
@@ -424,6 +437,7 @@ export interface RecipeRef extends RecipeItem {
 export interface CharacterRecipes {
   name: string;
   surname: string;
+  realm?: string;
   slug: string;
   level: number;
   className: string | null;

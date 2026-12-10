@@ -129,12 +129,12 @@ check('profile', profile !== null, profile ? 'found' : `${name} ${surname} not f
 
 const api = createForeverApi({ region, clientId, clientSecret });
 console.log('\n### armory module: fetchArmory');
-console.log(JSON.stringify(await fetchArmory(api, name, surname), null, 1));
+console.log(JSON.stringify(await fetchArmory(api, { name, surname }), null, 1));
 
 const shapeCheck = professionsShape(professionsBody);
 check('professions shape', shapeCheck.ok, shapeCheck.note);
 try {
-  const parsed = await api.characterProfessions(name, surname);
+  const parsed = await api.characterProfessions({ name, surname });
   const count = (parsed?.primaries.length ?? 0) + (parsed?.secondaries.length ?? 0);
   check('professions schema', parsed !== null, parsed ? `${count} parsed` : 'not found');
 } catch (err) {
@@ -142,7 +142,7 @@ try {
 }
 
 console.log('\n### armory module: fetchRosterEntry');
-const entry = await fetchRosterEntry(api, region, name, surname);
+const entry = await fetchRosterEntry(api, region, { name, surname });
 console.log(JSON.stringify(entry, null, 1));
 // A field left out of a found entry means its request failed (the sync keeps the stored value).
 const professionsList = entry.status === 'found' ? entry.professions : undefined;

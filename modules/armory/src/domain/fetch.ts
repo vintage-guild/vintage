@@ -5,6 +5,7 @@ import {
   type CharacterEquipment,
   type CharacterMedia,
   type CharacterProfile,
+  type CharacterRef,
   type CharacterSpecializations,
   type ForeverApi,
   ForeverApiError,
@@ -78,25 +79,27 @@ export const toAvatar = (m: CharacterMedia | null): string | null => {
   return url?.startsWith('https://') ? url : null;
 };
 
-/** Ask the armory about one character. Never throws: a failure is an `error` result. */
+/**
+ * Ask the armory about one character: by surname on Forever, by realm on retail. Never throws:
+ * a failure is an `error` result.
+ */
 export async function fetchArmory(
   client: ArmoryClient,
-  name: string,
-  surname: string,
+  ref: CharacterRef,
 ): Promise<ArmoryFetchResult> {
   let profile: CharacterProfile | null;
   try {
-    profile = await client.characterProfile(name, surname);
+    profile = await client.characterProfile(ref);
   } catch (err) {
     return { status: 'error', error: describe(err) };
   }
   if (!profile) return { status: 'not-found' };
   const [equipment, media, specs] = await Promise.all([
-    client.characterEquipment(name, surname).catch(() => null),
-    client.characterMedia(name, surname).catch(() => null),
-    client.characterSpecializations(name, surname).catch(() => null),
+    client.characterEquipment(ref).catch(() => null),
+    client.characterMedia(ref).catch(() => null),
+    client.characterSpecializations(ref).catch(() => null),
   ]);
-  const mapped = toProfile(profile, surname);
+  const mapped = toProfile(profile, ref.surname ?? '');
   return {
     status: 'found',
     profile: { ...mapped, activeSpec: mapped.activeSpec ?? toActiveSpec(specs) },

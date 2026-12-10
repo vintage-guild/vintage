@@ -11,6 +11,7 @@ import {
   type RosterRankAudit,
 } from '../contract';
 import type { ArmoryCharacter, ArmoryMember } from '../store';
+import { characterLabel, registeredSlug } from './names';
 
 /**
  * Standing order for in-game guild ranks (lower index = higher standing).
@@ -59,6 +60,7 @@ function standingIndex(guildRank: number): number {
 function buildCharBySlug(
   links: readonly ArmoryLink[],
   characters: readonly ArmoryCharacter[],
+  guildRealm: string | undefined,
 ): Map<string, ArmoryCharacter> {
   const charById = new Map(characters.map((c) => [c.id, c]));
   const charBySlug = new Map<string, ArmoryCharacter>();
@@ -67,15 +69,13 @@ function buildCharBySlug(
     if (char) charBySlug.set(link.slug, char);
   }
   for (const c of characters) {
-    const slug = c.name.trim().toLowerCase().split(/\s+/).join('-');
+    const slug = registeredSlug(c, guildRealm);
     if (!charBySlug.has(slug)) charBySlug.set(slug, c);
   }
   return charBySlug;
 }
 
-function fullName(entry: Pick<RosterEntry, 'name' | 'surname'>): string {
-  return entry.surname ? `${entry.name} ${entry.surname}` : entry.name;
-}
+const fullName = (entry: Pick<RosterEntry, 'name' | 'surname' | 'realm'>) => characterLabel(entry);
 
 function highestStandingEntry(entries: readonly RosterEntry[]): RosterEntry {
   return [...entries].sort(
@@ -192,8 +192,9 @@ export function auditRosterRanks(
   links: readonly ArmoryLink[],
   characters: readonly ArmoryCharacter[],
   section: RosterAuditSection = 'all',
+  guildRealm?: string,
 ): RosterRankAudit {
-  const charBySlug = buildCharBySlug(links, characters);
+  const charBySlug = buildCharBySlug(links, characters, guildRealm);
   const charsByMember = groupCharacterNames(characters);
   const { entriesByMember, inGameWithoutDiscord } = partitionEntries(entries, charBySlug);
 

@@ -11,4 +11,5 @@ setBrand({
   assistantName: SITE_BRAND.assistantName,
   slashCommand: SITE_BRAND.slashCommand,
   siteUrl: SITE_BRAND.siteUrl,
+  timeZone: SITE_BRAND.timeZone,
 });

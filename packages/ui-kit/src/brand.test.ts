@@ -19,6 +19,7 @@ describe('brand', () => {
       assistantName: 'Vintage',
       slashCommand: 'vintage',
       siteUrl: 'https://vintageguild.gg',
+      timeZone: 'America/Chicago',
     });
     expect(slash('poll create')).toBe('/vintage poll create');
   });

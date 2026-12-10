@@ -2,16 +2,19 @@ import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fa
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { classSpecs, type WowClass } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
-import { gameFlavor } from '../flavor';
+import { characterLabel, gameFlavor } from '../flavor';
 import { isWowClass, titleCase } from '../labels';
 import '../primitives';
 import { brand } from '../brand';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
-/** One Forever character Battle.net confirmed, as `armory-battlenet-get` answers it. */
+/** One character Battle.net confirmed, as `armory-battlenet-get` answers it. */
 export interface BattleNetConnectCharacter {
   name: string;
+  /** WoW: Forever's last name; empty on retail. */
   surname: string;
+  /** Retail's realm slug; absent on WoW: Forever. */
+  realm?: string;
   slug: string;
   level: number | null;
   /** The member's registered character this is, or null when it isn't registered. */
@@ -29,7 +32,8 @@ export interface BattleNetConnectCharacter {
   suggestedSpec?: string | null;
 }
 
-const fullName = (c: { name: string; surname: string }) => `${c.name} ${c.surname}`;
+/** "Moist Brisket" on WoW: Forever, "Thrall-Terenas" on retail. */
+const fullName = (c: { name: string; surname: string; realm?: string }) => characterLabel(c);
 
 /** The level Blizzard's armory starts listing a character at (after a logout). */
 const ARMORY_LEVEL = 10;
@@ -64,7 +68,7 @@ const template = html<VintageBattlenetConnect>`
       (x) => !x.link,
       html<VintageBattlenetConnect>`
         <p class="note" part="note">
-          Sign in with Battle.net to verify which Forever characters are yours.
+          Sign in with Battle.net to verify which characters are yours.
         </p>
         <button
           type="button"

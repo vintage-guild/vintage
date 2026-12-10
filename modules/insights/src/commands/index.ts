@@ -16,6 +16,7 @@ export {
   pickFindings,
   plainDm,
 } from '../domain/gate';
+export { logRealm, type OwnedCharacter, ownersByName, realmKey } from '../domain/owners';
 export { RUN_SUMMARY_VERSION, type RunUploadV1, runUploadSchema } from '../farsight/run-summary';
 export type { CharacterOwners, InsightsDeps, InsightsEffects, InsightsStore } from '../store';
 
@@ -86,7 +87,11 @@ export const runImport = command({
       });
     }
     const roster = [...new Set(run.roster.map((r) => shortName(r.name)))];
-    const owners = await deps.characterOwners.ownersOf(guildId, roster);
+    // Full names, so a retail log's realm can tell two same-named characters apart.
+    const owners = await deps.characterOwners.ownersOf(
+      guildId,
+      run.roster.map((r) => r.name),
+    );
     // A raider imports a run they were in; officers may import any.
     const inRun = [...owners.values()].includes(caller.memberId ?? '');
     if (!inRun && !tierAllows(caller.tier, 'officer')) {

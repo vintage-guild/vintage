@@ -1,23 +1,39 @@
 # @vintage/forever-api
 
-A small client for Blizzard's **WoW: Forever** profile API, platform-free (`fetch` is injected).
-Used by the armory module through `apps/api/convex/armory.ts`.
+A small client for Blizzard's WoW profile API, platform-free (`fetch` is injected). Built for
+**WoW: Forever**; a retail guild passes `flavor: 'retail'`. Used by the armory module through
+`apps/api/convex/armory.ts`.
 
 ```ts
 const api = createForeverApi({ region: 'us', clientId, clientSecret });
-await api.characterProfile('Judgement', 'Judy'); // null when the armory has no such character
-await api.characterEquipment('Judgement', 'Judy');
-await api.characterMedia('Judgement', 'Judy');
-await api.characterProfessions('Judgement', 'Judy');
+const ref = { name: 'Judgement', surname: 'Judy' }; // a CharacterRef
+await api.characterProfile(ref); // null when the armory has no such character
+await api.characterEquipment(ref);
+await api.characterMedia(ref);
+await api.characterProfessions(ref);
 await api.guildRoster('vintage');
-armoryProfileUrl('us', 'Judgement', 'Judy'); // the public armory page, not an API call
+armoryProfileUrl('us', ref); // the public armory page, not an API call
+
+// Retail: characters and guilds live on a realm.
+const retail = createForeverApi({ region: 'us', flavor: 'retail', clientId, clientSecret });
+await retail.characterProfile({ name: 'Example', realm: 'area-52' });
+await retail.guildRoster('example-guild', 'area-52');
+armoryProfileUrl('us', { name: 'Example', realm: 'area-52' }, 'retail');
 ```
+
+A `CharacterRef` has a surname (Forever: the slug is `{name}-{surname}`) or a realm (retail: the
+path is `/profile/wow/character/{realm}/{name}`). `characterRefSlug(ref)` is the slug Vintage
+stores: `{name}-{surname}` or `{name}-{realm}`. `namespaces(region, flavor)` gives the profile,
+static and dynamic namespaces: `profile-forever-us` and so on for Forever, `profile-us` for retail.
+`userCharacters` (Battle.net sign-in) keeps the deployment's characters: Forever ones by their
+surname, retail ones by their realm.
 
 ## What it does
 
 - Takes a client-credentials token from `https://oauth.battle.net/token` and keeps it until a
   minute before it expires; a 401 takes a new one, once.
-- Sends `namespace=profile-forever-{region}` and the region's locale, so names are strings.
+- Sends the flavor's namespace (`profile-forever-{region}` on Forever, `profile-{region}` on
+  retail) and the region's locale, so names are strings.
 - Answers `null` for a 404. Everything else that isn't a 2xx, a dropped connection, or a body that
   doesn't parse is a `ForeverApiError` with `kind` (`http`, `auth`, `network`, `shape`) and
   `retryable` (429, 5xx, network). Messages never carry the credentials.
@@ -25,6 +41,10 @@ armoryProfileUrl('us', 'Judgement', 'Judy'); // the public armory page, not an A
   a new or missing field never breaks a fetch.
 
 ## What's known about the Forever API (Nov 2026)
+
+The retail paths follow Blizzard's documented retail API and haven't been checked live here yet
+(December 2026). The probe below is Forever-only; check a retail character live before a retail
+guild relies on them.
 
 Blizzard hasn't documented it. These come from community probes in the first days after launch;
 treat each as unverified until a live call here confirms it.

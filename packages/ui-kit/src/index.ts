@@ -179,7 +179,7 @@ export {
   type TonightWaiting,
   VintageTonight,
 } from './elements/tonight';
-export { flavorClasses, gameFlavor, setGameFlavor } from './flavor';
+export { characterLabel, flavorClasses, gameFlavor, hasRealms, setGameFlavor } from './flavor';
 export {
   roleLabel,
   ruleHours,

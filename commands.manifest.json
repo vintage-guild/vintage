@@ -748,7 +748,7 @@
     },
     {
       "name": "armory-battlenet-add",
-      "description": "Add one of the Forever characters your Battle.net sign-in confirmed (by its slug from armory-battlenet-get): registers it under its full name and links its armory in one step. If you already have it under its first name only, with no armory link, that character is linked instead of adding another. The class is Blizzard’s, read at sign-in: one it hasn’t given (an older sign-in, or a character under about level 10) can’t be added this way. spec defaults to your talents’; give spec when you raid as another one, and role for a role other than the spec’s.",
+      "description": "Add one of the characters your Battle.net sign-in confirmed (by its slug from armory-battlenet-get): registers it under its full name (retail: its name and realm) and links its armory in one step. If you already have it under its first name only, with no armory link, that character is linked instead of adding another. The class is Blizzard’s, read at sign-in: one it hasn’t given (an older sign-in, or a character under about level 10) can’t be added this way. spec defaults to your talents’; give spec when you raid as another one, and role for a role other than the spec’s.",
       "tier": "member",
       "mutation": true,
       "destructive": false,
@@ -809,7 +809,7 @@
     },
     {
       "name": "armory-battlenet-connect-start",
-      "description": "Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, and approve access. The site then marks any of your linked characters that match as verified, and lists any of your Forever characters you haven’t registered yet.",
+      "description": "Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, and approve access. The site then marks any of your linked characters that match as verified, and lists any of your characters you haven’t registered yet.",
       "tier": "member",
       "mutation": false,
       "destructive": false,
@@ -833,7 +833,7 @@
     },
     {
       "name": "armory-battlenet-get",
-      "description": "Your Battle.net sign-in, if you’ve connected one: the Forever characters it confirmed as of your last sign-in, each with its class and talent spec when Blizzard gave them, the registered character it is (characterId, or null), and for one that isn’t registered, a first-name-only character of yours it would link to (linkTo). Null if you’ve never connected one.",
+      "description": "Your Battle.net sign-in, if you’ve connected one: the characters it confirmed as of your last sign-in, each with its class and talent spec when Blizzard gave them, the registered character it is (characterId, or null), and for one that isn’t registered, a first-name-only character of yours it would link to (linkTo). Null if you’ve never connected one.",
       "tier": "member",
       "mutation": false,
       "destructive": false,
@@ -882,6 +882,10 @@
                 "surname": {
                   "type": "string",
                   "maxLength": 48
+                },
+                "realm": {
+                  "type": "string",
+                  "maxLength": 64
                 },
                 "slug": {
                   "type": "string",
@@ -981,6 +985,10 @@
                         "surname": {
                           "type": "string",
                           "maxLength": 48
+                        },
+                        "realm": {
+                          "type": "string",
+                          "maxLength": 64
                         },
                         "slug": {
                           "type": "string",
@@ -1246,6 +1254,10 @@
                 "surname": {
                   "type": "string",
                   "maxLength": 48
+                },
+                "realm": {
+                  "type": "string",
+                  "maxLength": 64
                 },
                 "slug": {
                   "type": "string",
@@ -1521,7 +1533,7 @@
     },
     {
       "name": "armory-link",
-      "description": "Link one of your registered characters to its WoW: Forever armory entry (Forever has no realms; the armory finds a character by first name and surname). A character registered with its last name (\"Bloodfen Il\") needs nothing more; otherwise give the surname. The site fetches the armory right away and keeps the level, item level, gear, and portrait fresh after that; armory-get shows them. Linking again with another surname replaces the link. Officers can link anyone’s character. A link is what the member says, not proof of ownership.",
+      "description": "Link one of your registered characters to its armory entry. WoW: Forever has no realms: the armory finds a character by first name and surname, so a character registered with its last name (\"Bloodfen Il\") needs nothing more; otherwise give the surname. Retail guilds find it by name and realm: the character’s registered realm, else the guild’s, unless realm is given. The site fetches the armory right away and keeps the level, item level, gear, and portrait fresh after that; armory-get shows them. Linking again with another surname replaces the link. Officers can link anyone’s character. A link is what the member says, not proof of ownership.",
       "tier": "member",
       "mutation": true,
       "destructive": false,
@@ -1536,6 +1548,10 @@
           "surname": {
             "type": "string",
             "pattern": "^\\p{L}{1,12}$"
+          },
+          "realm": {
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N}'’ -]{0,47}$"
           }
         },
         "required": [
@@ -2001,7 +2017,7 @@
     },
     {
       "name": "character-add",
-      "description": "Register one of your characters (main or alt). role is optional: leave it out to guess it from the spec, or pick one (a Fury warrior who tanks). alsoRoles lists other roles it can play (only roles its class can play; the main role is left out).",
+      "description": "Register one of your characters (main or alt). role is optional: leave it out to guess it from the spec, or pick one (a Fury warrior who tanks). alsoRoles lists other roles it can play (only roles its class can play; the main role is left out). realm is for retail guilds only (the guild’s home realm when left out); WoW: Forever has no realms.",
       "tier": "friend",
       "mutation": true,
       "destructive": false,
@@ -2061,6 +2077,10 @@
           "isMain": {
             "default": false,
             "type": "boolean"
+          },
+          "realm": {
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N}'’ -]{0,47}$"
           }
         },
         "required": [
@@ -2112,7 +2132,7 @@
     },
     {
       "name": "character-update",
-      "description": "Edit a character: name, class, spec, role, alsoRoles, or make it your main. role null goes back to guessing it from the spec; a guessed role follows a spec change, a picked one stays. alsoRoles replaces the other roles it plays ([] clears them); a class change clears them and a new main role leaves them. A new class needs a spec of that class.",
+      "description": "Edit a character: name, class, spec, role, alsoRoles, realm (retail guilds only), or make it your main. role null goes back to guessing it from the spec; a guessed role follows a spec change, a picked one stays. alsoRoles replaces the other roles it plays ([] clears them); a class change clears them and a new main role leaves them. A new class needs a spec of that class.",
       "tier": "friend",
       "mutation": true,
       "destructive": false,
@@ -2182,6 +2202,10 @@
           "isMain": {
             "type": "boolean",
             "const": true
+          },
+          "realm": {
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N}'’ -]{0,47}$"
           }
         },
         "required": [

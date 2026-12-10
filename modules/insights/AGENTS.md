@@ -10,7 +10,7 @@ the notes, and raiders who opted in get one private DM. Maturity: **labs**.
 |---|---|
 | `src/farsight/run-summary.ts` | A pinned copy of Farsight's `RunSummaryV1` and `farsight.run` v1 upload schema (source commit in its header). Never edit it here; copy it again, and replace it with the published `@farsight/schemas` (#138) |
 | `src/contract.ts` | `InsightRun` (what Vintage keeps of a run), `InsightFinding`, `InsightOptIn` |
-| `src/store.ts` | `InsightsStore`, `CharacterOwners` (identity characters by name), `InsightsEffects` (send), `InsightsDeps` |
+| `src/store.ts` | `InsightsStore`, `CharacterOwners` (identity characters by log name, realm-checked on retail), `InsightsEffects` (send), `InsightsDeps` |
 | `src/domain/findings.ts` | Pure: `findingsFor(run)`: deaths, the spell that killed you twice or more, interrupts that missed, damage taken well above an even share for non-tanks |
 | `src/domain/gate.ts` | The DM gate (a Decisions predicate per finding), `DM_INSTRUCTIONS` for the wording, `plainDm` (the fallback) |
 | `src/commands/` | `run-import` (raider), `run-delete` (officer, destructive), `insights-runs`, `insights-get`, `insights-optin-set` (member), `insights-send` (officer, destructive) |
@@ -31,6 +31,12 @@ the notes, and raiders who opted in get one private DM. Maturity: **labs**.
   counts or times a raider can check. No finding compares raiders, and nothing ranks them.
 - **Raiders see their own.** `insights-get` answers members only their own findings (matched by
   character name to their member); officers see everyone's.
+- **Owners match by name, and on retail by realm too.** `CharacterOwners.ownersOf` gets the
+  log's full names; `ownersByName` (`src/domain/owners.ts`) matches the short name and, when the
+  host passes realms (retail) and the log name carries one ("Name-Realm"), the character's realm
+  (else the guild's), comparing letters and digits only (`realmKey`). Forever logs have no realm.
+  Findings stay keyed by the short name, so two same-named characters from different realms in
+  one run would share one.
 - **DMs are opt-in and sent once.** `insights-optin-set dms:true` turns them on (off by default);
   `insights-send` previews who would get one, then sends, once per run. Members who opted out of
   coordinator DMs (`dmOptOut`) get none either. Each DM holds at most two findings; the Decisions

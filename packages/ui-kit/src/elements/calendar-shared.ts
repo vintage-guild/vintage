@@ -85,13 +85,10 @@ export interface CalendarSchedule {
   notes: string | null;
 }
 
-/** Sunday first, as the guild's calendar reads in the US. */
-/** The guild's clock when it has no schedule yet (raids' `FALLBACK_TIME_ZONE`). */
-export const GUILD_ZONE = 'America/Chicago';
-
 /** The nights a new schedule starts with: Monday and Wednesday. */
 export const GUILD_RAID_NIGHTS: readonly WallWeekday[] = ['mon', 'wed'];
 
+/** Sunday first, as the guild's calendar reads in the US. */
 export const WEEK: readonly { day: WallWeekday; short: string; long: string }[] = [
   { day: 'sun', short: 'Sun', long: 'Sunday' },
   { day: 'mon', short: 'Mon', long: 'Monday' },

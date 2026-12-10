@@ -73,6 +73,8 @@ One deployment plays one game. `VINTAGE_GAME_FLAVOR` in the Convex env picks it:
 (WoW: Forever, the default when unset) or `retail`. It decides which classes and specs commands
 accept and the Discord menus offer. Build the website with the same value in `VITE_GAME_FLAVOR`,
 and register slash commands with it set (`apps/gateway/README.md`). An unknown value fails loudly.
+A retail guild also sets `BLIZZARD_GUILD_REALM` (its home realm, "Area 52" or `area-52`): the
+guild roster call needs it, and characters registered without a realm get it. Forever ignores it.
 
 A retail deployment's raids and bosses come from `libs/wow-data/src/retail-raids.generated.ts`.
 Refresh it from Blizzard's journal with `pnpm raids:retail` (the same `BLIZZARD_CLIENT_ID` and
@@ -166,7 +168,7 @@ like Mistakes Were Made) changes env and assets, not code. Unset, each is Vintag
 | `VINTAGE_GUILD_NAME` | Convex, gateway | `Vintage` | The guild's name in Discord replies, help, the agent's prompt, application messages and DMs, and `/mcp`'s metadata |
 | `VINTAGE_BOT_NAME` | Convex, gateway | `Random` | The bot's name in replies, help, and the agent's prompt |
 | `VINTAGE_SLASH_COMMAND` | Convex, gateway, and when registering | `vintage` | The slash command (lowercase, up to 32 characters). The gateway answers it, Convex routes it, and help shows it. Set the same value everywhere, then register the commands again |
-| `VINTAGE_DEFAULT_TIME_ZONE` | Convex | `America/Chicago` | The guild's clock until a schedule names a zone; `raid-night-poll`'s labels when no `timeZone` is given |
+| `VINTAGE_DEFAULT_TIME_ZONE` | Convex | `America/Chicago` | The guild's clock until a schedule names a zone; `raid-night-poll`'s labels when no `timeZone` is given. Set the website's `VITE_DEFAULT_TIME_ZONE` to the same zone |
 | `VINTAGE_APP_EMOJI` | Convex | Vintage's committed map | The app's own emoji as JSON (`{"class_druid":"<id>",…}`), printed by `node --env-file=apps/api/.env.local scripts/discord-emojis.mjs --json` with that bot's token. It replaces Vintage's map whole |
 
 An invalid slash command, zone, or emoji JSON fails every command and endpoint, with an error

@@ -19,7 +19,7 @@ import type {
   RecipeRef,
   RosterListing,
 } from '@vintage/armory/contract';
-import { getCommandClient } from '@vintage/ui-kit';
+import { characterLabel, getCommandClient } from '@vintage/ui-kit';
 import { wowheadUrl as wowhead } from '@vintage/wow-data';
 import { professionIcon } from '../class-icons';
 import { GAME_FLAVOR } from '../game-flavor';
@@ -55,8 +55,7 @@ export const wowheadUrl = (name: string, itemId: number | null) =>
 
 const classSlug = (c: { className: string | null }) =>
   c.className?.toLowerCase().replace(/[^a-z]/g, '') ?? '';
-const fullName = (c: { name: string; surname: string }) =>
-  c.surname ? `${c.name} ${c.surname}` : c.name;
+const fullName = (c: { name: string; surname: string; realm?: string }) => characterLabel(c);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Back to the overview, from a profession or a character. */

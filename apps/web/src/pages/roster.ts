@@ -13,7 +13,7 @@ import {
   type RosterProfession,
   type RosterRole,
 } from '@vintage/armory/contract';
-import { getCommandClient } from '@vintage/ui-kit';
+import { characterLabel, getCommandClient } from '@vintage/ui-kit';
 import {
   classInFlavor,
   classLabel,
@@ -128,8 +128,8 @@ const percent = (p: RosterProfession) =>
 
 const classSlug = (e: RosterListing) => e.className?.toLowerCase().replace(/[^a-z]/g, '') ?? '';
 
-/** The character's name in game: Forever names are first name and surname. */
-const inGameName = (e: RosterListing) => (e.surname ? `${e.name} ${e.surname}` : e.name);
+/** The character's name in game: Forever's first name and surname, retail's Name-Realm. */
+const inGameName = (e: RosterListing) => characterLabel(e);
 
 /** "Opens in a new tab": an arrow leaving a box, in the link's own color. */
 const newTab = html`<svg class="new-tab" viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3.5a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V5a.5.5 0 0 1 .5-.5h3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

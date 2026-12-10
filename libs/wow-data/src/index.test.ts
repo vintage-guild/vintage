@@ -14,6 +14,9 @@ import {
   normalizeCharacterName,
   PROFESSION_ICONS,
   parseGameFlavor,
+  realmLabel,
+  realmSchema,
+  realmSlug,
   roleFor,
   SPEC_ICONS,
   specIcon,
@@ -208,5 +211,20 @@ describe('wow-data', () => {
     expect(characterNameSchema.safeParse('Bloodfen Il Iii').success).toBe(false);
     expect(normalizeCharacterName(' bloodfen   IL ')).toBe('Bloodfen Il');
     expect(normalizeCharacterName('AERYN')).toBe('Aeryn');
+  });
+});
+
+describe('realms', () => {
+  it('takes a realm as typed or as a slug, and slugs it the way Blizzard does', () => {
+    for (const realm of ['Terenas', 'Area 52', "Kel'Thuzad", 'area-52', 'Aerie Peak']) {
+      expect(realmSchema.safeParse(realm).success).toBe(true);
+    }
+    for (const realm of ['', ' ', '-terenas', 'tere/nas', 'a'.repeat(49)]) {
+      expect(realmSchema.safeParse(realm).success).toBe(false);
+    }
+    expect(realmSlug(' Area 52 ')).toBe('area-52');
+    expect(realmSlug("Kel'Thuzad")).toBe('kelthuzad');
+    expect(realmSlug('area-52')).toBe('area-52');
+    expect(realmLabel('area-52')).toBe('Area 52');
   });
 });

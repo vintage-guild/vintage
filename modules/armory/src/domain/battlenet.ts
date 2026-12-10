@@ -1,7 +1,11 @@
 // Battle.net sign-in, pure: which confirmed characters the member already has, what to link
 // instead of registering a duplicate, and Blizzard's class and talent-tree names as Vintage's
 // class and spec ids. The OAuth callback reads class and spec with `readBattleNetDetails`.
-import type { CharacterProfile, CharacterSpecializations } from '@vintage/forever-api';
+import type {
+  CharacterProfile,
+  CharacterRef,
+  CharacterSpecializations,
+} from '@vintage/forever-api';
 import {
   DEFAULT_GAME_FLAVOR,
   flavorData,
@@ -12,6 +16,7 @@ import {
 import type { ArmoryLink, BattleNetCharacter, BattleNetCharacterView } from '../contract';
 import type { ArmoryCharacter } from '../store';
 import { toActiveSpec } from './fetch';
+import { registeredSlug } from './names';
 
 const lower = (s: string) => s.toLocaleLowerCase('en-US');
 
@@ -43,30 +48,34 @@ export function specFromArmory(
 
 /**
  * Each confirmed character against the member's registered ones. It's registered when an armory
- * link has its slug, or a registered name is the full name ("Bloodfen Il"). Otherwise a
- * registered character with the same first name, no last name, and no link ("Bloodfen") is
- * offered as `linkTo`, so adding links it instead of registering a second one.
+ * link has its slug, or a registered character names it: the full name on Forever ("Bloodfen
+ * Il"), the name on the same realm on retail (`registeredSlug`, the guild's realm when it has
+ * none). Otherwise, on Forever, a registered character with the same first name, no last name,
+ * and no link ("Bloodfen") is offered as `linkTo`, so adding links it instead of registering a
+ * second one. Retail has no such near match: the same name on another realm is someone else.
  */
 export function matchBattleNetCharacters(
   confirmed: readonly BattleNetCharacter[],
   mine: readonly ArmoryCharacter[],
   links: readonly ArmoryLink[],
   flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+  guildRealm?: string,
 ): BattleNetCharacterView[] {
   const linkedIds = new Set(links.map((l) => l.characterId));
   const mineIds = new Set(mine.map((c) => c.id));
   return confirmed.map((c) => {
     const bySlug = links.find((l) => l.slug === c.slug && mineIds.has(l.characterId));
-    const byName = mine.find((m) => lower(m.name.trim().replace(/\s+/g, '-')) === c.slug);
+    const byName = mine.find((m) => registeredSlug(m, guildRealm) === c.slug);
     const registered = bySlug?.characterId ?? byName?.id ?? null;
-    const near = registered
-      ? undefined
-      : mine.find(
-          (m) =>
-            !/\s/.test(m.name.trim()) &&
-            lower(m.name.trim()) === lower(c.name) &&
-            !linkedIds.has(m.id),
-        );
+    const near =
+      registered || c.realm
+        ? undefined
+        : mine.find(
+            (m) =>
+              !/\s/.test(m.name.trim()) &&
+              lower(m.name.trim()) === lower(c.name) &&
+              !linkedIds.has(m.id),
+          );
     const suggestedClass = classFromArmory(c.className, flavor);
     return {
       ...c,
@@ -79,8 +88,8 @@ export function matchBattleNetCharacters(
 }
 
 export type BattleNetDetailsClient = {
-  characterProfile(name: string, surname: string): Promise<CharacterProfile | null>;
-  characterSpecializations(name: string, surname: string): Promise<CharacterSpecializations | null>;
+  characterProfile(ref: CharacterRef): Promise<CharacterProfile | null>;
+  characterSpecializations(ref: CharacterRef): Promise<CharacterSpecializations | null>;
 };
 
 /** At most this many characters get a class and spec read per sign-in. */
@@ -122,8 +131,8 @@ export async function readBattleNetDetails(
       }
       if (++reads > MAX_DETAIL_READS) return { ...c, className: null, activeSpec: null };
       const [profile, specs] = await Promise.all([
-        client.characterProfile(c.name, c.surname).catch(() => null),
-        client.characterSpecializations(c.name, c.surname).catch(() => null),
+        client.characterProfile(c).catch(() => null),
+        client.characterSpecializations(c).catch(() => null),
       ]);
       return {
         ...c,

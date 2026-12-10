@@ -94,6 +94,16 @@ and B3 starts with a production backup (docs/operations/production.md).
 build time), and `commandsFor(flavor)` at slash-command registration. Buff spells stay
 Forever-only until B5's retail catalog.
 
+**B2–B3 status (2026-12-09):** ✅ merged (#510). The Blizzard client
+takes a flavor (retail namespaces `profile-{r}`/`static-{r}`/`dynamic-{r}`, realm paths, the
+retail armory URL) and a `CharacterRef` with a surname or a realm; `BLIZZARD_GUILD_REALM` reaches
+modules as `deps.guildRealm`; retail professions keep the newest skill tier; Battle.net sign-in
+keeps realm characters. Identity characters and armory links, roster entries and Battle.net
+characters carry an optional `realm`; slugs, insights owner matching and the ui-kit forms are
+realm-aware (realm fields show on retail only). Every schema change is an added optional field,
+so Forever rows need no backfill and there is nothing to narrow yet. Not checked live against
+retail. Left out: storing the profile's realm on a link, and keying insights findings by realm.
+
 **B4 status (2026-12-09):** 🚧 built and tested, not merged or deployed. Raids come from
 `raidsFor(flavor)` (progress contract): Forever's launch raids unchanged, retail's from
 `RETAIL_RAID_CATALOG` in `libs/wow-data`, written by `pnpm raids:retail` from Blizzard's journal.
@@ -102,7 +112,7 @@ refresh**: Midnight's three raid names, no bosses (the fetcher and parser are te
 made-up journal fixture). `raidId` is a string; kills, events and schedules take an optional
 `difficulty`, the ledger tallies first kills per difficulty, `mythic-plus` events (retail only)
 take a `keystoneLevel`, retail raids allow 10–30 players (Mythic 20), and signups and attendance
-rows take `characterRealm` (attendance fills it from `Name-Realm`; signups wait on B3). The
+rows take `characterRealm` (attendance fills it from `Name-Realm`; signups are a follow-up now that B3 has landed). The
 officers' progress desk picks a difficulty; Discord and web event forms don't yet, and
 raid-night polls stay on the four Forever kinds.
 

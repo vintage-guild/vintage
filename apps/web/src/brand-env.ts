@@ -18,6 +18,8 @@ export interface SiteBrand {
   description: string;
   /** Alt text for the link-preview image (public/og-image.jpg). */
   ogImageAlt: string;
+  /** IANA time zone for the guild's clock when it has no schedule yet. */
+  timeZone: string;
   /** The header logo, a repo-relative path (SVG inlined, PNG/WebP/JPEG as an image); null is Vintage's. */
   logo: string | null;
 }
@@ -26,6 +28,19 @@ export const VINTAGE_DESCRIPTION =
   'A WoW: Forever raiding guild. We go back to Vanilla, raid Monday and Wednesday nights, and clear everything without making the game another job.';
 
 const set = (value: string | undefined): string | undefined => value?.trim() || undefined;
+
+/** The zone, if the runtime knows it (an unknown one would break every date the site shows). */
+function timeZoneOf(value: string | undefined): string {
+  const zone = set(value) ?? 'America/Chicago';
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+  } catch {
+    throw new Error(
+      `VITE_DEFAULT_TIME_ZONE "${zone}" is not an IANA time zone, e.g. America/Los_Angeles`,
+    );
+  }
+  return zone;
+}
 
 export function siteBrand(env: BrandEnv): SiteBrand {
   const guildName = set(env.VITE_GUILD_NAME) ?? 'Vintage';
@@ -39,6 +54,7 @@ export function siteBrand(env: BrandEnv): SiteBrand {
     description: set(env.VITE_SITE_DESCRIPTION) ?? VINTAGE_DESCRIPTION,
     ogImageAlt:
       set(env.VITE_OG_IMAGE_ALT) ?? `The ${guildName} logo beside an orc warrior facing a dragon`,
+    timeZone: timeZoneOf(env.VITE_DEFAULT_TIME_ZONE),
     logo: set(env.VITE_BRAND_LOGO) ?? null,
   };
 }

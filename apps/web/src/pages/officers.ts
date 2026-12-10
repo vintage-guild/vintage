@@ -464,7 +464,7 @@ const template = html<Page>`
               (x) => x.editingEvent,
               html<Page>`
                 <vintage-raid-form
-                  default-zone="America/Chicago"
+                  default-zone="${() => brand().timeZone}"
                   :now="${() => Date.now()}"
                   :raid="${(x) => x.editingEvent}"
                   @form-submit="${(x, c) => x.saveSelectedEvent((c.event as CustomEvent<{ command: 'raid-update'; input: unknown }>).detail)}"

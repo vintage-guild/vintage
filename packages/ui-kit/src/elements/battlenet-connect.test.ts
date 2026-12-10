@@ -235,3 +235,26 @@ describe('vintage-battlenet-connect', () => {
     expect(el.link).toEqual(LINK);
   });
 });
+
+describe('vintage-battlenet-connect on retail', () => {
+  it('names a realm character Name-Realm', async () => {
+    const el = await card({
+      bnetAccountId: 1,
+      characters: [
+        {
+          name: 'Thrall',
+          surname: '',
+          realm: 'area-52',
+          slug: 'thrall-area-52',
+          level: 90,
+          characterId: null,
+          linkTo: null,
+          suggestedClass: 'shaman',
+          suggestedSpec: 'enhancement',
+        },
+      ],
+      linkedAt: 1,
+    });
+    expect(shadowText(el)).toContain('Thrall-Area 52');
+  });
+});

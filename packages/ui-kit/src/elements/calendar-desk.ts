@@ -36,7 +36,6 @@ import {
   formatDay,
   formatDuration,
   formatWhen,
-  GUILD_ZONE,
   isLive,
   overlapping,
   STATUS_LABEL,
@@ -718,11 +717,14 @@ export class VintageCalendarDesk extends FASTElement {
     return this.viewerZone.replaceAll('_', ' ');
   }
 
-  /** The guild's clock: the first schedule with no end date's zone, else the first one's, else Chicago. */
+  /**
+   * The guild's clock: the first schedule with no end date's zone, else the first one's, else the
+   * build's default (`brand().timeZone`, VITE_DEFAULT_TIME_ZONE).
+   */
   @volatile
   get guildZone(): string {
     const s = this.schedules.find((x) => !x.recurrence.endDate) ?? this.schedules[0];
-    return s?.recurrence.timeZone ?? GUILD_ZONE;
+    return s?.recurrence.timeZone ?? brand().timeZone;
   }
 
   @volatile

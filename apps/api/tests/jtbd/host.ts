@@ -410,6 +410,14 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           draft: async (_g, eventId) => {
             await ok(system, 'roster-draft', { eventId });
           },
+          syncImplicit: async (_g, eventId, memberIds) => {
+            const r = await ok<{ added: string[]; updated: string[]; removed: string[] }>(
+              system,
+              'signup-implicit-sync',
+              { eventId, memberIds },
+            );
+            return { changed: r.added.length + r.updated.length + r.removed.length > 0 };
+          },
           createForRaidNight: async (g, raidNightId, raid, detail) => {
             const created = await ok<{ id: string }>(system, 'raid-create', raid);
             await coordinator.updateRaidNight(g, raidNightId, {
@@ -533,6 +541,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
         registry.execute({ name: 'character-add', input, caller }, deps) as Promise<
           CommandResult<Character>
         >,
+      attendance: async () => (await coordinator.getConfig(GUILD)).attendance,
       afterChange: () => deps.scheduler.runTickNow(GUILD),
     });
   }

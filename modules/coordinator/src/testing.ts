@@ -275,6 +275,10 @@ export function createFakeRaids(store?: CoordinatorStore): CoordinatorRaids & {
     async draft(_guildId, eventId) {
       calls.push(`draft:${eventId}`);
     },
+    async syncImplicit(_guildId, eventId, memberIds) {
+      calls.push(`sync-implicit:${eventId}:${memberIds.join(',')}`);
+      return { changed: false };
+    },
   };
 }
 

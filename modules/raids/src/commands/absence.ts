@@ -78,7 +78,8 @@ async function findStillSignedUp(
     const cov = absenceCovers(absence, event.startsAt);
     if (!cov) continue;
     const signup = await deps.raids.getSignupByMember(guildId, event.id, memberId);
-    if (!signup) continue;
+    // An implicit signup (opt-out attendance) isn't an answer; the next sync removes it.
+    if (!signup || signup.implicit) continue;
     if (cov === 'away' && signup.status !== 'declined') {
       out.push({
         eventId: event.id,

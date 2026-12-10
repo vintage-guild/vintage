@@ -3,7 +3,7 @@
 import type { RaidPart, RoleTargets, SignupStatus } from '@vintage/comp-solver';
 import type { RaidId } from '@vintage/progress/contract';
 import type { Role, WowClass } from '@vintage/wow-data';
-import type { EventKind } from './domain/kinds';
+import { type EventKind, kindOf } from './domain/kinds';
 
 export {
   BUFFS,
@@ -169,6 +169,14 @@ export type RaidAccess = (typeof RAID_ACCESS)[number];
 
 /** Access of a stored schedule or raid; older rows without `access` read as `guild`. */
 export const accessOf = (row: { access?: RaidAccess | null }): RaidAccess => row.access ?? 'guild';
+
+/**
+ * Whether opt-out attendance counts the expected ranks in for this event
+ * (`signup-implicit-sync`): guild raids only. Dungeons, battlegrounds, other events, and open
+ * raids stay opt-in: people answer them.
+ */
+export const takesImplicit = (event: { kind?: EventKind | null; access?: RaidAccess | null }) =>
+  kindOf(event) === 'raid' && accessOf(event) === 'guild';
 
 /** Coordinator timings (PLAN §6.2). Per schedule, so each raid night can differ. */
 export interface ScheduleTimings {
@@ -372,6 +380,12 @@ export interface Signup {
    * it isn't a leader's decision (`hasRosterDecision`) until a leader moves, benches, or approves.
    */
   rosterDrafted?: boolean;
+  /**
+   * True for a signup the bot made under opt-out attendance (`signup-implicit-sync`): the member
+   * is expected at every raid and hasn't answered, so they count as in. Answering clears it.
+   * Absent or false: the member's (or a leader's) own answer.
+   */
+  implicit?: boolean;
 }
 
 /**
@@ -679,6 +693,7 @@ export const RAIDS_COMMANDS = [
   'signup-suggest',
   'signup-get',
   'signup-list',
+  'signup-implicit-sync',
   'roster-lock',
   'roster-unlock',
   'roster-approve',

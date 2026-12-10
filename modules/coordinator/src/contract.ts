@@ -50,10 +50,26 @@ export interface CoordinatorConfig {
    * hasn't started), edited in place, with a My signups button. Off until an officer turns it on.
    */
   weekPost: boolean;
+  /**
+   * How the guild takes attendance (second-guild plan, workstream D). `signup` (the default):
+   * members answer each raid's post and the bot chases whoever hasn't. `opt-out`: everyone of the
+   * expected ranks is in for every guild raid unless an absence or their own answer says they're
+   * out, so there are no reminders, reminder DMs, or "Not answered" list, and the raid post shows
+   * the plan and who's out.
+   */
+  attendance: AttendanceMode;
   /** Paused: ticks do nothing until resumed. */
   paused: boolean;
   updatedAt: number;
 }
+
+export const ATTENDANCE_MODES = ['signup', 'opt-out'] as const;
+/** `signup`: members answer each raid. `opt-out`: the expected ranks are in unless they're out. */
+export type AttendanceMode = (typeof ATTENDANCE_MODES)[number];
+
+/** True when the guild takes attendance opt-out (everyone expected is in unless out). */
+export const isOptOut = (config: Pick<CoordinatorConfig, 'attendance'>): boolean =>
+  config.attendance === 'opt-out';
 
 export const DEFAULT_EXPECTED_RANKS: GuildRank[] = [
   'officer',
@@ -77,6 +93,7 @@ export function defaultConfig(guildId: string): CoordinatorConfig {
     postRaidFeedbackSurvey: false,
     tentativeCheck: false,
     weekPost: false,
+    attendance: 'signup',
     paused: false,
     updatedAt: 0,
   };
@@ -119,6 +136,7 @@ export const COORDINATOR_COMMANDS = [
   'coordinator-resume',
   'coordinator-run',
   'coordinator-config-set',
+  'coordinator-attendance-get',
   'coordinator-log',
   'coordinator-repost',
   'raid-night-poll',

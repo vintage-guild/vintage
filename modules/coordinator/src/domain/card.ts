@@ -46,9 +46,11 @@ import {
   rosterSpecOf,
   type Signup,
   signupsInSubRaid,
+  takesImplicit,
   targetsOf,
 } from '@vintage/raids/contract';
 import type { Role } from '@vintage/wow-data';
+import type { AttendanceMode } from '../contract';
 import type { TickAway, TickEvent, TickMember } from '../store';
 import { EMOJI_IDS } from './emoji-ids';
 import { cardTitle, countOf, eventTitle, noun, sizeWords, subRaidTitle } from './kind-words';
@@ -236,16 +238,21 @@ function statusLine(
   maybe: readonly Signup[],
   signups: readonly Signup[],
   awayCount = 0,
+  optOut = false,
 ): string {
   const parts = [
-    [emoji('status_going'), going.filter((s) => s.status !== 'late').length, 'going'],
+    [
+      emoji('status_going'),
+      going.filter((s) => s.status !== 'late').length,
+      optOut ? 'in' : 'going',
+    ],
     [emoji('status_late'), going.filter((s) => s.status === 'late').length, 'late'],
     [emoji('status_tentative'), maybe.length, 'tentative'],
     [emoji('status_standby'), standby.length, 'standby'],
     [
       emoji('status_out'),
       signups.filter((s) => s.status === 'declined').length + awayCount,
-      'absent',
+      optOut ? 'out' : 'absent',
     ],
   ] as const;
   return parts.map(([icon, count, label]) => `${icon} **${count}** ${label}`.trim()).join(GAP);
@@ -257,6 +264,18 @@ const SIGNUP_BUTTONS = [
   ['tentative', 'Tentative', ButtonStyle.SECONDARY],
   ['bench', 'Standby', ButtonStyle.SECONDARY],
   ['declined', 'Absent', ButtonStyle.DANGER],
+] as const;
+
+/**
+ * Opt-out attendance (second-guild plan, D2): everyone expected is already in, so the card asks
+ * only for changes. Officers set Standby on the website; the same `signup:` ids keep the Discord
+ * handler unchanged, and I'm in takes back an earlier I'm out.
+ */
+const OPT_OUT_BUTTONS = [
+  ['accepted', "I'm in", ButtonStyle.SUCCESS],
+  ['late', 'Late', ButtonStyle.PRIMARY],
+  ['tentative', 'Tentative', ButtonStyle.SECONDARY],
+  ['declined', "I'm out", ButtonStyle.DANGER],
 ] as const;
 
 /**
@@ -276,6 +295,11 @@ export interface CardOptions {
   siteUrl?: string | null;
   /** Override locked display state (e.g. on the lock tick before `event.status` flips to `locked`). */
   locked?: boolean;
+  /**
+   * How the guild takes attendance (coordinator config). `opt-out` turns a guild raid's signup
+   * post into the night's plan plus who's out; absent or `signup` is the signup post.
+   */
+  attendance?: AttendanceMode;
 }
 
 /** Strip trailing slashes in linear time (avoids polynomial regex backtracking on untrusted input). */
@@ -401,6 +425,16 @@ function packFooterFields(blocks: readonly string[]): EmbedField[] {
   return out;
 }
 
+/** "Signups open", or for an opt-out raid "Everyone's in unless they're out". */
+function lockLine(locked: boolean, optOut: boolean): string {
+  if (optOut) {
+    return locked
+      ? `${emoji('info_locked')} Roster set`
+      : `${emoji('info_open')} Everyone's in unless they're out`;
+  }
+  return locked ? `${emoji('info_locked')} Signups locked` : `${emoji('info_open')} Signups open`;
+}
+
 /**
  * The signup post (Card v2): 2x2 role columns (Tanks/Healers, Melee/Ranged), sorted by class then
  * name, spec icons, late minutes, recruit mark, Standby, Tentative (names only; reasons stay
@@ -417,10 +451,9 @@ export function renderSignupPost(
   const targets = targetsOf(event);
   const ranks = rankMap(members);
   const { going, standby, maybe } = partitionSignupAnswers(signups, ranks);
+  const optOut = options.attendance === 'opt-out' && takesImplicit(event);
 
-  const lock = locked
-    ? `${emoji('info_locked')} Signups locked`
-    : `${emoji('info_open')} Signups open`;
+  const lock = lockLine(locked, optOut);
 
   const { fields, hidden: columnHidden } = buildRoleColumns(going, targets, ranks, event);
   let hidden = columnHidden;
@@ -450,7 +483,8 @@ export function renderSignupPost(
 
   const absent = absentNames(signups, tick.away);
   if (absent.length) {
-    const fitted = fitLines(absent, FIELD_MAX, ' · ', `${emoji('status_out')} **Absent** `);
+    const label = optOut ? 'Out' : 'Absent';
+    const fitted = fitLines(absent, FIELD_MAX, ' · ', `${emoji('status_out')} **${label}** `);
     hidden += fitted.hidden;
     footerBlocks.push(fitted.text);
   }
@@ -475,7 +509,7 @@ export function renderSignupPost(
           `-# ${lock} · ${sizeWords(event)}${siteLink ? ` · ${siteLink.markdown}` : ''}`,
           ...notesLines(event),
           '',
-          statusLine(going, standby, maybe, signups, awayCount),
+          statusLine(going, standby, maybe, signups, awayCount, optOut),
           BLANK,
         ].join('\n'),
         color: locked
@@ -486,7 +520,7 @@ export function renderSignupPost(
     ],
     components: [
       actionRow(
-        ...SIGNUP_BUTTONS.map(([status, text, style]) =>
+        ...(optOut ? OPT_OUT_BUTTONS : SIGNUP_BUTTONS).map(([status, text, style]) =>
           button(`signup:${event.id}:${status}`, text, style, { disabled: locked }),
         ),
       ),

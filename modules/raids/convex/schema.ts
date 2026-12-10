@@ -211,6 +211,9 @@ export const signupFields = {
   // True for a seat the bot's party draft placed (#416), until a leader moves or benches them.
   // Optional so older rows read as false.
   rosterDrafted: v.optional(v.boolean()),
+  // True for a signup the bot made under opt-out attendance (signup-implicit-sync); answering
+  // clears it. Optional so older rows read as a member's own answer.
+  implicit: v.optional(v.boolean()),
 };
 
 export const recordFields = {

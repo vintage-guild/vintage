@@ -9,6 +9,8 @@
 //                  roster is due or the raid locks, so the signup channel keeps only the posts
 //   dm-<h>h        at the last reminder, DM non-responders who haven't opted out (if enabled)
 //   digest         at the last reminder, comp gaps and non-responders to the officer channel
+//   (opt-out)      with `attendance: 'opt-out'` nobody is chased: no reminders or reminder DMs,
+//                  and the digest lists only who the bot couldn't count in (no main character)
 //   tentative-check  if `tentativeCheck`, once the party draft is out and before the roster is
 //                  due: DM each member who was Tentative when it went out, asking if they can
 //                  make it
@@ -37,8 +39,14 @@ import {
   overSizeGroups,
   type RaidEvent,
   type Signup,
+  takesImplicit,
 } from '@vintage/raids/contract';
-import type { AnnouncedMemberState, CoordinatorAction, CoordinatorConfig } from '../contract';
+import {
+  type AnnouncedMemberState,
+  type CoordinatorAction,
+  type CoordinatorConfig,
+  isOptOut,
+} from '../contract';
 import type { TickEvent, TickMember, TickRecorded, TickState } from '../store';
 import { type DropoutAlert, diffEventChanges } from './changes';
 import { runsWhole } from './kind-words';
@@ -221,8 +229,30 @@ export function timedRule(
 /** `remind-72h` or a rescheduled raid's `remind-72h@<startsAt>`. */
 export const REMIND_RULE = /^remind-\d+h(?:@\d+)?$/;
 
-/** Expected members with no signup (and not covered as away by an absence) for the raid. */
+/**
+ * Whether this raid runs opt-out: the guild takes attendance that way and the raid counts the
+ * expected ranks in (a guild raid; dungeons, other events, and open raids stay opt-in).
+ */
+export const optOutFor = (config: Pick<CoordinatorConfig, 'attendance'>, event: RaidEvent) =>
+  isOptOut(config) && takesImplicit(event);
+
+/**
+ * Expected members with no signup (and not covered as away by an absence) for the raid. An
+ * opt-out guild chases nobody, so it has none: the expected ranks are in unless they're out.
+ */
 export function nonResponders(state: TickState, tick: TickEvent): TickMember[] {
+  return isOptOut(state.config) ? [] : unanswered(state, tick);
+}
+
+/**
+ * Opt-out: expected members the bot couldn't count in for an opt-out raid (no main character, or
+ * no character at all), for the officer digest. Empty otherwise.
+ */
+export function notCountedIn(state: TickState, tick: TickEvent): TickMember[] {
+  return optOutFor(state.config, tick.event) ? unanswered(state, tick) : [];
+}
+
+function unanswered(state: TickState, tick: TickEvent): TickMember[] {
   const answered = new Set(tick.signups.map((s) => s.memberId));
   const away = new Set((tick.away ?? []).map((a) => a.memberId));
   const expected = new Set(state.config.expectedRanks);
@@ -247,8 +277,9 @@ function planReminders(
   now: number,
   post: CoordinatorAction,
 ): PlannedAction[] {
-  // Open raids expect nobody and send no reminders or DMs (signup-improvements row 26).
-  if (accessOf(tick.event) === 'open') return [];
+  // Open raids expect nobody and send no reminders or DMs (signup-improvements row 26), and an
+  // opt-out guild chases nobody (second-guild plan, D2).
+  if (accessOf(tick.event) === 'open' || isOptOut(state.config)) return [];
   const channel = signupChannelFor(state.config, tick.event);
   if (!channel) return [];
   const { startsAt } = tick.event;
@@ -356,7 +387,10 @@ function planDigest(state: TickState, tick: TickEvent, now: number): PlannedActi
   if (!leads || now < dueAt) return [];
   const rule = timedRule(state.actions, tick, 'digest', leads, dueAt);
   if (!rule) return [];
-  return [{ kind: 'digest', tick, rule, target: leads, waiting: nonResponders(state, tick) }];
+  const waiting = optOutFor(state.config, tick.event)
+    ? notCountedIn(state, tick)
+    : nonResponders(state, tick);
+  return [{ kind: 'digest', tick, rule, target: leads, waiting }];
 }
 
 /**

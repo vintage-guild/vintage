@@ -155,6 +155,8 @@ function writeSignup(deps: RaidsDeps, w: SignupWrite, at: number): Promise<Signu
       updatedAt: at,
       updatedBy: w.updatedBy,
       ...rosterPatch(w.existing, w, at),
+      // An answer makes an opt-out guild's implicit signup the member's own.
+      ...(w.existing.implicit ? { implicit: false } : {}),
     });
   }
   return deps.raids.insertSignup({

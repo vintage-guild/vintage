@@ -1,0 +1,40 @@
+# Opt-out attendance
+
+A guild where everyone of the raiding ranks is expected at every raid and only says when they're
+out ([opt-out-attendance](../features/active/opt-out-attendance/opt-out-attendance.plan.md)).
+Automated in `apps/api/tests/jtbd/opt-out.jtbd.test.ts`.
+
+**Cast:** Ana (Officer), Rook (Raid Leader), Aeryn, Bram, Cade, Dara (Raiders), Pip (Member).
+Each has one character, their main.
+
+## Live setup
+
+1. The local backend is running (`pnpm --filter @vintage/api dev:local:watch`), pointed at the
+   Discord test server. Never turn opt-out on in the Vintage server: Vintage takes sign-ups.
+2. A Wednesday schedule, and the coordinator set up with
+   `coordinator-config-set {"signupChannelId": …, "opsChannelId": …, "attendance": "opt-out"}`.
+3. Turn it back to `signup` afterwards and cancel the test raids.
+
+## Jobs
+
+### J89 · In without answering; say only when you're out
+**When** my guild expects every raider at every raid, **I (raider) want** to be counted in
+without answering and to say only when I'm out, **so I can** skip the weekly sign-up chore and
+the bot's pings.
+- [ ] After a tick, `signup-list` shows every expected rank in on their main, and not Pip (a
+  member). The post reads "Everyone's in unless they're out" with **I'm in**, **Late**,
+  **Tentative**, **I'm out**, and **Manage**.
+- [ ] Bram presses **I'm out**: the private reply starts "**Out** for Raid night as Bramble".
+- [ ] Cade adds an absence for the night after being counted in: within a tick the post counts
+  one fewer in and lists **Out** Bramble · Cade.
+- [ ] Bram presses **I'm in**: they're in again.
+- [ ] Through T-72h, T-24h, and T-12h: no reminder replies in the signup channel, no DMs, and the
+  officers' digest has no "Not answered" (it lists Cade as Absent with the reason).
+
+### J90 · Officers set the night's group and bench; the bench is credited
+**When** we run a fixed 20 with a rotating bench, **I (officer) want** to bench someone who was
+counted in and have the night credit them, **so I can** keep attendance fair for the rotation.
+- [ ] Dara is counted in without answering; Rook benches her (`roster-bench` or the Tonight
+  board). The next tick leaves her on the bench and still in.
+- [ ] After the raid, the officer records the addon export with Dara on standby;
+  `attendance-list` shows Dara stood by (full credit).

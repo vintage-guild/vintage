@@ -459,6 +459,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           eventId: string;
           group: number | null;
           guildId: string;
+          implicit?: boolean;
           lateMinutes?: 5 | 15 | 30 | null;
           memberId: string;
           note: string | null;
@@ -517,6 +518,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             characterName?: string;
             class?: string;
             group?: number | null;
+            implicit?: boolean;
             lateMinutes?: 5 | 15 | 30 | null;
             note?: string | null;
             promotedAt?: number | null;

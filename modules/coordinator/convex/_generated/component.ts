@@ -124,6 +124,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "internal",
         {
           config: {
+            attendance?: "signup" | "opt-out";
             dmRanks?: Array<
               | "officer"
               | "raid-leader"

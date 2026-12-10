@@ -93,6 +93,13 @@ export const ANSWER_LABELS: Record<Answer, string> = {
   declined: 'Absent',
 };
 
+/**
+ * Opt-out attendance (the guild's `coordinator-attendance-get`): everyone expected is in, so the
+ * card says in and out, and Standby is the officers' call, not an answer.
+ */
+const OPT_OUT_LABELS: Partial<Record<Answer, string>> = { accepted: 'In', declined: 'Out' };
+const OPT_OUT_ANSWERS: readonly Answer[] = ANSWERS.filter((a) => a !== 'bench');
+
 const STATUS_LABELS: Record<SignupStatus | 'none', string> = {
   accepted: 'Going',
   late: 'Coming late',
@@ -154,6 +161,10 @@ const template = html<VintageSignupCard>`
     <div class="answer" part="answer">
       <span class="eyebrow">Your answer</span>
       ${when(
+        (x) => x.optOut,
+        html<VintageSignupCard>`<p class="opt-out" part="opt-out">You’re in unless you say you’re out.</p>`,
+      )}
+      ${when(
         (x) => x.coverageLine,
         html<VintageSignupCard>`
           <div class="coverage" part="coverage">
@@ -175,7 +186,7 @@ const template = html<VintageSignupCard>`
       <div class="row">
         <div class="seg" role="group" aria-label="Your answer">
           ${repeat(
-            () => ANSWERS,
+            (x) => x.answers,
             html<Answer, VintageSignupCard>`
               <button
                 type="button"
@@ -426,6 +437,12 @@ const styles = css`
     box-shadow: var(--shadow-edge);
   }
 
+  .opt-out {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+  }
+
   .coverage {
     display: flex;
     flex-wrap: wrap;
@@ -660,6 +677,7 @@ const styles = css`
  * @csspart late-picker - Inline 5 / 15 / 30 minute late picker.
  * @csspart tentative-picker - Inline optional Tentative reason form.
  * @csspart standby - Private explanation of why the member is on Standby.
+ * @csspart opt-out - "You're in unless you say you're out", when the guild takes attendance opt-out.
  * @csspart character - The character the answer is for.
  * @csspart queue - Where the member is in line when the raid is full.
  * @csspart reason - Why that character was guessed.
@@ -678,6 +696,11 @@ export class VintageSignupCard extends FASTElement {
   @attr({ attribute: 'starts-at' }) startsAt = '';
   /** Shown after the time, e.g. "sign up by Sat 6:00 PM". */
   @attr({ attribute: 'lock-label' }) lockLabel = '';
+  /**
+   * How the guild takes attendance: `signup` (the default) or `opt-out`, where everyone expected
+   * is in unless they say they're out; the card then says In and Out and drops Standby.
+   */
+  @attr attendance = 'signup';
   /**
    * The member's place in line when they're going but the raid is full (`signup-list`'s
    * `queuePosition`, 1 is next); 0 when they aren't queued.
@@ -737,12 +760,22 @@ export class VintageSignupCard extends FASTElement {
   @observable draftNote = '';
   private alsoRolesTouched = false;
 
+  /** True when the guild takes attendance opt-out (`attendance="opt-out"`). */
+  get optOut(): boolean {
+    return this.attendance === 'opt-out';
+  }
+
+  /** The answer buttons: every answer, or without Standby when the guild is opt-out. */
+  get answers(): readonly Answer[] {
+    return this.optOut ? OPT_OUT_ANSWERS : ANSWERS;
+  }
+
   /** Button label, showing minutes on Late when the member is currently Late. */
   answerButtonLabel(a: Answer): string {
     if (a === 'late' && this.statusKey === 'late' && isLateMinutes(this.lateMinutes)) {
       return `Late (${this.lateMinutes}m)`;
     }
-    return ANSWER_LABELS[a];
+    return (this.optOut ? OPT_OUT_LABELS[a] : undefined) ?? ANSWER_LABELS[a];
   }
 
   /** Private explanation when the member is on Standby, or empty. */
@@ -831,11 +864,11 @@ export class VintageSignupCard extends FASTElement {
   get countRows(): [string, number, string][] {
     const c = this.counts;
     const rows: [string, number, string][] = [
-      ['Going', c.accepted, 'accepted'],
+      [this.optOut ? 'In' : 'Going', c.accepted, 'accepted'],
       ['Late', c.late, 'late'],
       ['Tentative', c.tentative, 'tentative'],
       ['Standby', c.bench, 'bench'],
-      ['Absent', c.declined, 'declined'],
+      [this.optOut ? 'Out' : 'Absent', c.declined, 'declined'],
     ];
     if (c.queued) rows.push(['Queued', c.queued, 'queued']);
     return rows;

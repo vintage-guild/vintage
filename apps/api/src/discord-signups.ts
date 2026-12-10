@@ -23,6 +23,7 @@
 // the coordinator tick that `afterChange` starts.
 
 import { renderRosterReply } from '@vintage/coordinator/commands';
+import type { AttendanceMode } from '@vintage/coordinator/contract';
 import {
   actionRow,
   ButtonStyle,
@@ -58,6 +59,7 @@ import {
   type SignupGuess,
   type SignupStatus,
   solveEventComp,
+  takesImplicit,
 } from '@vintage/raids/contract';
 import { CLASSES, classRoles, ROLES, type Role, roleFor } from '@vintage/wow-data';
 import {
@@ -114,6 +116,11 @@ export interface SignupPorts {
   signupSet(caller: Caller, input: SignupInput): Promise<CommandResult<Signup>>;
   /** Runs `character-add` through the registry as this caller (the New character form). */
   characterAdd(caller: Caller, input: NewCharacterInput): Promise<CommandResult<Character>>;
+  /**
+   * How the guild takes attendance (coordinator config). `opt-out` words the replies as in and
+   * out for a guild raid; absent reads as `signup`.
+   */
+  attendance?(): Promise<AttendanceMode>;
   /** Active absences for one member (for weekly late nights on Accept/Late). */
   absences?(memberId: string): Promise<Absence[]>;
   /** All guild members + active absences (for Roster reply rank marks & Absent section). */
@@ -488,21 +495,39 @@ function alsoRoleOptions(signup: Signup): SelectOption[] {
   }));
 }
 
+/** Opt-out attendance: everyone expected is in, so the answers read as in and out. */
+const OPT_OUT_LABEL: Partial<Record<SignupStatus, string>> = { accepted: 'In', declined: 'Out' };
+
 function outcomeHead(
   event: RaidEvent,
   s: Signup,
   reason: string | null,
   fromWeeklyLate?: boolean,
+  optOut = false,
 ): string {
   if (fromWeeklyLate) {
     return `**Late** for ${event.name} as **${s.characterName}**, ${s.lateMinutes} minutes, like most weeks.`;
   }
   const why = reason ? `: ${reason}` : '';
-  const statusLabel =
-    s.status === 'late' && s.lateMinutes
-      ? `${LABEL[s.status]} (${s.lateMinutes}m)`
-      : LABEL[s.status];
+  const label = (optOut ? OPT_OUT_LABEL[s.status] : undefined) ?? LABEL[s.status];
+  const statusLabel = s.status === 'late' && s.lateMinutes ? `${label} (${s.lateMinutes}m)` : label;
   return `**${statusLabel}** for ${event.name} as **${s.characterName}** (${playing(s)})${why}.`;
+}
+
+/** The reply to Absent (I'm out, in an opt-out raid), with a button to stay out more days. */
+function declinedReply(head: string, optOut: boolean): MessageData {
+  return {
+    content: `${head}\n${optOut ? 'The raid post' : 'The signup post'} updates in a few seconds.`,
+    components: [
+      actionRow(
+        button(
+          'absence-more-days',
+          optOut ? 'Out more days' : 'Absent more days',
+          ButtonStyle.SECONDARY,
+        ),
+      ),
+    ],
+  };
 }
 
 /**
@@ -527,15 +552,9 @@ async function outcome(
     return { content, components: [] };
   }
   const s = result.data!;
-  const head = outcomeHead(event, s, reason, options.fromWeeklyLate);
-  if (s.status === 'declined') {
-    return {
-      content: `${head}\nThe signup post updates in a few seconds.`,
-      components: [
-        actionRow(button('absence-more-days', 'Absent more days', ButtonStyle.SECONDARY)),
-      ],
-    };
-  }
+  const optOut = takesImplicit(event) && (await ports.attendance?.()) === 'opt-out';
+  const head = outcomeHead(event, s, reason, options.fromWeeklyLate, optOut);
+  if (s.status === 'declined') return declinedReply(head, optOut);
 
   const [characters, signups, rosterCtx] = await Promise.all([
     ports.characters(member.id),

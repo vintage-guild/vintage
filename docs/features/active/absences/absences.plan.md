@@ -17,6 +17,10 @@ An absence is a member saying "I'm out from Dec 3 to Dec 7", "I can't raid on We
 out needs no absence: the signup post's **Absent** button (today's Decline) covers it (TJ,
 2026-11-20).
 
+In a guild that takes attendance opt-out
+([opt-out-attendance](../opt-out-attendance/opt-out-attendance.plan.md)), absences are the main
+input: everyone expected is in unless an absence or their own answer says otherwise.
+
 Internally the covered state is `away` so it doesn't collide with the signup status; everything
 members and officers read says "Absent".
 

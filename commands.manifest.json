@@ -2198,8 +2198,20 @@
       }
     },
     {
+      "name": "coordinator-attendance-get",
+      "description": "How the guild takes attendance: signup (members answer each raid) or opt-out (the expected ranks are in for every guild raid unless an absence or their own answer says they are out). The site words the raid card by it.",
+      "tier": "friend",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
       "name": "coordinator-config-set",
-      "description": "Set where the coordinator posts (signup and officer channels), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck), and whether the signup channel keeps an \"Upcoming raids\" post (every raid whose signup card is up and that has not started, cancelled ones left out) with a My signups button (weekPost).",
+      "description": "Set where the coordinator posts (signup and officer channels), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck), and whether the signup channel keeps an \"Upcoming raids\" post (every raid whose signup card is up and that has not started, cancelled ones left out) with a My signups button (weekPost). attendance: signup (members answer each raid; the default) or opt-out (the expected ranks are in for every guild raid unless an absence or their own answer says they are out; no reminders, reminder DMs, or Not answered list).",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -2307,6 +2319,13 @@
           },
           "weekPost": {
             "type": "boolean"
+          },
+          "attendance": {
+            "type": "string",
+            "enum": [
+              "signup",
+              "opt-out"
+            ]
           }
         }
       }
@@ -6469,6 +6488,36 @@
         },
         "required": [
           "eventId"
+        ]
+      }
+    },
+    {
+      "name": "signup-implicit-sync",
+      "description": "Opt-out attendance: count the given expected members in for a guild raid. Each one with no answer gets a signup flagged implicit (accepted, or late on a weekly late night) for their main or only character, unless an absence covers the raid. Implicit signups whose member is no longer expected or is now away are removed; answering (signup-set) makes a signup the member's own, which this never touches. The coordinator runs it on every tick (system only: it trusts the member list it is given).",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "systemOnly": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "memberIds": {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "eventId",
+          "memberIds"
         ]
       }
     },

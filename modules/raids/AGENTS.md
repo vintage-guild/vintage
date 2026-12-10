@@ -89,6 +89,14 @@ directly. Maturity: **core**.
   at once. A recurring night's guild-clock date goes in its schedule's `Recurrence.skipDates`,
   which `occurrences()` skips and `schedule-update` keeps, so materializing never makes it
   again. Records and attendance stay, as with `deletePastRaids`.
+- **Implicit signups (opt-out attendance).** `signup-implicit-sync` (system only; the coordinator
+  runs it each tick) gives each expected member with no signup and no `away`
+  absence an `implicit: true` signup for a guild raid (`takesImplicit`): accepted, or late on a
+  weekly late night, on their main or only character, `updatedBy: null`. It deletes implicit
+  signups whose member is no longer expected or is now away, and never touches a signup without
+  the flag. Any `signup-set` clears the flag; roster commands keep it, and `roster-remove`
+  refuses an implicit signup (`SIGNUP_IMPLICIT`; the next sync would re-add it). `absence-add`'s
+  `stillSignedUp` skips implicit signups.
 - **One signup per member per raid.** `signedUpAt` is when the member first answered, kept as
   a record through every later change (character, status, spec). Seating is comp-based, so it
   only orders `signup-list` within a status. Swapping characters or declining drops the roster

@@ -23,6 +23,7 @@ import {
   rolesNeeded,
   type Signup,
   type SignupGuess,
+  takesImplicit,
   targetsOf,
 } from '@vintage/raids/contract';
 import {
@@ -52,7 +53,7 @@ import {
   statusWords,
   takesAnswers,
 } from '../raids';
-import { lockLabel } from '../schedules';
+import { attendanceOf, lockLabel } from '../schedules';
 import { canSignIn, currentSession } from '../session';
 import { canSignUp, canViewRaids, currentView } from '../view';
 import { pageStyles } from './page-styles';
@@ -144,6 +145,7 @@ const template = html<Page>`
               event-title="${(x) => x.event?.name}"
               starts-at="${(x) => x.event?.startsAt}"
               lock-label="${(x) => x.lockLine || (x.event ? statusWords(x.event.status) : '')}"
+              attendance="${(x) => (x.optOut ? 'opt-out' : 'signup')}"
               status="${(x) => x.mine?.status ?? 'none'}"
               late-minutes="${(x) => x.mine?.lateMinutes ?? null}"
               note="${(x) => x.mine?.note ?? ''}"
@@ -469,6 +471,8 @@ export class Page extends FASTElement {
   @observable mine: Signup | null = null;
   /** `raid-get`'s lock time; undefined from a server older than #192. */
   @observable locksAt: number | undefined = undefined;
+  /** How the guild takes attendance (`coordinator-attendance-get`); `signup` until read. */
+  @observable guildAttendance = 'signup';
   @observable signups: SignupRow[] = [];
   @observable signupsNote = '';
   @observable comp: RaidRosterComp | null = null;
@@ -573,7 +577,14 @@ export class Page extends FASTElement {
   @volatile
   get lockLine(): string {
     const event = this.event;
-    return event ? lockLabel(event.status, this.locksAt, Date.now(), preferredTimeZone()) : '';
+    return event
+      ? lockLabel(event.status, this.locksAt, Date.now(), preferredTimeZone(), this.optOut)
+      : '';
+  }
+
+  /** The raid takes attendance opt-out: a guild raid in a guild that counts everyone in. */
+  get optOut(): boolean {
+    return this.guildAttendance === 'opt-out' && !!this.event && takesImplicit(this.event);
   }
 
   @volatile
@@ -959,13 +970,15 @@ export class Page extends FASTElement {
     const client = getCommandClient();
     const key = this.lookupKey();
     const session = currentSession();
-    const [got, absences] = await Promise.all([
+    const [got, absences, attendance] = await Promise.all([
       client.read<RaidGet>('raid-get', lookup),
       canSignUp(session, 'guild')
         ? client.read<{ absences: Absence[] }>('absence-list')
         : Promise.resolve(null),
+      client.read<{ attendance: string }>('coordinator-attendance-get'),
     ]);
     if (read !== this.reads || this.lookupKey() !== key) return;
+    this.guildAttendance = attendanceOf(attendance);
     this.applyRaid(true, got);
     if (!got.success || !got.data) {
       this.loaded = true;

@@ -42,6 +42,18 @@ const declined = (signup: Signup) =>
     retryable: false,
   });
 
+/**
+ * Opt-out attendance re-adds a removed implicit signup on the next tick, so removing one would
+ * not last: the member's own answer, or an absence, is what takes them out.
+ */
+const countedIn = (signup: Signup) =>
+  error('SIGNUP_IMPLICIT', `${signup.characterName} is counted in, not signed up`, {
+    suggestion:
+      'Set them out instead (signup-set declined), or add an absence for them; removing them ' +
+      'would only last until the next tick',
+    retryable: false,
+  });
+
 type CommandCtx = { guildId: string; deps: RaidsDeps };
 
 /** Handler for roster-lock / roster-unlock. */
@@ -489,6 +501,7 @@ export const rosterRemove = command({
     const found = await liveSignup(deps, guildId, signupId);
     if (found.failure) return found.failure;
     const { signup, event } = found;
+    if (signup.implicit) return countedIn(signup);
     if (dryRun) {
       return success(
         { willRemove: signup },

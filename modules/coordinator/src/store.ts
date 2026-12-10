@@ -231,6 +231,16 @@ export interface CoordinatorRaids {
    */
   draft(guildId: string, eventId: string): Promise<void>;
   /**
+   * Opt-out attendance: signup-implicit-sync as the system caller, counting the expected members
+   * in for one guild raid (absences and their own answers still win). `changed` is true when it
+   * added, updated, or removed a signup. Absent: the source has no opt-out support, so no sync.
+   */
+  syncImplicit?(
+    guildId: string,
+    eventId: string,
+    memberIds: string[],
+  ): Promise<{ changed: boolean }>;
+  /**
    * raid-create as the system caller, and mark the raid night `created` with the new raid, in one
    * transaction: a retry after a failure can never create the raid twice.
    */

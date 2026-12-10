@@ -15,6 +15,7 @@ const toConfig = (doc: Doc<'config'>) => {
     postRaidFeedbackSurvey: rest.postRaidFeedbackSurvey ?? false,
     tentativeCheck: rest.tentativeCheck ?? false,
     weekPost: rest.weekPost ?? false,
+    attendance: rest.attendance ?? 'signup',
     dmRanks: rest.dmRanks ?? null,
   };
 };

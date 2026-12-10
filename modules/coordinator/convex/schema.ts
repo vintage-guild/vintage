@@ -42,6 +42,8 @@ export const configFields = {
   tentativeCheck: v.optional(v.boolean()),
   /** Optional so rows saved before the week post still load; read as false. */
   weekPost: v.optional(v.boolean()),
+  /** Optional so rows saved before opt-out attendance still load; read as 'signup'. */
+  attendance: v.optional(v.union(v.literal('signup'), v.literal('opt-out'))),
   paused: v.boolean(),
   updatedAt: v.number(),
 };

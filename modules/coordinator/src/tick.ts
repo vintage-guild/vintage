@@ -17,6 +17,7 @@ import type { Poll, Survey } from '@vintage/polls/contract';
 import {
   type CoordinatorAction,
   type CoordinatorConfig,
+  isOptOut,
   type RaidNight,
   TEST_RULE_PREFIX,
   WEEK_POST_EVENT_ID,
@@ -45,7 +46,7 @@ import {
   snapshotForEvent,
 } from './domain/changes';
 import { triageNotes } from './domain/notes';
-import { type PlannedAction, planTick } from './domain/plan';
+import { optOutFor, type PlannedAction, planTick } from './domain/plan';
 import {
   decideRaidNight,
   type RaidNightDecision,
@@ -118,6 +119,61 @@ const MISSING_PERMISSIONS = 50013;
 /** Card options shared across signup, party draft, party post, and final roster renders. */
 const cardOptions = (ports: TickPorts) => ({ siteUrl: ports.links?.siteUrl ?? null });
 
+/** The signup post's options: the site link, and how the guild takes attendance. */
+const signupCardOptions = (ports: TickPorts, state: Pick<TickState, 'config'>) => ({
+  ...cardOptions(ports),
+  attendance: state.config.attendance,
+});
+
+/**
+ * Opt-out attendance (second-guild plan, D1): count the expected ranks in for every upcoming
+ * guild raid before planning, so the card, digest, and roster read them as in. Absences and
+ * members' own answers still win (signup-implicit-sync). Nothing for a signup guild, a paused
+ * coordinator, or a port without the sync. True when any raid's signups changed.
+ */
+async function syncOptOut(
+  state: TickState,
+  ports: TickPorts,
+  now: number,
+  outcomes: TickOutcome[],
+): Promise<boolean> {
+  const { config } = state;
+  if (!isOptOut(config) || config.paused || !ports.raids.syncImplicit) return false;
+  const expected = new Set(config.expectedRanks);
+  const memberIds = state.members
+    .filter((m) => m.rank !== null && expected.has(m.rank))
+    .map((m) => m.memberId);
+  let changed = false;
+  for (const { event } of state.events) {
+    if (!optOutFor(config, event) || now >= event.startsAt) continue;
+    try {
+      const result = await ports.raids.syncImplicit(state.guildId, event.id, memberIds);
+      changed ||= result.changed;
+    } catch (err) {
+      const detail = describe(err);
+      outcomes.push({
+        eventId: event.id,
+        rule: 'signup-implicit-sync',
+        target: event.id,
+        status: 'failed',
+        detail,
+      });
+      await reportTickFailure(
+        config,
+        ports,
+        {
+          key: 'coordinator:signup-implicit-sync',
+          step: 'signup-implicit-sync',
+          subject: event.name,
+          error: detail,
+        },
+        now,
+      );
+    }
+  }
+  return changed;
+}
+
 /** The server event a raid should have, using its short site link when VINTAGE_SITE_URL is set. */
 function serverEventFor(tick: TickEvent, ports: TickPorts) {
   return renderServerEvent(tick, raidSiteLink(ports.links?.siteUrl, tick.event)?.url ?? null);
@@ -164,7 +220,7 @@ async function perform(
     ({ status: 'sent', messageId: (await ports.discord.post(action.target, message)).id }) as const;
   switch (action.kind) {
     case 'post': {
-      const message = renderSignupPost(tick, state.members, cardOptions(ports));
+      const message = renderSignupPost(tick, state.members, signupCardOptions(ports, state));
       const sent = await send(message);
       if (previousMessageId) {
         // A repost: clear the old card so the channel has one live post per raid.
@@ -202,7 +258,11 @@ async function perform(
       );
     case 'digest': {
       const labels = await triageNotes(ports.decisions, state.guildId, digestNotes(tick));
-      const sent = await send(renderDigest(tick, state.members, action.waiting, labels));
+      const sent = await send(
+        renderDigest(tick, state.members, action.waiting, labels, {
+          optOut: optOutFor(state.config, tick.event),
+        }),
+      );
       await ports.store.upsertAnnouncedState?.(
         snapshotForEvent(state.guildId, tick, state.members, now),
       );
@@ -482,7 +542,7 @@ function refresh(
     'refresh',
     tick,
     post,
-    renderSignupPost(tick, state.members, cardOptions(ports)),
+    renderSignupPost(tick, state.members, signupCardOptions(ports, state)),
     state,
     ports,
     now,
@@ -846,10 +906,32 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
     );
     return { outcomes };
   }
+  if (await syncOptOut(state, ports, now, outcomes)) {
+    // A signup was added, changed, or removed: plan from what raids holds now.
+    try {
+      state = await ports.source.load(guildId, now);
+    } catch (err) {
+      const detail = describe(err);
+      outcomes.push({
+        eventId: 'tick',
+        rule: 'source-load',
+        target: guildId,
+        status: 'failed',
+        detail,
+      });
+      await reportTickFailure(
+        config,
+        ports,
+        { key: 'coordinator:source-load', step: 'source-load', error: detail },
+        now,
+      );
+      return { outcomes };
+    }
+  }
   const plan = planTick(
     state,
     now,
-    (tick) => hashMessage(renderSignupPost(tick, state.members, cardOptions(ports))),
+    (tick) => hashMessage(renderSignupPost(tick, state.members, signupCardOptions(ports, state))),
     (tick) => hashServerEvent(serverEventFor(tick, ports)),
     (recorded) => hashMessage(renderRaidSummary(recorded)),
     (tick, locked) =>

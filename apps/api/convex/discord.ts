@@ -213,6 +213,7 @@ export const interaction = internalMutation({
       characterAdd: (caller: Caller, input) =>
         runCommandAs(ctx, caller, 'character-add', input) as Promise<CommandResult<Character>>,
       absences: (memberId) => raids.listAbsences(GUILD_ID, { memberId, activeOnly: true }),
+      attendance: async () => (await coordinatorStore(ctx).getConfig(GUILD_ID)).attendance,
       rosterContext: async () => ({
         members: await people.listMembers(GUILD_ID),
         absences: await raids.listAbsences(GUILD_ID, { activeOnly: true }),

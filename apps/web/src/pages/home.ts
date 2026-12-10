@@ -30,6 +30,7 @@ import {
   type Signup,
   type SignupGuess,
   type SignupStatus,
+  takesImplicit,
   targetsOf,
 } from '@vintage/raids/contract';
 import {
@@ -59,7 +60,7 @@ import { type PollCardModel, type PollGet, pollCardModel } from '../polls';
 const POLLS_ON = featureOn('polls');
 
 import { playersLabel, raidHref, signupCounts } from '../raids';
-import { describeNights, describeTimings, lockLabel } from '../schedules';
+import { attendanceOf, describeNights, describeTimings, lockLabel } from '../schedules';
 import { currentSession } from '../session';
 import {
   consumePendingSection,
@@ -214,6 +215,7 @@ const template = html<Page>`
                     event-title="${(x) => x.next?.event.name}"
                     starts-at="${(x) => x.next?.event.startsAt}"
                     lock-label="${(x) => x.lockLabel}"
+                    attendance="${(x) => (x.optOut ? 'opt-out' : 'signup')}"
                     queue-position="${(x) => x.mySignup?.queuePosition ?? null}"
                     status="${(x) => x.next?.myStatus ?? 'none'}"
                     late-minutes="${(x) => x.mySignup?.lateMinutes ?? null}"
@@ -800,6 +802,8 @@ export class Page extends FASTElement {
   /** The open poll the member may vote on, as the card shows it. */
   @observable poll: PollCardModel | null = null;
   @observable raids: RaidRow[] = [];
+  /** How the guild takes attendance (`coordinator-attendance-get`); `signup` until read. */
+  @observable guildAttendance = 'signup';
   @observable nextCounts: SignupCounts = EMPTY_COUNTS;
   @observable main: Character | null = null;
   /** The member's characters (`character-list`), for the signup card's Switch character. */
@@ -973,7 +977,13 @@ export class Page extends FASTElement {
   get lockLabel(): string {
     const next = this.next;
     if (!next) return '';
-    return lockLabel(next.event.status, next.locksAt, Date.now(), preferredTimeZone());
+    return lockLabel(next.event.status, next.locksAt, Date.now(), preferredTimeZone(), this.optOut);
+  }
+
+  /** The next raid takes attendance opt-out: a guild raid in a guild that counts everyone in. */
+  get optOut(): boolean {
+    const next = this.next;
+    return this.guildAttendance === 'opt-out' && !!next && takesImplicit(next.event);
   }
 
   get mainLabel(): string {
@@ -1373,7 +1383,7 @@ export class Page extends FASTElement {
       this.nextNeeded = [];
       return;
     }
-    const [signups, guess, absences] = await Promise.all([
+    const [signups, guess, absences, attendance] = await Promise.all([
       client.read<SignupRow[]>('signup-list', { eventId: next.event.id }),
       this.signUpAllowed
         ? client.read<SignupGuess | null>('signup-suggest', { eventId: next.event.id })
@@ -1381,7 +1391,9 @@ export class Page extends FASTElement {
       canSignUp(currentSession(), 'guild')
         ? client.read<{ absences: Absence[] }>('absence-list')
         : null,
+      client.read<{ attendance: string }>('coordinator-attendance-get'),
     ]);
+    this.guildAttendance = attendanceOf(attendance);
     this.guess = guess?.success ? (guess.data ?? null) : null;
     this.absences = absences?.success ? (absences.data?.absences ?? []) : [];
     const rows = signups.success ? (signups.data ?? []) : [];

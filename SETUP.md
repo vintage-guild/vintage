@@ -308,6 +308,19 @@ or signups close. With `tentativeCheck` on (off by default; the quarters' Vintag
 tab has the checkbox), members signed up as Tentative get a DM once the leads have the party draft,
 with buttons that answer Going or Absent, or leave them Tentative.
 
+**Opt-out attendance (a guild that doesn't take sign-ups).** `attendance` is `signup` by default
+(Vintage). With `"attendance":"opt-out"`, every member of `expectedRanks` is in for each guild
+raid the bot posts, on their main character, unless an absence covers it or they press **I'm
+out**. Nobody is reminded or DMed, the digest has no "Not answered", and the raid post shows who's
+in and who's out. Members without a main character aren't counted in; the digest names them.
+Officers bench and seat on the Tonight board as usual
+([opt-out-attendance](docs/features/active/opt-out-attendance/opt-out-attendance.plan.md)).
+Switching back to `signup` leaves the bot's counted-in signups on upcoming raids until they pass:
+
+```bash
+npx convex run commands:runAsSystem '{"name":"coordinator-config-set","input":{"attendance":"opt-out"}}'
+```
+
 **This week's raids post (optional, off by default).** With `weekPost` on (the Bot tab's
 checkbox), the signup channel keeps one post listing the next 7 days of raids, edited in place.
 When the bot posts a new signup card, it deletes the week post and posts it again below the card,

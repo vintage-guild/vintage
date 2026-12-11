@@ -710,14 +710,15 @@ The minimum path to running the first raid through Vintage. Anything not on this
 
 **2. Production settings (officers, no code)**
 
-- [ ] Coordinator channels: set `opsChannelId` and `leadsChannelId` in `coordinator-config-set`, so cron errors and the 12h roster reach someone (#165). The role map, role sync, and signup channel are already set.
+- [x] Coordinator channels: `opsChannelId` and `leadsChannelId` set in production on 2026-12-06 (#165), alongside the role map, role sync, and signup channel.
 - [x] Battle.net sign-in: the redirect URI and `VINTAGE_BNET_STATE_SECRET` (#423). Set and checked live on 2026-12-05, including the sign-in claim from #462.
 - [ ] The guild profile, recruiting band, and Discord invite on vintageguild.gg (#341), and the applications channel and recruit role (#216). Not raid-blocking, but they're what a recruit sees on launch week.
 
 **3. Live checks before the raid**
 
 - [ ] The signup flow in live Discord, on desktop and phone: the week post, a signup, the 24h reminder, a leader's approval and the lock (#241, #22).
-- [ ] The addon installed from CurseForge on the Forever client (#25), and its screens checked in a client (#251). Retail works for the screens.
+- [x] The addon installed from CurseForge on the Forever client (#25). Confirmed on 2026-12-06 (project 1790620, released by `release-addon.yml`).
+- [ ] Addon screens checked in a client (#251). Retail works for the screens.
 
 **4. Raid night (2026-12-09 onward)**
 
@@ -749,9 +750,9 @@ The GM's visual review of the dark and parchment themes (#19) moved out of Phase
 
 ### Phase 2 — In-game + loot (→ 2026-12-09): built, waiting on the first raid
 
-Shipped: `libs/bridge-format` with shared fixtures (#23); the addon, with roster import, invites, group arranging, attendance, loot capture, the export string, and the `vintage-addon` skill (#24); the loot popup (#28); boss kills and wipes (#221); the standby list and standby credit (#222); the `loot` module with MS/OS as its first method (#26; the guild's published policy is loot council in RCLootCouncil, see Q5); wishlists feeding council candidates (#27); post-raid recording with a raid summary post (#29); and the CurseForge project and release workflow (`addon-v0.1.0-beta.1`, Nov 8).
+Shipped: `libs/bridge-format` with shared fixtures (#23); the addon, with roster import, invites, group arranging, attendance, loot capture, the export string, and the `vintage-addon` skill (#24); the loot popup (#28); boss kills and wipes (#221); the standby list and standby credit (#222); the `loot` module with MS/OS as its first method (#26; the guild's published policy is loot council in RCLootCouncil, see Q5); wishlists feeding council candidates (#27); post-raid recording with a raid summary post (#29); and the CurseForge project and release workflow (`addon-v0.1.0-beta.1`, Nov 8; installed on Forever, #25, Dec 6).
 
-Open: installing from CurseForge in the client (#25), and the live-client checks (#21), which wait for the raids to open.
+Open: the live-client checks (#21), which wait for the first raid.
 
 **Done when:** the end-to-end loop works for a real raid: coordinator → roster → addon forms raid → loot recorded under the chosen method → summary posted.
 
@@ -790,7 +791,7 @@ Tracked in #30 until 2026-11-23, when the GM answered the rest; Q6 and Q7 moved 
 | # | Question | Owner | Blocks |
 |---|---|---|---|
 | 1 | ~~Discord role names and which tier each maps to~~ **Answered** (§3.4); role ids come from the bot | GM | — |
-| 2 | ~~Raid nights/times and the channels the bot posts in~~ **Answered**: Monday + Wednesday, 8 to 11 pm `America/Chicago` (TJ, 2026-11-26; it was Wednesday + Thursday, 8 pm `America/New_York`); the signup channel is set. Ops and leads channels are tracked in #165 | GM | — |
+| 2 | ~~Raid nights/times and the channels the bot posts in~~ **Answered**: Monday + Wednesday, 8 to 11 pm `America/Chicago` (TJ, 2026-11-26; it was Wednesday + Thursday, 8 pm `America/New_York`); the signup channel is set, and ops and leads channels were set on 2026-12-06 (#165) | GM | — |
 | 3 | ~~Reminder etiquette: are DMs OK, or channel pings only?~~ **Answered** (2026-10-25): DMs on by default at the last reminder; officers can turn them off (`coordinator-config-set dmReminders`), members can opt out | GM | — |
 | 4 | ~~Who adds the bot, and is the Server Members intent OK?~~ **Answered**: Random is in the Vintage server with the intent; role sync runs on the real rank roles | GM | — |
 | 5 | ~~Which loot system(s) to start with~~ **Answered** (2026-11-23): **mainspec over offspec (MS/OS)** first; soft-reserve and council stay candidates (#26). **Superseded** (2026-12-04): the guild's published policy is **loot council via RCLootCouncil** (the About page, from TJ, #422). Vintage records the drops either way. **Decided** (2026-12-07): council will run in the Vintage addon, behind a setting that is off until verified in a live raid; until then the guild uses RCLootCouncil and Vintage imports its awards, which it keeps doing for runs outside the guild ([loot-council](docs/features/active/loot-council/loot-council.plan.md)) | GM + officers | — |

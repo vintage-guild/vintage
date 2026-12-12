@@ -120,7 +120,7 @@ describe('Forever is unchanged', () => {
       'arcane-intellect',
       'tremor-totem',
     ]);
-    expect(BUFFS).toHaveLength(31);
+    expect(BUFFS).toHaveLength(30);
     expect(needsFor()).toEqual(DEFAULT_PARTY_PRIORITIES);
     expect(partyPrioritiesFor('forever')).toBe(DEFAULT_PARTY_PRIORITIES);
   });

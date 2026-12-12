@@ -22,3 +22,15 @@ describe('BUFFS', () => {
     expect(ids.some((id) => id.includes('flametongue'))).toBe(false);
   });
 });
+
+describe('the crit buff', () => {
+  it('is one entry: Moonkin Aura and Leader of the Pack both provide it, so a second one never shows', () => {
+    const crit = BUFFS.filter((b) => b.id === 'moonkin-aura');
+    expect(crit).toHaveLength(1);
+    expect(BUFFS.some((b) => b.id === 'leader-of-the-pack')).toBe(false);
+    const providers = crit[0]?.providers.map((p) => `${p.class}/${p.spec}`);
+    expect(providers).toEqual(
+      expect.arrayContaining(['druid/balance', 'druid/feral', 'druid/feral-tank']),
+    );
+  });
+});

@@ -223,11 +223,11 @@ describe('/raids/<id>', () => {
       'tentative',
     );
 
-    // Officer locks the roster: the card's lock line and roster status update live.
-    const locked = await host.run(aerynCaller, 'roster-lock', { eventId });
-    expect(locked.success).toBe(true);
-    await until(() => page.event?.status === 'locked');
-    expect(card(page)?.lockLabel).toBe('locked · roster posted');
+    // Officer approves the roster: nothing locks, so the card stays open for answers.
+    const approved = await host.run(aerynCaller, 'roster-approve', { eventId });
+    expect(approved.success).toBe(true);
+    await until(() => page.event?.rosterApprovedAt != null);
+    expect(page.event?.status).toBe('open');
     expect(post(page)).not.toBeNull();
   });
 

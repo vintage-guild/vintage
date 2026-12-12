@@ -17,12 +17,10 @@ import {
   rosterApprove,
   rosterBench,
   rosterDraft,
-  rosterLock,
   rosterMove,
   rosterRemove,
   rosterRestore,
   rosterSpec,
-  rosterUnlock,
 } from './roster';
 import {
   scheduleCreate,
@@ -65,8 +63,6 @@ export const raidsCommands = [
   signupGet,
   signupList,
   signupImplicitSync,
-  rosterLock,
-  rosterUnlock,
   rosterApprove,
   rosterDraft,
   rosterBench,

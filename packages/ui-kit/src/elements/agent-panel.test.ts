@@ -49,9 +49,9 @@ describe('the turn model', () => {
     expect(commandLabel('raid-get')).toBe('Read raid');
     expect(commandLabel('coordinator-status')).toBe('Checked coordinator status');
     expect(commandLabel('coordinator-log')).toBe('Read coordinator log');
-    expect(commandLabel('roster-lock')).toBe('Prepared roster lock');
+    expect(commandLabel('roster-bench')).toBe('Prepared roster bench');
     expect(changeSummary('signup-set: status accepted')).toBe('Signup set: status accepted');
-    expect(changeSummary('roster-lock')).toBe('Roster lock');
+    expect(changeSummary('roster-bench')).toBe('Roster bench');
   });
 
   it('folds command rows, counts lookups, and keeps errors', () => {
@@ -110,14 +110,14 @@ describe('the turn model', () => {
     const view = turnView(
       run({
         confirmations: [
-          { id: 'c1', summary: 'roster-lock', status: 'pending' },
+          { id: 'c1', summary: 'roster-bench', status: 'pending' },
           { id: 'c2', summary: 'signup-set: status late', status: 'declined' },
         ],
       }),
       T0,
     );
     expect(view.approvals).toEqual([
-      { id: 'c1', summary: 'Roster lock', state: 'pending', outcome: null },
+      { id: 'c1', summary: 'Roster bench', state: 'pending', outcome: null },
       { id: 'c2', summary: 'Signup set: status late', state: 'declined', outcome: 'Dropped' },
     ]);
   });
@@ -223,12 +223,12 @@ describe('<vintage-agent-panel>', () => {
     const pending = run({
       status: 'answered',
       answer: 'Press Confirm.',
-      confirmations: [{ id: 'c1', summary: 'roster-lock', status: 'pending' }],
+      confirmations: [{ id: 'c1', summary: 'roster-bench', status: 'pending' }],
       finishedAt: T0 + 3000,
     });
     const done = {
       ...pending,
-      confirmations: [{ id: 'c1', summary: 'roster-lock', status: 'done' as const }],
+      confirmations: [{ id: 'c1', summary: 'roster-bench', status: 'done' as const }],
     };
     const client = useAgentClient(
       [done],
@@ -245,7 +245,7 @@ describe('<vintage-agent-panel>', () => {
     await settle();
     expect(client.calls).toContainEqual({ name: 'agent-confirm', input: { confirmationId: 'c1' } });
     expect(changed).toHaveBeenCalledTimes(1);
-    expect(shadowText(panel)).toContain('Done: Roster lock');
+    expect(shadowText(panel)).toContain('Done: Roster bench');
 
     // Dropping never tells the page to read again: nothing changed.
     await panel.decline('c1');

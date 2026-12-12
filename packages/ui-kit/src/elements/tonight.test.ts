@@ -132,15 +132,19 @@ describe('vintage-tonight', () => {
     expect(el.groupNumbers).toEqual([1, 2, 3, 4]);
   });
 
-  it('locks through roster-lock and asks the page to re-read', async () => {
-    const client = useClient(() => ({ success: true, data: {}, reasoning: 'Launch night locked' }));
+  it('approves through roster-approve and asks the page to re-read', async () => {
+    const client = useClient(() => ({
+      success: true,
+      data: {},
+      reasoning: 'Launch night approved',
+    }));
     const el = await tonight();
     const changed = vi.fn();
     el.addEventListener('tonight-changed', changed);
-    const result = await el.lock();
+    const result = await el.approveRoster();
     expect(result.success).toBe(true);
-    expect(client.run).toHaveBeenCalledWith('roster-lock', { eventId: 'e1' });
-    expect(el.statusText).toBe('Launch night locked');
+    expect(client.run).toHaveBeenCalledWith('roster-approve', { eventId: 'e1' });
+    expect(el.statusText).toBe('Launch night approved');
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
@@ -923,14 +927,14 @@ describe('vintage-tonight', () => {
       success: false,
       error: {
         code: 'COMMAND_NOT_FOUND',
-        message: 'No command named roster-lock is available to you',
+        message: 'No command named roster-approve is available to you',
       },
     }));
     const el = await tonight();
-    const result = await el.lock();
+    const result = await el.approveRoster();
     expect(result.success).toBe(false);
     expect(el.statusKind).toBe('error');
-    expect(el.statusText).toContain('No command named roster-lock');
+    expect(el.statusText).toContain('No command named roster-approve');
   });
 });
 

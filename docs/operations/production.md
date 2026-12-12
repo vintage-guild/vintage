@@ -73,7 +73,7 @@ scheduled backups) is still open (PLAN.md §8, Phase 0).
 
 - **Convex:** dashboard → Logs for function errors, Schedules for cron runs.
 - **Ops channel (`#vintage-ops`):** cron failures in the coordinator tick (including
-  `schedule-materialize`, `raid-night` / `raid-create`, `roster-lock`, post/reminder/DM/summary
+  `schedule-materialize`, `raid-night` / `raid-create`, `roster-approve`, post/reminder/DM/summary
   delivery, and edits), poll sweep (and poll post refresh), and role sync (including partial
   member-sync failures) are caught and posted to the coordinator's `opsChannelId`, deduplicated
   to at most once per failure kind per hour (`apps/api/convex/opsAlerts.ts`, #262). The full

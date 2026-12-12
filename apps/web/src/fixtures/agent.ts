@@ -1,6 +1,6 @@
 // A fake Random for the dev fixtures (#168): no OpenAI, but the same ledger and the same real
 // commands. Each question plays one short turn the way the live agent does: a progress note, a
-// real read (or a prepared change, for "lock"), then the answer written in two steps. Stop is
+// real read (or a prepared change, for "approve"), then the answer written in two steps. Stop is
 // honored between steps. The officers' panel reads it through the real agent commands.
 
 import type { AgentStore } from '@vintage/agent/commands';
@@ -25,11 +25,11 @@ export interface FixtureAgentPorts<Deps> {
 /** Which real command the fake reads (or prepares) for a question. */
 function pick(run: AgentRun): { name: string; input: Record<string, unknown>; note: string } {
   const raid = run.context?.selection?.kind === 'raid' ? run.context.selection : null;
-  if (raid && /\block\b/i.test(run.prompt)) {
+  if (raid && /\bapprove\b/i.test(run.prompt)) {
     return {
-      name: 'roster-lock',
+      name: 'roster-approve',
       input: { eventId: raid.id },
-      note: `I’ll prepare locking ${raid.label}.`,
+      note: `I’ll prepare approving ${raid.label}.`,
     };
   }
   if (raid) {

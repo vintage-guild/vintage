@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 describe('Random in the officers’ quarters (dev fixtures)', () => {
-  it('prepares a lock for the raid in view, and runs it when the officer confirms', async () => {
+  it('prepares an approval for the raid in view, and runs it when the officer confirms', async () => {
     expect(tabFromUrl('?tab=tonight')).toBe('tonight');
     const host = createFixtureHost();
     await seedFixtures(host);
@@ -38,14 +38,17 @@ describe('Random in the officers’ quarters (dev fixtures)', () => {
       page: 'Officers’ quarters · Tonight',
       selection: { kind: 'raid', id: raid.id, label: raid.name },
     };
-    const asked = await panel.ask('Lock the roster for this raid');
+    const asked = await panel.ask('Approve the roster for this raid');
     expect(asked.success).toBe(true);
     await vi.advanceTimersByTimeAsync(5000);
     await panel.poll();
 
     const [turn] = panel.runs;
-    expect(turn).toMatchObject({ status: 'answered', notes: [expect.stringContaining('locking')] });
-    expect(turn?.toolCalls.map((c) => c.command)).toEqual(['roster-lock']);
+    expect(turn).toMatchObject({
+      status: 'answered',
+      notes: [expect.stringContaining('approving')],
+    });
+    expect(turn?.toolCalls.map((c) => c.command)).toEqual(['roster-approve']);
     expect(turn?.confirmations).toMatchObject([{ status: 'pending' }]);
 
     const changed = vi.fn();
@@ -57,7 +60,7 @@ describe('Random in the officers’ quarters (dev fixtures)', () => {
     expect(
       (after.data as unknown as { event?: RaidEvent })?.event?.status ??
         (after.data as RaidEvent)?.status,
-    ).toBe('locked');
+    ).toBe('open');
   });
 });
 

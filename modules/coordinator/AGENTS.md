@@ -42,7 +42,7 @@ and posts the final roster and addon import string. Maturity: **core**.
 | `remind-now` | a leader clicks **Remind** for one non-responder on the Tonight board's waiting card (`coordinator-remind-now`); target `<memberId>:<time>`, so each press is new | DM to that member: the real reminder DM (the same one `dm-<h>h` would send, linking the signup post). Refused by the command, before any send, if they've already answered or were reminded this way in the last 10 minutes (checked against this rule's own `sent` log entries, not `claimAction`'s dedup, since the target is unique per press). Logged on that raid like any other rule |
 | `dropout-*`, `changes-*` | after digest (including while locked and awaiting officer approval), when signups or absences change (group-only moves ignored) | leads channel (seated dropouts name Standby and seated flex who could fill, and point to the website's Tonight tab to seat them, #416) |
 | `party-post` | once a leader approves the roster (`roster-approve`) and `seated <= event.size` | signup channel; titled Final Roster, since approving locks the raid, and edited in place on moves (never posted or promoted while overcommitted or while a group holds more than five, #410) |
-| (no lock) | never | The coordinator never locks anything. A raid locks when a leader approves its roster (`roster-approve`); other kinds never lock (raid-scheduling decision 33). `lockHours` is the roster due time |
+| (no lock) | never | The coordinator never locks anything, and approval doesn't either (`roster-approve`, 2026-12-06); the party draft and post treat an approved roster as locked (`approvedRoster`). `lockHours` is the roster due time |
 | `spec-unseat-<signupId>-<at>` | a seated player's own spec change took them off the roster (raids' `specUnseat`, #412); once per change | ops channel: who, from and to which spec, the group they left, and that they're back in Unassigned. Nothing without an ops channel |
 | `raid-type-changed-<eventId>-<at>` | a raid's type changed, converted, or split (raids' `raidTypeChange`, #418); once per change, only once its signup post exists | signup channel: what the raid is now ("now Barrow Deeps, 10-player", or for a split "split into 2 × Barrow Deeps, 10-player"), no pings |
 | `approval-hold` | a raid at its roster due time (`lockHours`) with no approved roster; once | leads channel: signups stay open and nothing final goes out until a raid leader or officer clicks **Approve and post**, with the recommended sits or the over-size count |
@@ -91,7 +91,7 @@ and posts the final roster and addon import string. Maturity: **core**.
   edits) are caught and reported to ops too, so a broken schedule does not block tonight's raid
   from posting or locking. A member who doesn't accept DMs (Discord 50007) is logged as skipped.
 - Raids work goes through raids **commands** with the system caller (`schedule-materialize`,
-  `roster-lock`, `raid-create`), never raids tables.
+  `roster-draft`, `raid-create`), never raids tables.
 - **Raid-night polls (#64).** `raid-night-poll` (leader) makes the poll through the
   `CoordinatorPolls` port, which apps/api runs as `poll-create` for that leader, tagged
   `raid-night`. Each option's `value` is its start time. The raid's other details live in the
@@ -111,7 +111,7 @@ and posts the final roster and addon import string. Maturity: **core**.
   still drive the leads-only party draft (`renderPartyDraft`), digest (`recommendedSitsFromBench`),
   and dropout/lock tooling, since that draft is how a leader reviews a proposed roster before
   approving it. The
-  description is the time, whether signups are open or locked and the size as `-#`
+  description is the time, whether signups are open (never locked) and the size as `-#`
   subtext, the raid's notes quoted (`> `, a block per paragraph; none when it has none), then
   the status counts spaced with em spaces. The render hash is over the whole message, so a notes
   edit refreshes the post on the next tick. Each field uses line-safe character-budget packing
@@ -155,7 +155,8 @@ and posts the final roster and addon import string. Maturity: **core**.
 - **Raid nights carry the kind.** `raid-night-poll` takes `kind` and `roleTargets`, checks them
   like `raid-create`, stores them on the night (optional fields; old nights read as `raid` and
   null), and `createForRaidNight` passes them to `raid-create`.
-- **The signup post** shows four role columns (Tanks/Healers, Melee/Ranged), Standby, Tentative
+- **The signup post** is the raiders' own answers, never the leaders' seating (2026-12-06): officer
+  moves, Standby, group edits, and approval on the website don't change it. It shows four role columns (Tanks/Healers, Melee/Ranged), Standby, Tentative
   (names only; tentative reasons stay leader-only in the officer digest and Officers' quarters,
   never on the card or Roster reply), going-only comp gaps (**Missing**), and **Absent** names
   below Missing (declined signups and scheduled absences, plain names, no reasons). The digest

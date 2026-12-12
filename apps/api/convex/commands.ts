@@ -44,8 +44,6 @@ const TICK_TRIGGERS = new Set([
   'roster-restore',
   'roster-approve',
   'roster-draft',
-  'roster-lock',
-  'roster-unlock',
   'raid-create',
   'raid-update',
   'raid-cancel',

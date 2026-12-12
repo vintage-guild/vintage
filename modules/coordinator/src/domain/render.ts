@@ -41,6 +41,10 @@ const mention = (m: TickMember) => `<@${m.discordId}>`;
 
 const GOING = new Set(['accepted', 'late']);
 
+/** A leader approved the roster: the party draft and post lock on it (the signup post never does). */
+export const approvedRoster = (event: { rosterApprovedAt: number | null }): boolean =>
+  event.rosterApprovedAt !== null;
+
 /** Going and not explicitly placed on Standby by a leader. */
 const inRaid = (s: Signup) => GOING.has(s.status) && s.roster !== 'benched';
 

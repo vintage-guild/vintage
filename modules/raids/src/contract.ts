@@ -199,7 +199,7 @@ export interface ScheduleTimings {
   reminderHours: number[];
   /** Officer/leads digest and party draft offset before start, in hours (default 12). */
   digestHours: number;
-  /** The roster is due this many hours before start (`locksAt`); approving it locks a raid. */
+  /** The roster is due this many hours before start (`locksAt`); approving it does not lock the raid. */
   lockHours: number;
 }
 
@@ -740,8 +740,6 @@ export const RAIDS_COMMANDS = [
   'signup-get',
   'signup-list',
   'signup-implicit-sync',
-  'roster-lock',
-  'roster-unlock',
   'roster-approve',
   'roster-draft',
   'roster-bench',

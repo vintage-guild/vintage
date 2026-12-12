@@ -54,7 +54,7 @@ import type { AttendanceMode } from '../contract';
 import type { TickAway, TickEvent, TickMember } from '../store';
 import { appEmojiId } from './app-emoji';
 import { cardTitle, countOf, eventTitle, noun, sizeWords, subRaidTitle } from './kind-words';
-import { compFor, finalRoster, recommendedSitsFromBench } from './render';
+import { approvedRoster, compFor, finalRoster, recommendedSitsFromBench } from './render';
 
 const ROLE_ROWS: readonly (readonly [Role, string][])[] = [
   [
@@ -425,14 +425,11 @@ function packFooterFields(blocks: readonly string[]): EmbedField[] {
   return out;
 }
 
-/** "Signups open", or for an opt-out raid "Everyone's in unless they're out". */
-function lockLine(locked: boolean, optOut: boolean): string {
-  if (optOut) {
-    return locked
-      ? `${emoji('info_locked')} Roster set`
-      : `${emoji('info_open')} Everyone's in unless they're out`;
-  }
-  return locked ? `${emoji('info_locked')} Signups locked` : `${emoji('info_open')} Signups open`;
+/** "Signups open", or for an opt-out raid "Everyone's in unless they're out". Never locked (2026-12-06). */
+function openLine(optOut: boolean): string {
+  return optOut
+    ? `${emoji('info_open')} Everyone's in unless they're out`
+    : `${emoji('info_open')} Signups open`;
 }
 
 /**
@@ -447,13 +444,13 @@ export function renderSignupPost(
   options: CardOptions = {},
 ): MessageData {
   const { event, signups } = tick;
-  const locked = event.status === 'locked';
   const targets = targetsOf(event, tick.flavor);
   const ranks = rankMap(members);
   const { going, standby, maybe } = partitionSignupAnswers(signups, ranks);
   const optOut = options.attendance === 'opt-out' && takesImplicit(event);
 
-  const lock = lockLine(locked, optOut);
+  // The post never locks (2026-12-06): answers stay open after approval, as they always do.
+  const lock = openLine(optOut);
 
   const { fields, hidden: columnHidden } = buildRoleColumns(going, targets, ranks, event);
   let hidden = columnHidden;
@@ -512,16 +509,14 @@ export function renderSignupPost(
           statusLine(going, standby, maybe, signups, awayCount, optOut),
           BLANK,
         ].join('\n'),
-        color: locked
-          ? discordColor('color.border.strong')
-          : discordColor('color.accent.secondary'),
+        color: discordColor('color.accent.secondary'),
         fields,
       }),
     ],
     components: [
       actionRow(
         ...(optOut ? OPT_OUT_BUTTONS : SIGNUP_BUTTONS).map(([status, text, style]) =>
-          button(`signup:${event.id}:${status}`, text, style, { disabled: locked }),
+          button(`signup:${event.id}:${status}`, text, style),
         ),
       ),
       actionRow(...row2),
@@ -847,7 +842,7 @@ export function renderPartyDraft(
   const ranks = rankMap(members);
   const { going, bench } = finalRoster(tick, members);
   const approved = tick.event.rosterApprovedAt !== null;
-  const locked = options.locked ?? tick.event.status === 'locked';
+  const locked = options.locked ?? approvedRoster(tick.event);
   const overGroups = overSizeGroups(tick.signups);
   const overcommitted = overGroups.length > 0 || isDraftOverSize(tick, going.length);
   const recSit = approved ? [] : recommendedSitsFromBench(tick.event, bench);
@@ -937,9 +932,7 @@ export function renderPartyPost(
         description: locked
           ? `${emoji('info_calendar')} ${when(tick.event.startsAt)}  ${emoji('info_locked')} Signups locked · ${countOf(going.length, tick.event)}${linkSuffix}`
           : `${emoji('info_calendar')} ${when(tick.event.startsAt)} · ${countOf(going.length, tick.event)}${linkSuffix}`,
-        color: locked
-          ? discordColor('color.border.strong')
-          : discordColor('color.accent.secondary'),
+        color: discordColor('color.accent.secondary'),
         fields: fields.slice(0, 25),
       }),
     ],

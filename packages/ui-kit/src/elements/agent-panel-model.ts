@@ -101,7 +101,7 @@ const plural = (noun: string) => (noun.endsWith('s') ? noun : `${noun}s`);
 
 /**
  * A command in words. AFD names are `<noun>-<verb>`: reads become "Read signups" or "Checked
- * coordinator status"; anything else the agent can only prepare ("Prepared roster lock").
+ * coordinator status"; anything else the agent can only prepare ("Prepared roster bench").
  */
 export function commandLabel(command: string): string {
   const parts = command.split('-');

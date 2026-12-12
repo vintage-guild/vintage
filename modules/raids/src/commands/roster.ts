@@ -8,7 +8,6 @@ import {
   draftRoster,
   type GroupDraftResult,
   kindNoun,
-  kindOf,
   MAX_EVENT_SIZE,
   type Need,
   needsFor,
@@ -42,45 +41,6 @@ const declined = (signup: Signup) =>
     suggestion: 'They need to change their answer (or a raid leader can with signup-set) first',
     retryable: false,
   });
-
-type CommandCtx = { guildId: string; deps: RaidsDeps };
-
-/** Handler for roster-lock / roster-unlock. */
-function setStatus(status: 'open' | 'locked') {
-  return async ({ eventId }: { eventId: string }, { guildId, deps }: CommandCtx) => {
-    const event = await deps.raids.getEvent(guildId, eventId);
-    if (!event) return eventNotFound();
-    if (!isLive(event)) return raidClosed(event);
-    if (event.status === status) {
-      return success(event, { reasoning: `${event.name} is already ${status}` });
-    }
-    const updated = await deps.raids.updateEvent(guildId, eventId, { status });
-    return success(updated, {
-      reasoning:
-        status === 'locked'
-          ? `${event.name} is locked; only raid leaders can change signups`
-          : `${event.name} is open for signups again`,
-    });
-  };
-}
-
-export const rosterLock = command({
-  name: 'roster-lock',
-  description: 'Lock signups for a raid; after this only raid leaders can change them.',
-  tier: 'leader',
-  mutation: true,
-  input: z.object({ eventId: z.string().min(1) }),
-  handler: setStatus('locked'),
-});
-
-export const rosterUnlock = command({
-  name: 'roster-unlock',
-  description: 'Reopen signups for a locked raid.',
-  tier: 'leader',
-  mutation: true,
-  input: z.object({ eventId: z.string().min(1) }),
-  handler: setStatus('open'),
-});
 
 function groupsBySignup(draft: GroupDraftResult): Map<string, number> {
   const groupBySignup = new Map<string, number>();
@@ -155,8 +115,8 @@ async function materializeApprovedRoster(
 export const rosterApprove = command({
   name: 'roster-approve',
   description:
-    'Approve and post the drafted party groups for a raid, which locks a raid (other kinds never ' +
-    'lock). Refuses if more players are seated than the raid holds or a group has more than 5. ' +
+    'Approve and post the drafted party groups for a raid. Approving never locks it, so signups ' +
+    'stay open. Refuses if more players are seated than the raid holds or a group has more than 5. ' +
     'After approval, only leaders change seats and new signups land on Standby.',
   tier: 'leader',
   mutation: true,
@@ -195,11 +155,10 @@ export const rosterApprove = command({
     await materializeApprovedRoster(deps, guildId, event, signups);
     const actor = caller.memberId ?? caller.discordId ?? 'system';
     const at = now();
-    // Approving a raid's roster is what locks it; other kinds never lock (TJ, 2026-12-05).
+    // Approving sets the roster and never locks the raid (TJ, 2026-12-06): raiders keep answering.
     const updated = await deps.raids.updateEvent(guildId, eventId, {
       rosterApprovedAt: at,
       rosterApprovedBy: actor,
-      ...(kindOf(event) === 'raid' ? { status: 'locked' as const } : {}),
     });
     await deps.events.emit(guildId, 'roster-approved', {
       eventId: event.id,

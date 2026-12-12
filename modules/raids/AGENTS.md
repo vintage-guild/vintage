@@ -165,7 +165,7 @@ directly. Maturity: **core**.
   never for standing raid buffs. Approval and `comp-suggest` don't pull. Their own answer stays
   `bench`; only `roster` and `group` change.
 - **Locking and the roster due time** (raid-scheduling decision 33, TJ 2026-12-05): nothing
-  locks on a timer. `roster-approve` locks a raid (`status: 'locked'`); other kinds never lock.
+  locks on a timer. `roster-approve` never locks a raid (2026-12-06): signups stay open after approval, and the signup post never shows a lock.
   `locksAt` (`domain/timings.ts`) is when the roster is due: start minus the schedule's
   `lockHours`, or `DEFAULT_TIMINGS` for a one-off. The coordinator stops reminders then and
   tells the leads once if the raid isn't approved. `raid-list` rows and `raid-get` carry it;

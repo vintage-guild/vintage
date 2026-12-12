@@ -67,6 +67,17 @@ describe('application-submit', () => {
     });
   });
 
+  it('takes a class of the deployment’s game only', async () => {
+    const evoker = { ...form, wowClass: 'evoker', spec: 'Preservation' };
+    expect(code(await run('application-submit', evoker, guest))).toBe('INVALID_CLASS');
+    const retail = { ...harness.deps, gameFlavor: 'retail' as const };
+    const saved = await registry.execute(
+      { name: 'application-submit', input: evoker, caller: guest },
+      retail,
+    );
+    expect(saved).toMatchObject({ success: true, data: { wowClass: 'evoker' } });
+  });
+
   it('needs a Discord account, refuses raiders, and allows one open application', async () => {
     expect(code(await run('application-submit', form, makeCaller('public')))).toBe(
       'DISCORD_REQUIRED',
@@ -93,7 +104,7 @@ describe('application-submit', () => {
   });
 
   it('validates the class and the role', async () => {
-    expect(code(await run('application-submit', { ...form, wowClass: 'monk' }, guest))).toBe(
+    expect(code(await run('application-submit', { ...form, wowClass: 'tinker' }, guest))).toBe(
       'VALIDATION_ERROR',
     );
     expect(code(await run('application-submit', { ...form, role: 'social' }, guest))).toBe(
@@ -444,6 +455,27 @@ describe('Discord rendering', () => {
     expect(labelsLine(null)).toMatch(/Not labeled/);
   });
 
+  it('names the class as the game writes it, retail two-word classes too (#518)', () => {
+    const forever = JSON.stringify(renderApplicationPost(sample()).embeds);
+    expect(forever).toContain('Kol · Restoration Shaman');
+    const retail = JSON.stringify(
+      renderApplicationPost(sample({ wowClass: 'deathknight', spec: 'blood' })).embeds,
+    );
+    expect(retail).toContain('Kol · Blood Death Knight');
+    const post = JSON.stringify(
+      renderRecruitingPost(
+        'Mythic progression.',
+        [
+          { wowClass: 'demonhunter', role: 'melee', specs: '', need: 'high' },
+          { wowClass: 'priest', specs: 'holy', need: 'high' },
+        ],
+        null,
+      ),
+    );
+    expect(post).toContain('**Demon Hunter** · Melee');
+    expect(post).toContain('**Priest**');
+  });
+
   it('reads the class out of "spec and class", in either order', () => {
     expect(parseClassSpec('Restoration Shaman')).toEqual({
       wowClass: 'shaman',
@@ -454,6 +486,17 @@ describe('Discord rendering', () => {
       spec: 'fury prot',
     });
     expect(parseClassSpec('Holy')).toBeNull();
+    // Retail's two-word classes, tried before single words so a demon hunter isn't a hunter.
+    expect(parseClassSpec('Havoc Demon Hunter')).toEqual({
+      wowClass: 'demonhunter',
+      spec: 'Havoc',
+    });
+    expect(parseClassSpec('blood death knight')).toEqual({
+      wowClass: 'deathknight',
+      spec: 'blood',
+    });
+    expect(parseClassSpec('Demon Hunter')).toBeNull();
+    expect(parseClassSpec('Survival Hunter')).toEqual({ wowClass: 'hunter', spec: 'Survival' });
     expect(parseClassSpec('Priest')).toBeNull();
   });
 

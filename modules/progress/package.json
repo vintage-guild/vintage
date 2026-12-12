@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@vintage/guild-kit": "workspace:*",
+    "@vintage/wow-data": "workspace:*",
     "convex": "catalog:",
     "zod": "catalog:"
   },

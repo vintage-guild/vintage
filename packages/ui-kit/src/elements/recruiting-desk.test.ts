@@ -1,7 +1,8 @@
 import type { CommandResult } from '@vintage/guild-kit';
-import { CLASS_NAMES } from '@vintage/wow-data';
+import { CLASS_NAMES, flavorData } from '@vintage/wow-data';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
+import { setGameFlavor } from '../flavor';
 import { cleanup, mount, settle, shadowText } from '../test-helpers';
 import type { RecruitingDeskBand, VintageRecruitingDesk } from './recruiting-desk';
 import './recruiting-desk';
@@ -77,8 +78,26 @@ describe('vintage-recruiting-desk', () => {
       [...(el.shadowRoot?.querySelectorAll('.row.head span') ?? [])].map((s) => s.textContent),
     ).toEqual(['Class', 'Role', 'Special notes', 'Demand', '']);
     const classes = [...rows(el)[0]!.querySelectorAll<HTMLOptionElement>('select.cls option')];
+    // WoW: Forever's nine; retail's four stay hidden until the site plays retail.
+    const shown = classes.filter((o) => !o.hidden).map((o) => o.value);
+    expect(shown).toEqual(flavorData('forever').classNames);
     expect(classes.map((o) => o.value)).toEqual([...CLASS_NAMES]);
+
     expect(shadowText(el)).toContain('Nobody has saved the band yet');
+  });
+
+  it('offers retail’s thirteen classes on a retail site', async () => {
+    setGameFlavor('retail');
+    try {
+      const el = await desk();
+      const options = [...rows(el)[0]!.querySelectorAll<HTMLOptionElement>('select.cls option')];
+      const shown = options.filter((o) => !o.hidden).map((o) => o.value);
+      expect(shown).toHaveLength(13);
+      expect(shown).toContain('monk');
+      expect(lines(el)).toEqual(['mage:ranged::medium', 'warrior:tank:protection:high']);
+    } finally {
+      setGameFlavor('forever');
+    }
   });
 
   it('offers only the roles a class plays, and resets a role the new class can’t play', async () => {

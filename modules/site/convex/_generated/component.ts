@@ -40,6 +40,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           contactEmail: string | null;
           discordInvite: string | null;
           guildId: string;
+          headline?: { accent: string; lead: string };
           intro: string;
           pills: Array<string>;
           updatedAt: number;
@@ -76,9 +77,35 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               | "shaman"
               | "mage"
               | "warlock"
-              | "druid";
+              | "druid"
+              | "deathknight"
+              | "demonhunter"
+              | "evoker"
+              | "monk";
           }>;
           pitch: string;
+          updatedAt: number;
+          updatedBy: string;
+        },
+        any,
+        Name
+      >;
+    };
+    theme: {
+      get: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string },
+        any,
+        Name
+      >;
+      put: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          dark: { accent?: string; highlight?: string; secondary?: string };
+          guildId: string;
+          light: { accent?: string; highlight?: string; secondary?: string };
           updatedAt: number;
           updatedBy: string;
         },

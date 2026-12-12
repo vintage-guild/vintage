@@ -41,6 +41,10 @@ const mention = (m: TickMember) => `<@${m.discordId}>`;
 
 const GOING = new Set(['accepted', 'late']);
 
+/** A leader approved the roster: the party draft and post lock on it (the signup post never does). */
+export const approvedRoster = (event: { rosterApprovedAt: number | null }): boolean =>
+  event.rosterApprovedAt !== null;
+
 /** Going and not explicitly placed on Standby by a leader. */
 const inRaid = (s: Signup) => GOING.has(s.status) && s.roster !== 'benched';
 
@@ -60,7 +64,10 @@ export function compFor(
   { goingOnly = true }: { goingOnly?: boolean } = {},
 ): CompResult {
   const ranks = new Map(members.map((m) => [m.memberId, m.rank]));
-  return solveEventComp(tick.event, tick.signups, ranks, { goingOnly });
+  return solveEventComp(tick.event, tick.signups, ranks, {
+    goingOnly,
+    ...(tick.flavor ? { flavor: tick.flavor } : {}),
+  });
 }
 
 const gapLine = (comp: CompResult) =>
@@ -283,7 +290,22 @@ function digestGapLine(comp: CompResult, signups: readonly Signup[]): string {
   return hints.length ? `${base}. ${hints.join(' ')}` : base;
 }
 
-function formatWaitingLine(tick: TickEvent, waiting: TickMember[]): string {
+function formatWaitingLine(
+  tick: TickEvent,
+  waiting: TickMember[],
+  optOut: boolean,
+  chases: boolean,
+): string | null {
+  // Opt-out (second-guild plan, D2): nobody answers, so there's no "Not answered". The only ones
+  // left are expected members the bot couldn't count in for want of a main character.
+  if (optOut) {
+    if (!waiting.length) return null;
+    const names = waiting.map((m) => m.displayName).join(', ');
+    return `Not counted in, no main character (${waiting.length}): ${names}`;
+  }
+  // An opt-out guild chases nobody, even for an event it doesn't count people in for (a
+  // dungeon): no list was made, so saying everyone answered would be wrong.
+  if (!chases) return null;
   if (!waiting.length) return 'Everyone expected has answered.';
   const lateByMember = new Map((tick.usuallyLate ?? []).map((u) => [u.memberId, u.lateMinutes]));
   const names = waiting.map((m) => {
@@ -305,9 +327,14 @@ export function renderDigest(
   members: TickMember[],
   waiting: TickMember[],
   labels: Map<string, NoteLabel> | null = null,
+  /**
+   * `optOut`: the raid takes attendance opt-out, so the digest lists nobody as not answered.
+   * `chases`: false in an opt-out guild, which never chases answers, so there's no waiting line.
+   */
+  { optOut = false, chases = true }: { optOut?: boolean; chases?: boolean } = {},
 ): MessageData {
   const comp = compFor(tick, members);
-  const waitingLine = formatWaitingLine(tick, waiting);
+  const waitingLine = formatWaitingLine(tick, waiting, optOut, chases);
   const absentLine = formatAbsentLine(tick);
   const label = (s: Signup) => labels?.get(s.id);
   const flagged = tick.signups.filter((s) => s.note && label(s)?.needsOfficer);

@@ -35,10 +35,17 @@ export const item = v.object({
   itemLevel: nullableNumber,
 });
 
+/**
+ * Retail's realm slug, next to `surname` (empty on retail). Optional: WoW: Forever rows have
+ * none, so every existing row stays valid without a backfill.
+ */
+const realm = v.optional(v.string());
+
 /** Every field but the link's id, guild, and character: what an update may change. */
 export const linkPatchFields = {
   name: v.string(),
   surname: v.string(),
+  realm,
   slug: v.string(),
   status,
   profile: v.union(profile, v.null()),
@@ -85,6 +92,7 @@ const nullableRosterRole = v.union(rosterRole, v.null());
 export const rosterEntryPatchFields = {
   name: v.string(),
   surname: v.string(),
+  realm,
   slug: v.string(),
   level: v.number(),
   guildRank: v.number(),
@@ -124,6 +132,7 @@ export const catalogFields = {
 export const battleNetCharacter = v.object({
   name: v.string(),
   surname: v.string(),
+  realm,
   slug: v.string(),
   level: nullableNumber,
   className: v.optional(nullableString),

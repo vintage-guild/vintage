@@ -152,6 +152,55 @@ describe('vintage-progress-desk', () => {
     expect(el.drops).toHaveLength(0);
   });
 
+  it('records a retail kill on the difficulty picked, the hardest by default', async () => {
+    const client = useClient();
+    const el = await desk();
+    expect($(el, '#difficulty')).toBeNull(); // Forever's raids have none
+    el.raids = [
+      {
+        id: 'sample-spire',
+        name: 'Sample Spire',
+        size: 20,
+        bosses: [boss('first', 'First Boss', null, false)],
+        difficulties: (['normal', 'heroic', 'mythic'] as const).map((difficulty) => ({
+          difficulty,
+          killed: 0,
+          total: 1,
+        })),
+      },
+    ];
+    el.kills = [
+      {
+        id: 'k1',
+        raidId: 'sample-spire',
+        raidName: 'Sample Spire',
+        bossId: 'first',
+        bossName: 'First Boss',
+        killedAt: DEC_12,
+        difficulty: 'heroic',
+        loot: [],
+        note: null,
+        recordedBy: 'Officer',
+        first: true,
+      },
+    ];
+    await settle();
+    expect($$(el, '#difficulty option').map(text)).toEqual(['Normal', 'Heroic', 'Mythic']);
+    expect(text($(el, '#difficulty option[selected]'))).toBe('Mythic');
+    expect(text($(el, '.kill-row'))).toContain('First Boss Heroic first kill');
+    await el.record();
+    expect(client.run).toHaveBeenLastCalledWith(
+      'kill-record',
+      expect.objectContaining({ raidId: 'sample-spire', difficulty: 'mythic' }),
+    );
+    choose($<HTMLSelectElement>(el, '#difficulty'), 'heroic');
+    await el.record();
+    expect(client.run).toHaveBeenLastCalledWith(
+      'kill-record',
+      expect.objectContaining({ raidId: 'sample-spire', difficulty: 'heroic' }),
+    );
+  });
+
   it('says a repeat kill leaves the first one on the ledger', async () => {
     useClient(() => ({ success: true, data: { kill: { killedAt: 2 }, first: false } }));
     const el = await desk();

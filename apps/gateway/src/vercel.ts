@@ -4,8 +4,11 @@
 //   DISCORD_PUBLIC_KEY       verifies Discord's signatures
 //   VINTAGE_CONVEX_SITE_URL  the Convex deployment's HTTP actions URL (https://<name>.convex.site)
 //   VINTAGE_GATEWAY_SECRET   shared with Convex; signup buttons are forwarded with it
+//   VINTAGE_SLASH_COMMAND    optional: the slash command to answer (default vintage)
+//   VINTAGE_BOT_NAME         optional: the bot's name in its replies (default Random)
 // It also serves /mcp's sign-in metadata (src/mcp-metadata.ts), which needs no Discord settings.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { brandFromEnv } from '@vintage/guild-kit';
 import { createInteractionHandler } from './interactions';
 import { isMetadataRequest, metadataResponse } from './mcp-metadata';
 
@@ -19,7 +22,10 @@ function handler(): ((request: Request) => Promise<Response>) | undefined {
   const convex = siteUrl && secret ? { siteUrl, secret } : undefined;
   const key = `${publicKey}|${siteUrl ?? ''}|${secret ? 'set' : ''}`;
   if (cached?.key !== key)
-    cached = { key, handle: createInteractionHandler({ publicKey, convex }) };
+    cached = {
+      key,
+      handle: createInteractionHandler({ publicKey, convex, brand: brandFromEnv(process.env) }),
+    };
   return cached.handle;
 }
 

@@ -71,7 +71,7 @@ describe('readBattleNetDetails', () => {
 
   it('leaves details null when Blizzard fails or has nothing, without throwing', async () => {
     const client: BattleNetDetailsClient = {
-      characterProfile: async (name) => {
+      characterProfile: async ({ name }) => {
         if (name === 'Brokenfen') throw new Error('503');
         return null;
       },

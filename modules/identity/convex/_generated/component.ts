@@ -41,6 +41,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           isMain: boolean;
           memberId: string;
           name: string;
+          realm?: string;
           role: "tank" | "healer" | "melee" | "ranged";
           rolePicked?: boolean;
           spec: string;
@@ -73,6 +74,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             class?: string;
             isMain?: boolean;
             name?: string;
+            realm?: string;
             role?: "tank" | "healer" | "melee" | "ranged";
             rolePicked?: boolean;
             spec?: string;

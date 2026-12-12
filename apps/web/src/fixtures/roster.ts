@@ -43,7 +43,7 @@ const SURNAMES = [
   'Pyre',
 ];
 
-const RACES: Record<WowClass, string> = {
+const RACES: Partial<Record<WowClass, string>> = {
   warrior: 'Orc',
   paladin: 'Human',
   hunter: 'Night Elf',
@@ -56,7 +56,7 @@ const RACES: Record<WowClass, string> = {
 };
 
 /** Primary pairs people actually run, by class. */
-const PRIMARIES: Record<WowClass, [string, string][]> = {
+const PRIMARIES: Partial<Record<WowClass, [string, string][]>> = {
   warrior: [
     ['Mining', 'Blacksmithing'],
     ['Mining', 'Engineering'],
@@ -255,7 +255,8 @@ function characters(): Character[] {
 
 function enrichment(c: Character): RosterFetchResult {
   const h = hash(c.name);
-  const pair = PRIMARIES[c.class][h % 2] ?? PRIMARIES[c.class][0] ?? ['Herbalism', 'Alchemy'];
+  const pairs = PRIMARIES[c.class] ?? [];
+  const pair = pairs[h % 2] ?? pairs[0] ?? ['Herbalism', 'Alchemy'];
   const cap = c.level >= 60 ? 300 : Math.min(300, c.level * 5);
   const skill = (offset: number) => Math.max(1, cap - ((h >>> offset) % 4) * 15);
   const professions = [
@@ -270,7 +271,7 @@ function enrichment(c: Character): RosterFetchResult {
   return {
     status: 'found',
     className: titleCase(c.class),
-    raceName: RACES[c.class],
+    raceName: RACES[c.class] ?? 'Human',
     activeSpec: titleCase(c.spec.replace('feral-tank', 'feral').replaceAll('-', ' ')),
     professions,
     recipes: knownRecipes(professions),

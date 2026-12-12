@@ -22,7 +22,11 @@ import {
   type TickPorts,
   type TickSource,
 } from '@vintage/coordinator/commands';
-import { WEEK_POST_EVENT_ID } from '@vintage/coordinator/contract';
+import {
+  PLAN_POST_EVENT_ID,
+  planLookback,
+  WEEK_POST_EVENT_ID,
+} from '@vintage/coordinator/contract';
 import {
   createFakeDiscord,
   createMemoryCoordinatorStore,
@@ -49,7 +53,7 @@ import { DEFAULT_TIMINGS, onDiscord, professionsByCharacterFrom } from '@vintage
 import { createMemoryRaidsStore, createRecordingEventSink } from '@vintage/raids/testing';
 import { type SiteDeps, siteCommands } from '@vintage/site/commands';
 import { createMemorySiteStore } from '@vintage/site/testing';
-import type { CommandClient, Unsubscribe } from '@vintage/ui-kit';
+import { type CommandClient, titleCase, type Unsubscribe } from '@vintage/ui-kit';
 import { type WishlistDeps, wishlistCommands } from '@vintage/wishlist/commands';
 import { createMemoryWishlistStore, createWishlistReader } from '@vintage/wishlist/testing';
 import { createFixtureAgent } from './agent';
@@ -156,8 +160,9 @@ export function createFixtureHost(
         events: ticks,
         members,
         actions: await coordinator.listActions(g, {
-          eventIds: [...events.map((e) => e.id), WEEK_POST_EVENT_ID],
+          eventIds: [...events.map((e) => e.id), WEEK_POST_EVENT_ID, PLAN_POST_EVENT_ID],
         }),
+        plans: await coordinator.listWeeklyPlans(g, { from: planLookback(now) }),
       };
     },
   };
@@ -174,7 +179,7 @@ export function createFixtureHost(
     for (const id of ids) {
       const link = await armory.getLink(g, id);
       if (!link) continue;
-      const result = await fetchArmory(armoryClient, link.name, link.surname);
+      const result = await fetchArmory(armoryClient, link);
       await registry.execute(
         { name: 'armory-record', input: { linkId: id, slug: link.slug, result }, caller: system },
         deps,
@@ -230,7 +235,6 @@ export function createFixtureHost(
     // talents), and sends the page straight back, like a round trip that always succeeds.
     armoryBattleNetAuth: {
       authorizeUrl: async (g, memberId) => {
-        const title = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
         const registered = (await identity.listCharacters(g, { memberId }))
           .map((c) => {
             const [name, surname] = c.name.split(' ');
@@ -240,8 +244,8 @@ export function createFixtureHost(
                   surname,
                   slug: `${name}-${surname}`.toLowerCase(),
                   level: 42,
-                  className: title(c.class),
-                  activeSpec: title(c.spec),
+                  className: titleCase(c.class),
+                  activeSpec: titleCase(c.spec),
                 }
               : null;
           })

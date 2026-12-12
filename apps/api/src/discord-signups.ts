@@ -23,6 +23,7 @@
 // the coordinator tick that `afterChange` starts.
 
 import { renderRosterReply } from '@vintage/coordinator/commands';
+import type { AttendanceMode } from '@vintage/coordinator/contract';
 import {
   actionRow,
   ButtonStyle,
@@ -58,8 +59,10 @@ import {
   type SignupGuess,
   type SignupStatus,
   solveEventComp,
+  takesImplicit,
 } from '@vintage/raids/contract';
-import { CLASSES, classRoles, ROLES, type Role, roleFor } from '@vintage/wow-data';
+import { classRoles, classSpecs, ROLES, type Role, roleFor } from '@vintage/wow-data';
+import { brand } from './brand';
 import {
   GUESS_ROLE,
   NEW_CHARACTER,
@@ -68,6 +71,7 @@ import {
   readNewCharacter,
 } from './discord-characters';
 import { failureText, playing, ROLE_WORDS, specName, titleCase } from './discord-common';
+import { gameFlavor } from './game-flavor';
 
 const STATUSES: readonly SignupStatus[] = ['accepted', 'late', 'tentative', 'bench', 'declined'];
 /** Answers that open the reason form (Late asks 5/15/30 min buttons instead). */
@@ -114,6 +118,11 @@ export interface SignupPorts {
   signupSet(caller: Caller, input: SignupInput): Promise<CommandResult<Signup>>;
   /** Runs `character-add` through the registry as this caller (the New character form). */
   characterAdd(caller: Caller, input: NewCharacterInput): Promise<CommandResult<Character>>;
+  /**
+   * How the guild takes attendance (coordinator config). `opt-out` words the replies as in and
+   * out for a guild raid; absent reads as `signup`.
+   */
+  attendance?(): Promise<AttendanceMode>;
   /** Active absences for one member (for weekly late nights on Accept/Late). */
   absences?(memberId: string): Promise<Absence[]>;
   /** All guild members + active absences (for Roster reply rank marks & Absent section). */
@@ -277,6 +286,7 @@ const rolesShort = (event: RaidEvent, signups: Signup[], member: Member) =>
   rolesNeeded(
     event,
     signups.filter((s) => s.memberId !== member.id),
+    gameFlavor(),
   );
 
 /** The last entry in the picker and Switch character: opens the New character form (#149). */
@@ -305,8 +315,7 @@ function characterOptions(characters: Character[], needed: CompRole[], current?:
 }
 
 function specOptions(signup: Signup, needed: CompRole[]): SelectOption[] {
-  const specs: Record<string, Role> = CLASSES[signup.class];
-  return Object.entries(specs).map(([spec, role]) => ({
+  return Object.entries(classSpecs(signup.class, gameFlavor())).map(([spec, role]) => ({
     label: specName(spec),
     value: spec,
     description: `${titleCase(ROLE_WORDS[role])}${neededHint(role, needed)}`,
@@ -322,7 +331,7 @@ function roleOptions(signup: Signup, character: Character | undefined, needed: C
   const guess =
     character && character.spec === signup.spec
       ? character.role
-      : roleFor(signup.class, signup.spec);
+      : roleFor(signup.class, signup.spec, gameFlavor());
   const options: SelectOption[] = [
     {
       label: `Guess from the spec${guess ? ` (${titleCase(ROLE_WORDS[guess])})` : ''}`,
@@ -464,7 +473,7 @@ function compBenchReason(
     .filter((r) => Boolean(r.id && r.class && r.spec))
     .map((r) => ({ ...r, signedUpAt: r.signedUpAt ?? 0 }));
   const ranks = new Map<string, GuildRank | null>(members.map((m) => [m.id, m.rank]));
-  const comp = solveEventComp(event, valid, ranks, { goingOnly: true });
+  const comp = solveEventComp(event, valid, ranks, { goingOnly: true, flavor: gameFlavor() });
   const decision = comp.bench.find((d) => d.signup.id === signup.id);
   return decision && decision.code !== 'standby' ? decision.reason : null;
 }
@@ -479,7 +488,7 @@ function standbyTail(s: Signup, benchReason: string | null = null): string | nul
 }
 
 function alsoRoleOptions(signup: Signup): SelectOption[] {
-  const otherRoles = classRoles(signup.class).filter((r) => r !== signup.role);
+  const otherRoles = classRoles(signup.class, gameFlavor()).filter((r) => r !== signup.role);
   const current = signup.alsoRoles ?? [];
   return otherRoles.map((role) => ({
     label: titleCase(ROLE_WORDS[role]),
@@ -488,21 +497,39 @@ function alsoRoleOptions(signup: Signup): SelectOption[] {
   }));
 }
 
+/** Opt-out attendance: everyone expected is in, so the answers read as in and out. */
+const OPT_OUT_LABEL: Partial<Record<SignupStatus, string>> = { accepted: 'In', declined: 'Out' };
+
 function outcomeHead(
   event: RaidEvent,
   s: Signup,
   reason: string | null,
   fromWeeklyLate?: boolean,
+  optOut = false,
 ): string {
   if (fromWeeklyLate) {
     return `**Late** for ${event.name} as **${s.characterName}**, ${s.lateMinutes} minutes, like most weeks.`;
   }
   const why = reason ? `: ${reason}` : '';
-  const statusLabel =
-    s.status === 'late' && s.lateMinutes
-      ? `${LABEL[s.status]} (${s.lateMinutes}m)`
-      : LABEL[s.status];
+  const label = (optOut ? OPT_OUT_LABEL[s.status] : undefined) ?? LABEL[s.status];
+  const statusLabel = s.status === 'late' && s.lateMinutes ? `${label} (${s.lateMinutes}m)` : label;
   return `**${statusLabel}** for ${event.name} as **${s.characterName}** (${playing(s)})${why}.`;
+}
+
+/** The reply to Absent (I'm out, in an opt-out raid), with a button to stay out more days. */
+function declinedReply(head: string, optOut: boolean): MessageData {
+  return {
+    content: `${head}\n${optOut ? 'The raid post' : 'The signup post'} updates in a few seconds.`,
+    components: [
+      actionRow(
+        button(
+          'absence-more-days',
+          optOut ? 'Out more days' : 'Absent more days',
+          ButtonStyle.SECONDARY,
+        ),
+      ),
+    ],
+  };
 }
 
 /**
@@ -527,15 +554,9 @@ async function outcome(
     return { content, components: [] };
   }
   const s = result.data!;
-  const head = outcomeHead(event, s, reason, options.fromWeeklyLate);
-  if (s.status === 'declined') {
-    return {
-      content: `${head}\nThe signup post updates in a few seconds.`,
-      components: [
-        actionRow(button('absence-more-days', 'Absent more days', ButtonStyle.SECONDARY)),
-      ],
-    };
-  }
+  const optOut = takesImplicit(event) && (await ports.attendance?.()) === 'opt-out';
+  const head = outcomeHead(event, s, reason, options.fromWeeklyLate, optOut);
+  if (s.status === 'declined') return declinedReply(head, optOut);
 
   const [characters, signups, rosterCtx] = await Promise.all([
     ports.characters(member.id),
@@ -632,7 +653,11 @@ async function whoIsClicking(
   event: RaidEvent,
 ): Promise<{ member: Member } | { refusal: InteractionResponse }> {
   if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
-    return { refusal: ephemeral('Random only takes signups in the Vintage guild server.') };
+    return {
+      refusal: ephemeral(
+        `${brand().botName} only takes signups in the ${brand().guildName} guild server.`,
+      ),
+    };
   }
   const user = interactionUser(interaction);
   let member = user ? await ports.memberByDiscordId(user.id) : null;
@@ -918,7 +943,9 @@ export async function handleSignupInteraction(
   const eventId = roster ?? parsed?.eventId;
   if (!eventId) return null;
   if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
-    return ephemeral('Random only takes signups in the Vintage guild server.');
+    return ephemeral(
+      `${brand().botName} only takes signups in the ${brand().guildName} guild server.`,
+    );
   }
   const event = await ports.event(eventId);
   if (!event) return ephemeral('That raid no longer exists.');

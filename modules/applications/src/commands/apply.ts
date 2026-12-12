@@ -1,5 +1,12 @@
 import { error, success, tierAllows } from '@vintage/guild-kit';
-import { characterNameSchema, classSchema, normalizeCharacterName } from '@vintage/wow-data';
+import {
+  characterNameSchema,
+  classInFlavor,
+  classSchema,
+  DEFAULT_GAME_FLAVOR,
+  flavorData,
+  normalizeCharacterName,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   APPLICATION_LIMITS,
@@ -9,7 +16,7 @@ import {
   OPEN_STATUSES,
   toOwnView,
 } from '../contract';
-import { BLOCKS, checkApply, SUBMIT_LIMIT } from '../domain/eligibility';
+import { blocksFor, checkApply, SUBMIT_LIMIT } from '../domain/eligibility';
 import { command } from '../store';
 
 export { SUBMIT_LIMIT };
@@ -18,13 +25,13 @@ export const applicationCheck = command({
   name: 'application-check',
   description:
     'Whether you can apply right now, and if not, why: sign in with Discord, already raiding, ' +
-    'not in the Vintage Discord yet, an application still open, too many this month, or the ' +
+    "not in the guild's Discord yet, an application still open, too many this month, or the " +
     "guild's limit reached for a few minutes (with when to try again). Read it before showing " +
     'the form, so nobody fills one in only to be refused.',
   tier: 'public',
   input: z.object({}),
-  handler: async (_input, { caller, guildId, deps, now }) =>
-    success<ApplyCheck>(await checkApply(caller, deps, guildId, now())),
+  handler: async (_input, { caller, guildId, deps, now, brand }) =>
+    success<ApplyCheck>(await checkApply(caller, deps, guildId, now(), brand)),
 });
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -32,7 +39,7 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 export const applicationSubmit = command({
   name: 'application-submit',
   description:
-    'Apply to raid with Vintage as a raider or flex raider: your character, what you play, a few ' +
+    'Apply to raid with the guild as a raider or flex raider: your character, what you play, a few ' +
     'words about you, your raiding experience, and when you can raid. Needs a Discord account ' +
     '(apply from Discord, or sign in with Discord on the site). Officers answer in Discord.',
   tier: 'public',
@@ -48,14 +55,22 @@ export const applicationSubmit = command({
     /** How officers see you; the Discord display name when you apply from Discord. */
     applicantName: z.string().trim().min(1).max(64).optional(),
   }),
-  handler: async (input, { caller, guildId, deps, now }) => {
+  handler: async (input, { caller, guildId, deps, now, brand }) => {
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    if (!classInFlavor(input.wowClass, flavor)) {
+      return error('INVALID_CLASS', `There are no ${input.wowClass} characters in this game`, {
+        suggestion: `Pick one of ${flavorData(flavor).classNames.join(', ')}`,
+        retryable: false,
+      });
+    }
     const at = now();
-    const check = await checkApply(caller, deps, guildId, at);
+    const check = await checkApply(caller, deps, guildId, at, brand);
     if (!check.canApply || !caller.discordId) {
       const reason = check.reason ?? 'sign-in';
       if (reason === 'busy' && check.retryAt) await alertOnce(deps, guildId, at, check.retryAt);
-      return error(BLOCKS[reason].code, check.message ?? BLOCKS[reason].message, {
-        suggestion: check.suggestion ?? BLOCKS[reason].suggestion,
+      const block = blocksFor(brand)[reason];
+      return error(block.code, check.message ?? block.message, {
+        suggestion: check.suggestion ?? block.suggestion,
         retryable: reason === 'busy',
         ...(check.retryAt ? { details: { retryAt: check.retryAt } } : {}),
       });

@@ -1,5 +1,6 @@
 import type { CommandResult } from '@lushly-dev/afd-core';
 import type { z } from 'zod';
+import type { GuildBrand } from './brand';
 import type { Caller } from './caller';
 import type { Tier } from './tiers';
 
@@ -15,6 +16,8 @@ export interface GuildContext<Deps> {
   /** True during the preview step of a destructive command: describe, don't change. */
   dryRun: boolean;
   now(): number;
+  /** The deployment's guild name, bot name, slash command, and default zone (Vintage's by default). */
+  brand: GuildBrand;
 }
 
 export interface GuildCommandOptions<Input extends z.ZodType, Output, Deps> {

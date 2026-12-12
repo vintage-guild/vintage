@@ -105,6 +105,8 @@ export function lockLabel(
   locksAt: number | undefined,
   now: number,
   timeZone?: string,
+  /** Opt-out attendance: everyone's in, so the note asks only who's out. */
+  optOut = false,
 ): string {
   if (status === 'locked') return 'locked · roster posted';
   if (locksAt === undefined || now >= locksAt) return '';
@@ -117,5 +119,13 @@ export function lockLabel(
     timeZoneName: 'short',
     ...zone,
   });
-  return `sign up by ${day} ${time}`;
+  return optOut ? `out? say so by ${day} ${time}` : `sign up by ${day} ${time}`;
+}
+
+/** The guild's attendance mode from `coordinator-attendance-get`; `signup` when unreadable. */
+export function attendanceOf(result: {
+  success: boolean;
+  data?: { attendance: string } | null;
+}): string {
+  return (result.success && result.data?.attendance) || 'signup';
 }

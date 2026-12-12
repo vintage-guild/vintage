@@ -15,15 +15,41 @@ import {
   truncate,
 } from '@vintage/discord-kit';
 import { type ClassNeed, needNote } from '@vintage/site/contract';
-import type { WowClass } from '@vintage/wow-data';
+import {
+  classLabel,
+  classRoles,
+  DEFAULT_GAME_FLAVOR,
+  flavorData,
+  type GameFlavor,
+  type WowClass,
+} from '@vintage/wow-data';
 import type { TickEvent, TickMember } from '../store';
 import { compFor } from './render';
 
-/** Classes that can fill each role the assessment suggests for (DPS gaps are left to officers). */
-export const ROLE_CLASSES: Partial<Record<CompRole, WowClass[]>> = {
-  tank: ['warrior', 'druid', 'paladin'],
-  healer: ['priest', 'shaman', 'druid', 'paladin'],
+/** The roles the assessment suggests classes for; DPS gaps are left to officers. */
+const SUGGESTED_ROLES = ['tank', 'healer'] as const;
+
+/**
+ * Suggested first: classes built around tanking or healing, then the hybrids. Classes not
+ * listed follow in the game's class order.
+ */
+const SUGGESTION_ORDER: readonly WowClass[] = ['warrior', 'priest', 'shaman', 'druid', 'paladin'];
+const suggestionRank = (c: WowClass) => {
+  const i = SUGGESTION_ORDER.indexOf(c);
+  return i === -1 ? SUGGESTION_ORDER.length : i;
 };
+
+/** The game's classes that can fill each role the assessment suggests for (from wow-data). */
+export function roleClasses(
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): Record<(typeof SUGGESTED_ROLES)[number], WowClass[]> {
+  const { classNames } = flavorData(flavor);
+  const fill = (role: (typeof SUGGESTED_ROLES)[number]) =>
+    classNames
+      .filter((c) => classRoles(c, flavor).includes(role))
+      .sort((a, b) => suggestionRank(a) - suggestionRank(b));
+  return { tank: fill('tank'), healer: fill('healer') };
+}
 
 /** At most this many raids are looked at, and this many buttons offered (one action row). */
 export const ASSESSMENT_RAIDS = 3;
@@ -82,6 +108,7 @@ export function buildAssessment(
   events: readonly TickEvent[],
   members: readonly TickMember[],
   needs: readonly ClassNeed[],
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
 ): Assessment {
   const coming = events.slice(0, ASSESSMENT_RAIDS);
   const gaps: RoleGap[] = coming.flatMap((tick) =>
@@ -102,9 +129,10 @@ export function buildAssessment(
   );
   const short = new Set(gaps.map((g) => g.role));
   const suggestions: Suggestion[] = [];
-  for (const role of ['tank', 'healer'] as const) {
+  const fillers = roleClasses(flavor);
+  for (const role of SUGGESTED_ROLES) {
     if (!short.has(role)) continue;
-    const candidates = (ROLE_CLASSES[role] ?? [])
+    const candidates = fillers[role]
       .map((wowClass) => ({
         wowClass,
         role,
@@ -130,7 +158,6 @@ export function buildAssessment(
   };
 }
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const ROLE_NAME: Record<TargetRole, string> = {
   tank: 'tanks',
   healer: 'healers',
@@ -157,7 +184,7 @@ export function assessmentFacts(a: Assessment): string {
         ? open
             .map(
               (n) =>
-                `${cap(n.wowClass)}${n.role === 'any' ? '' : ` ${n.role}`}${needNote(n.specs) ? ` (${needNote(n.specs)})` : ''} ${n.need}`,
+                `${classLabel(n.wowClass)}${n.role === 'any' ? '' : ` ${n.role}`}${needNote(n.specs) ? ` (${needNote(n.specs)})` : ''} ${n.need}`,
             )
             .join(' · ')
         : 'nothing listed'
@@ -165,7 +192,7 @@ export function assessmentFacts(a: Assessment): string {
   ];
   if (a.suggestions.length) {
     lines.push(
-      `Suggested: raise ${a.suggestions.map((s) => `${cap(s.wowClass)} ${s.role}`).join(', ')} to high for the ${[
+      `Suggested: raise ${a.suggestions.map((s) => `${classLabel(s.wowClass)} ${s.role}`).join(', ')} to high for the ${[
         ...new Set(a.suggestions.map((s) => ROLE_NAME[s.role])),
       ].join(' and ')} gap.`,
     );
@@ -189,7 +216,7 @@ export function renderAssessment(a: Assessment, wording: string | null): Message
             ...a.suggestions.map((s) =>
               button(
                 raiseNeedCustomId(s.wowClass, s.role),
-                `Raise ${cap(s.wowClass)} ${s.role} to high`,
+                `Raise ${classLabel(s.wowClass)} ${s.role} to high`,
                 ButtonStyle.PRIMARY,
               ),
             ),

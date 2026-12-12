@@ -13,7 +13,7 @@ import type { KillLogEntry, Progress } from '@vintage/progress/contract';
 import {
   accessOf,
   asRostered,
-  BUFFS,
+  buffsFor,
   eventTemplate,
   type RaidEvent,
   SCHEDULE_AHEAD_DAYS,
@@ -21,7 +21,7 @@ import {
   type Signup,
   targetsOf,
 } from '@vintage/raids/contract';
-import type { GuildProfile, Recruiting } from '@vintage/site/contract';
+import type { GuildProfile, GuildTheme, Recruiting } from '@vintage/site/contract';
 import {
   type AgentPanelContext,
   type ApplicationsDeskRow,
@@ -31,6 +31,7 @@ import {
   type CoordinatorDeskEntry,
   type CoordinatorDeskRaid,
   getCommandClient,
+  type PlanWeekChoice,
   type PollsDeskPoll,
   type PollsDeskResults,
   type RosterDeskMember,
@@ -43,10 +44,14 @@ import {
   type TonightTargets,
   type TonightWaiting,
   type Unsubscribe,
+  type WeeklyPlanPreview,
   watchCommand,
 } from '@vintage/ui-kit';
+import { brand } from '@vintage/ui-kit/brand';
 import { calendarRaid, type RaidListRow } from '../calendar';
 import { formatDateTime, formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
+import { GAME_FLAVOR } from '../game-flavor';
+import { applyGuildTheme } from '../guild-theme';
 import { markCurrentLink } from '../nav';
 import {
   type OfficerSection,
@@ -89,6 +94,7 @@ const TABS = [
   { id: 'coordinator', label: 'Bot', ready: true, hint: '' },
   { id: 'roles', label: 'Discord roles', ready: true, hint: '' },
   { id: 'guild', label: 'Guild', ready: true, hint: '' },
+  { id: 'theme', label: 'Theme', ready: true, hint: '' },
   { id: 'recruiting', label: 'Recruiting', ready: true, hint: '' },
   { id: 'applications', label: 'Applications', ready: true, hint: '' },
   { id: 'polls', label: 'Polls', ready: true, hint: '' },
@@ -129,6 +135,8 @@ export function calendarSchedule(s: Schedule): CalendarSchedule {
     size: s.size,
     raidTypeId: s.raidTypeId ?? null,
     parts: s.parts ?? null,
+    difficulty: s.difficulty ?? null,
+    keystoneLevel: s.keystoneLevel ?? null,
     roleTargets: s.roleTargets,
     recurrence: { ...s.recurrence, weekdays: [...s.recurrence.weekdays] },
     durationMinutes: s.durationMinutes,
@@ -201,8 +209,8 @@ function asTonightSignup(s: Signup): TonightSignup {
  * board checks each against who's seated: raid-wide on the Buffs card, party-only per group.
  */
 function buffsFrom(event: RaidEvent): TonightBuff[] {
-  if (!eventTemplate(event).requirements?.length) return [];
-  return BUFFS.map((r) => ({
+  if (!eventTemplate(event, GAME_FLAVOR).requirements?.length) return [];
+  return buffsFor(GAME_FLAVOR).map((r) => ({
     id: r.id,
     label: r.label,
     category: r.category,
@@ -231,7 +239,7 @@ const template = html<Page>`
             aria-keyshortcuts="Alt+A"
             title="Alt+A"
             @click="${(x) => x.toggleAssistant()}"
-          >${(x) => (x.assistantOpen ? 'Hide Vintage' : 'Ask Vintage')}</button>
+          >${(x) => `${x.assistantOpen ? 'Hide' : 'Ask'} ${brand().assistantName}`}</button>
         `,
       )}
     </header>
@@ -323,7 +331,19 @@ const template = html<Page>`
               :config="${(x) => x.coordinatorConfig}"
               :entries="${(x) => x.coordinatorEntries}"
               @coordinator-changed="${(x) => x.loadCoordinator()}"
-            ></vintage-coordinator-desk>
+            >
+              <vintage-weekly-plan
+                slot="plan"
+                time-zone="${() => preferredTimeZone() ?? ''}"
+                week="${(x) => x.planWeek}"
+                ?can-edit="${(x) => x.canEditRecruiting}"
+                ?loading="${(x) => !x.planLoaded}"
+                error="${(x) => x.planError}"
+                :preview="${(x) => x.planPreview}"
+                @plan-week-changed="${(x, c) => x.showPlanWeek((c.event as CustomEvent<PlanWeekChoice>).detail)}"
+                @plan-changed="${(x) => x.loadPlan()}"
+              ></vintage-weekly-plan>
+            </vintage-coordinator-desk>
           `,
         )}
 
@@ -400,6 +420,19 @@ const template = html<Page>`
         )}
 
         ${when(
+          (x) => x.tab === 'theme',
+          html<Page>`
+            <vintage-guild-theme-desk
+              time-zone="${() => preferredTimeZone() ?? ''}"
+              ?can-edit="${(x) => x.canEditRecruiting}"
+              :theme="${(x) => x.theme}"
+              :error="${(x) => x.themeError}"
+              @theme-changed="${(x) => x.loadTheme()}"
+            ></vintage-guild-theme-desk>
+          `,
+        )}
+
+        ${when(
           (x) => x.tab === 'tonight' && x.raids.length > 1,
           html<Page>`
             <label class="picker">
@@ -428,7 +461,7 @@ const template = html<Page>`
               (x) => x.editingEvent,
               html<Page>`
                 <vintage-raid-form
-                  default-zone="America/Chicago"
+                  default-zone="${() => brand().timeZone}"
                   :now="${() => Date.now()}"
                   :raid="${(x) => x.editingEvent}"
                   @form-submit="${(x, c) => x.saveSelectedEvent((c.event as CustomEvent<{ command: 'raid-update'; input: unknown }>).detail)}"
@@ -472,7 +505,7 @@ const template = html<Page>`
         ${when(
           (x) => x.assistantOpen,
           html<Page>`
-            <aside class="assist" aria-label="Vintage, the guild assistant">
+            <aside class="assist" aria-label="${() => `${brand().assistantName}, the guild assistant`}">
               <vintage-agent-panel
                 :context="${(x) => x.assistantContext}"
                 :prompts="${(x) => STARTER_PROMPTS[x.tab] ?? []}"
@@ -648,9 +681,10 @@ const styles = css`
  * caller who got here would be refused anyway. Tonight reads `raid-list`, `signup-list`,
  * `coordinator-status`, and `armory-guild-roster` (professions); Polls reads `poll-list` and `poll-results`;
  * Calendar reads `raid-list`, `schedule-list`, and `coordinator-status`; Bot reads
- * `coordinator-status` and `coordinator-log` and runs the coordinator's leader
- * commands; Recruiting reads `recruiting-get` and saves with `recruiting-set`; Guild reads
- * `guild-profile-get` and saves with `guild-profile-set` (both officers only to save); Progress
+ * `coordinator-status`, `coordinator-log`, and `coordinator-plan-preview` and runs the
+ * coordinator's leader commands (officers save the weekly plan with `coordinator-plan-set`); Recruiting reads `recruiting-get` and saves with `recruiting-set`; Guild reads
+ * `guild-profile-get` and saves with `guild-profile-set` (both officers only to save); Theme reads
+ * `guild-theme-get` and saves with `guild-theme-set` (officers), then repaints the site; Progress
  * reads `progress-get` and records with `kill-record`; Discord roles reads `member-list` (for the
  * last sync) and `guild-roles-get` and saves the role map with `guild-roles-set` (officers,
  * preview then confirm). The tabs come in three sections, each a header link
@@ -716,6 +750,9 @@ export class Page extends FASTElement {
   @observable recruitingError = '';
   @observable profile: GuildProfile | null = null;
   @observable profileError = '';
+  /** `guild-theme-get`, for the Theme tab's editor. */
+  @observable theme: GuildTheme | null = null;
+  @observable themeError = '';
   @observable calendarRaids: CalendarRaid[] = [];
   @observable calendarSchedules: CalendarSchedule[] = [];
   /** Vintage's progress on the raids coming up, shown on their rows; empty if it can't be read. */
@@ -732,6 +769,13 @@ export class Page extends FASTElement {
   @observable coordinatorLoaded = false;
   /** Bumped per Bot tab read, as the calendar's is. */
   private coordinatorRead = 0;
+  /** The Bot tab's weekly plan: the week shown and its `coordinator-plan-preview`. */
+  @observable planWeek: PlanWeekChoice = 'this';
+  @observable planPreview: WeeklyPlanPreview | null = null;
+  @observable planError = '';
+  @observable planLoaded = false;
+  /** Bumped per plan read, as the calendar's is. */
+  private planRead = 0;
   @observable progress: Progress | null = null;
   @observable progressKills: KillLogEntry[] = [];
   @observable progressError = '';
@@ -791,7 +835,7 @@ export class Page extends FASTElement {
   @volatile
   get targets(): TonightTargets | null {
     const e = this.raids.find((r) => r.event.id === this.selectedId)?.event;
-    return e ? { ...targetsOf(e) } : null;
+    return e ? { ...targetsOf(e, GAME_FLAVOR) } : null;
   }
 
   /** Reads the guild roster's professions once: they change daily, not during a raid night. */
@@ -879,6 +923,7 @@ export class Page extends FASTElement {
     if (this.tab === 'recruiting') void this.loadRecruiting();
     if (this.tab === 'applications') void this.loadApplications();
     if (this.tab === 'guild') void this.loadProfile();
+    if (this.tab === 'theme') void this.loadTheme();
     if (this.tab === 'calendar') void this.loadCalendar();
     if (this.tab === 'coordinator') void this.loadCoordinator();
     if (this.tab === 'progress') void this.loadProgress();
@@ -903,6 +948,7 @@ export class Page extends FASTElement {
     if (this.tab === 'recruiting') void this.loadRecruiting();
     if (this.tab === 'applications') void this.loadApplications();
     if (this.tab === 'guild') void this.loadProfile();
+    if (this.tab === 'theme') void this.loadTheme();
     if (this.tab === 'calendar') void this.loadCalendar();
     if (this.tab === 'coordinator') void this.loadCoordinator();
     if (this.tab === 'progress') void this.loadProgress();
@@ -930,6 +976,7 @@ export class Page extends FASTElement {
     if (id === 'recruiting') void this.loadRecruiting();
     if (id === 'applications') void this.loadApplications();
     if (id === 'guild') void this.loadProfile();
+    if (id === 'theme') void this.loadTheme();
     if (id === 'calendar') void this.loadCalendar();
     if (id === 'coordinator') void this.loadCoordinator();
     if (id === 'progress') void this.loadProgress();
@@ -974,6 +1021,8 @@ export class Page extends FASTElement {
    * worth reading after). Only the latest read is kept.
    */
   async loadCoordinator(): Promise<void> {
+    // A settings change (the plan post on or off, its day or channel) changes the week's preview.
+    void this.loadPlan();
     const client = getCommandClient();
     const now = Date.now();
     const read = ++this.coordinatorRead;
@@ -989,7 +1038,7 @@ export class Page extends FASTElement {
       ]);
       if (read !== this.coordinatorRead) return;
       if (!status.success || !status.data) {
-        this.coordinatorError = `Couldn’t ask Vintage how it’s doing: ${status.error?.message ?? 'the server didn’t answer'}.`;
+        this.coordinatorError = `Couldn’t ask ${brand().assistantName} how it’s doing: ${status.error?.message ?? 'the server didn’t answer'}.`;
         return;
       }
       const raids = new Map<string, string>(status.data.upcoming.map((u) => [u.eventId, u.name]));
@@ -1014,6 +1063,37 @@ export class Page extends FASTElement {
       this.coordinatorEntries = logs.flat();
     } finally {
       if (read === this.coordinatorRead) this.coordinatorLoaded = true;
+    }
+  }
+
+  /** Show another week's plan: clear the last week's first, so nothing is saved to it. */
+  showPlanWeek(week: PlanWeekChoice): void {
+    if (week !== 'this' && week !== 'next') return;
+    this.planWeek = week;
+    this.planPreview = null;
+    void this.loadPlan();
+  }
+
+  /**
+   * The Bot tab's weekly plan: `coordinator-plan-preview` for the week shown (the plan, who's
+   * out of each guild raid, and whether the post is up). Only the latest read is kept.
+   */
+  async loadPlan(): Promise<void> {
+    const read = ++this.planRead;
+    this.planLoaded = false;
+    try {
+      const preview = await getCommandClient().read<WeeklyPlanPreview>('coordinator-plan-preview', {
+        week: this.planWeek,
+      });
+      if (read !== this.planRead) return;
+      if (!preview.success || !preview.data) {
+        this.planError = `Couldn’t read the week’s plan: ${preview.error?.message ?? 'the server didn’t answer'}.`;
+        return;
+      }
+      this.planError = '';
+      this.planPreview = preview.data;
+    } finally {
+      if (read === this.planRead) this.planLoaded = true;
     }
   }
 
@@ -1119,6 +1199,16 @@ export class Page extends FASTElement {
     const result = await getCommandClient().read<GuildProfile>('guild-profile-get');
     this.profileError = result.success ? '' : siteReadError('guild profile', result.error);
     if (result.success && result.data) this.profile = result.data;
+  }
+
+  /** The guild's colors, for the editor; after a save they repaint the site too. */
+  async loadTheme(): Promise<void> {
+    const result = await getCommandClient().read<GuildTheme>('guild-theme-get');
+    this.themeError = result.success ? '' : siteReadError('guild colors', result.error);
+    if (result.success && result.data) {
+      this.theme = result.data;
+      applyGuildTheme(result.data.css);
+    }
   }
 
   pick(eventId: string): void {

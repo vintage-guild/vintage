@@ -2,7 +2,12 @@ import { agentConfigSet, agentPause, agentResume, agentStatus } from './admin';
 import { agentAsk, agentCancel, agentRunGet, agentRuns } from './ask';
 import { agentConfirm, agentDecline } from './confirm';
 
-export { ASK_INSTRUCTIONS, type AskContext, askInput } from '../domain/instructions';
+export {
+  ASK_INSTRUCTIONS,
+  type AskContext,
+  askInput,
+  askInstructions,
+} from '../domain/instructions';
 export {
   type AskCounts,
   type AskRefusal,
@@ -25,6 +30,7 @@ export {
   type Route,
   type RouteDecision,
   routeQuestion,
+  routeReplies,
   routeRequest,
 } from '../domain/router';
 export {

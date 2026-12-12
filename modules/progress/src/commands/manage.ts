@@ -1,11 +1,22 @@
 import { error, success } from '@vintage/guild-kit';
+import {
+  DEFAULT_GAME_FLAVOR,
+  DIFFICULTY_LABELS,
+  type GameFlavor,
+  raidDifficultySchema,
+} from '@vintage/wow-data';
 import { z } from 'zod';
-import { type KillLogEntry, LAUNCH_RAIDS, RAID_IDS } from '../contract';
-import { firstKills } from '../domain/ledger';
+import { type KillLogEntry, raidsFor } from '../contract';
+import { firstKills, ledgerKey } from '../domain/ledger';
 import { command } from '../store';
+import { raidIdSchema } from './kill';
 
-function namesFor(raidId: string, bossId: string): { raidName: string; bossName: string } {
-  const raid = LAUNCH_RAIDS.find((r) => r.id === raidId);
+function namesFor(
+  flavor: GameFlavor,
+  raidId: string,
+  bossId: string,
+): { raidName: string; bossName: string } {
+  const raid = raidsFor(flavor).find((r) => r.id === raidId);
   const boss = raid?.bosses.find((b) => b.id === bossId);
   return { raidName: raid?.name ?? raidId, bossName: boss?.name ?? bossId };
 }
@@ -17,22 +28,28 @@ function formatUtcDay(ms: number): string {
 export const killList = command({
   name: 'kill-list',
   description:
-    'Every recorded kill for the guild (or one raid / boss), newest first, with who recorded ' +
-    'it, what dropped, notes, and whether each entry is currently the ledger’s first kill.',
+    'Every recorded kill for the guild (or one raid / boss / difficulty), newest first, with ' +
+    'who recorded it, its difficulty (retail), what dropped, notes, and whether each entry is ' +
+    'currently the ledger’s first kill.',
   tier: 'leader',
   input: z.object({
-    raidId: z.enum(RAID_IDS).optional(),
+    raidId: raidIdSchema.optional(),
     bossId: z.string().min(1).optional(),
+    difficulty: raidDifficultySchema.optional(),
   }),
-  handler: async ({ raidId, bossId }, { guildId, deps }) => {
+  handler: async ({ raidId, bossId, difficulty }, { guildId, deps }) => {
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
     const all = await deps.progress.listKills(guildId, raidId ? { raidId } : {});
     const firsts = firstKills(all);
-    const filtered = bossId ? all.filter((k) => k.bossId === bossId) : all;
+    const filtered = all.filter(
+      (k) =>
+        (!bossId || k.bossId === bossId) && (!difficulty || (k.difficulty ?? null) === difficulty),
+    );
     const kills: KillLogEntry[] = [...filtered]
       .sort((a, b) => b.killedAt - a.killedAt || b.recordedAt - a.recordedAt)
       .map((kill) => {
-        const { raidName, bossName } = namesFor(kill.raidId, kill.bossId);
-        const first = firsts.get(`${kill.raidId}/${kill.bossId}`)?.id === kill.id;
+        const { raidName, bossName } = namesFor(flavor, kill.raidId, kill.bossId);
+        const first = firsts.get(ledgerKey(kill))?.id === kill.id;
         return { ...kill, raidName, bossName, first };
       });
     return success(
@@ -50,11 +67,13 @@ export const killRemove = command({
   name: 'kill-remove',
   description:
     'Remove a recorded boss kill. Officer-only and destructive: previews the boss, raid, time, ' +
-    'and whether the ledger’s first kill moves to the next-earliest kill; confirm to delete.',
+    'and whether the ledger’s first kill moves to the next-earliest kill (on retail, the first ' +
+    'kill on that kill’s difficulty); confirm to delete.',
   tier: 'officer',
   destructive: true,
   input: z.object({ killId: z.string().min(1) }),
   handler: async ({ killId }, { guildId, deps, dryRun }) => {
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
     const kill = await deps.progress.getKill(guildId, killId);
     if (!kill) {
       return error('KILL_NOT_FOUND', 'No recorded kill with that id', {
@@ -63,19 +82,23 @@ export const killRemove = command({
       });
     }
     const raidKills = await deps.progress.listKills(guildId, { raidId: kill.raidId });
-    const first = firstKills(raidKills).get(`${kill.raidId}/${kill.bossId}`);
+    const first = firstKills(raidKills).get(ledgerKey(kill));
     const wasFirstKill = first?.id === kill.id;
-    const remaining = raidKills.filter((k) => k.bossId === kill.bossId && k.id !== kill.id);
+    const remaining = raidKills.filter((k) => ledgerKey(k) === ledgerKey(kill) && k.id !== kill.id);
     const replacement = wasFirstKill ? (remaining[0] ?? null) : null;
     const nextFirstKillAt = replacement?.killedAt ?? null;
-    const { raidName, bossName } = namesFor(kill.raidId, kill.bossId);
+    const { raidName, bossName } = namesFor(flavor, kill.raidId, kill.bossId);
     const when = formatUtcDay(kill.killedAt);
 
+    // On retail the ledger counts each difficulty on its own, so say which one moves.
+    const on = kill.difficulty ? ` ${DIFFICULTY_LABELS[kill.difficulty]}` : '';
     let ledgerEffect: string;
     if (!wasFirstKill) {
-      ledgerEffect = 'the first kill stays on the ledger';
+      ledgerEffect = `the${on} first kill stays on the ledger`;
     } else if (nextFirstKillAt !== null) {
-      ledgerEffect = `the ledger’s first kill moves to ${formatUtcDay(nextFirstKillAt)}`;
+      ledgerEffect = `the ledger’s${on} first kill moves to ${formatUtcDay(nextFirstKillAt)}`;
+    } else if (on) {
+      ledgerEffect = `${bossName} returns to unkilled on${on}`;
     } else {
       ledgerEffect = `${bossName} returns to unkilled on the ledger`;
     }
@@ -89,6 +112,7 @@ export const killRemove = command({
             raidName,
             bossId: kill.bossId,
             bossName,
+            difficulty: kill.difficulty ?? null,
             killedAt: kill.killedAt,
             loot: kill.loot,
             note: kill.note,

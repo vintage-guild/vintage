@@ -12,16 +12,18 @@ import {
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { SIGNUP_STATUSES, type SignupStatus } from '@vintage/comp-solver';
 import {
-  CLASSES,
   classRoles,
+  classSpecs,
   cleanAlsoRoles,
   ROLES,
   type Role,
   type WowClass,
 } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
+import { gameFlavor } from '../flavor';
 import { isRole, roleLabel, titleCase } from '../labels';
 import '../primitives';
+import { brand } from '../brand';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
 export { SIGNUP_STATUSES, type SignupStatus };
@@ -93,6 +95,13 @@ export const ANSWER_LABELS: Record<Answer, string> = {
   declined: 'Absent',
 };
 
+/**
+ * Opt-out attendance (the guild's `coordinator-attendance-get`): everyone expected is in, so the
+ * card says in and out, and Standby is the officers' call, not an answer.
+ */
+const OPT_OUT_LABELS: Partial<Record<Answer, string>> = { accepted: 'In', declined: 'Out' };
+const OPT_OUT_ANSWERS: readonly Answer[] = ANSWERS.filter((a) => a !== 'bench');
+
 const STATUS_LABELS: Record<SignupStatus | 'none', string> = {
   accepted: 'Going',
   late: 'Coming late',
@@ -154,6 +163,10 @@ const template = html<VintageSignupCard>`
     <div class="answer" part="answer">
       <span class="eyebrow">Your answer</span>
       ${when(
+        (x) => x.optOut,
+        html<VintageSignupCard>`<p class="opt-out" part="opt-out">You’re in unless you say you’re out.</p>`,
+      )}
+      ${when(
         (x) => x.coverageLine,
         html<VintageSignupCard>`
           <div class="coverage" part="coverage">
@@ -175,7 +188,7 @@ const template = html<VintageSignupCard>`
       <div class="row">
         <div class="seg" role="group" aria-label="Your answer">
           ${repeat(
-            () => ANSWERS,
+            (x) => x.answers,
             html<Answer, VintageSignupCard>`
               <button
                 type="button"
@@ -426,6 +439,12 @@ const styles = css`
     box-shadow: var(--shadow-edge);
   }
 
+  .opt-out {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+  }
+
   .coverage {
     display: flex;
     flex-wrap: wrap;
@@ -660,6 +679,7 @@ const styles = css`
  * @csspart late-picker - Inline 5 / 15 / 30 minute late picker.
  * @csspart tentative-picker - Inline optional Tentative reason form.
  * @csspart standby - Private explanation of why the member is on Standby.
+ * @csspart opt-out - "You're in unless you say you're out", when the guild takes attendance opt-out.
  * @csspart character - The character the answer is for.
  * @csspart queue - Where the member is in line when the raid is full.
  * @csspart reason - Why that character was guessed.
@@ -678,6 +698,11 @@ export class VintageSignupCard extends FASTElement {
   @attr({ attribute: 'starts-at' }) startsAt = '';
   /** Shown after the time, e.g. "sign up by Sat 6:00 PM". */
   @attr({ attribute: 'lock-label' }) lockLabel = '';
+  /**
+   * How the guild takes attendance: `signup` (the default) or `opt-out`, where everyone expected
+   * is in unless they say they're out; the card then says In and Out and drops Standby.
+   */
+  @attr attendance = 'signup';
   /**
    * The member's place in line when they're going but the raid is full (`signup-list`'s
    * `queuePosition`, 1 is next); 0 when they aren't queued.
@@ -737,12 +762,22 @@ export class VintageSignupCard extends FASTElement {
   @observable draftNote = '';
   private alsoRolesTouched = false;
 
+  /** True when the guild takes attendance opt-out (`attendance="opt-out"`). */
+  get optOut(): boolean {
+    return this.attendance === 'opt-out';
+  }
+
+  /** The answer buttons: every answer, or without Standby when the guild is opt-out. */
+  get answers(): readonly Answer[] {
+    return this.optOut ? OPT_OUT_ANSWERS : ANSWERS;
+  }
+
   /** Button label, showing minutes on Late when the member is currently Late. */
   answerButtonLabel(a: Answer): string {
     if (a === 'late' && this.statusKey === 'late' && isLateMinutes(this.lateMinutes)) {
       return `Late (${this.lateMinutes}m)`;
     }
-    return ANSWER_LABELS[a];
+    return (this.optOut ? OPT_OUT_LABELS[a] : undefined) ?? ANSWER_LABELS[a];
   }
 
   /** Private explanation when the member is on Standby, or empty. */
@@ -794,7 +829,7 @@ export class VintageSignupCard extends FASTElement {
     if (position < 1) return '';
     const place =
       position === 1 ? 'You’re next in line' : `You’re in line with ${position - 1} ahead of you`;
-    return `The raid is full. ${place}; Vintage tells you when a spot opens.`;
+    return `The raid is full. ${place}; ${brand().assistantName} tells you when a spot opens.`;
   }
 
   get statusKey(): SignupStatus | 'none' {
@@ -831,11 +866,11 @@ export class VintageSignupCard extends FASTElement {
   get countRows(): [string, number, string][] {
     const c = this.counts;
     const rows: [string, number, string][] = [
-      ['Going', c.accepted, 'accepted'],
+      [this.optOut ? 'In' : 'Going', c.accepted, 'accepted'],
       ['Late', c.late, 'late'],
       ['Tentative', c.tentative, 'tentative'],
       ['Standby', c.bench, 'bench'],
-      ['Absent', c.declined, 'declined'],
+      [this.optOut ? 'Out' : 'Absent', c.declined, 'declined'],
     ];
     if (c.queued) rows.push(['Queued', c.queued, 'queued']);
     return rows;
@@ -868,7 +903,7 @@ export class VintageSignupCard extends FASTElement {
     const c = this.current;
     if (!c) return '';
     if (this.activeSpec === c.spec) return c.role;
-    return (CLASSES[c.class] as Record<string, Role>)[this.activeSpec] ?? c.role;
+    return classSpecs(c.class, gameFlavor())[this.activeSpec] ?? c.role;
   }
 
   /** The role being played: the one picked for this raid, else the spec's. */
@@ -882,7 +917,7 @@ export class VintageSignupCard extends FASTElement {
   get otherRoleChoices(): Role[] {
     const c = this.current;
     if (!c || !this.activeRole) return [];
-    return classRoles(c.class).filter((r) => r !== this.activeRole);
+    return classRoles(c.class, gameFlavor()).filter((r) => r !== this.activeRole);
   }
 
   /** Active `alsoRoles`, falling back to the character's defaults when unanswered. */
@@ -892,7 +927,7 @@ export class VintageSignupCard extends FASTElement {
     if (!c || !this.activeRole) return [];
     const source =
       this.alsoRolesTouched || this.answered !== null ? this.alsoRoles : (c.alsoRoles ?? []);
-    return cleanAlsoRoles(c.class, this.activeRole, source).alsoRoles;
+    return cleanAlsoRoles(c.class, this.activeRole, source, gameFlavor()).alsoRoles;
   }
 
   /** "Aerbark · Feral Druid · Tank", or the `character-label` attribute without characters. */
@@ -928,7 +963,7 @@ export class VintageSignupCard extends FASTElement {
   get specChoices(): [string, string][] {
     const c = this.current;
     if (!c) return [];
-    const specs: Record<string, Role> = CLASSES[c.class];
+    const specs = classSpecs(c.class, gameFlavor());
     return Object.entries(specs).map(([spec, role]) => [
       spec,
       `${specName(spec)} · ${roleLabel(role)}${neededFor(role, this.needed)}`,
@@ -1043,7 +1078,7 @@ export class VintageSignupCard extends FASTElement {
   })
   async changeSpec(spec: unknown): Promise<ElementResult<unknown>> {
     const c = this.current;
-    if (!c || typeof spec !== 'string' || !Object.hasOwn(CLASSES[c.class], spec)) {
+    if (!c || typeof spec !== 'string' || !Object.hasOwn(classSpecs(c.class, gameFlavor()), spec)) {
       return failure({ code: 'INVALID_PARAMETERS', message: 'Pick one of this class’s specs' });
     }
     if (!this.changeSpecCanExecute) {
@@ -1094,7 +1129,7 @@ export class VintageSignupCard extends FASTElement {
         message: 'Pick roles your class can flex to',
       });
     }
-    const cleaned = cleanAlsoRoles(c.class, mainRole, roles as Role[]);
+    const cleaned = cleanAlsoRoles(c.class, mainRole, roles as Role[], gameFlavor());
     if (cleaned.rejected.length > 0) {
       return failure({
         code: 'INVALID_PARAMETERS',

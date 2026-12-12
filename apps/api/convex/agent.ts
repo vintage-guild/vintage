@@ -6,8 +6,8 @@
 // 9–12 s for a question with one tool call).
 //   npx convex run agent:answer '{"runId":"…"}'
 import {
-  ASK_INSTRUCTIONS,
   askInput,
+  askInstructions,
   recordProgress,
   recordToolCall,
   renderAgentReply,
@@ -32,6 +32,7 @@ import {
 import { createDiscordRest } from '@vintage/discord-kit';
 import type { Caller } from '@vintage/guild-kit';
 import { v } from 'convex/values';
+import { brand } from '../src/brand';
 import { internal } from './_generated/api';
 import {
   type ActionCtx,
@@ -248,6 +249,7 @@ async function runAnswer(ctx: ActionCtx, runId: string): Promise<string> {
     run.prompt,
     memberTier,
     GUILD_ID,
+    brand(),
   );
   // Stop pressed while the router ran: end here, before a session or turn is opened.
   if (await ctx.runQuery(internal.agent.stopRequested, { runId })) {
@@ -285,7 +287,7 @@ async function runAnswer(ctx: ActionCtx, runId: string): Promise<string> {
         sessionId: reuse,
         model: config.model,
         effort: config.effort,
-        instructions: ASK_INSTRUCTIONS,
+        instructions: askInstructions(brand()),
         tools: REGISTRY_TOOLS,
         input: askInput(run.prompt, { surface: run.surface, now, memberName, page: run.context }),
         metadata: { guildId: GUILD_ID, runId, memberId: run.memberId ?? '' },

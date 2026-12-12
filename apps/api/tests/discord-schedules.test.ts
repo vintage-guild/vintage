@@ -270,7 +270,7 @@ describe('discord schedules (/vintage schedule)', () => {
 
   it('lists empty and populated schedules for members, and enforces leader tier for mutating subcommands', async () => {
     const empty = await handleScheduleInteraction(slash('pip', 'list'), ports);
-    expect(dataOf(empty).content).toBe(NO_SCHEDULES);
+    expect(dataOf(empty).content).toBe(NO_SCHEDULES());
 
     // Raider cannot create, edit, pause, resume, or delete.
     for (const sub of ['create', 'edit', 'delete']) {
@@ -515,6 +515,6 @@ describe('discord schedules (/vintage schedule)', () => {
       slash('rook', 'delete', { schedule: 'missing' }),
       ports,
     );
-    expect(dataOf(stranger).content).toBe(NOT_FOUND);
+    expect(dataOf(stranger).content).toBe(NOT_FOUND());
   });
 });

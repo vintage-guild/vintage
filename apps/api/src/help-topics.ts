@@ -2,7 +2,8 @@
 // `/vintage` subcommand runs (its tier decides who sees it), and two or three examples. The rest
 // of each page (descriptions, options, choices, ranges) comes from RANDOM_COMMAND, so it can't
 // drift; tests/help.test.ts fails when a forwarded subcommand has no topic or an example no longer
-// parses against the definitions.
+// parses against the definitions. Topics are written for Vintage's command (`/vintage …`) and say
+// `{bot}` for the bot's name; help.ts swaps in the deployment's own when it renders a page.
 
 import { featureOn } from '@vintage/features';
 
@@ -85,7 +86,7 @@ const ALL_TOPICS: readonly HelpTopic[] = [
     runs: {},
     buttons: [
       {
-        text: 'Press **Accept**, **Late**, **Tentative**, **Standby**, or **Absent** on an event’s card. Random signs you up with your main (or, with no main, the character you usually bring) and says why; **Switch character**, **Change spec**, **Role**, and **Can also play** in its reply change it for that event only, and **New character…** adds one and signs up with it. Late picks 5, 15, or 30 minutes; Tentative asks for a reason.',
+        text: 'Press **Accept**, **Late**, **Tentative**, **Standby**, or **Absent** on an event’s card. {bot} signs you up with your main (or, with no main, the character you usually bring) and says why; **Switch character**, **Change spec**, **Role**, and **Can also play** in its reply change it for that event only, and **New character…** adds one and signs up with it. Late picks 5, 15, or 30 minutes; Tentative asks for a reason.',
         label: 'sign up with the buttons on event cards',
         command: 'signup-set',
       },
@@ -149,8 +150,8 @@ const ALL_TOPICS: readonly HelpTopic[] = [
   },
   {
     key: 'ask',
-    title: 'Ask Random',
-    summary: 'Ask in plain words; Random answers privately from the guild’s own data.',
+    title: 'Ask {bot}',
+    summary: 'Ask in plain words; {bot} answers privately from the guild’s own data.',
     runs: { ask: 'agent-ask' },
     examples: [
       '/vintage ask question:When is the next raid?',

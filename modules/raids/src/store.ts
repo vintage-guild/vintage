@@ -2,6 +2,7 @@ import { type Caller, type CommandResult, commandsFor } from '@vintage/guild-kit
 import type { Character, Member } from '@vintage/identity/contract';
 import type { LootDropInput, LootImportedAwardInput } from '@vintage/loot/contract';
 import type { KillRecorded, RaidId } from '@vintage/progress/contract';
+import type { GameFlavor, RaidDifficulty } from '@vintage/wow-data';
 import type {
   Absence,
   RaidAttendance,
@@ -151,7 +152,13 @@ export interface RaidsLoot {
 export interface RaidsProgress {
   recordKill(
     caller: Caller,
-    kill: { raidId: RaidId; bossId: string; killedAt: number; note: string },
+    kill: {
+      raidId: RaidId;
+      bossId: string;
+      difficulty?: RaidDifficulty;
+      killedAt: number;
+      note: string;
+    },
   ): Promise<CommandResult<KillRecorded>>;
 }
 
@@ -177,6 +184,8 @@ export interface RaidsDeps {
   raidProgress: RaidsProgress;
   /** Optional: without it, profession needs find nobody. */
   raidArmory?: RaidsArmory;
+  /** The deployment's game; specs and roles are checked against it. Default `forever`. */
+  gameFlavor?: GameFlavor;
 }
 
 export const command = commandsFor<RaidsDeps>();

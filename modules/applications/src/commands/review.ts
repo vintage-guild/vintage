@@ -122,7 +122,7 @@ export const applicationConfigGet = command({
 export const applicationConfigSet = command({
   name: 'application-config-set',
   description:
-    'Set the recruitment channel new applications are posted to (a Discord channel id, or null to stop posting), the onboarding note (`{site}` becomes the website address), and the guild’s rolling limit on new applications (`limitCount` per `limitWindowMinutes`; default 10 per 30). The channel must be visible to officers only: posts carry each applicant’s answers and labels.',
+    'Set the recruitment channel new applications are posted to (a Discord channel id, or null to stop posting), the onboarding note (`{site}` becomes the website address, `{guild}` the guild’s name), and the guild’s rolling limit on new applications (`limitCount` per `limitWindowMinutes`; default 10 per 30). The channel must be visible to officers only: posts carry each applicant’s answers and labels.',
   tier: 'officer',
   mutation: true,
   input: z.object({

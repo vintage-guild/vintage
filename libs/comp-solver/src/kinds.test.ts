@@ -7,18 +7,28 @@ import {
   defaultRoleTargets,
   EVENT_KINDS,
   eventTemplate,
+  instanceLabel,
   KIND_SIZES,
+  kindInFlavor,
+  kindNoun,
   kindRules,
+  kindSizes,
+  kindsFor,
   sizeFits,
   sizeLabel,
   sizesText,
 } from './kinds';
 import { solveComp } from './solve';
-import { totalRoleTargets } from './types';
+import { FLEX_RAID_SIZES, raidSizeFits, raidSizesFor, totalRoleTargets } from './types';
 
 describe('event kinds', () => {
   it('allows each kind its own sizes', () => {
-    expect(KIND_SIZES).toEqual({ raid: [10, 20, 40], dungeon: [5], battleground: [10, 15, 40] });
+    expect(KIND_SIZES).toEqual({
+      raid: [10, 20, 40],
+      dungeon: [5],
+      battleground: [10, 15, 40],
+      'mythic-plus': [5],
+    });
     expect(sizeFits('raid', 15)).toBe(false);
     expect(sizeFits('battleground', 15)).toBe(true);
     expect(sizeFits('other', 1)).toBe(true);
@@ -27,6 +37,56 @@ describe('event kinds', () => {
     expect(sizesText('battleground')).toBe('10, 15 or 40');
     expect(sizesText('dungeon')).toBe('5');
     expect(AKind('other')).toBe('An event');
+  });
+
+  it('keeps Forever’s raid sizes, and gives retail flex 10 to 30 with Mythic at 20', () => {
+    expect(raidSizesFor()).toEqual([10, 20, 40]);
+    expect(raidSizesFor('forever', 'mythic')).toEqual([10, 20, 40]);
+    expect(raidSizesFor('retail')).toEqual(FLEX_RAID_SIZES);
+    expect(FLEX_RAID_SIZES[0]).toBe(10);
+    expect(FLEX_RAID_SIZES.at(-1)).toBe(30);
+    expect(raidSizesFor('retail', 'mythic')).toEqual([20]);
+    expect(raidSizeFits(25, 'retail', 'heroic')).toBe(true);
+    expect(raidSizeFits(25, 'retail', 'mythic')).toBe(false);
+    expect(raidSizeFits(40, 'retail')).toBe(false);
+    expect(raidSizeFits(25)).toBe(false);
+    expect(sizeFits('raid', 25, 'retail')).toBe(true);
+    expect(sizeFits('raid', 25)).toBe(false);
+    expect(sizeFits('raid', 22, 'retail', 'mythic')).toBe(false);
+    expect(sizesText('raid')).toBe('10, 20 or 40');
+    expect(sizesText('raid', 'retail')).toBe('10 to 30');
+    expect(sizesText('raid', 'retail', 'mythic')).toBe('20');
+    expect(kindSizes('dungeon', 'retail')).toEqual([5]);
+  });
+
+  it('offers Mythic+ only to a retail guild, as a five-player keystone run', () => {
+    expect(kindsFor()).toEqual(['raid', 'dungeon', 'battleground', 'other']);
+    expect(kindsFor('retail')).toEqual(['raid', 'dungeon', 'mythic-plus', 'battleground', 'other']);
+    expect(kindInFlavor('mythic-plus')).toBe(false);
+    expect(kindInFlavor('mythic-plus', 'retail')).toBe(true);
+    expect(sizeFits('mythic-plus', 5, 'retail')).toBe(true);
+    expect(sizeFits('mythic-plus', 10, 'retail')).toBe(false);
+    expect(defaultRoleTargets('mythic-plus', 5)).toEqual({ tank: 1, healer: 1, dps: 3 });
+    expect(AKind('mythic-plus')).toBe('A Mythic+ run');
+    expect(kindNoun('mythic-plus')).toBe('Mythic+ run');
+  });
+
+  it('labels an instance with its difficulty or keystone, and leaves Forever’s alone', () => {
+    expect(instanceLabel({ instance: 'Molten Core' })).toBe('Molten Core');
+    expect(instanceLabel({ instance: 'The Voidspire', difficulty: 'mythic' })).toBe(
+      'The Voidspire (Mythic)',
+    );
+    expect(instanceLabel({ kind: 'raid', instance: '', difficulty: 'lfr' })).toBe('Raid Finder');
+    expect(
+      instanceLabel({ kind: 'mythic-plus', instance: 'Sample Halls', keystoneLevel: 12 }),
+    ).toBe('Sample Halls +12');
+    expect(instanceLabel({ kind: 'mythic-plus', instance: '', keystoneLevel: 7 })).toBe(
+      'Keystone +7',
+    );
+    // A difficulty on a dungeon means nothing to show.
+    expect(instanceLabel({ kind: 'dungeon', instance: 'Sample Halls', difficulty: 'mythic' })).toBe(
+      'Sample Halls',
+    );
   });
 
   it('defaults the comp by kind, and every default fits its size', () => {

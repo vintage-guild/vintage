@@ -3,7 +3,7 @@
 All notable changes to the Vintage addon. The version is the `## Version` line in
 `Vintage.toc`; releases are tagged `addon-vX.Y.Z` (a beta `addon-vX.Y.Z-beta.N`).
 
-## [Unreleased]
+## [0.1.0-beta.2] - 2026-12-11
 
 ### Added
 

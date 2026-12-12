@@ -1,5 +1,6 @@
 // In-memory InsightsStore and deps for tests. Same behavior contract as the component.
 import type { InsightFinding, InsightOptIn, InsightRun } from './contract';
+import { shortName } from './domain/findings';
 import type { InsightsDeps, InsightsStore } from './store';
 
 const clone = <T>(value: T): T => structuredClone(value);
@@ -88,8 +89,13 @@ export function createMemoryInsightsDeps(owners: Record<string, string> = {}) {
   const deps = {
     insights: createMemoryInsightsStore(),
     characterOwners: {
-      ownersOf: async (_g: string, names: readonly string[]) =>
-        new Map(names.filter((n) => owners[n]).map((n) => [n, owners[n] as string])),
+      ownersOf: async (_g: string, players: readonly string[]) =>
+        new Map(
+          players
+            .map((p) => shortName(p))
+            .filter((n) => owners[n])
+            .map((n) => [n, owners[n] as string]),
+        ),
     },
     insightsEffects: {
       send: async (_g: string, runId: string) => {

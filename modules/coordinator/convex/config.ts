@@ -15,6 +15,12 @@ const toConfig = (doc: Doc<'config'>) => {
     postRaidFeedbackSurvey: rest.postRaidFeedbackSurvey ?? false,
     tentativeCheck: rest.tentativeCheck ?? false,
     weekPost: rest.weekPost ?? false,
+    attendance: rest.attendance ?? 'signup',
+    planPost: rest.planPost ?? false,
+    planPostDay: rest.planPostDay ?? 'wed',
+    planPostTime: rest.planPostTime ?? '18:00',
+    planPostTimeZone: rest.planPostTimeZone ?? null,
+    planPostChannelId: rest.planPostChannelId ?? null,
     dmRanks: rest.dmRanks ?? null,
   };
 };

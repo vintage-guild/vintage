@@ -499,12 +499,17 @@ describe('fetchArmory', () => {
   });
 
   it('maps the profile, gear, and portrait', async () => {
-    expect(await fetchArmory(client(), 'Judgement', 'Judy')).toEqual(FOUND_FROM_API);
+    expect(await fetchArmory(client(), { name: 'Judgement', surname: 'Judy' })).toEqual(
+      FOUND_FROM_API,
+    );
   });
 
   it('answers not-found when the armory has no such character', async () => {
     expect(
-      await fetchArmory(client({ characterProfile: async () => null }), 'Judgement', 'Judy'),
+      await fetchArmory(client({ characterProfile: async () => null }), {
+        name: 'Judgement',
+        surname: 'Judy',
+      }),
     ).toEqual({ status: 'not-found' });
   });
 
@@ -516,8 +521,7 @@ describe('fetchArmory', () => {
         },
         characterMedia: async () => null,
       }),
-      'Judgement',
-      'Judy',
+      { name: 'Judgement', surname: 'Judy' },
     );
     expect(result).toMatchObject({ status: 'found', equipment: [], avatarUrl: null });
   });
@@ -534,8 +538,7 @@ describe('fetchArmory', () => {
           );
         },
       }),
-      'Judgement',
-      'Judy',
+      { name: 'Judgement', surname: 'Judy' },
     );
     expect(result).toEqual({ status: 'error', error: 'Blizzard: 503' });
   });
@@ -545,8 +548,7 @@ describe('fetchArmory', () => {
       client({
         characterMedia: async () => ({ assets: [{ key: 'avatar', value: 'http://x/a.jpg' }] }),
       }),
-      'Judgement',
-      'Judy',
+      { name: 'Judgement', surname: 'Judy' },
     );
     expect(result).toMatchObject({ status: 'found', avatarUrl: null });
   });
@@ -555,8 +557,7 @@ describe('fetchArmory', () => {
     expect(
       await fetchArmory(
         client({ characterSpecializations: async () => ({ specialization_groups: [] }) }),
-        'Judgement',
-        'Judy',
+        { name: 'Judgement', surname: 'Judy' },
       ),
     ).toMatchObject({ profile: { activeSpec: null } });
     const failing = await fetchArmory(
@@ -565,8 +566,7 @@ describe('fetchArmory', () => {
           throw new ForeverApiError('http', '/specializations', 500, 'down');
         },
       }),
-      'Judgement',
-      'Judy',
+      { name: 'Judgement', surname: 'Judy' },
     );
     expect(failing).toMatchObject({ status: 'found', profile: { activeSpec: null } });
   });

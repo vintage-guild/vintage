@@ -56,7 +56,7 @@ Applications tab (`vintage-applications-desk`). Maturity: **official**.
   say it in the status line. The officer gives the role; role sync promotes the member.
 - **Onboarding follows the promotion, once.** `application-onboard` (system only) marks the
   latest accepted application `onboardedAt` and schedules the onboarding DM (`{site}` becomes
-  `VINTAGE_SITE_URL`), unless the member turned DMs off; marked either way, so it never repeats.
+  `VINTAGE_SITE_URL`, `{guild}` becomes `VINTAGE_GUILD_NAME`), unless the member turned DMs off; marked either way, so it never repeats.
   apps/api runs it (`src/onboarding.ts`) when member-sync lifts someone from below recruit to
   recruit or above, and after an accept when they already hold the role. Any onboarded application
   of theirs counts, so a recruit who applies again isn't welcomed twice. Rows accepted before this

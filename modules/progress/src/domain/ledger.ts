@@ -1,4 +1,4 @@
-// Pure: the launch raids plus the guild's kills → the progress view. No store, no clock.
+// Pure: a flavor's raids plus the guild's kills → the progress view. No store, no clock.
 import {
   type FirstKill,
   type Kill,
@@ -7,24 +7,52 @@ import {
   RAIDS_OPEN_AT,
   RAIDS_OPEN_ON,
   type Raid,
+  type RaidDifficulty,
   type RaidProgress,
 } from '../contract';
 
-/** The earliest kill per boss, keyed `raidId/bossId`. */
-export function firstKills(kills: readonly Kill[]): Map<string, Kill> {
+/**
+ * Where a kill sits on the ledger: its raid and boss, and its difficulty when it has one. A
+ * Heroic kill and a Mythic kill of one boss are two firsts; Forever's kills have no difficulty.
+ */
+export function ledgerKey(kill: Pick<Kill, 'raidId' | 'bossId' | 'difficulty'>): string {
+  const base = `${kill.raidId}/${kill.bossId}`;
+  return kill.difficulty ? `${base}/${kill.difficulty}` : base;
+}
+
+/** The earliest kill per key. */
+function earliest(kills: readonly Kill[], key: (kill: Kill) => string): Map<string, Kill> {
   const first = new Map<string, Kill>();
   for (const kill of kills) {
-    const key = `${kill.raidId}/${kill.bossId}`;
-    const seen = first.get(key);
-    if (!seen || kill.killedAt < seen.killedAt) first.set(key, kill);
+    const k = key(kill);
+    const seen = first.get(k);
+    if (!seen || kill.killedAt < seen.killedAt) first.set(k, kill);
   }
   return first;
 }
 
-function raidProgress(raid: Raid, first: Map<string, Kill>): RaidProgress {
+/** The earliest kill per boss and difficulty, keyed by `ledgerKey`. */
+export function firstKills(kills: readonly Kill[]): Map<string, Kill> {
+  return earliest(kills, ledgerKey);
+}
+
+function raidProgress(raid: Raid, kills: readonly Kill[]): RaidProgress {
+  const any = earliest(kills, (k) => `${k.raidId}/${k.bossId}`);
+  const byDifficulty = firstKills(kills);
+  const difficulties = raid.difficulties ?? [];
   const bosses = raid.bosses.map((boss) => {
-    const kill = first.get(`${raid.id}/${boss.id}`);
-    return { ...boss, firstKillAt: kill?.killedAt ?? null, loot: kill?.loot ?? [] };
+    const kill = any.get(`${raid.id}/${boss.id}`);
+    const firstKillsAt: Partial<Record<RaidDifficulty, number>> = {};
+    for (const d of difficulties) {
+      const at = byDifficulty.get(`${raid.id}/${boss.id}/${d}`)?.killedAt;
+      if (at !== undefined) firstKillsAt[d] = at;
+    }
+    return {
+      ...boss,
+      firstKillAt: kill?.killedAt ?? null,
+      loot: kill?.loot ?? [],
+      firstKills: firstKillsAt,
+    };
   });
   return {
     id: raid.id,
@@ -34,10 +62,22 @@ function raidProgress(raid: Raid, first: Map<string, Kill>): RaidProgress {
     killed: bosses.filter((b) => b.firstKillAt !== null).length,
     total: bosses.length,
     nextBossId: bosses.find((b) => b.firstKillAt === null)?.id ?? null,
+    difficulties: difficulties.map((difficulty) => {
+      const down = bosses.filter((b) => b.firstKills[difficulty] !== undefined);
+      return {
+        difficulty,
+        killed: down.length,
+        total: bosses.length,
+        nextBossId: bosses.find((b) => b.firstKills[difficulty] === undefined)?.id ?? null,
+      };
+    }),
   };
 }
 
-/** Build the ledger. `now` decides `open`; `raids` defaults to the launch raids. */
+/**
+ * Build the ledger. `now` decides `open`; `raids` defaults to the launch raids. The latest first
+ * kill counts each difficulty's first on its own, so a Mythic first after Heroic is news.
+ */
 export function buildProgress(
   kills: readonly Kill[],
   now: number,
@@ -45,21 +85,23 @@ export function buildProgress(
   opensAt = RAIDS_OPEN_AT,
   opensOn = RAIDS_OPEN_ON,
 ): Progress {
-  const first = firstKills(kills);
-  const rows = raids.map((raid) => raidProgress(raid, first));
+  const rows = raids.map((raid) => raidProgress(raid, kills));
+  const known = new Map(raids.map((r) => [r.id, r]));
   let latest: FirstKill | null = null;
-  for (const raid of rows) {
-    for (const boss of raid.bosses) {
-      if (boss.firstKillAt !== null && (!latest || boss.firstKillAt > latest.killedAt)) {
-        latest = {
-          raidId: raid.id,
-          raidName: raid.name,
-          bossId: boss.id,
-          bossName: boss.name,
-          killedAt: boss.firstKillAt,
-          loot: boss.loot,
-        };
-      }
+  for (const kill of firstKills(kills).values()) {
+    const raid = known.get(kill.raidId);
+    const boss = raid?.bosses.find((b) => b.id === kill.bossId);
+    if (!raid || !boss) continue;
+    if (!latest || kill.killedAt > latest.killedAt) {
+      latest = {
+        raidId: raid.id,
+        raidName: raid.name,
+        bossId: boss.id,
+        bossName: boss.name,
+        difficulty: kill.difficulty ?? null,
+        killedAt: kill.killedAt,
+        loot: kill.loot,
+      };
     }
   }
   return {

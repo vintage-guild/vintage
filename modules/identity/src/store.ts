@@ -1,4 +1,5 @@
 import { commandsFor } from '@vintage/guild-kit';
+import type { GameFlavor } from '@vintage/wow-data';
 import type { Character, Member, MemberPrefs, RoleRankMap } from './contract';
 
 /**
@@ -45,6 +46,13 @@ export interface IdentityDeps {
   memberRefresh?: MemberRefresh;
   /** Optional: schedules a full Discord role sync on officer demand (#243). */
   roleSync?: RoleSyncScheduler;
+  /** The deployment's game; classes and specs are checked against it. Default `forever`. */
+  gameFlavor?: GameFlavor;
+  /**
+   * Retail only: the guild's home realm slug (`terenas`), the realm a character gets when the
+   * member names none. Unset on WoW: Forever, which has no realms.
+   */
+  guildRealm?: string;
 }
 
 export const command = commandsFor<IdentityDeps>();

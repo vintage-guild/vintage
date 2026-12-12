@@ -29,7 +29,7 @@ import { type CoordinatorConfig, defaultConfig } from '@vintage/coordinator/cont
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { IdentityDeps, IdentityStore } from '@vintage/identity/commands';
 import type { Character, GuildRank, Member, RoleRankMap } from '@vintage/identity/contract';
-import type { InsightsDeps, InsightsStore } from '@vintage/insights/commands';
+import { type InsightsDeps, type InsightsStore, ownersByName } from '@vintage/insights/commands';
 import type { InsightFinding, InsightRun } from '@vintage/insights/contract';
 import type { LootDeps, LootStore } from '@vintage/loot/commands';
 import type { PollsDeps, PollsEventSink, PollsStore } from '@vintage/polls/commands';
@@ -48,6 +48,7 @@ import {
   makeFunctionReference,
 } from 'convex/server';
 import { battleNetAuthEnv, buildAuthorizeUrl } from '../src/battlenet-oauth';
+import { gameFlavor, guildRealm } from '../src/game-flavor';
 import { createLootRaidReader } from '../src/loot-raids';
 import { createTickSource } from '../src/tick-source';
 import { components } from './_generated/api';
@@ -461,13 +462,22 @@ export function rosterStore(ctx: Ctx): RosterStore {
  * run as the member, so identity keeps its checks.
  */
 export function armoryDeps(ctx: Ctx, run: RunCommand): ArmoryDeps {
-  const asArmoryCharacter = ({ id, memberId, name, class: cls, role, alsoRoles }: Character) => ({
+  const asArmoryCharacter = ({
     id,
     memberId,
     name,
     class: cls,
     role,
     alsoRoles,
+    realm,
+  }: Character) => ({
+    id,
+    memberId,
+    name,
+    class: cls,
+    role,
+    alsoRoles,
+    ...(realm ? { realm } : {}),
   });
   return {
     armory: armoryStore(ctx),
@@ -620,6 +630,8 @@ export function siteStore(ctx: Ctx): SiteStore {
     putRecruiting: (record) => writable(ctx).runMutation(site.recruiting.put, record),
     getProfile: (guildId) => ctx.runQuery(site.profile.get, { guildId }),
     putProfile: (record) => writable(ctx).runMutation(site.profile.put, record),
+    getTheme: (guildId) => ctx.runQuery(site.theme.get, { guildId }),
+    putTheme: (record) => writable(ctx).runMutation(site.theme.put, record),
   };
 }
 
@@ -672,6 +684,16 @@ export function coordinatorStore(ctx: Ctx): CoordinatorStore {
       writable(ctx).runMutation(coordinator.raidNights.insert, raidNight),
     updateRaidNight: (guildId, raidNightId, patch) =>
       writable(ctx).runMutation(coordinator.raidNights.update, { guildId, raidNightId, patch }),
+    listWeeklyPlans: (guildId, filter = {}) =>
+      ctx.runQuery(coordinator.weeklyPlans.list, { guildId, ...filter }),
+    setWeeklyPlan: (guildId, week, text, updatedBy, now) =>
+      writable(ctx).runMutation(coordinator.weeklyPlans.set, {
+        guildId,
+        week,
+        text,
+        updatedBy,
+        updatedAt: now,
+      }),
     listAnnouncedState: (guildId, eventIds) =>
       ctx.runQuery(coordinator.announcedState.listByEvents, { guildId, eventIds }),
     upsertAnnouncedState: async (rows) => {
@@ -1006,21 +1028,20 @@ export function insightsStore(ctx: Ctx): InsightsStore {
 // Referenced by name to avoid a type cycle between this file and the generated api.
 const sendInsights = makeFunctionReference<'action', { runId: string }>('insights:send');
 
-/** Characters match identity's characters by name (Farsight strips the realm, so does Vintage). */
+/**
+ * Characters match identity's characters by name; on retail, also by realm when the log gives one
+ * (`ownersByName`). WoW: Forever has no realms.
+ */
 export function insightsDeps(ctx: Ctx): InsightsDeps {
   return {
     insights: insightsStore(ctx),
     characterOwners: {
-      ownersOf: async (guildId, names) => {
-        const wanted = new Set(names.map((n) => n.toLowerCase()));
-        const owners = new Map<string, string>();
-        for (const c of await identityStore(ctx).listCharacters(guildId)) {
-          if (!wanted.has(c.name.toLowerCase())) continue;
-          const name = names.find((n) => n.toLowerCase() === c.name.toLowerCase());
-          if (name && !owners.has(name)) owners.set(name, c.memberId);
-        }
-        return owners;
-      },
+      ownersOf: async (guildId, players) =>
+        ownersByName(
+          players,
+          await identityStore(ctx).listCharacters(guildId),
+          gameFlavor() === 'retail' ? { guildRealm: guildRealm() } : null,
+        ),
     },
     insightsEffects: {
       send: async (_guildId, runId) => {

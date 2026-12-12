@@ -14,7 +14,7 @@ import {
   ephemeral,
   failureText,
   type MemberPorts,
-  SLASH_COMMAND,
+  slashCommand,
   titleCase,
 } from './discord-common';
 
@@ -110,7 +110,7 @@ export function formatRosterAudit(report: RosterRankAudit): string {
     (s.discordWithoutInGame > 0 || s.inGameWithoutDiscord > 0 || s.leftDiscordStillInGame > 0)
   ) {
     blocks.push(
-      '_Tip: run `/vintage roster audit section:unlinked` or `section:departed` to inspect the other buckets._',
+      `_Tip: run \`/${slashCommand()} roster audit section:unlinked\` or \`section:departed\` to inspect the other buckets._`,
     );
   }
 
@@ -124,7 +124,7 @@ export async function handleRosterInteraction(
 ): Promise<InteractionResponse | null> {
   if (
     interaction.type !== InteractionType.APPLICATION_COMMAND ||
-    interaction.data?.name !== SLASH_COMMAND
+    interaction.data?.name !== slashCommand()
   ) {
     return null;
   }

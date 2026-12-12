@@ -78,7 +78,8 @@ async function findStillSignedUp(
     const cov = absenceCovers(absence, event.startsAt);
     if (!cov) continue;
     const signup = await deps.raids.getSignupByMember(guildId, event.id, memberId);
-    if (!signup) continue;
+    // An implicit signup (opt-out attendance) isn't an answer; the next sync removes it.
+    if (!signup || signup.implicit) continue;
     if (cov === 'away' && signup.status !== 'declined') {
       out.push({
         eventId: event.id,
@@ -125,7 +126,7 @@ export const absenceAdd = command({
     reason: reasonSchema,
     memberId: z.string().min(1).optional(),
   }),
-  handler: async ({ from, to, reason, memberId }, { caller, guildId, deps, now }) => {
+  handler: async ({ from, to, reason, memberId }, { caller, guildId, deps, now, brand }) => {
     const leader = isLeader(caller);
     const targetMemberId = memberId ?? caller.memberId;
     if (!targetMemberId) return notSignedIn();
@@ -141,7 +142,7 @@ export const absenceAdd = command({
     }
 
     const at = now();
-    const clock = resolveGuildClock(await deps.raids.listSchedules(guildId));
+    const clock = resolveGuildClock(await deps.raids.listSchedules(guildId), brand.defaultTimeZone);
     const todayStr = localDateOf(at, clock.zone);
     const today = parseCalendarDate(todayStr)!;
 
@@ -308,7 +309,7 @@ export const absenceWeeklySet = command({
     reason: reasonSchema,
     memberId: z.string().min(1).optional(),
   }),
-  handler: async ({ nights, reason, memberId }, { caller, guildId, deps, now }) => {
+  handler: async ({ nights, reason, memberId }, { caller, guildId, deps, now, brand }) => {
     const target = resolveTargetMember(memberId, caller, isLeader(caller));
     if ('failure' in target) return target.failure;
     const parsed = parseWeeklyNights(nights);
@@ -338,7 +339,7 @@ export const absenceWeeklySet = command({
       return success({ absence: null, stillSignedUp: [] }, { reasoning: 'Weekly nights cleared' });
     }
 
-    const clock = resolveGuildClock(await deps.raids.listSchedules(guildId));
+    const clock = resolveGuildClock(await deps.raids.listSchedules(guildId), brand.defaultTimeZone);
     // Late nights carry no reason (signup-improvements row 31); reason applies only when away nights exist.
     const hasAway = normalized.some((n) => n.type === 'away');
     const absence = await deps.raids.insertAbsence({

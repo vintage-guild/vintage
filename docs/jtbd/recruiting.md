@@ -41,19 +41,36 @@ public recruiting band and the hero's figures change without a deploy.
 
 ### J23 · Set the guild's public words without a deploy
 **When** our raid nights, style, or invite change, **I (officer) want** to edit the home page's
-facts and intro, the About page, the Discord invite, and the contact email on the site, **so**
+title, facts and intro, the About page, the Discord invite, and the contact email on the site, **so**
 visitors read what is true now.
 - [ ] Before anyone saves, `guild-profile-get` as a visitor answers the starter profile; "Join
   the Discord" points at the Recruitment page; Privacy and Terms say to ask an officer in Discord.
-- [ ] In the quarters' Guild tab, Ana changes the intro, sets the invite, adds an About section
-  with two paragraphs, and saves. The tab says when it saved.
-- [ ] The home page's intro and "Join the Discord" link follow; a visitor sees the facts under the
+- [ ] In the quarters' Guild tab, Ana changes the title (its accented end too) and the intro,
+  sets the invite, adds an About section with two paragraphs, and saves. The tab says when it saved.
+- [ ] The home page's title, intro and "Join the Discord" link follow; a visitor sees the facts under the
   title; About shows the new section as two paragraphs.
 - [ ] With a contact email set, Privacy and Terms list it under Contact.
 - [ ] An invite that isn't a discord.gg or discord.com/invite link answers `VALIDATION_ERROR`.
 - [ ] Rook sees the Guild tab read-only; `guild-profile-set` as Rook answers `COMMAND_NOT_FOUND`.
 - [ ] For members, the calendar's line under "Coming up" names the raid nights and signup
   timings from `schedule-list` in their time zone; change a schedule and it follows.
+
+### J93 · Put the guild's own colors on the site
+**When** our guild runs its own copy of the site, **I (officer) want** to set the buttons,
+highlighted words, and second accent to our brand's colors, **so** the site looks like our guild
+and not like Vintage.
+- [ ] Before anyone saves, `guild-theme-get` as a visitor answers no colors and empty `css`, and
+  the site shows the default colors.
+- [ ] In the quarters' Theme tab, Ana picks a tan accent and highlight for the dark theme and a
+  red accent for the light one. Each theme's preview and contrast lines follow as she picks; she
+  saves, and the site repaints at once.
+- [ ] A visitor's home page shows tan buttons with dark text and tan highlighted words; switching
+  to the light theme shows the red buttons. A reload shows the guild's colors from the first
+  paint.
+- [ ] A highlight too dark for the dark page answers `LOW_CONTRAST`, names the pair, and saves
+  nothing; the Theme tab won't save it either.
+- [ ] **Reset to default**, then Save, puts every color back to the default.
+- [ ] Rook sees the Theme tab read-only; `guild-theme-set` as Rook answers `COMMAND_NOT_FOUND`.
 
 ### J76 · Apply from Discord and hear back
 

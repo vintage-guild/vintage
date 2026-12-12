@@ -46,13 +46,15 @@ import {
   rosterSpecOf,
   type Signup,
   signupsInSubRaid,
+  takesImplicit,
   targetsOf,
 } from '@vintage/raids/contract';
-import type { Role } from '@vintage/wow-data';
+import type { GameFlavor, Role } from '@vintage/wow-data';
+import type { AttendanceMode } from '../contract';
 import type { TickAway, TickEvent, TickMember } from '../store';
-import { EMOJI_IDS } from './emoji-ids';
+import { appEmojiId } from './app-emoji';
 import { cardTitle, countOf, eventTitle, noun, sizeWords, subRaidTitle } from './kind-words';
-import { compFor, finalRoster, recommendedSitsFromBench } from './render';
+import { approvedRoster, compFor, finalRoster, recommendedSitsFromBench } from './render';
 
 const ROLE_ROWS: readonly (readonly [Role, string][])[] = [
   [
@@ -77,7 +79,7 @@ const GROUP_SIZE = 5;
 
 /** `<:name:id>` for one of the app's emoji, or '' when it isn't uploaded. */
 export function emoji(name: string): string {
-  const id = EMOJI_IDS[name];
+  const id = appEmojiId(name);
   return id ? `<:${name}:${id}>` : '';
 }
 
@@ -236,16 +238,21 @@ function statusLine(
   maybe: readonly Signup[],
   signups: readonly Signup[],
   awayCount = 0,
+  optOut = false,
 ): string {
   const parts = [
-    [emoji('status_going'), going.filter((s) => s.status !== 'late').length, 'going'],
+    [
+      emoji('status_going'),
+      going.filter((s) => s.status !== 'late').length,
+      optOut ? 'in' : 'going',
+    ],
     [emoji('status_late'), going.filter((s) => s.status === 'late').length, 'late'],
     [emoji('status_tentative'), maybe.length, 'tentative'],
     [emoji('status_standby'), standby.length, 'standby'],
     [
       emoji('status_out'),
       signups.filter((s) => s.status === 'declined').length + awayCount,
-      'absent',
+      optOut ? 'out' : 'absent',
     ],
   ] as const;
   return parts.map(([icon, count, label]) => `${icon} **${count}** ${label}`.trim()).join(GAP);
@@ -257,6 +264,18 @@ const SIGNUP_BUTTONS = [
   ['tentative', 'Tentative', ButtonStyle.SECONDARY],
   ['bench', 'Standby', ButtonStyle.SECONDARY],
   ['declined', 'Absent', ButtonStyle.DANGER],
+] as const;
+
+/**
+ * Opt-out attendance (second-guild plan, D2): everyone expected is already in, so the card asks
+ * only for changes. Officers set Standby on the website; the same `signup:` ids keep the Discord
+ * handler unchanged, and I'm in takes back an earlier I'm out.
+ */
+const OPT_OUT_BUTTONS = [
+  ['accepted', "I'm in", ButtonStyle.SUCCESS],
+  ['late', 'Late', ButtonStyle.PRIMARY],
+  ['tentative', 'Tentative', ButtonStyle.SECONDARY],
+  ['declined', "I'm out", ButtonStyle.DANGER],
 ] as const;
 
 /**
@@ -276,6 +295,11 @@ export interface CardOptions {
   siteUrl?: string | null;
   /** Override locked display state (e.g. on the lock tick before `event.status` flips to `locked`). */
   locked?: boolean;
+  /**
+   * How the guild takes attendance (coordinator config). `opt-out` turns a guild raid's signup
+   * post into the night's plan plus who's out; absent or `signup` is the signup post.
+   */
+  attendance?: AttendanceMode;
 }
 
 /** Strip trailing slashes in linear time (avoids polynomial regex backtracking on untrusted input). */
@@ -374,7 +398,7 @@ function buildMissingValue(tick: TickEvent, members: TickMember[]): string {
 }
 
 /** Plain names for everyone absent: declined signups and scheduled absences, sorted, no reasons. */
-function absentNames(
+export function absentNames(
   signups: readonly Signup[],
   away: readonly Pick<TickAway, 'displayName'>[] = [],
 ): string[] {
@@ -401,6 +425,13 @@ function packFooterFields(blocks: readonly string[]): EmbedField[] {
   return out;
 }
 
+/** "Signups open", or for an opt-out raid "Everyone's in unless they're out". Never locked (2026-12-06). */
+function openLine(optOut: boolean): string {
+  return optOut
+    ? `${emoji('info_open')} Everyone's in unless they're out`
+    : `${emoji('info_open')} Signups open`;
+}
+
 /**
  * The signup post (Card v2): 2x2 role columns (Tanks/Healers, Melee/Ranged), sorted by class then
  * name, spec icons, late minutes, recruit mark, Standby, Tentative (names only; reasons stay
@@ -413,14 +444,13 @@ export function renderSignupPost(
   options: CardOptions = {},
 ): MessageData {
   const { event, signups } = tick;
-  const locked = event.status === 'locked';
-  const targets = targetsOf(event);
+  const targets = targetsOf(event, tick.flavor);
   const ranks = rankMap(members);
   const { going, standby, maybe } = partitionSignupAnswers(signups, ranks);
+  const optOut = options.attendance === 'opt-out' && takesImplicit(event);
 
-  const lock = locked
-    ? `${emoji('info_locked')} Signups locked`
-    : `${emoji('info_open')} Signups open`;
+  // The post never locks (2026-12-06): answers stay open after approval, as they always do.
+  const lock = openLine(optOut);
 
   const { fields, hidden: columnHidden } = buildRoleColumns(going, targets, ranks, event);
   let hidden = columnHidden;
@@ -450,7 +480,8 @@ export function renderSignupPost(
 
   const absent = absentNames(signups, tick.away);
   if (absent.length) {
-    const fitted = fitLines(absent, FIELD_MAX, ' · ', `${emoji('status_out')} **Absent** `);
+    const label = optOut ? 'Out' : 'Absent';
+    const fitted = fitLines(absent, FIELD_MAX, ' · ', `${emoji('status_out')} **${label}** `);
     hidden += fitted.hidden;
     footerBlocks.push(fitted.text);
   }
@@ -475,19 +506,17 @@ export function renderSignupPost(
           `-# ${lock} · ${sizeWords(event)}${siteLink ? ` · ${siteLink.markdown}` : ''}`,
           ...notesLines(event),
           '',
-          statusLine(going, standby, maybe, signups, awayCount),
+          statusLine(going, standby, maybe, signups, awayCount, optOut),
           BLANK,
         ].join('\n'),
-        color: locked
-          ? discordColor('color.border.strong')
-          : discordColor('color.accent.secondary'),
+        color: discordColor('color.accent.secondary'),
         fields,
       }),
     ],
     components: [
       actionRow(
-        ...SIGNUP_BUTTONS.map(([status, text, style]) =>
-          button(`signup:${event.id}:${status}`, text, style, { disabled: locked }),
+        ...(optOut ? OPT_OUT_BUTTONS : SIGNUP_BUTTONS).map(([status, text, style]) =>
+          button(`signup:${event.id}:${status}`, text, style),
         ),
       ),
       actionRow(...row2),
@@ -517,7 +546,7 @@ export function renderCancelledPost(event: TickEvent['event']): MessageData {
 
 /** Does the card leave anyone out that the Roster reply would show? */
 export function cardHidesSomeone(tick: TickEvent, members: TickMember[] = []): boolean {
-  const targets = targetsOf(tick.event);
+  const targets = targetsOf(tick.event, tick.flavor);
   const ranks = rankMap(members);
   const { going, standby, maybe } = partitionSignupAnswers(tick.signups, ranks);
   const { hidden } = buildRoleColumns(going, targets, ranks, tick.event);
@@ -627,6 +656,7 @@ function groupDraftFields(
   raidSize: number,
   going: readonly Signup[],
   ranks: ReadonlyMap<string, GuildRank | null>,
+  flavor: GameFlavor | undefined,
 ): EmbedField[] {
   const draft = groupDraft(
     going.map((s) => ({
@@ -636,7 +666,7 @@ function groupDraftFields(
       class: s.class,
       spec: rosterSpecOf(s),
     })),
-    { raidSize, groupSize: GROUP_SIZE },
+    { raidSize, groupSize: GROUP_SIZE, ...(flavor ? { flavor } : {}) },
   );
   const byId = new Map(going.map((s) => [s.id, s]));
   const fields: EmbedField[] = draft.groups.map((g) => {
@@ -699,6 +729,7 @@ function partyFields(
   ranks: ReadonlyMap<string, GuildRank | null>,
   recommendedSit: readonly Signup[] = [],
   subRaidLeaders: ReadonlyMap<number, string> | null = null,
+  flavor?: GameFlavor,
 ): EmbedField[] {
   const { subRaidCount } = event;
   const size = event.size ?? MAX_EVENT_SIZE;
@@ -713,10 +744,10 @@ function partyFields(
             name: `${subRaidTitle(event, subRaid)}${leader ? ` · Leader: ${leader}` : ''}`,
             value: BLANK,
           },
-          ...groupDraftFields(Math.ceil(size / subRaidCount), subGoing, ranks),
+          ...groupDraftFields(Math.ceil(size / subRaidCount), subGoing, ranks, flavor),
         ];
       })
-    : groupDraftFields(size, going, ranks);
+    : groupDraftFields(size, going, ranks, flavor);
   if (recommendedSit.length) {
     const sortedSit = [...recommendedSit].sort(byStandbyOrder(ranks));
     fields.push({
@@ -811,7 +842,7 @@ export function renderPartyDraft(
   const ranks = rankMap(members);
   const { going, bench } = finalRoster(tick, members);
   const approved = tick.event.rosterApprovedAt !== null;
-  const locked = options.locked ?? tick.event.status === 'locked';
+  const locked = options.locked ?? approvedRoster(tick.event);
   const overGroups = overSizeGroups(tick.signups);
   const overcommitted = overGroups.length > 0 || isDraftOverSize(tick, going.length);
   const recSit = approved ? [] : recommendedSitsFromBench(tick.event, bench);
@@ -824,6 +855,7 @@ export function renderPartyDraft(
     ranks,
     recSit,
     subRaidLeaderNames(tick.event, members),
+    tick.flavor,
   );
   const buttons = [
     button(`party-approve:${tick.event.id}`, 'Approve and post', ButtonStyle.SUCCESS, {
@@ -876,6 +908,7 @@ export function renderPartyPost(
     ranks,
     [],
     subRaidLeaderNames(tick.event, members),
+    tick.flavor,
   );
   const memberById = new Map(members.map((m) => [m.memberId, m]));
   const standbyUsers = locked
@@ -899,9 +932,7 @@ export function renderPartyPost(
         description: locked
           ? `${emoji('info_calendar')} ${when(tick.event.startsAt)}  ${emoji('info_locked')} Signups locked · ${countOf(going.length, tick.event)}${linkSuffix}`
           : `${emoji('info_calendar')} ${when(tick.event.startsAt)} · ${countOf(going.length, tick.event)}${linkSuffix}`,
-        color: locked
-          ? discordColor('color.border.strong')
-          : discordColor('color.accent.secondary'),
+        color: discordColor('color.accent.secondary'),
         fields: fields.slice(0, 25),
       }),
     ],
@@ -920,9 +951,15 @@ export function renderFinalRoster(
 ): MessageData {
   const ranks = rankMap(members);
   const { going, bench } = finalRoster(tick, members);
-  const { fields } = buildRoleColumns(going, targetsOf(tick.event), ranks, tick.event, {
-    roster: true,
-  });
+  const { fields } = buildRoleColumns(
+    going,
+    targetsOf(tick.event, tick.flavor),
+    ranks,
+    tick.event,
+    {
+      roster: true,
+    },
+  );
   const sortedBench = [...bench].sort(byStandbyOrder(ranks));
   fields.push({
     name: 'Standby',

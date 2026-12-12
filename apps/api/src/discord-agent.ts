@@ -20,7 +20,8 @@ import {
 } from '@vintage/discord-kit';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { Member } from '@vintage/identity/contract';
-import { SLASH_COMMAND } from './discord-polls';
+import { brand } from './brand';
+import { slashCommand } from './discord-polls';
 
 export const ASK_SUBCOMMAND = 'ask';
 
@@ -47,7 +48,7 @@ const refusal = (result: CommandResult<unknown>) => {
 function isAgentInteraction(interaction: Interaction): boolean {
   if (interaction.type === InteractionType.APPLICATION_COMMAND) {
     const [sub] = subcommandPath(interaction);
-    return interaction.data?.name === SLASH_COMMAND && sub === ASK_SUBCOMMAND;
+    return interaction.data?.name === slashCommand() && sub === ASK_SUBCOMMAND;
   }
   return (
     interaction.type === InteractionType.MESSAGE_COMPONENT &&
@@ -68,7 +69,9 @@ async function callerFor(
   ports: AgentDiscordPorts,
 ): Promise<Caller | InteractionResponse> {
   if (!ports.discordGuildId || interaction.guild_id !== ports.discordGuildId) {
-    return ephemeral('Random only answers questions in the Vintage guild server.');
+    return ephemeral(
+      `${brand().botName} only answers questions in the ${brand().guildName} guild server.`,
+    );
   }
   const user = interactionUser(interaction);
   const member = user ? await ports.memberByDiscordId(user.id) : null;
@@ -89,7 +92,9 @@ async function callerFor(
 async function ask(interaction: Interaction, ports: AgentDiscordPorts, caller: Caller) {
   const question = questionOf(interaction).trim();
   if (!question)
-    return ephemeral('Ask a question, for example `/vintage ask when is the next raid?`');
+    return ephemeral(
+      `Ask a question, for example \`/${slashCommand()} ask when is the next raid?\``,
+    );
   const result = await ports.ask(
     caller,
     { question, ...(interaction.channel_id ? { thread: interaction.channel_id } : {}) },

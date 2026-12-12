@@ -5,7 +5,7 @@
 // the sign-in claims it from the signed-in site (`armory-battlenet-claim`, #454). No command
 // ever talks to Blizzard directly.
 import { type Caller, error, success } from '@vintage/guild-kit';
-import { roleSchema } from '@vintage/wow-data';
+import { DEFAULT_GAME_FLAVOR, type GameFlavor, roleSchema } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   type BattleNetCharacter,
@@ -14,6 +14,7 @@ import {
   BNET_CLAIM_TTL_MS,
 } from '../contract';
 import { classFromArmory, matchBattleNetCharacters, specFromArmory } from '../domain/battlenet';
+import { characterLabel } from '../domain/names';
 import { type ArmoryDeps, command } from '../store';
 import { saveArmoryLink } from './link';
 
@@ -27,8 +28,8 @@ export const armoryBattleNetConnectStart = command({
   name: 'armory-battlenet-connect-start',
   description:
     'Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, ' +
-    'and approve access. Vintage then marks any of your linked characters that match as ' +
-    'verified, and lists any of your Forever characters you haven’t registered yet.',
+    'and approve access. The site then marks any of your linked characters that match as ' +
+    'verified, and lists any of your characters you haven’t registered yet.',
   tier: 'member',
   input: z.object({}),
   handler: async (_input, { caller, guildId, deps }) => {
@@ -50,7 +51,7 @@ export const armoryBattleNetConnectStart = command({
 export const armoryBattleNetGet = command({
   name: 'armory-battlenet-get',
   description:
-    'Your Battle.net sign-in, if you’ve connected one: the Forever characters it confirmed as ' +
+    'Your Battle.net sign-in, if you’ve connected one: the characters it confirmed as ' +
     'of your last sign-in, each with its class and talent spec when Blizzard gave them, the ' +
     'registered character it is (characterId, or null), and for one that isn’t registered, a ' +
     'first-name-only character of yours it would link to (linkTo). Null if you’ve never ' +
@@ -79,7 +80,11 @@ async function withMatches(
     deps.armory.listLinks(guildId),
   ]);
   const mine = characters.filter((c) => c.memberId === memberId);
-  return { ...link, characters: matchBattleNetCharacters(link.characters, mine, links) };
+  const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+  return {
+    ...link,
+    characters: matchBattleNetCharacters(link.characters, mine, links, flavor, deps.guildRealm),
+  };
 }
 
 const specNeeded = (fullName: string) =>
@@ -146,15 +151,7 @@ async function linkExisting(ctx: AddContext) {
   const existingId = view?.characterId ?? view?.linkTo?.characterId;
   const character = existingId && (await deps.armoryCharacters.getCharacter(guildId, existingId));
   if (!character) return null;
-  const saved = await saveArmoryLink(
-    deps,
-    guildId,
-    caller,
-    character,
-    confirmed.name,
-    confirmed.surname,
-    now,
-  );
+  const saved = await saveArmoryLink(deps, guildId, caller, character, refOf(confirmed), now);
   if (!saved.success) return saved;
   return success(
     { action: 'linked' as const, characterId: character.id, link: saved.data },
@@ -162,11 +159,23 @@ async function linkExisting(ctx: AddContext) {
   );
 }
 
+/** How a confirmed character is looked up: by surname on Forever, by realm on retail. */
+const refOf = ({ name, surname, realm }: BattleNetCharacter) => ({
+  name,
+  surname,
+  ...(realm ? { realm } : {}),
+});
+
 /** Blizzard's class (never given or guessed), and the given spec, else the talents'. */
-function classAndSpec(input: AddInput, confirmed: BattleNetCharacter, fullName: string) {
-  const wowClass = classFromArmory(confirmed.className);
+function classAndSpec(
+  input: AddInput,
+  confirmed: BattleNetCharacter,
+  fullName: string,
+  flavor: GameFlavor,
+) {
+  const wowClass = classFromArmory(confirmed.className, flavor);
   if (!wowClass) return classUnknown(confirmed, fullName);
-  const spec = input.spec ?? specFromArmory(wowClass, confirmed.activeSpec);
+  const spec = input.spec ?? specFromArmory(wowClass, confirmed.activeSpec, flavor);
   if (!spec) return specNeeded(fullName);
   return { wowClass, spec };
 }
@@ -174,8 +183,8 @@ function classAndSpec(input: AddInput, confirmed: BattleNetCharacter, fullName: 
 /** Register through identity's character-add, then link. */
 async function registerAndLink(ctx: AddContext, input: AddInput) {
   const { deps, guildId, caller, now, confirmed } = ctx;
-  const fullName = `${confirmed.name} ${confirmed.surname}`;
-  const details = classAndSpec(input, confirmed, fullName);
+  const fullName = characterLabel(confirmed);
+  const details = classAndSpec(input, confirmed, fullName, deps.gameFlavor ?? DEFAULT_GAME_FLAVOR);
   if ('success' in details) return details;
   if (!deps.armoryCharacterAdd) {
     return error('ARMORY_BNET_ADD_UNAVAILABLE', 'Adding from Battle.net isn’t available here', {
@@ -183,8 +192,10 @@ async function registerAndLink(ctx: AddContext, input: AddInput) {
       retryable: false,
     });
   }
+  // Forever registers the full name ("Bloodfen Il"); retail the name, with its realm.
   const added = await deps.armoryCharacterAdd.add(caller, {
-    name: fullName,
+    name: confirmed.realm ? confirmed.name : fullName,
+    ...(confirmed.realm ? { realm: confirmed.realm } : {}),
     class: details.wowClass,
     spec: details.spec,
     ...(input.role ? { role: input.role } : {}),
@@ -196,15 +207,7 @@ async function registerAndLink(ctx: AddContext, input: AddInput) {
       retryable: false,
     });
   }
-  const saved = await saveArmoryLink(
-    deps,
-    guildId,
-    caller,
-    added.character,
-    confirmed.name,
-    confirmed.surname,
-    now,
-  );
+  const saved = await saveArmoryLink(deps, guildId, caller, added.character, refOf(confirmed), now);
   if (!saved.success) return saved;
   return success(
     { action: 'added' as const, characterId: added.character.id, link: saved.data },
@@ -217,8 +220,9 @@ async function registerAndLink(ctx: AddContext, input: AddInput) {
 export const armoryBattleNetAdd = command({
   name: 'armory-battlenet-add',
   description:
-    'Add one of the Forever characters your Battle.net sign-in confirmed (by its slug from ' +
-    'armory-battlenet-get): registers it under its full name and links its armory in one step. ' +
+    'Add one of the characters your Battle.net sign-in confirmed (by its slug from ' +
+    'armory-battlenet-get): registers it under its full name (retail: its name and realm) and ' +
+    'links its armory in one step. ' +
     'If you already have it under its first name only, with no armory link, that character is ' +
     'linked instead of adding another. The class is Blizzard’s, read at sign-in: one it hasn’t ' +
     'given (an older sign-in, or a character under about level 10) can’t be added this way. ' +
@@ -277,6 +281,7 @@ export const armoryBattleNetDisconnect = command({
 const battleNetCharacterSchema = z.object({
   name: z.string().max(48),
   surname: z.string().max(48),
+  realm: z.string().max(64).optional(),
   slug: z.string().max(100),
   level: z.number().int().min(0).max(200).nullable(),
   className: z.string().max(48).nullable().optional(),

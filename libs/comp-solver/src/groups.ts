@@ -3,12 +3,13 @@
 // needs then move providers to the groups that want them, in priority order (the comp-rules plan,
 // #421): the guild defaults put the Shadow Priest and Shamans with the healers and a Paladin with
 // the tanks; a boss can add its own. Pure and deterministic.
-import type { Role } from '@vintage/wow-data';
+import type { GameFlavor, Role } from '@vintage/wow-data';
+import { buffsFor } from './catalog';
 import {
   catalogIndex,
-  DEFAULT_PARTY_PRIORITIES,
   type Need,
   type NeedSource,
+  partyPrioritiesFor,
   reachesRaid,
   slotOf,
   sourceKey,
@@ -72,10 +73,15 @@ export interface GroupDraftResult {
 export interface GroupDraftOptions {
   raidSize: number;
   groupSize?: number;
-  /** Party needs in priority order. Defaults to `DEFAULT_PARTY_PRIORITIES`; `[]` places by role only. */
+  /**
+   * Party needs in priority order. Defaults to the flavor's (`partyPrioritiesFor`: Forever's
+   * `DEFAULT_PARTY_PRIORITIES`, none on retail); `[]` places by role only.
+   */
   needs?: readonly Need[];
-  /** Where buff sources are looked up. Defaults to `BUFFS`. */
+  /** Where buff sources are looked up. Defaults to the flavor's (`buffsFor`). */
   catalog?: readonly Requirement[];
+  /** The deployment's game, for the defaults above. Defaults to `forever`. */
+  flavor?: GameFlavor;
 }
 
 function keepPresetGroups(
@@ -420,8 +426,8 @@ export function groupDraft(
 ): GroupDraftResult {
   const groupSize = options.groupSize ?? 5;
   const groupCount = Math.max(1, Math.ceil(options.raidSize / groupSize));
-  const needs = options.needs ?? DEFAULT_PARTY_PRIORITIES;
-  const index = catalogIndex(options.catalog);
+  const needs = options.needs ?? partyPrioritiesFor(options.flavor);
+  const index = catalogIndex(options.catalog ?? buffsFor(options.flavor));
   const preset: GroupMember[][] = Array.from({ length: groupCount }, () => []);
   const outOfRangeBuckets = new Map<number, GroupMember[]>();
   const presetAssignments = new Map<string, number>();

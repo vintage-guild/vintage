@@ -5,7 +5,8 @@
 // the current membership, then enriches a stale batch (RosterEffects in stores.ts), handing
 // both to `armory-guild-roster-record`. Without BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET
 // every fetch records an error saying so. BLIZZARD_REGION picks the region (us, eu, kr, tw;
-// default us). BLIZZARD_GUILD_SLUG picks the guild for the roster sync (default vintage).
+// default us). BLIZZARD_GUILD_SLUG picks the guild for the roster sync (default vintage); a
+// retail guild (VINTAGE_GAME_FLAVOR=retail) also needs its realm, BLIZZARD_GUILD_REALM.
 //   npx convex run armory:refresh '{"linkIds":["…"]}'
 //   npx convex run armory:sweep
 //   npx convex run armory:rosterSync '{"guildId":"vintage"}'
@@ -33,6 +34,8 @@ import {
 } from '@vintage/armory/contract';
 import { createForeverApi, type ForeverApi, parseRegion } from '@vintage/forever-api';
 import { v } from 'convex/values';
+import { brand } from '../src/brand';
+import { gameFlavor, guildRealm } from '../src/game-flavor';
 import { internal } from './_generated/api';
 import {
   type ActionCtx,
@@ -43,14 +46,24 @@ import {
 import { GUILD_ID, runSystemCommand } from './commands';
 import { armoryStore, catalogStore, rosterStore } from './stores';
 
-/** The links to fetch, as name and surname; ids that are gone are left out. */
+/** The links to fetch, as name and surname (retail: realm); ids that are gone are left out. */
 export const load = internalQuery({
   args: { linkIds: v.array(v.string()) },
   handler: async (ctx, { linkIds }) => {
     const store = armoryStore(ctx);
     const links = await Promise.all(linkIds.map((id) => store.getLink(GUILD_ID, id)));
     return links.flatMap((l) =>
-      l ? [{ id: l.id, slug: l.slug, name: l.name, surname: l.surname }] : [],
+      l
+        ? [
+            {
+              id: l.id,
+              slug: l.slug,
+              name: l.name,
+              surname: l.surname,
+              ...(l.realm ? { realm: l.realm } : {}),
+            },
+          ]
+        : [],
     );
   },
 });
@@ -74,13 +87,16 @@ function armoryClient(): ForeverApi | string {
   const clientId = process.env.BLIZZARD_CLIENT_ID;
   const clientSecret = process.env.BLIZZARD_CLIENT_SECRET;
   if (!clientId || !clientSecret) {
-    return 'Vintage isn’t connected to Blizzard’s API yet (BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET)';
+    return `${brand().guildName} isn’t connected to Blizzard’s API yet (BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET)`;
   }
   const region = parseRegion(process.env.BLIZZARD_REGION ?? 'us');
   if (!region) return `BLIZZARD_REGION must be us, eu, kr, or tw`;
-  const key = `${region}:${clientId}`;
+  const key = `${gameFlavor()}:${region}:${clientId}`;
   if (client?.key !== key) {
-    client = { key, api: createForeverApi({ region, clientId, clientSecret }) };
+    client = {
+      key,
+      api: createForeverApi({ region, flavor: gameFlavor(), clientId, clientSecret }),
+    };
   }
   return client.api;
 }
@@ -94,9 +110,7 @@ export const refresh = internalAction({
     // One character at a time: 25 per sweep stays far inside Blizzard's 100 requests a second.
     for (const link of links) {
       const result: ArmoryFetchResult =
-        typeof api === 'string'
-          ? { status: 'error', error: api }
-          : await fetchArmory(api, link.name, link.surname);
+        typeof api === 'string' ? { status: 'error', error: api } : await fetchArmory(api, link);
       const recorded = await ctx.runMutation(internal.armory.record, {
         linkId: link.id,
         slug: link.slug,
@@ -225,7 +239,7 @@ export const catalogSync = internalAction({
     const recipeIds: number[] = [];
     for (const { id, name } of catalogProfessions(index)) {
       try {
-        const categories = await fetchCatalog(api, id, name);
+        const categories = await fetchCatalog(api, id, name, gameFlavor());
         if (categories.length === 0) continue;
         const result = await ctx.runMutation(internal.armory.catalogRecord, {
           profession: name,
@@ -260,7 +274,12 @@ export const rosterSync = internalAction({
       return;
     }
     const slug = process.env.BLIZZARD_GUILD_SLUG ?? 'vintage';
-    const roster = await api.guildRoster(slug);
+    // Retail guilds live on a realm; Forever's have none.
+    if (gameFlavor() === 'retail' && !guildRealm()) {
+      console.error('armory roster sync: a retail guild needs BLIZZARD_GUILD_REALM');
+      return;
+    }
+    const roster = await api.guildRoster(slug, guildRealm());
     if (!roster) {
       console.error(`armory roster sync: guild "${slug}" not found`);
       return;
@@ -290,7 +309,7 @@ export const rosterSync = internalAction({
     for (const m of batch) {
       enriched.push({
         slug: m.slug,
-        result: await fetchRosterEntry(api, api.region, m.name, m.surname),
+        result: await fetchRosterEntry(api, api.region, m, gameFlavor()),
       });
     }
 

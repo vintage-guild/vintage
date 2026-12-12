@@ -7,10 +7,19 @@ import { setOAuth } from './oauth';
 import { type Session, setSession, setSignInHandlers } from './session';
 
 /**
- * The production deployment. A public client address, not a secret; `VITE_CONVEX_URL` overrides
- * it (another deployment, or a local backend).
+ * The guild server's address from the build's `VITE_CONVEX_URL` (a public client address, not a
+ * secret). Each guild's deployment sets its own; there is no built-in default, so a build that
+ * forgot it fails here with a clear message instead of talking to another guild's server.
  */
-export const PROD_CONVEX_URL = 'https://dusty-sardine-902.convex.cloud';
+export function convexUrlFrom(env: { VITE_CONVEX_URL?: string | undefined }): string {
+  const url = env.VITE_CONVEX_URL?.trim();
+  if (!url) {
+    throw new Error(
+      "VITE_CONVEX_URL is not set: the site needs the guild's Convex deployment (https://<name>.convex.cloud) at build time.",
+    );
+  }
+  return url;
+}
 
 export function toSession(s: WebSession | null): Session | null {
   if (!s) return null;

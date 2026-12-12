@@ -30,6 +30,7 @@ import {
   FALLBACK_TIME_ZONE,
   type GuildClock,
   hasSplitDpsTargets,
+  instanceLabel,
   kindNoun,
   type RaidEvent,
   type RoleTargets,
@@ -39,6 +40,7 @@ import {
   targetsOf,
   totalRoleTargets,
 } from '@vintage/raids/contract';
+import { brand } from './brand';
 import {
   commandOptions,
   discordCaller,
@@ -46,8 +48,9 @@ import {
   failureText,
   type MemberPorts,
   type OptionValues,
-  SLASH_COMMAND,
+  slashCommand,
 } from './discord-common';
+import { gameFlavor } from './game-flavor';
 
 export const EVENT_GROUP = 'event';
 export { FALLBACK_RAID_TIME, FALLBACK_TIME_ZONE, type GuildClock };
@@ -128,12 +131,12 @@ export async function guildTimeZone(ports: EventPorts, caller: Caller): Promise<
 
 /**
  * The guild's clock and usual raid time, resolved by raids' `resolveGuildClock`: the first
- * schedule with no end date, else the first one, else the fallbacks (Chicago, 20:00).
+ * schedule with no end date, else the first one, else the fallbacks (VINTAGE_DEFAULT_TIME_ZONE, 20:00).
  */
 export async function guildClock(ports: EventPorts, caller: Caller): Promise<GuildClock> {
   const result = await ports.run(caller, 'schedule-list', {});
   const schedules = result.success ? ((result.data as Schedule[] | undefined) ?? []) : [];
-  return resolveGuildClock(schedules);
+  return resolveGuildClock(schedules, brand().defaultTimeZone);
 }
 
 const durationMinutes = (values: OptionValues) =>
@@ -161,7 +164,7 @@ export function roleTargetsFrom(values: OptionValues, kind: EventKind): RoleTarg
     return undefined;
   }
   const size = typeof values.size === 'number' ? values.size : null;
-  const base = defaultRoleTargets(kind, size);
+  const base = defaultRoleTargets(kind, size, gameFlavor());
   const tank = tanks ?? base.tank;
   const healer = healers ?? base.healer;
   if (melee !== null || ranged !== null) {
@@ -188,9 +191,13 @@ function kindInput(values: OptionValues) {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** "Westfall, open event" or "5-player dungeon": the instance (when given) and the size. */
-export const whatText = (e: Pick<RaidEvent, 'instance' | 'kind' | 'size'>) =>
-  [e.instance, sizeLabel(e.kind, e.size)].filter(Boolean).join(', ');
+/**
+ * "Westfall, open event" or "5-player dungeon": the place (when given, with a retail raid's
+ * difficulty or a Mythic+ keystone) and the size.
+ */
+export const whatText = (
+  e: Pick<RaidEvent, 'instance' | 'kind' | 'size' | 'difficulty' | 'keystoneLevel'>,
+) => [instanceLabel(e), sizeLabel(e.kind, e.size)].filter(Boolean).join(', ');
 
 /** "1 tank · 1 healer · 3 DPS" (or split melee/ranged), or a note that anyone fills any slot. */
 export function rolesText(targets: RoleTargets): string {
@@ -235,7 +242,7 @@ async function create(ports: EventPorts, caller: Caller, values: OptionValues) {
 /** What a raid leader sees once raid-create made the event, from the options or the form. */
 export const madeText = (raid: RaidEvent) =>
   `Made **${raid.name}** (${whatText(raid)}) for ` +
-  `${when(raid.startsAt)}, looking for ${rolesText(targetsOf(raid))}. ` +
+  `${when(raid.startsAt)}, looking for ${rolesText(targetsOf(raid, gameFlavor()))}. ` +
   'Its signup card goes up in the signup channel in a moment.';
 
 /** "a; b | c" or one per line → the parts, trimmed. */
@@ -280,7 +287,7 @@ async function pickNight(ports: EventPorts, caller: Caller, values: OptionValues
     `The vote on **${String(values.name)}**’s night is up in the signup channel.${closes}\n` +
       `${sorted.map((t) => `• ${when(t)}`).join('\n')}\n` +
       `The winning time becomes the ${sizeLabel(raidNight.kind, raidNight.size)}, looking for ` +
-      `${rolesText(targetsOf(raidNight))}; a tie or too few votes goes to the officers instead.`,
+      `${rolesText(targetsOf(raidNight, gameFlavor()))}; a tie or too few votes goes to the officers instead.`,
   );
 }
 
@@ -449,7 +456,7 @@ export async function handleEventAutocomplete(
 }
 
 const isEventGroup = (interaction: Interaction) =>
-  interaction.data?.name === SLASH_COMMAND && subcommandPath(interaction)[0] === EVENT_GROUP;
+  interaction.data?.name === slashCommand() && subcommandPath(interaction)[0] === EVENT_GROUP;
 
 /** Is this `/vintage event …`? */
 export function isEventInteraction(interaction: Interaction): boolean {

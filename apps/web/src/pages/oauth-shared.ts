@@ -1,4 +1,5 @@
 import { css, html, when } from '@lushly-dev/fast-element';
+import { brand } from '@vintage/ui-kit/brand';
 
 /** What both OAuth pages share: the state they render from. */
 export interface OAuthPageState {
@@ -17,7 +18,7 @@ export const unavailable = html<OAuthPageState>`
   ${when(
     (x) => x.connected && !x.hasPending,
     html`<p class="lead">There's nothing to approve here. To connect Claude or another app to
-      Vintage, start from the app; it brings you back to this page.</p>`,
+      ${() => brand().guildName}, start from the app; it brings you back to this page.</p>`,
   )}
 `;
 

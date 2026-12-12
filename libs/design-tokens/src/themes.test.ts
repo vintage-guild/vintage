@@ -63,6 +63,10 @@ describe('WoW semantic tokens', () => {
       mage: '#3fc7eb',
       warlock: '#8788ee',
       druid: '#ff7c0a',
+      deathknight: '#c41e3a',
+      demonhunter: '#a330c9',
+      evoker: '#33937f',
+      monk: '#00ff98',
     });
   });
 

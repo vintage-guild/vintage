@@ -1,4 +1,5 @@
 // @vintage/ui-kit: importing this module registers every Vintage element.
+export { type Brand, brand, DEFAULT_BRAND, resetBrand, setBrand, slash } from './brand';
 export {
   type CommandClient,
   createStubClient,
@@ -79,6 +80,7 @@ export { type CharacterInput, VintageCharacterForm } from './elements/character-
 export { type ListedCharacter, VintageCharacterList } from './elements/character-list';
 export { VintageClassBadge } from './elements/class-badge';
 export {
+  type AttendanceMode,
   type CoordinatorDeskConfig,
   type CoordinatorDeskEntry,
   type CoordinatorDeskRaid,
@@ -91,6 +93,7 @@ export {
   type GuildProfileSection,
   VintageGuildProfileDesk,
 } from './elements/guild-profile-desk';
+export { type GuildThemeDeskTheme, VintageGuildThemeDesk } from './elements/guild-theme-desk';
 export { VintageHero } from './elements/hero';
 export { VintageLogoHeader } from './elements/logo-header';
 export { VintageMarkdown } from './elements/markdown-text';
@@ -178,6 +181,14 @@ export {
   type TonightWaiting,
   VintageTonight,
 } from './elements/tonight';
+export {
+  PLAN_TEXT_MAX,
+  type PlanWeekChoice,
+  VintageWeeklyPlan,
+  type WeeklyPlanPreview,
+  type WeeklyPlanRaid,
+} from './elements/weekly-plan';
+export { characterLabel, flavorClasses, gameFlavor, hasRealms, setGameFlavor } from './flavor';
 export {
   roleLabel,
   ruleHours,

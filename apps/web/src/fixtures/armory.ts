@@ -45,7 +45,7 @@ export function createFixtureArmoryClient(characters: () => Promise<Character[]>
     return null;
   };
   return {
-    async characterProfile(name, surname) {
+    async characterProfile({ name, surname = '' }) {
       const c = await find(name, surname);
       if (!c) return null;
       return {
@@ -63,7 +63,7 @@ export function createFixtureArmoryClient(characters: () => Promise<Character[]>
         last_login_timestamp: Date.parse('2026-10-25T22:00:00-04:00'),
       };
     },
-    async characterEquipment(name, surname) {
+    async characterEquipment({ name, surname = '' }) {
       if (!(await find(name, surname))) return null;
       return {
         equipped_items: KIT.map(([slot, id, itemName, quality, level]) => ({

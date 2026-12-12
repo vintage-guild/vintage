@@ -66,10 +66,15 @@ Members, characters, and Discord roles → guild rank → permission tier (PLAN 
   it; a new main role leaves it. Rows written before it carry the single legacy `secondaryRole`
   from #301, read as `alsoRoles` until the row's list is next written; drop that field once no
   row has it.
-- `character-update` edits name (unique, normalized), class (with a spec of that class), spec,
+- `character-update` edits name (unique, normalized), realm (retail only), class (with a spec of that class), spec,
   role, alsoRoles (a full replacement), and main. Discord's `/vintage character`, the site's Characters page, and
   the Roster page's inline role editor all use it.
 - Members edit only their own characters; officers can edit anyone's.
-- Character names are unique per guild, stored capitalized.
+- Character names are unique per guild, stored capitalized. On retail (`deps.gameFlavor`) a
+  character also has a `realm` (a realm slug; second-guild B3) and the pair is unique: the
+  realm given, else `deps.guildRealm` (the guild's home realm, from `BLIZZARD_GUILD_REALM` in
+  apps/api). A retail name is one word (`INVALID_NAME`). WoW: Forever has no realms: a realm
+  there is `INVALID_REALM`, and Forever rows never carry one. `realm` is optional in the schema
+  (index `by_guild_name_realm`), so no backfill is needed.
 - When you change a component function, keep `src/testing.ts` behaving the same way, and run
   `pnpm --filter @vintage/api dev:local` so `convex/_generated` is regenerated and committed.

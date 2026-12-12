@@ -261,8 +261,11 @@ local itemId = Integer(1)
 local unitName = String(2, 48)
 local raidGroup = Integer(1, 8)
 
--- libs/wow-data: CLASSES and ROLES
-Schema.CLASSES = { "warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", "warlock", "druid" }
+-- libs/wow-data: CLASS_NAMES (WoW: Forever's classes, then retail's) and ROLES
+Schema.CLASSES = {
+	"warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", "warlock", "druid",
+	"deathknight", "demonhunter", "evoker", "monk",
+}
 Schema.ROLES = { "tank", "healer", "melee", "ranged" }
 local class = OneOf(unpack(Schema.CLASSES))
 local role = OneOf(unpack(Schema.ROLES))

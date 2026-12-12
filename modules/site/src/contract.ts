@@ -1,13 +1,20 @@
 // Public surface of the site module. Other modules import only this file.
 //
 // The site module owns the website's editable copy: the recruiting band (the headline, the
-// pitch, and how much the guild needs each class and role) and the guild profile (the hero's pills and
-// intro, the About page, the Discord invite, the contact address). Officers change them with
+// pitch, and how much the guild needs each class and role) and the guild profile (the hero's
+// headline, pills and intro, the About page, the Discord invite, the contact address). Officers change them with
 // `recruiting-set` and `guild-profile-set` from the officers' quarters, Discord, or an agent;
 // everyone reads them with `recruiting-get` and `guild-profile-get`, so visitors see the same
 // thing officers wrote.
 
-import { CLASS_NAMES, ROLES, type Role, type WowClass } from '@vintage/wow-data';
+import {
+  CLASS_NAMES,
+  DEFAULT_GAME_FLAVOR,
+  type GameFlavor,
+  ROLES,
+  type Role,
+  type WowClass,
+} from '@vintage/wow-data';
 
 /** How much the guild wants a class, most to least. `closed` still shows, as "not now". */
 export const NEED_LEVELS = ['high', 'medium', 'low', 'closed'] as const;
@@ -139,14 +146,41 @@ export const STARTER_RECRUITING: Recruiting = {
   updatedAt: null,
 };
 
+/**
+ * The starter band in a flavor: WoW: Forever's as it shipped, and on retail the same with
+ * retail's spec names (the druid tank is Guardian, not Feral; #507).
+ */
+export function starterRecruiting(flavor: GameFlavor = DEFAULT_GAME_FLAVOR): Recruiting {
+  if (flavor === 'forever') return STARTER_RECRUITING;
+  return {
+    ...STARTER_RECRUITING,
+    needs: STARTER_RECRUITING.needs.map((n) =>
+      n.wowClass === 'druid' && n.role === 'tank' ? { ...n, specs: 'guardian' } : n,
+    ),
+  };
+}
+
 /** One titled part of the About page. Paragraphs are separated by a blank line. */
 export interface AboutSection {
   heading: string;
   body: string;
 }
 
+/**
+ * The visitor hero's title, in two plain-text parts: `lead`, then `accent` in the accent color
+ * ("Forming for" + "Forever."). Pages render each part as text, never as HTML, so a headline
+ * can't inject markup; an empty `accent` leaves the whole title in the body color.
+ */
+export interface ProfileHeadline {
+  lead: string;
+  accent: string;
+}
+
 /** Limits `guild-profile-set` enforces, here so every surface can show them. */
 export const PROFILE_LIMITS = {
+  /** The hero title sets very large, so both parts stay short. */
+  headlineLead: 60,
+  headlineAccent: 40,
   pills: 6,
   pill: 32,
   intro: 400,
@@ -162,6 +196,8 @@ export const DISCORD_INVITE_PATTERN =
 
 /** What `guild-profile-get` answers: the guild's own words on the public pages. */
 export interface GuildProfile {
+  /** The visitor hero's title. Profiles saved before it existed read as the starter headline. */
+  headline: ProfileHeadline;
   /** Short facts under the hero for visitors: ruleset, raid nights, style. */
   pills: string[];
   /** The hero's paragraph for everyone. */
@@ -186,6 +222,7 @@ export interface GuildProfile {
  * The raid schedule is copy because `schedule-list` is members-only and the About page is public.
  */
 export const STARTER_PROFILE: GuildProfile = {
+  headline: { lead: 'Forming for', accent: 'Forever.' },
   pills: ['Normal ruleset', 'Mon + Wed · 8–11 pm CT', 'Semi-hardcore', 'Raiding since Vanilla'],
   intro:
     'We raid two nights a week, clear all the content on a good timeline, and keep the game ' +
@@ -236,5 +273,9 @@ export const SITE_COMMANDS = [
   'recruiting-set',
   'guild-profile-get',
   'guild-profile-set',
+  'guild-theme-get',
+  'guild-theme-set',
 ] as const;
 export type SiteCommandName = (typeof SITE_COMMANDS)[number];
+
+export * from './theme';

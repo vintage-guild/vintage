@@ -24,44 +24,17 @@ import type { FunctionReference } from "convex/server";
 export type ComponentApi<Name extends string | undefined = string | undefined> =
   {
     battlenet: {
-      get: FunctionReference<
-        "query",
-        "internal",
-        { guildId: string; memberId: string },
-        any,
-        Name
-      >;
-      put: FunctionReference<
-        "mutation",
-        "internal",
-        {
-          bnetAccountId: number;
-          characters: Array<{
-            activeSpec?: string | null;
-            className?: string | null;
-            level: number | null;
-            name: string;
-            slug: string;
-            surname: string;
-          }>;
-          guildId: string;
-          linkedAt: number;
-          memberId: string;
-        },
-        any,
-        Name
-      >;
-      remove: FunctionReference<
-        "mutation",
-        "internal",
-        { guildId: string; memberId: string },
-        any,
-        Name
-      >;
       byAccount: FunctionReference<
         "query",
         "internal",
         { bnetAccountId: number; guildId: string },
+        any,
+        Name
+      >;
+      get: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string; memberId: string },
         any,
         Name
       >;
@@ -77,6 +50,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               className?: string | null;
               level: number | null;
               name: string;
+              realm?: string;
               slug: string;
               surname: string;
             }>;
@@ -86,6 +60,34 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             memberId: string;
           };
         },
+        any,
+        Name
+      >;
+      put: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          bnetAccountId: number;
+          characters: Array<{
+            activeSpec?: string | null;
+            className?: string | null;
+            level: number | null;
+            name: string;
+            realm?: string;
+            slug: string;
+            surname: string;
+          }>;
+          guildId: string;
+          linkedAt: number;
+          memberId: string;
+        },
+        any,
+        Name
+      >;
+      remove: FunctionReference<
+        "mutation",
+        "internal",
+        { guildId: string; memberId: string },
         any,
         Name
       >;
@@ -213,6 +215,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             raceName: string | null;
             surname: string;
           } | null;
+          realm?: string;
           requestedAt: number;
           slug: string;
           status: "pending" | "found" | "not-found" | "error";
@@ -272,6 +275,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               raceName: string | null;
               surname: string;
             } | null;
+            realm?: string;
             requestedAt?: number;
             slug?: string;
             status?: "pending" | "found" | "not-found" | "error";
@@ -313,6 +317,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           }>;
           profileUrl: string | null;
           raceName: string | null;
+          realm?: string;
           slug: string;
           status: "pending" | "found" | "error";
           surname: string;
@@ -376,6 +381,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             }>;
             profileUrl?: string | null;
             raceName?: string | null;
+            realm?: string;
             slug?: string;
             status?: "pending" | "found" | "error";
             surname?: string;

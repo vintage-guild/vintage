@@ -9,7 +9,11 @@
     "shaman",
     "mage",
     "warlock",
-    "druid"
+    "druid",
+    "deathknight",
+    "demonhunter",
+    "evoker",
+    "monk"
   ],
   "roles": [
     "tank",

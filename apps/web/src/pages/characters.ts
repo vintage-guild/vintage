@@ -70,7 +70,7 @@ const template = html<Page>`
             (x) => x.loaded && x.characters.length > 0,
             html<Page>`
               <p class="muted">
-                Each card has what the WoW: Forever armory says (level, item level, and gear,
+                Each card has what the armory says (level, item level, and gear,
                 refreshed twice a day) and how you raid: your main, raid spec, and roles.
               </p>
               <div class="cards">

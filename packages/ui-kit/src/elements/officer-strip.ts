@@ -1,4 +1,5 @@
 import { attr, css, FASTElement, html, observable, volatile, when } from '@lushly-dev/fast-element';
+import { brand } from '../brand';
 
 /** The coordinator's state as the strip shows it. */
 export const COORDINATOR_STATES = ['running', 'paused', 'unconfigured', 'unknown'] as const;
@@ -28,7 +29,7 @@ const template = html<VintageOfficerStrip>`
       <span class="detail">${(x) => x.gapsText}</span>
     </div>
     <div class="cell" part="coordinator">
-      <span class="label">Vintage</span>
+      <span class="label">${() => brand().assistantName}</span>
       <b class="${(x) => (x.state === 'running' ? 'ok' : 'warn')}">${(x) => x.stateLabel}</b>
       <span class="detail">${(x) => x.stateDetail}</span>
     </div>

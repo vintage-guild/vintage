@@ -5,12 +5,14 @@ import {
   armoryProfileUrl,
   type CharacterProfessions,
   type CharacterProfile,
-  characterSlug,
+  type CharacterRef,
+  characterRefSlug,
   type ForeverApi,
   ForeverApiError,
   type ForeverRegion,
   type GuildRoster,
 } from '@vintage/forever-api';
+import { DEFAULT_GAME_FLAVOR, type GameFlavor } from '@vintage/wow-data';
 import type { RosterFetchResult, RosterMember, RosterProfession, RosterRecipe } from '../contract';
 import { MAX_ERROR, toActiveSpec, toAvatar } from './fetch';
 
@@ -25,24 +27,51 @@ const describe = (err: unknown) =>
     : `Roster fetch failed: ${err instanceof Error ? err.message : String(err)}`
   ).slice(0, MAX_ERROR);
 
-/** Blizzard's guild roster as `armory-guild-roster-record` takes its members. */
+/**
+ * Blizzard's guild roster as `armory-guild-roster-record` takes its members: Forever's by
+ * surname, retail's by realm (a member can be on another connected realm than the guild). A
+ * surname wins, so Forever slugs hold even if Blizzard starts sending a realm there.
+ */
 export const toRosterMembers = (roster: GuildRoster): RosterMember[] =>
-  roster.members.map((m) => ({
-    blizzardId: m.character.id,
-    name: m.character.name,
-    surname: m.character.surname ?? '',
-    slug: characterSlug(m.character.name, m.character.surname ?? ''),
-    level: m.character.level ?? 0,
-    guildRank: m.rank,
-  }));
+  roster.members.map((m) => {
+    const { name, surname } = m.character;
+    const realm = m.character.realm?.slug;
+    const ref = !surname && realm ? { name, surname: '', realm } : { name, surname: surname ?? '' };
+    return {
+      blizzardId: m.character.id,
+      ...ref,
+      slug: characterRefSlug(ref),
+      level: m.character.level ?? 0,
+      guildRank: m.rank,
+    };
+  });
+
+type ProfessionTiers = CharacterProfessions['primaries'][number]['tiers'];
+
+/**
+ * The tiers of one profession that count. Forever has one, kept as is. Retail lists one per
+ * expansion the character trained; only the newest (the highest tier id, as in the catalog's
+ * `currentTiers`) is the current expansion's. Tiers without an id are kept when none has one.
+ */
+export function currentProfessionTiers(
+  tiers: ProfessionTiers,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): ProfessionTiers {
+  if (flavor !== 'retail') return tiers;
+  const newest = Math.max(...tiers.map((t) => t.tier?.id ?? Number.NEGATIVE_INFINITY));
+  return newest === Number.NEGATIVE_INFINITY ? tiers : tiers.filter((t) => t.tier?.id === newest);
+}
 
 /** Every named recipe the character's professions list, each once, with its profession. */
-export const toRecipes = (p: CharacterProfessions | null): RosterRecipe[] => {
+export const toRecipes = (
+  p: CharacterProfessions | null,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): RosterRecipe[] => {
   const seen = new Map<number, RosterRecipe>();
   for (const entry of [...(p?.primaries ?? []), ...(p?.secondaries ?? [])]) {
     const profession = entry.profession?.name;
     if (!profession) continue;
-    for (const tier of entry.tiers) {
+    for (const tier of currentProfessionTiers(entry.tiers, flavor)) {
       for (const recipe of tier.known_recipes) {
         if (recipe.name && !seen.has(recipe.id)) {
           seen.set(recipe.id, { id: recipe.id, name: recipe.name, profession });
@@ -56,16 +85,19 @@ export const toRecipes = (p: CharacterProfessions | null): RosterRecipe[] => {
 /**
  * Primary and secondary professions with spent and max skill points, named ones only. Forever
  * keeps the points in the profession's one tier; a top-level value wins if Blizzard adds one.
+ * Retail reads the current expansion's tier only (`currentProfessionTiers`).
  */
-export const toProfessions = (p: CharacterProfessions | null): RosterProfession[] => {
+export const toProfessions = (
+  p: CharacterProfessions | null,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+): RosterProfession[] => {
   const out: RosterProfession[] = [];
   for (const entry of [...(p?.primaries ?? []), ...(p?.secondaries ?? [])]) {
     const name = entry.profession?.name;
     if (!name) continue;
-    const tier = entry.tiers.reduce<(typeof entry.tiers)[number] | undefined>(
-      (best, t) => ((t.skill_points ?? 0) > (best?.skill_points ?? -1) ? t : best),
-      undefined,
-    );
+    const tier = currentProfessionTiers(entry.tiers, flavor).reduce<
+      (typeof entry.tiers)[number] | undefined
+    >((best, t) => ((t.skill_points ?? 0) > (best?.skill_points ?? -1) ? t : best), undefined);
     out.push({
       name,
       level: entry.skill_points ?? tier?.skill_points ?? 0,
@@ -75,16 +107,19 @@ export const toProfessions = (p: CharacterProfessions | null): RosterProfession[
   return out;
 };
 
-/** Ask the armory about one roster character. Never throws: a failure is an `error` result. */
+/**
+ * Ask the armory about one roster character (by surname on Forever, by realm on retail). Never
+ * throws: a failure is an `error` result.
+ */
 export async function fetchRosterEntry(
   client: RosterClient,
   region: ForeverRegion,
-  name: string,
-  surname: string,
+  ref: CharacterRef,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
 ): Promise<RosterFetchResult> {
   let profile: CharacterProfile | null;
   try {
-    profile = await client.characterProfile(name, surname);
+    profile = await client.characterProfile(ref);
   } catch (err) {
     return { status: 'error', error: describe(err) };
   }
@@ -96,9 +131,9 @@ export async function fetchRosterEntry(
   const failed = Symbol('failed');
   const settle = <T>(p: Promise<T>) => p.catch((): typeof failed => failed);
   const [media, specs, professions] = await Promise.all([
-    settle(client.characterMedia(name, surname)),
-    settle(client.characterSpecializations(name, surname)),
-    settle(client.characterProfessions(name, surname)),
+    settle(client.characterMedia(ref)),
+    settle(client.characterSpecializations(ref)),
+    settle(client.characterProfessions(ref)),
   ]);
   const spec = profile.active_spec?.name;
   return {
@@ -108,9 +143,12 @@ export async function fetchRosterEntry(
     ...(spec ? { activeSpec: spec } : specs === failed ? {} : { activeSpec: toActiveSpec(specs) }),
     ...(professions === failed
       ? {}
-      : { professions: toProfessions(professions), recipes: toRecipes(professions) }),
+      : {
+          professions: toProfessions(professions, flavor),
+          recipes: toRecipes(professions, flavor),
+        }),
     ...(media === failed ? {} : { avatarUrl: toAvatar(media) }),
-    profileUrl: armoryProfileUrl(region, name, surname),
+    profileUrl: armoryProfileUrl(region, ref, flavor),
   };
 }
 

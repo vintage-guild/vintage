@@ -121,6 +121,8 @@ describe('vintage-coordinator-desk', () => {
       'It checks every few minutes. Each raid’s progress is on the Calendar tab.',
     );
     expect($$(el, 'h2').map(text)).toEqual(['Vintage is running', 'Settings', 'Vintage’s log']);
+    // The page's weekly plan goes between the settings and the log.
+    expect($(el, 'slot[name="plan"]').previousElementSibling?.matches('.settings')).toBe(true);
     expect($(el, '.raid')).toBeNull();
   });
 
@@ -269,6 +271,111 @@ describe('vintage-coordinator-desk', () => {
     expect(client.run).toHaveBeenCalledWith('coordinator-config-set', { weekPost: true });
   });
 
+  it('switches attendance to opt-out, read as signups when the server leaves it out', async () => {
+    const client = useClient();
+    const el = await desk();
+    const radios = $$(el, '.attendance input[type="radio"]') as HTMLInputElement[];
+    expect(radios.map((r) => [r.value, r.checked])).toEqual([
+      ['signup', true],
+      ['opt-out', false],
+    ]);
+    expect(text($(el, '.attendance'))).toContain('No reminders or reminder DMs');
+    expect($$(el, 'legend').map(text)).toContain('Whose answers Vintage chases');
+    radios[1]!.checked = true;
+    radios[1]!.dispatchEvent(new Event('change'));
+    await settle();
+    expect($$(el, 'legend').map(text)).toContain('Who Vintage counts in');
+    button(el, 'Save settings')?.click();
+    await vi.waitFor(() => expect(client.run).toHaveBeenCalled());
+    expect(client.run).toHaveBeenCalledWith('coordinator-config-set', { attendance: 'opt-out' });
+  });
+
+  it('shows a saved opt-out guild as opt-out and saves nothing until something changes', async () => {
+    const client = useClient();
+    const el = await desk({ config: config({ attendance: 'opt-out' }) });
+    const checked = ($$(el, '.attendance input') as HTMLInputElement[]).find((r) => r.checked);
+    expect(checked?.value).toBe('opt-out');
+    expect(button(el, 'Save settings')?.disabled).toBe(true);
+    expect((await el.save()).success).toBe(false);
+    expect(client.run).not.toHaveBeenCalled();
+  });
+
+  it('turns the weekly plan post on with its day, time, zone, and channel', async () => {
+    const client = useClient();
+    const el = await desk();
+    expect($<HTMLSelectElement>(el, '#plan-day').value).toBe('wed');
+    expect($<HTMLInputElement>(el, '#plan-time').value).toBe('18:00');
+    expect($<HTMLInputElement>(el, '#plan-zone').value).toBe('');
+    const box = $$(el, 'label.check')
+      .find((l) => text(l).startsWith('Post the week’s plan'))
+      ?.querySelector('input') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    const day = $<HTMLSelectElement>(el, '#plan-day');
+    day.value = 'mon';
+    day.dispatchEvent(new Event('change'));
+    typeInto($<HTMLInputElement>(el, '#plan-time'), '19:30');
+    typeInto($<HTMLInputElement>(el, '#plan-zone'), 'America/New_York');
+    typeInto($<HTMLInputElement>(el, '#plan-channel'), '333333333333333333');
+    await settle();
+    button(el, 'Save settings')?.click();
+    await vi.waitFor(() => expect(client.run).toHaveBeenCalled());
+    expect(client.run).toHaveBeenCalledWith('coordinator-config-set', {
+      planPost: true,
+      planPostDay: 'mon',
+      planPostTime: '19:30',
+      planPostTimeZone: 'America/New_York',
+      planPostChannelId: '333333333333333333',
+    });
+  });
+
+  it('shows the saved plan post settings and clears the zone and channel back to null', async () => {
+    const client = useClient();
+    const el = await desk({
+      config: config({
+        planPost: true,
+        planPostDay: 'fri',
+        planPostTime: '07:15',
+        planPostTimeZone: 'Europe/London',
+        planPostChannelId: '444444444444444444',
+      }),
+    });
+    expect($<HTMLSelectElement>(el, '#plan-day').value).toBe('fri');
+    expect($<HTMLInputElement>(el, '#plan-time').value).toBe('07:15');
+    typeInto($<HTMLInputElement>(el, '#plan-zone'), '');
+    typeInto($<HTMLInputElement>(el, '#plan-channel'), ' ');
+    await el.save();
+    expect(client.run).toHaveBeenCalledWith('coordinator-config-set', {
+      planPostTimeZone: null,
+      planPostChannelId: null,
+    });
+  });
+
+  it('refuses a plan post zone, time, or channel the server would, without asking it', async () => {
+    const client = useClient();
+    const el = await desk();
+    typeInto($<HTMLInputElement>(el, '#plan-zone'), 'Mars/Olympus');
+    await el.save();
+    await settle();
+    expect(text($(el, '.status'))).toBe(
+      'Use a time zone from the list, like America/Chicago, or leave it empty.',
+    );
+    typeInto($<HTMLInputElement>(el, '#plan-zone'), '');
+    typeInto($<HTMLInputElement>(el, '#plan-time'), '');
+    await el.save();
+    await settle();
+    expect(text($(el, '.status'))).toBe('Give the plan post a time, like 18:00.');
+    typeInto($<HTMLInputElement>(el, '#plan-time'), '18:00');
+    typeInto($<HTMLInputElement>(el, '#plan-channel'), '#plans');
+    await el.save();
+    await settle();
+    expect(text($(el, '.status'))).toBe(
+      'The plan post channel id should be 17 to 20 digits, copied from Discord.',
+    );
+    expect(client.run).not.toHaveBeenCalled();
+  });
+
   it('refuses a channel id that isn’t one, and an empty rank list, without asking the server', async () => {
     const client = useClient();
     const el = await desk();
@@ -286,6 +393,38 @@ describe('vintage-coordinator-desk', () => {
     expect(client.run).not.toHaveBeenCalled();
   });
 
+  it('puts clicked boxes and choices back on Undo changes', async () => {
+    const el = await desk();
+    const click = (input: HTMLInputElement) => {
+      input.checked = !input.checked;
+      input.dispatchEvent(new Event('change'));
+    };
+    const optOut = $<HTMLInputElement>(el, '.attendance input[value="opt-out"]');
+    const signup = $<HTMLInputElement>(el, '.attendance input[value="signup"]');
+    const raiders = ($$(el, '.ranks input') as HTMLInputElement[])[2]!;
+    const planPost = $$(el, 'label.check')
+      .find((l) => text(l).startsWith('Post the week’s plan'))
+      ?.querySelector('input') as HTMLInputElement;
+    click(optOut);
+    click(raiders);
+    click(planPost);
+    await settle();
+    expect([signup.checked, optOut.checked, raiders.checked, planPost.checked]).toEqual([
+      false,
+      true,
+      false,
+      true,
+    ]);
+    button(el, 'Undo changes')?.click();
+    await settle();
+    expect([signup.checked, optOut.checked, raiders.checked, planPost.checked]).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
+  });
+
   it('keeps an officer’s unsaved edits when the page reads again', async () => {
     const el = await desk();
     typeInto($<HTMLInputElement>(el, '#ops'), '333333333333333333');
@@ -301,7 +440,9 @@ describe('vintage-coordinator-desk', () => {
     const client = useClient();
     const el = await desk({ configure: false });
     expect(button(el, 'Save settings')).toBeUndefined();
-    expect($<HTMLFieldSetElement>(el, '.settings fieldset').disabled).toBe(true);
+    expect(($$(el, '.settings fieldset') as HTMLFieldSetElement[]).every((f) => f.disabled)).toBe(
+      true,
+    );
     expect(shadowText(el)).toContain('Officers change Vintage’s settings');
     expect((await el.save()).success).toBe(false);
     expect(client.run).not.toHaveBeenCalled();

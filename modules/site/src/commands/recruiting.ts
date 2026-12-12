@@ -1,5 +1,11 @@
 import { error, success } from '@vintage/guild-kit';
-import { classRoles, classSchema } from '@vintage/wow-data';
+import {
+  classInFlavor,
+  classRoles,
+  classSchema,
+  DEFAULT_GAME_FLAVOR,
+  flavorData,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   byNeed,
@@ -7,11 +13,14 @@ import {
   NEED_ROLES,
   RECRUITING_LIMITS,
   type Recruiting,
-  STARTER_RECRUITING,
+  starterRecruiting,
 } from '../contract';
-import { command, type StoredRecruiting } from '../store';
+import { command, type SiteDeps, type StoredRecruiting } from '../store';
 
-const toRecruiting = (stored: StoredRecruiting | null): Recruiting =>
+const toRecruiting = (
+  stored: StoredRecruiting | null,
+  deps: Pick<SiteDeps, 'gameFlavor'>,
+): Recruiting =>
   stored
     ? {
         headline: stored.headline,
@@ -19,7 +28,7 @@ const toRecruiting = (stored: StoredRecruiting | null): Recruiting =>
         needs: byNeed(stored.needs),
         updatedAt: stored.updatedAt,
       }
-    : STARTER_RECRUITING;
+    : starterRecruiting(deps.gameFlavor);
 
 export const recruitingGet = command({
   name: 'recruiting-get',
@@ -32,7 +41,7 @@ export const recruitingGet = command({
   tier: 'public',
   input: z.object({}),
   handler: async (_input, { guildId, deps }) =>
-    success(toRecruiting(await deps.site.getRecruiting(guildId))),
+    success(toRecruiting(await deps.site.getRecruiting(guildId), deps)),
 });
 
 const needSchema = z.object({
@@ -66,12 +75,20 @@ export const recruitingSet = command({
         retryable: false,
       });
     }
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    const foreign = (input.needs ?? []).find((n) => !classInFlavor(n.wowClass, flavor));
+    if (foreign) {
+      return error('INVALID_CLASS', `There are no ${foreign.wowClass} characters in this game`, {
+        suggestion: `Pick one of ${flavorData(flavor).classNames.join(', ')}`,
+        retryable: false,
+      });
+    }
     const unplayable = (input.needs ?? []).find(
-      (n) => n.role !== 'any' && !classRoles(n.wowClass).includes(n.role),
+      (n) => n.role !== 'any' && !classRoles(n.wowClass, flavor).includes(n.role),
     );
     if (unplayable) {
       return error('ROLE_NOT_PLAYED', `A ${unplayable.wowClass} can't play ${unplayable.role}`, {
-        suggestion: `Pick one of ${classRoles(unplayable.wowClass).join(', ')}, or any`,
+        suggestion: `Pick one of ${classRoles(unplayable.wowClass, flavor).join(', ')}, or any`,
         retryable: false,
       });
     }
@@ -86,7 +103,7 @@ export const recruitingSet = command({
         retryable: false,
       });
     }
-    const current = toRecruiting(await deps.site.getRecruiting(guildId));
+    const current = toRecruiting(await deps.site.getRecruiting(guildId), deps);
     const saved = await deps.site.putRecruiting({
       guildId,
       headline: input.headline ?? current.headline,
@@ -96,7 +113,7 @@ export const recruitingSet = command({
       updatedBy: caller.memberId ?? caller.surface,
     });
     const changed = (['headline', 'pitch', 'needs'] as const).filter((k) => input[k] !== undefined);
-    return success(toRecruiting(saved), {
+    return success(toRecruiting(saved, deps), {
       reasoning: `Updated the recruiting ${changed.join(', ')}`,
     });
   },

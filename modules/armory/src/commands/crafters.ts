@@ -13,6 +13,7 @@ export const toCrafter = (entry: RosterEntry, profession: string): RecipeCrafter
   return {
     name: entry.name,
     surname: entry.surname,
+    ...(entry.realm ? { realm: entry.realm } : {}),
     slug: entry.slug,
     level: entry.level,
     className: entry.className,

@@ -1,11 +1,17 @@
 import { type Caller, error, success, tierAllows } from '@vintage/guild-kit';
 import {
   characterNameSchema,
+  classInFlavor,
   classRoles,
   classSchema,
   cleanAlsoRoles,
+  DEFAULT_GAME_FLAVOR,
+  flavorData,
+  type GameFlavor,
   normalizeCharacterName,
   type Role,
+  realmSchema,
+  realmSlug,
   roleFor,
   roleSchema,
   type WowClass,
@@ -27,32 +33,104 @@ const badSpec = (wowClass: string, spec: string) =>
     retryable: false,
   });
 
-const cantPlay = (wowClass: WowClass, rejected: Role[]) =>
+/** A class from the other game (a death knight in a WoW: Forever guild). */
+const badClass = (wowClass: string, flavor: GameFlavor) =>
+  error('INVALID_CLASS', `There are no ${wowClass} characters in this guild's game`, {
+    suggestion: `Pick one of ${flavorData(flavor).classNames.join(', ')}`,
+    retryable: false,
+  });
+
+const cantPlay = (wowClass: WowClass, rejected: Role[], flavor: GameFlavor) =>
   error('INVALID_ROLE', `A ${wowClass} can't play ${rejected.join(' or ')}`, {
-    suggestion: `alsoRoles takes the roles a ${wowClass} can play: ${classRoles(wowClass).join(', ')}`,
+    suggestion: `alsoRoles takes the roles a ${wowClass} can play: ${classRoles(wowClass, flavor).join(', ')}`,
     retryable: false,
   });
 
 /** Other roles a character also plays: at most every role, cleaned by `cleanAlsoRoles`. */
 const alsoRolesSchema = z.array(roleSchema).max(8);
 
-const nameTaken = (name: string) =>
-  error('CHARACTER_EXISTS', `${name} is already registered`, {
+const nameTaken = (name: string, realm: string | undefined) =>
+  error('CHARACTER_EXISTS', `${realm ? `${name}-${realm}` : name} is already registered`, {
     suggestion: 'Ask an officer if someone else registered your character',
     retryable: false,
   });
+
+/**
+ * The same character: name, and on retail the realm too (Forever has none). A row without a
+ * realm is on the guild's home realm, as armory's slugs and insights read it.
+ */
+const sameCharacter = (
+  c: Character,
+  name: string,
+  realm: string | undefined,
+  homeRealm: string | undefined,
+) => c.name === name && (c.realm ?? homeRealm ?? null) === (realm ?? homeRealm ?? null);
+
+/** The guild's home realm on retail; none on WoW: Forever. */
+const homeRealmOf = (flavor: GameFlavor, guildRealm: string | undefined) =>
+  flavor === 'retail' ? guildRealm : undefined;
+
+const realmNotUsed = () =>
+  error('INVALID_REALM', 'WoW: Forever has no realms', {
+    suggestion: 'Leave out realm; a last name goes in the name ("Bloodfen Il")',
+    retryable: false,
+  });
+
+const retailName = (name: string) =>
+  error('INVALID_NAME', `"${name}" isn't a retail character name`, {
+    suggestion: 'Give the name alone (one word) and its realm in realm',
+    retryable: false,
+  });
+
+/**
+ * The realm a character gets: retail takes the given one, else the guild's home realm; WoW:
+ * Forever has none and refuses one. `undefined` (no realm) or the refusal.
+ */
+function realmOf(
+  flavor: GameFlavor,
+  given: string | undefined,
+  guildRealm: string | undefined,
+): { realm: string | undefined } | ReturnType<typeof realmNotUsed> {
+  if (flavor !== 'retail') return given === undefined ? { realm: undefined } : realmNotUsed();
+  return { realm: given !== undefined ? realmSlug(given) : guildRealm };
+}
+
+/**
+ * The name and realm part of a character-update patch: empty when neither changes; otherwise
+ * checked for a retail one-word name and against the guild's other characters.
+ */
+async function renamePatch(
+  deps: IdentityDeps,
+  guildId: string,
+  flavor: GameFlavor,
+  character: Character,
+  givenName: string | undefined,
+  realm: string | undefined,
+): Promise<Pick<Partial<Character>, 'name' | 'realm'> | ReturnType<typeof nameTaken>> {
+  const name = givenName === undefined ? character.name : normalizeCharacterName(givenName);
+  const homeRealm = homeRealmOf(flavor, deps.guildRealm);
+  const nameChanged = name !== character.name;
+  const realmChanged = realm !== undefined && realm !== (character.realm ?? homeRealm);
+  if (!nameChanged && !realmChanged) return {};
+  if (nameChanged && flavor === 'retail' && name.includes(' ')) return retailName(name);
+  const all = await deps.identity.listCharacters(guildId);
+  const others = all.filter((c) => c.id !== character.id);
+  if (others.some((c) => sameCharacter(c, name, realm, homeRealm))) return nameTaken(name, realm);
+  return { ...(nameChanged ? { name } : {}), ...(realmChanged ? { realm } : {}) };
+}
 
 /**
  * The role to save: a picked role wins and is remembered as picked; otherwise a role picked
  * earlier is kept (unless `role` is null: back to guessing), and a guessed one follows the spec.
  */
 function roleOf(
+  flavor: GameFlavor,
   wowClass: WowClass,
   spec: string,
   role: Role | null | undefined,
   before?: Pick<Character, 'role' | 'rolePicked'>,
 ): { role: Role; rolePicked: boolean } | null {
-  const guessed = roleFor(wowClass, spec);
+  const guessed = roleFor(wowClass, spec, flavor);
   if (!guessed) return null;
   if (role) return { role, rolePicked: true };
   if (role === undefined && before?.rolePicked) return { role: before.role, rolePicked: true };
@@ -69,13 +147,17 @@ interface PlayEdit {
  * Class, spec and role after an edit: {} when none of them changes, null when the spec isn't one
  * of the class's.
  */
-function playPatch(character: Character, input: PlayEdit): Partial<Character> | null {
+function playPatch(
+  flavor: GameFlavor,
+  character: Character,
+  input: PlayEdit,
+): Partial<Character> | null {
   if (input.class === undefined && input.spec === undefined && input.role === undefined) return {};
   const wowClass = input.class ?? character.class;
   const spec = input.spec ?? character.spec;
   // A new class starts the role over: a picked role belonged to the old class.
   const before = wowClass === character.class ? character : undefined;
-  const role = roleOf(wowClass, spec, input.role, before);
+  const role = roleOf(flavor, wowClass, spec, input.role, before);
   return role ? { class: wowClass, spec, ...role } : null;
 }
 
@@ -85,6 +167,7 @@ function playPatch(character: Character, input: PlayEdit): Partial<Character> | 
  * answered in `rejected`.
  */
 function alsoRolesPatch(
+  flavor: GameFlavor,
   character: Character,
   play: Partial<Character>,
   alsoRoles: Role[] | undefined,
@@ -92,7 +175,7 @@ function alsoRolesPatch(
   const wowClass = play.class ?? character.class;
   const role = play.role ?? character.role;
   if (alsoRoles !== undefined) {
-    const cleaned = cleanAlsoRoles(wowClass, role, alsoRoles);
+    const cleaned = cleanAlsoRoles(wowClass, role, alsoRoles, flavor);
     if (cleaned.rejected.length > 0) return { rejected: cleaned.rejected, wowClass };
     return { patch: { alsoRoles: cleaned.alsoRoles } };
   }
@@ -121,7 +204,8 @@ export const characterAdd = command({
   description:
     'Register one of your characters (main or alt). role is optional: leave it out to guess ' +
     'it from the spec, or pick one (a Fury warrior who tanks). alsoRoles lists other roles it can ' +
-    'play (only roles its class can play; the main role is left out).',
+    'play (only roles its class can play; the main role is left out). realm is for retail guilds ' +
+    'only (the guild’s home realm when left out); WoW: Forever has no realms.',
   tier: 'friend',
   mutation: true,
   input: z.object({
@@ -131,17 +215,25 @@ export const characterAdd = command({
     role: roleSchema.optional(),
     alsoRoles: alsoRolesSchema.default([]),
     isMain: z.boolean().default(false),
+    realm: realmSchema.optional(),
   }),
   handler: async (input, { caller, guildId, deps }) => {
     if (!caller.memberId) return notSignedIn();
-    const role = roleOf(input.class, input.spec, input.role);
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    if (!classInFlavor(input.class, flavor)) return badClass(input.class, flavor);
+    const realmed = realmOf(flavor, input.realm, deps.guildRealm);
+    if ('success' in realmed) return realmed;
+    const { realm } = realmed;
+    const role = roleOf(flavor, input.class, input.spec, input.role);
     if (!role) return badSpec(input.class, input.spec);
-    const also = cleanAlsoRoles(input.class, role.role, input.alsoRoles);
-    if (also.rejected.length > 0) return cantPlay(input.class, also.rejected);
+    const also = cleanAlsoRoles(input.class, role.role, input.alsoRoles, flavor);
+    if (also.rejected.length > 0) return cantPlay(input.class, also.rejected, flavor);
 
     const name = normalizeCharacterName(input.name);
+    if (flavor === 'retail' && name.includes(' ')) return retailName(name);
     const all = await deps.identity.listCharacters(guildId);
-    if (all.some((c) => c.name === name)) return nameTaken(name);
+    const homeRealm = homeRealmOf(flavor, deps.guildRealm);
+    if (all.some((c) => sameCharacter(c, name, realm, homeRealm))) return nameTaken(name, realm);
     const mine = all.filter((c) => c.memberId === caller.memberId);
     const isMain = input.isMain || mine.length === 0;
     if (isMain) {
@@ -158,6 +250,7 @@ export const characterAdd = command({
       ...role,
       alsoRoles: also.alsoRoles,
       isMain,
+      ...(realm ? { realm } : {}),
     });
     return success(character, {
       reasoning: isMain ? `${name} is your main` : `${name} added as an alt`,
@@ -168,10 +261,11 @@ export const characterAdd = command({
 export const characterUpdate = command({
   name: 'character-update',
   description:
-    'Edit a character: name, class, spec, role, alsoRoles, or make it your main. role null ' +
-    'goes back to guessing it from the spec; a guessed role follows a spec change, a picked one ' +
-    'stays. alsoRoles replaces the other roles it plays ([] clears them); a class change clears ' +
-    'them and a new main role leaves them. A new class needs a spec of that class.',
+    'Edit a character: name, class, spec, role, alsoRoles, realm (retail guilds only), or make ' +
+    'it your main. role null goes back to guessing it from the spec; a guessed role follows a ' +
+    'spec change, a picked one stays. alsoRoles replaces the other roles it plays ([] clears ' +
+    'them); a class change clears them and a new main role leaves them. A new class needs a ' +
+    'spec of that class.',
   tier: 'friend',
   mutation: true,
   input: z.object({
@@ -182,23 +276,27 @@ export const characterUpdate = command({
     role: roleSchema.nullable().optional(),
     alsoRoles: alsoRolesSchema.optional(),
     isMain: z.literal(true).optional(),
+    realm: realmSchema.optional(),
   }),
   handler: async (input, { caller, guildId, deps }) => {
     const { characterId, isMain } = input;
     const character = await deps.identity.getCharacter(guildId, characterId);
     if (!character || !canEdit(caller, character)) return notFound();
 
-    const play = playPatch(character, input);
-    if (!play) return badSpec(input.class ?? character.class, input.spec ?? character.spec);
-    const also = alsoRolesPatch(character, play, input.alsoRoles);
-    if ('rejected' in also) return cantPlay(also.wowClass, also.rejected);
-    const patch: Partial<Character> = { ...play, ...also.patch };
-    const name = input.name === undefined ? character.name : normalizeCharacterName(input.name);
-    if (name !== character.name) {
-      const all = await deps.identity.listCharacters(guildId);
-      if (all.some((c) => c.name === name)) return nameTaken(name);
-      patch.name = name;
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    const realmed = realmOf(flavor, input.realm, character.realm ?? deps.guildRealm);
+    if ('success' in realmed) return realmed;
+    const { realm } = realmed;
+    if (input.class !== undefined && !classInFlavor(input.class, flavor)) {
+      return badClass(input.class, flavor);
     }
+    const play = playPatch(flavor, character, input);
+    if (!play) return badSpec(input.class ?? character.class, input.spec ?? character.spec);
+    const also = alsoRolesPatch(flavor, character, play, input.alsoRoles);
+    if ('rejected' in also) return cantPlay(also.wowClass, also.rejected, flavor);
+    const renamed = await renamePatch(deps, guildId, flavor, character, input.name, realm);
+    if ('success' in renamed) return renamed;
+    const patch: Partial<Character> = { ...play, ...also.patch, ...renamed };
     if (isMain) {
       await makeOnlyMain(deps, guildId, character);
       patch.isMain = true;

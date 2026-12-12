@@ -585,6 +585,7 @@ parity('siteStore', createMemorySiteStore, siteStore, (setup) => {
       expect(await s.getProfile(GUILD_A)).toBeNull();
       await s.putProfile({
         guildId: GUILD_A,
+        headline: { lead: 'Mistakes were', accent: 'made.' },
         pills: ['Wed/Thu'],
         intro: 'Vintage on Forever',
         aboutLead: 'Raid twice a week.',
@@ -595,6 +596,10 @@ parity('siteStore', createMemorySiteStore, siteStore, (setup) => {
         updatedBy: 'officer',
       });
       expect((await s.getProfile(GUILD_A))?.intro).toBe('Vintage on Forever');
+      expect((await s.getProfile(GUILD_A))?.headline).toEqual({
+        lead: 'Mistakes were',
+        accent: 'made.',
+      });
       expect(await s.getProfile(GUILD_B)).toBeNull();
     });
   });

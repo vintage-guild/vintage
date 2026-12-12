@@ -14,8 +14,10 @@ import {
 } from '@vintage/applications/commands';
 import type { Application, ApplicationLabels } from '@vintage/applications/contract';
 import { createDiscordRest, DiscordRestError, type MessageData } from '@vintage/discord-kit';
-import { STARTER_RECRUITING } from '@vintage/site/contract';
+import { starterRecruiting } from '@vintage/site/contract';
 import { v } from 'convex/values';
+import { brand } from '../src/brand';
+import { gameFlavor } from '../src/game-flavor';
 import { onboardIfPromoted as onboardIfMember } from '../src/onboarding';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery } from './_generated/server';
@@ -66,7 +68,11 @@ export const load = internalQuery({
       siteStore(ctx).getRecruiting(GUILD_ID),
     ]);
     // Until an officer saves the band, the site shows the starter needs; label against the same.
-    return { application, config, needs: recruiting?.needs ?? STARTER_RECRUITING.needs };
+    return {
+      application,
+      config,
+      needs: recruiting?.needs ?? starterRecruiting(gameFlavor()).needs,
+    };
   },
 });
 
@@ -178,7 +184,7 @@ export const sendReply = internalAction({
     if (!app?.reply) return 'no reply';
     return dm(
       app.discordId,
-      renderApplicantDm(`About your application to Vintage:\n\n${app.reply}`),
+      renderApplicantDm(`About your application to ${brand().guildName}:\n\n${app.reply}`),
     );
   },
 });
@@ -206,6 +212,7 @@ export const sendOnboarding = internalAction({
     const message = renderOnboardingDm(
       loaded.config.onboarding,
       process.env.VINTAGE_SITE_URL ?? null,
+      brand(),
     );
     return dm(loaded.application.discordId, message);
   },

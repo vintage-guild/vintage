@@ -2,11 +2,12 @@
 
 import type { RaidPart, RoleTargets, SignupStatus } from '@vintage/comp-solver';
 import type { RaidId } from '@vintage/progress/contract';
-import type { Role, WowClass } from '@vintage/wow-data';
-import type { EventKind } from './domain/kinds';
+import type { RaidDifficulty, Role, WowClass } from '@vintage/wow-data';
+import { type EventKind, kindOf } from './domain/kinds';
 
 export {
   BUFFS,
+  buffsFor,
   type CompResult,
   DEFAULT_PARTY_PRIORITIES,
   dpsTargetOf,
@@ -92,12 +93,19 @@ export {
   type EventKind,
   eventTemplate,
   hasRoleTargets,
+  instanceLabel,
   instanceOptional,
+  KEYSTONE_LEVEL_MAX,
+  KEYSTONE_LEVEL_MIN,
   KIND_LABELS,
   KIND_SIZES,
+  keystoneLevelSchema,
+  kindInFlavor,
   kindNoun,
   kindOf,
   kindRules,
+  kindSizes,
+  kindsFor,
   MAX_EVENT_SIZE,
   sizeFits,
   sizeLabel,
@@ -107,6 +115,7 @@ export {
 } from './domain/kinds';
 export {
   BUILT_IN_RAID_TYPES,
+  builtInRaidTypes,
   findRaidType,
   findRaidTypeById,
   mergeRaidTypes,
@@ -116,8 +125,9 @@ export {
   type RaidType,
   type RaidTypeRecord,
   raidTypeKey,
+  raidTypeSizes,
 } from './domain/raid-types';
-export { nextOccurrence } from './domain/recurrence';
+export { nextOccurrence, type WallClock, zonedTime } from './domain/recurrence';
 export {
   generateShortCode,
   isValidShortCode,
@@ -170,6 +180,14 @@ export type RaidAccess = (typeof RAID_ACCESS)[number];
 /** Access of a stored schedule or raid; older rows without `access` read as `guild`. */
 export const accessOf = (row: { access?: RaidAccess | null }): RaidAccess => row.access ?? 'guild';
 
+/**
+ * Whether opt-out attendance counts the expected ranks in for this event
+ * (`signup-implicit-sync`): guild raids only. Dungeons, battlegrounds, other events, and open
+ * raids stay opt-in: people answer them.
+ */
+export const takesImplicit = (event: { kind?: EventKind | null; access?: RaidAccess | null }) =>
+  kindOf(event) === 'raid' && accessOf(event) === 'guild';
+
 /** Coordinator timings (PLAN §6.2). Per schedule, so each raid night can differ. */
 export interface ScheduleTimings {
   /**
@@ -181,7 +199,7 @@ export interface ScheduleTimings {
   reminderHours: number[];
   /** Officer/leads digest and party draft offset before start, in hours (default 12). */
   digestHours: number;
-  /** The roster is due this many hours before start (`locksAt`); approving it locks a raid. */
+  /** The roster is due this many hours before start (`locksAt`); approving it does not lock the raid. */
   lockHours: number;
 }
 
@@ -219,6 +237,10 @@ export interface Schedule {
    * a night of one raid.
    */
   parts?: RaidPart[] | null;
+  /** A retail raid's difficulty, copied to each raid; null or absent for none (every Forever event). */
+  difficulty?: RaidDifficulty | null;
+  /** A Mythic+ run's keystone level, copied to each run; null or absent for other kinds. */
+  keystoneLevel?: number | null;
 }
 
 /**
@@ -233,6 +255,14 @@ export interface RaidTypeChange {
   name: string;
   size: number;
   raidsCount: number;
+}
+
+/** A member a leader took off a guild raid (`roster-remove`), and who did it when. */
+export interface RemovedMember {
+  memberId: string;
+  /** Member or discord id of the leader. */
+  by: string | null;
+  at: number;
 }
 
 export const RAID_STATUSES = ['open', 'locked', 'cancelled', 'completed'] as const;
@@ -298,11 +328,24 @@ export interface RaidEvent {
    */
   subRaidLeaders?: { subRaid: number; memberId: string }[] | null;
   /**
+   * Members a leader took off this guild raid with `roster-remove` (#508). Opt-out attendance
+   * (`signup-implicit-sync`) doesn't count them back in. The member's own answer (`signup-set`)
+   * or `roster-restore` clears the mark. Null or absent when nobody was removed.
+   */
+  removedMembers?: RemovedMember[] | null;
+  /**
    * The raids this night runs back to back ("Onyxia's Lair, then Barrow Deeps ×2"), when more
    * than one or a split one was picked; `instance`, `size`, and `subRaidCount` come from them.
    * Null or absent for one raid. Changing the raid type, instance, or size by hand clears them.
    */
   parts?: RaidPart[] | null;
+  /**
+   * A retail raid's difficulty (Mythic, Heroic…), which also sets its sizes (Mythic is 20);
+   * null or absent for none, as on every Forever event. Surfaces show it with `instanceLabel`.
+   */
+  difficulty?: RaidDifficulty | null;
+  /** A Mythic+ run's keystone level (+2 and up); null or absent for every other kind. */
+  keystoneLevel?: number | null;
 }
 
 /** The longest raid or schedule notes, in characters. */
@@ -329,6 +372,11 @@ export interface Signup {
   characterId: string;
   /** Character snapshot at signup time, so posts and comp don't need identity lookups. */
   characterName: string;
+  /**
+   * The character's realm at signup time, when the guild's game has realms and the character
+   * records one (retail); null or absent otherwise, as on every Forever signup.
+   */
+  characterRealm?: string | null;
   class: WowClass;
   spec: string;
   role: Role;
@@ -372,6 +420,12 @@ export interface Signup {
    * it isn't a leader's decision (`hasRosterDecision`) until a leader moves, benches, or approves.
    */
   rosterDrafted?: boolean;
+  /**
+   * True for a signup the bot made under opt-out attendance (`signup-implicit-sync`): the member
+   * is expected at every raid and hasn't answered, so they count as in. Answering clears it.
+   * Absent or false: the member's (or a leader's) own answer.
+   */
+  implicit?: boolean;
 }
 
 /**
@@ -543,6 +597,12 @@ export interface RaidAttendance {
    * record.
    */
   subRaid?: number | null;
+  /**
+   * The character's realm: the export's `Name-Realm`, else the matched signup's. Null or absent
+   * when neither says: the game leaves out the realm of everyone on the exporter's own realm, and
+   * Forever signups carry none, so on Forever only cross-realm members get one.
+   */
+  characterRealm?: string | null;
 }
 
 /** One person's attendance before it is stored. */
@@ -595,7 +655,7 @@ export interface ExportKill {
   encounterId: number | null;
   /** UTC epoch ms of the night's first kill of it. */
   killedAt: number;
-  /** The launch raid and boss it matched by id or name; both null when it matched none. */
+  /** The guild's raid and boss it matched by id or name; both null when it matched none. */
   raidId: RaidId | null;
   bossId: string | null;
 }
@@ -679,14 +739,14 @@ export const RAIDS_COMMANDS = [
   'signup-suggest',
   'signup-get',
   'signup-list',
-  'roster-lock',
-  'roster-unlock',
+  'signup-implicit-sync',
   'roster-approve',
   'roster-draft',
   'roster-bench',
   'roster-move',
   'roster-spec',
   'roster-remove',
+  'roster-restore',
   'comp-suggest',
   'raid-export-check',
   'raid-export-record',

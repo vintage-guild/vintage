@@ -82,6 +82,11 @@ export interface Character {
    */
   alsoRoles: Role[];
   isMain: boolean;
+  /**
+   * Retail only: the realm's slug (`terenas`). Absent on WoW: Forever, which has no realms (a
+   * last name in `name` is the surname instead). Name and realm together are unique per guild.
+   */
+  realm?: string;
 }
 
 /** Discord role id → guild rank. Officer-editable config (PLAN §3.4, Q1). */

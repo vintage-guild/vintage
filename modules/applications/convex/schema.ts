@@ -11,6 +11,11 @@ export const wowClass = v.union(
   v.literal('mage'),
   v.literal('warlock'),
   v.literal('druid'),
+  // Retail's classes (wow-data's classSchema is both games'); widened only, nothing to backfill.
+  v.literal('deathknight'),
+  v.literal('demonhunter'),
+  v.literal('evoker'),
+  v.literal('monk'),
 );
 export const applyRole = v.union(v.literal('raider'), v.literal('flex-raider'));
 export const status = v.union(

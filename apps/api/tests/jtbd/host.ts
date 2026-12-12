@@ -35,6 +35,7 @@ import type { Caller, CommandResult } from '@vintage/guild-kit';
 import { systemCaller, toManifest } from '@vintage/guild-kit';
 import type { Character } from '@vintage/identity/contract';
 import { createMemoryIdentityDeps } from '@vintage/identity/testing';
+import { ownersByName } from '@vintage/insights/commands';
 import { createMemoryInsightsStore } from '@vintage/insights/testing';
 import { createMemoryLootStore } from '@vintage/loot/testing';
 import {
@@ -226,14 +227,8 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     site: siteStore,
     insights: createMemoryInsightsStore(),
     characterOwners: {
-      ownersOf: async (g, names) => {
-        const owners = new Map<string, string>();
-        for (const c of await identity.listCharacters(g)) {
-          const name = names.find((n) => n.toLowerCase() === c.name.toLowerCase());
-          if (name && !owners.has(name)) owners.set(name, c.memberId);
-        }
-        return owners;
-      },
+      // As convex/stores.ts does on WoW: Forever: by name, no realms.
+      ownersOf: async (g, players) => ownersByName(players, await identity.listCharacters(g), null),
     },
     insightsEffects: { send: async (_g, runId) => void insightsSent.push(runId) },
     applications: applicationsStore,
@@ -410,6 +405,14 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
           draft: async (_g, eventId) => {
             await ok(system, 'roster-draft', { eventId });
           },
+          syncImplicit: async (_g, eventId, memberIds) => {
+            const r = await ok<{ added: string[]; updated: string[]; removed: string[] }>(
+              system,
+              'signup-implicit-sync',
+              { eventId, memberIds },
+            );
+            return { changed: r.added.length + r.updated.length + r.removed.length > 0 };
+          },
           createForRaidNight: async (g, raidNightId, raid, detail) => {
             const created = await ok<{ id: string }>(system, 'raid-create', raid);
             await coordinator.updateRaidNight(g, raidNightId, {
@@ -475,7 +478,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     for (const id of ids) {
       const link = await armoryStore.getLink(GUILD, id);
       if (!link) continue;
-      const result = await fetchArmory(client, link.name, link.surname);
+      const result = await fetchArmory(client, link);
       await ok(system, 'armory-record', { linkId: id, slug: link.slug, result });
     }
     return ids.length;
@@ -533,6 +536,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
         registry.execute({ name: 'character-add', input, caller }, deps) as Promise<
           CommandResult<Character>
         >,
+      attendance: async () => (await coordinator.getConfig(GUILD)).attendance,
       afterChange: () => deps.scheduler.runTickNow(GUILD),
     });
   }

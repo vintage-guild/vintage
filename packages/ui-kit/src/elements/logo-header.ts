@@ -6,6 +6,7 @@ import {
   nullableNumberConverter,
   when,
 } from '@lushly-dev/fast-element';
+import { brand } from '../brand';
 
 const template = html<VintageLogoHeader>`
   <header class="bar" part="bar">
@@ -86,7 +87,8 @@ const styles = css`
 
   ::slotted([slot='logo']) {
     display: block;
-    inline-size: clamp(4rem, 6vw, 5.4rem);
+    /* --logo-scale (on the slotted link): a guild's wider wordmark can take more room. */
+    inline-size: calc(clamp(4rem, 6vw, 5.4rem) * var(--logo-scale, 1));
   }
 
   .wordmark {
@@ -282,7 +284,7 @@ const styles = css`
  */
 export class VintageLogoHeader extends FASTElement {
   /** The guild name next to the logo; empty hides the wordmark (the logo already says it). */
-  @attr heading = 'Vintage';
+  @attr heading = brand().guildName;
   /** The line under the guild name. */
   @attr tagline = '';
   /** Accessible name of the navigation landmark. */

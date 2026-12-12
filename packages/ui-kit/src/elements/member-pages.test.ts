@@ -69,6 +69,25 @@ describe('vintage-character-list', () => {
     expect(edits).toEqual([expect.objectContaining({ id: 'c2', rolePicked: true })]);
   });
 
+  it('names a retail two-word class as the game writes it (#518)', async () => {
+    const el = await mount<VintageCharacterList>(
+      '<vintage-character-list></vintage-character-list>',
+    );
+    el.characters = [
+      {
+        id: 'c3',
+        name: 'Grimm',
+        class: 'demonhunter',
+        spec: 'vengeance',
+        role: 'tank',
+        isMain: true,
+      },
+    ];
+    await settle();
+    const row = el.shadowRoot!.querySelector('.row')!.textContent!.replace(/\s+/g, ' ');
+    expect(row).toContain('Grimm Demon Hunter · Tank · Vengeance');
+  });
+
   it('says so when there are none', async () => {
     const el = await mount<VintageCharacterList>(
       '<vintage-character-list></vintage-character-list>',

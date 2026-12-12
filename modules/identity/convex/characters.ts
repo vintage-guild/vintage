@@ -54,6 +54,7 @@ export const insert = mutation({
     rolePicked: v.optional(v.boolean()),
     alsoRoles: v.array(role),
     isMain: v.boolean(),
+    realm: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const id = await ctx.db.insert('characters', args);
@@ -73,6 +74,7 @@ export const update = mutation({
       rolePicked: v.optional(v.boolean()),
       alsoRoles: v.optional(v.array(role)),
       isMain: v.optional(v.boolean()),
+      realm: v.optional(v.string()),
     }),
   },
   handler: async (ctx, { guildId, characterId, patch }) => {

@@ -1,4 +1,5 @@
 import { FASTElement, html, observable, when } from '@lushly-dev/fast-element';
+import { brand } from '@vintage/ui-kit/brand';
 import { oauth, oauthError } from '../oauth';
 import { canSignIn, currentSession, signOut } from '../session';
 import { failure, type OAuthPageState, oauthStyles, unavailable } from './oauth-shared';
@@ -12,7 +13,7 @@ const template = html<Page>`
       (x) => x.hasPending && !currentSession(),
       html`
         <vintage-sign-in-card heading="Sign in first" ?available="${() => canSignIn()}">
-          Sign in with Discord to connect your app to Vintage. You'll see what it asks for
+          Sign in with Discord to connect your app to ${() => brand().guildName}. You'll see what it asks for
           before you approve anything.
         </vintage-sign-in-card>
       `,
@@ -21,7 +22,7 @@ const template = html<Page>`
       (x) => x.hasPending && currentSession(),
       html<Page>`
         <section class="panel" aria-label="Who is connecting">
-          <p>You're signed in to Vintage as <strong>${() => currentSession()?.displayName}</strong>.</p>
+          <p>You're signed in to ${() => brand().guildName} as <strong>${() => currentSession()?.displayName}</strong>.</p>
           <div class="actions">
             <button type="button" class="primary" ?disabled="${(x) => x.busy}" @click="${(x) => x.continueAs()}">
               Continue as ${() => currentSession()?.displayName}

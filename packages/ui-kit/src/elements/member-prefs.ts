@@ -1,5 +1,6 @@
 import { attr, css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
+import { brand } from '../brand';
 import { getCommandClient } from '../client';
 import { titleCase } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
@@ -86,7 +87,7 @@ const template = html<VintageMemberPrefs>`
         />
         Send me reminder DMs before raids
       </label>
-      <small>Vintage, the guild's bot, DMs you if you haven't answered a raid's signup. Channel reminders still
+      <small>${() => brand().assistantName}, the guild's bot, DMs you if you haven't answered a raid's signup. Channel reminders still
         happen either way.</small>
     </div>
 
@@ -275,7 +276,7 @@ export class VintageMemberPrefs extends FASTElement {
 
   @command('vintage.member-reminders-set', {
     label: 'Reminder DMs',
-    description: 'Turn reminder DMs from Vintage, the guild bot, on or off.',
+    description: `Turn reminder DMs from ${brand().assistantName}, the guild bot, on or off.`,
     category: 'Profile',
     parameters: {
       type: 'object',

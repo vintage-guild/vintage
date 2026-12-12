@@ -1,6 +1,7 @@
 import { absenceAdd, absenceList, absenceRemove, absenceWeeklySet } from './absence';
 import { compSuggest } from './comp';
 import { attendanceList, raidExportCheck, raidExportRecord } from './export';
+import { signupImplicitSync } from './implicit';
 import {
   raidCancel,
   raidComplete,
@@ -16,11 +17,10 @@ import {
   rosterApprove,
   rosterBench,
   rosterDraft,
-  rosterLock,
   rosterMove,
   rosterRemove,
+  rosterRestore,
   rosterSpec,
-  rosterUnlock,
 } from './roster';
 import {
   scheduleCreate,
@@ -62,14 +62,14 @@ export const raidsCommands = [
   signupSuggest,
   signupGet,
   signupList,
-  rosterLock,
-  rosterUnlock,
+  signupImplicitSync,
   rosterApprove,
   rosterDraft,
   rosterBench,
   rosterMove,
   rosterSpec,
   rosterRemove,
+  rosterRestore,
   compSuggest,
   raidExportCheck,
   raidExportRecord,

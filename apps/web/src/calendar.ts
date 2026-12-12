@@ -22,6 +22,8 @@ export function calendarRaid({ event, counts, posted, postsAt }: RaidListRow): C
     size: event.size,
     raidTypeId: event.raidTypeId ?? null,
     parts: event.parts ?? null,
+    difficulty: event.difficulty ?? null,
+    keystoneLevel: event.keystoneLevel ?? null,
     roleTargets: event.roleTargets,
     startsAt: event.startsAt,
     durationMinutes: event.durationMinutes,

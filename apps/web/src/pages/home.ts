@@ -10,18 +10,13 @@ import {
 import { type CoordinatorAction, TEST_RULE_PREFIX } from '@vintage/coordinator/contract';
 import { featureOn } from '@vintage/features';
 import type { Character } from '@vintage/identity/contract';
-import {
-  LAUNCH_BOSS_COUNT,
-  LAUNCH_RAIDS,
-  type Progress,
-  RAIDS_OPEN_AT,
-  RAIDS_OPEN_ON,
-} from '@vintage/progress/contract';
+import { type Progress, raidsFor, raidsOpenFor } from '@vintage/progress/contract';
 import {
   type Absence,
   accessOf,
   type CompRole,
   hasRoleTargets,
+  instanceLabel,
   type RaidEvent,
   resolveAbsenceCoverage,
   rolesNeeded,
@@ -30,13 +25,14 @@ import {
   type Signup,
   type SignupGuess,
   type SignupStatus,
+  takesImplicit,
   targetsOf,
 } from '@vintage/raids/contract';
 import {
   type GuildProfile,
   type Recruiting,
   STARTER_PROFILE,
-  STARTER_RECRUITING,
+  starterRecruiting,
 } from '@vintage/site/contract';
 import {
   type CoordinatorState,
@@ -49,9 +45,11 @@ import {
   type Unsubscribe,
   watchCommand,
 } from '@vintage/ui-kit';
+import { brand } from '@vintage/ui-kit/brand';
 import { characterLabel } from '../characters';
 import { ART } from '../content/art';
 import { countdown, formatMonthDay, formatTime, formatWeekday, preferredTimeZone } from '../dates';
+import { GAME_FLAVOR } from '../game-flavor';
 import { paragraphs, readGuildProfile } from '../guild-profile';
 import { type PollCardModel, type PollGet, pollCardModel } from '../polls';
 
@@ -59,7 +57,7 @@ import { type PollCardModel, type PollGet, pollCardModel } from '../polls';
 const POLLS_ON = featureOn('polls');
 
 import { playersLabel, raidHref, signupCounts } from '../raids';
-import { describeNights, describeTimings, lockLabel } from '../schedules';
+import { attendanceOf, describeNights, describeTimings, lockLabel } from '../schedules';
 import { currentSession } from '../session';
 import {
   consumePendingSection,
@@ -113,6 +111,16 @@ const ANSWER_CAPTIONS: Record<SignupStatus, string> = {
   bench: 'you’re on the bench',
 };
 
+/** The news card's line while its log is loading, closed to visitors, or empty. */
+function feedEmptyText(x: { feedLoaded: boolean; raidsFailed: boolean }): string {
+  const name = brand().assistantName;
+  if (!x.feedLoaded) return `Loading ${name}’s log…`;
+  if (x.raidsFailed) {
+    return `${name}’s log is for members. Sign in with Discord to see what it posted and why.`;
+  }
+  return `Nothing yet. ${name} posts signups a week ahead and logs every reminder here.`;
+}
+
 const template = html<Page>`
   ${when(
     (x) => x.view === 'officer',
@@ -146,7 +154,10 @@ const template = html<Page>`
           (x) => (x.guild ? x.guild.pills : []),
           html<string>`<span slot="eyebrow" class="pill">${(p) => p}</span>`,
         )}
-        <h1>Forming for <em>Forever.</em></h1>
+        <h1 ?data-pending="${(x) => !x.guild}">${(x) => x.profile.headline.lead}${when(
+          (x) => x.profile.headline.accent,
+          html<Page>` <em>${(x) => x.profile.headline.accent}</em>`,
+        )}</h1>
       `,
     )}
     ${when(
@@ -214,6 +225,7 @@ const template = html<Page>`
                     event-title="${(x) => x.next?.event.name}"
                     starts-at="${(x) => x.next?.event.startsAt}"
                     lock-label="${(x) => x.lockLabel}"
+                    attendance="${(x) => (x.optOut ? 'opt-out' : 'signup')}"
                     queue-position="${(x) => x.mySignup?.queuePosition ?? null}"
                     status="${(x) => x.next?.myStatus ?? 'none'}"
                     late-minutes="${(x) => x.mySignup?.lateMinutes ?? null}"
@@ -235,7 +247,7 @@ const template = html<Page>`
                     :counts="${(x) => x.nextCounts}"
                     @signup-changed="${(x) => x.onSignupChanged()}"
                   >
-                    <p class="note">${(x) => (x.next ? [x.next.event.instance, playersLabel(x.next.event)].filter(Boolean).join(' · ') : '')} · <a href="${(x) => raidHref(x.next?.event.id ?? '')}">Raid page</a></p>
+                    <p class="note">${(x) => (x.next ? [instanceLabel(x.next.event), playersLabel(x.next.event)].filter(Boolean).join(' · ') : '')} · <a href="${(x) => raidHref(x.next?.event.id ?? '')}">Raid page</a></p>
                     ${when(
                       (x) => x.next?.event.notes,
                       html<Page>`<blockquote class="raid-notes" aria-label="Raid notes">${repeat((x) => paragraphs(x.next?.event.notes ?? ''), html<string>`<p>${(p) => p}</p>`)}</blockquote>`,
@@ -316,7 +328,7 @@ const template = html<Page>`
             :latest="${(x) => x.latestKill}"
             :art="${() => ART.raids}"
             ?open="${(x) => x.ledgerOpen}"
-            opens-on="${RAIDS_OPEN_ON}"
+            opens-on="${raidsOpenFor(GAME_FLAVOR).opensOn}"
           ></vintage-boss-ledger>
         </div>
       </section>
@@ -331,7 +343,7 @@ const template = html<Page>`
         id="news"
         data-section
         data-section-eyebrow="News"
-        data-section-title="From Vintage"
+        data-section-title="${() => `From ${brand().assistantName}`}"
         data-section-action="Open the log"
         aria-labelledby="h-news"
       >
@@ -340,13 +352,13 @@ const template = html<Page>`
             <div class="lead byline">
               <img class="mascot" src="${ART.coordinator}" alt="" loading="lazy" decoding="async" />
               <span class="eyebrow">News</span>
-              <h2 id="h-news">From Vintage</h2>
+              <h2 id="h-news">From ${() => brand().assistantName}</h2>
             </div>
             <span class="mono">bot activity · raid notices</span>
           </header>
           <div class="${() => (POLLS_ON ? 'two' : 'two solo')}">
             <div class="card">
-              <span class="eyebrow">What Vintage did · newest first</span>
+              <span class="eyebrow">What ${() => brand().assistantName} did · newest first</span>
               <div class="feed">
                 ${repeat(
                   (x) => x.feed,
@@ -359,12 +371,12 @@ const template = html<Page>`
                 )}
                 ${when(
                   (x) => x.feed.length === 0,
-                  html<Page>`<p class="muted">${(x) => (!x.feedLoaded ? 'Loading Vintage’s log…' : x.raidsFailed ? 'Vintage’s log is for members. Sign in with Discord to see what it posted and why.' : 'Nothing yet. Vintage posts signups a week ahead and logs every reminder here.')}</p>`,
+                  html<Page>`<p class="muted">${(x) => feedEmptyText(x)}</p>`,
                 )}
               </div>
               ${when(
                 (x) => x.feed.length > 0 && x.feed.length < 4,
-                html`<p class="muted small">Early days: the log fills in as Vintage posts, reminds, locks, and promotes. Every entry answers “why did Vintage ping me?”.</p>`,
+                html`<p class="muted small">Early days: the log fills in as ${() => brand().assistantName} posts, reminds, locks, and promotes. Every entry answers “why did ${() => brand().assistantName} ping me?”.</p>`,
               )}
             </div>
             ${when(
@@ -441,8 +453,7 @@ function describeAction(action: CoordinatorAction, row: RaidRow): FeedItem {
   const going = row.counts.accepted + row.counts.late;
   const answered = going + row.counts.tentative + row.counts.declined + row.counts.bench;
   const isPost = action.rule.startsWith('post') || action.rule.startsWith('refresh');
-  const detail =
-    action.detail ?? (isPost ? `${answered} answered so far · ${going} going · #raid-signups` : '');
+  const detail = action.detail ?? (isPost ? `${answered} answered so far · ${going} going` : '');
   return {
     at: action.finishedAt ?? action.claimedAt,
     title: `${what} for ${row.event.name}${status}`,
@@ -706,6 +717,7 @@ const styles = css`
   }
 
   /* Until guild-profile-get answers, the text keeps its place but shows nothing. */
+  vintage-hero > h1[data-pending],
   [slot='standfirst'][data-pending],
   .how[data-pending] {
     visibility: hidden;
@@ -806,6 +818,8 @@ export class Page extends FASTElement {
   /** The open poll the member may vote on, as the card shows it. */
   @observable poll: PollCardModel | null = null;
   @observable raids: RaidRow[] = [];
+  /** How the guild takes attendance (`coordinator-attendance-get`); `signup` until read. */
+  @observable guildAttendance = 'signup';
   @observable nextCounts: SignupCounts = EMPTY_COUNTS;
   @observable main: Character | null = null;
   /** The member's characters (`character-list`), for the signup card's Switch character. */
@@ -951,7 +965,7 @@ export class Page extends FASTElement {
   get nextTargets(): ReturnType<typeof targetsOf> | null {
     const event = this.next?.event;
     if (!event) return null;
-    const targets = targetsOf(event);
+    const targets = targetsOf(event, GAME_FLAVOR);
     return hasRoleTargets(targets) ? targets : null;
   }
 
@@ -979,19 +993,30 @@ export class Page extends FASTElement {
   get lockLabel(): string {
     const next = this.next;
     if (!next) return '';
-    return lockLabel(next.event.status, next.locksAt, Date.now(), preferredTimeZone());
+    return lockLabel(next.event.status, next.locksAt, Date.now(), preferredTimeZone(), this.optOut);
+  }
+
+  /** The next raid takes attendance opt-out: a guild raid in a guild that counts everyone in. */
+  get optOut(): boolean {
+    const next = this.next;
+    return this.guildAttendance === 'opt-out' && !!next && takesImplicit(next.event);
   }
 
   get mainLabel(): string {
     return this.main ? characterLabel(this.main) : '';
   }
 
-  /** The ledger rows: `progress-get`, or the launch raids with every slot empty. */
+  /** The ledger rows: `progress-get`, or this game's raids with every slot empty. */
   get ledgerRaids(): LedgerRaid[] {
     if (this.progress) return this.progress.raids;
-    return LAUNCH_RAIDS.map((raid) => ({
+    return raidsFor(GAME_FLAVOR).map((raid) => ({
       ...raid,
-      bosses: raid.bosses.map((boss) => ({ ...boss, firstKillAt: null, loot: [] })),
+      bosses: raid.bosses.map((boss) => ({ ...boss, firstKillAt: null, firstKills: {}, loot: [] })),
+      difficulties: (raid.difficulties ?? []).map((difficulty) => ({
+        difficulty,
+        killed: 0,
+        total: raid.bosses.length,
+      })),
     }));
   }
 
@@ -1000,7 +1025,7 @@ export class Page extends FASTElement {
   }
 
   get ledgerOpen(): boolean {
-    return this.progress ? this.progress.open : Date.now() >= RAIDS_OPEN_AT;
+    return this.progress ? this.progress.open : Date.now() >= raidsOpenFor(GAME_FLAVOR).opensAt;
   }
 
   get bossesDown(): string {
@@ -1008,7 +1033,9 @@ export class Page extends FASTElement {
   }
 
   get bossTotal(): number {
-    return this.progress?.total ?? LAUNCH_BOSS_COUNT;
+    return (
+      this.progress?.total ?? raidsFor(GAME_FLAVOR).reduce((n, raid) => n + raid.bosses.length, 0)
+    );
   }
 
   /** The visitor hero's figures: bosses down in each raid. */
@@ -1037,7 +1064,7 @@ export class Page extends FASTElement {
   /** The recruiting band as officers last saved it, or the starter text. */
   @volatile
   get band(): Recruiting {
-    return this.recruiting ?? STARTER_RECRUITING;
+    return this.recruiting ?? starterRecruiting(GAME_FLAVOR);
   }
 
   /** How many classes the band marks high: a hero figure. */
@@ -1107,6 +1134,7 @@ export class Page extends FASTElement {
     this.nextNeeded = rolesNeeded(
       next.event,
       rows.filter((s) => s.memberId !== this.meId),
+      GAME_FLAVOR,
     );
     this.nextCounts = signupCounts(next.counts, rows);
   }
@@ -1333,7 +1361,7 @@ export class Page extends FASTElement {
     return describeTimings(this.schedules, Date.now());
   }
 
-  /** The hero's facts and intro and the Discord invite. */
+  /** The hero's title, facts and intro, and the Discord invite. */
   async loadGuild(): Promise<void> {
     this.guild = await readGuildProfile();
   }
@@ -1353,7 +1381,7 @@ export class Page extends FASTElement {
   /** The recruiting band, for the hero's "roles we need most". A failed read shows the starter. */
   async loadRecruiting(): Promise<void> {
     const result = await getCommandClient().read<Recruiting>('recruiting-get');
-    this.recruiting = result.success && result.data ? result.data : STARTER_RECRUITING;
+    this.recruiting = result.success && result.data ? result.data : starterRecruiting(GAME_FLAVOR);
   }
 
   /** The ledger: first kills per boss and the latest one. */
@@ -1379,7 +1407,7 @@ export class Page extends FASTElement {
       this.nextNeeded = [];
       return;
     }
-    const [signups, guess, absences] = await Promise.all([
+    const [signups, guess, absences, attendance] = await Promise.all([
       client.read<SignupRow[]>('signup-list', { eventId: next.event.id }),
       this.signUpAllowed
         ? client.read<SignupGuess | null>('signup-suggest', { eventId: next.event.id })
@@ -1387,7 +1415,9 @@ export class Page extends FASTElement {
       canSignUp(currentSession(), 'guild')
         ? client.read<{ absences: Absence[] }>('absence-list')
         : null,
+      client.read<{ attendance: string }>('coordinator-attendance-get'),
     ]);
+    this.guildAttendance = attendanceOf(attendance);
     this.guess = guess?.success ? (guess.data ?? null) : null;
     this.absences = absences?.success ? (absences.data?.absences ?? []) : [];
     const rows = signups.success ? (signups.data ?? []) : [];
@@ -1397,6 +1427,7 @@ export class Page extends FASTElement {
     this.nextNeeded = rolesNeeded(
       next.event,
       rows.filter((s) => s.memberId !== this.meId),
+      GAME_FLAVOR,
     );
     this.nextCounts = signupCounts(next.counts, rows);
   }

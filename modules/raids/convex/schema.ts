@@ -6,12 +6,32 @@ import { v } from 'convex/values';
 // Widened from the 10/20/40 literals, so every existing row still matches.
 export const eventSize = v.union(v.number(), v.null());
 
+// `mythic-plus` (retail only) was added for second-guild B4; widening, so every row still fits.
 export const eventKind = v.union(
   v.literal('raid'),
   v.literal('dungeon'),
   v.literal('battleground'),
   v.literal('other'),
+  v.literal('mythic-plus'),
 );
+
+// Retail's raid difficulty (B4); optional so Forever's events, and older rows, read as null.
+export const difficulty = v.optional(
+  v.union(
+    v.literal('lfr'),
+    v.literal('normal'),
+    v.literal('heroic'),
+    v.literal('mythic'),
+    v.null(),
+  ),
+);
+
+// A Mythic+ run's keystone level (B4); optional so every other event reads as null.
+export const keystoneLevel = v.optional(v.union(v.number(), v.null()));
+
+// The realm of a signup's or attendee's character (B4), for retail guilds whose members play on
+// several realms; optional so Forever's rows, and rows before realms existed, read as null.
+export const characterRealm = v.optional(v.union(v.string(), v.null()));
 
 export const raidAccess = v.union(v.literal('guild'), v.literal('open'));
 
@@ -109,6 +129,8 @@ export const scheduleFields = {
   raidTypeId: v.optional(v.union(v.string(), v.null())),
   // The raids each night runs back to back; optional so single-raid schedules read as null.
   parts: v.optional(v.union(v.array(raidPart), v.null())),
+  difficulty,
+  keystoneLevel,
 };
 
 // A raid type change, convert, or split (#418), for the coordinator's one-time signup-channel
@@ -161,8 +183,20 @@ export const eventFields = {
   subRaidLeaders: v.optional(
     v.union(v.array(v.object({ subRaid: v.number(), memberId: v.string() })), v.null()),
   ),
+  // Members a leader took off a guild raid (roster-remove, #508), so opt-out attendance doesn't
+  // count them back in; optional so older rows, and raids nobody was removed from, read as null.
+  removedMembers: v.optional(
+    v.union(
+      v.array(
+        v.object({ memberId: v.string(), by: v.union(v.string(), v.null()), at: v.number() }),
+      ),
+      v.null(),
+    ),
+  ),
   // The raids this night runs back to back; optional so single-raid events read as null.
   parts: v.optional(v.union(v.array(raidPart), v.null())),
+  difficulty,
+  keystoneLevel,
 };
 
 export const signupFields = {
@@ -171,6 +205,7 @@ export const signupFields = {
   memberId: v.string(),
   characterId: v.string(),
   characterName: v.string(),
+  characterRealm,
   class: v.string(),
   spec: v.string(),
   role,
@@ -211,6 +246,9 @@ export const signupFields = {
   // True for a seat the bot's party draft placed (#416), until a leader moves or benches them.
   // Optional so older rows read as false.
   rosterDrafted: v.optional(v.boolean()),
+  // True for a signup the bot made under opt-out attendance (signup-implicit-sync); answering
+  // clears it. Optional so older rows read as a member's own answer.
+  implicit: v.optional(v.boolean()),
 };
 
 export const recordFields = {
@@ -258,6 +296,7 @@ export const attendanceFields = {
   // Which sub-raid's export (#418) this attendance came from; optional so older, unsplit rows
   // read as null.
   subRaid: v.optional(v.union(v.number(), v.null())),
+  characterRealm,
 };
 
 export const absenceKind = v.union(v.literal('dates'), v.literal('weekly'));

@@ -1,4 +1,5 @@
 import {
+  buffsFor,
   type CompResult,
   type CompSignup,
   type GroupDraftResult,
@@ -9,6 +10,7 @@ import {
   solveComp,
 } from '@vintage/comp-solver';
 import type { GuildRank } from '@vintage/identity/contract';
+import type { GameFlavor } from '@vintage/wow-data';
 import type { RaidEvent, Signup } from '../contract';
 import { compSize, eventTemplate, MAX_EVENT_SIZE } from './kinds';
 
@@ -193,6 +195,11 @@ export interface EventCompOptions {
   pullStandby?: boolean;
   /** What each signup's character carries, for profession and item needs. */
   holdings?: (s: Signup) => SignupHoldings | undefined;
+  /**
+   * The deployment's game (`deps.gameFlavor`): its role targets, raid buffs, spec roles, and
+   * party priorities. Defaults to `forever`.
+   */
+  flavor?: GameFlavor;
 }
 
 /** The holdings fields a comp signup or group member carries, only when known. */
@@ -217,10 +224,10 @@ function compStatus(s: Signup): CompSignup['status'] {
  *   role targets, and rank priority.
  */
 export function solveEventComp(
-  event: Pick<RaidEvent, 'kind' | 'size' | 'roleTargets'>,
+  event: Pick<RaidEvent, 'kind' | 'size' | 'roleTargets' | 'difficulty'>,
   signups: readonly Signup[],
   ranks: ReadonlyMap<string, GuildRank | null>,
-  { goingOnly = true, needs = [], pullStandby = false, holdings }: EventCompOptions = {},
+  { goingOnly = true, needs = [], pullStandby = false, holdings, flavor }: EventCompOptions = {},
 ): CompResult {
   const compSignups: CompSignup[] = signups.map((s) => {
     const rank = ranks.get(s.memberId);
@@ -240,20 +247,21 @@ export function solveEventComp(
   const goingCount = compSignups.filter((s) =>
     goingOnly ? GOING.has(s.status) : s.status !== 'declined',
   ).length;
-  const raidSize = compSize(event, goingCount);
-  const template = eventTemplate(event);
+  const raidSize = compSize(event, goingCount, flavor);
+  const template = eventTemplate(event, flavor);
   return solveComp({
     raidSize,
     template: {
       ...template,
       requirements: [
         ...(template.requirements ?? []),
-        ...needRequirements(needs, { raidSize, groupSize: PARTY_SIZE }),
+        ...needRequirements(needs, { raidSize, groupSize: PARTY_SIZE, catalog: buffsFor(flavor) }),
       ],
     },
     signups: compSignups,
     goingOnly,
     pullStandby,
+    ...(flavor ? { flavor } : {}),
   });
 }
 
@@ -264,7 +272,11 @@ export function solveEventComp(
 export function draftEventGroups(
   selected: readonly Signup[],
   raidSize: number,
-  { needs = needsFor(), holdings }: Pick<EventCompOptions, 'needs' | 'holdings'> = {},
+  {
+    flavor,
+    needs = needsFor([], flavor),
+    holdings,
+  }: Pick<EventCompOptions, 'needs' | 'holdings' | 'flavor'> = {},
 ): GroupDraftResult {
   return groupDraft(
     selected.map((s) => ({
@@ -275,7 +287,7 @@ export function draftEventGroups(
       spec: rosterSpecOf(s),
       ...heldFields(holdings?.(s)),
     })),
-    { raidSize, groupSize: PARTY_SIZE, needs },
+    { raidSize, groupSize: PARTY_SIZE, needs, ...(flavor ? { flavor } : {}) },
   );
 }
 
@@ -284,16 +296,21 @@ export function draftEventGroups(
  * covers) and where. Needs default to the guild's party priorities; boss needs go first.
  */
 export function draftRoster(
-  event: Pick<RaidEvent, 'kind' | 'size' | 'roleTargets'>,
+  event: Pick<RaidEvent, 'kind' | 'size' | 'roleTargets' | 'difficulty'>,
   signups: readonly Signup[],
   ranks: ReadonlyMap<string, GuildRank | null>,
-  { needs = needsFor(), holdings }: Pick<EventCompOptions, 'needs' | 'holdings'> = {},
+  {
+    flavor,
+    needs = needsFor([], flavor),
+    holdings,
+  }: Pick<EventCompOptions, 'needs' | 'holdings' | 'flavor'> = {},
 ): { comp: CompResult; selected: Signup[]; draft: GroupDraftResult } {
   const comp = solveEventComp(event, signups, ranks, {
     goingOnly: true,
     needs,
     pullStandby: true,
     ...(holdings ? { holdings } : {}),
+    ...(flavor ? { flavor } : {}),
   });
   const byId = new Map(signups.map((s) => [s.id, s]));
   const selected = comp.selected
@@ -302,6 +319,7 @@ export function draftRoster(
   const draft = draftEventGroups(selected, event.size ?? MAX_EVENT_SIZE, {
     needs,
     ...(holdings ? { holdings } : {}),
+    ...(flavor ? { flavor } : {}),
   });
   return { comp, selected, draft };
 }

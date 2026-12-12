@@ -94,14 +94,16 @@ describe('the home page’s public Progress section (#340)', () => {
         killed: raid.id === 'barrow-deeps' ? 1 : 0,
         total: raid.bosses.length,
         nextBossId: raid.id === 'barrow-deeps' ? 'elder-tangleclaw' : raid.bosses[0]!.id,
+        difficulties: [],
         bosses: raid.bosses.map((boss) =>
           raid.id === 'barrow-deeps' && boss.id === 'chillhowl'
             ? {
                 ...boss,
                 firstKillAt: killedAt,
                 loot: [{ name: 'Frostfang Greaves', quality: 'epic' }],
+                firstKills: {},
               }
-            : { ...boss, firstKillAt: null, loot: [] },
+            : { ...boss, firstKillAt: null, loot: [], firstKills: {} },
         ),
       })),
       latest: {
@@ -109,6 +111,7 @@ describe('the home page’s public Progress section (#340)', () => {
         raidName: 'Barrow Deeps',
         bossId: 'chillhowl',
         bossName: 'Chillhowl',
+        difficulty: null,
         killedAt,
         loot: [{ name: 'Frostfang Greaves', quality: 'epic' }],
       },
@@ -199,6 +202,47 @@ describe('the home page without its roster or recruiting sections', () => {
       const roles = page.shadowRoot?.querySelector('vintage-hero vintage-figure[unit="roles"]');
       expect(roles?.getAttribute('href')).toBe('/recruitment');
       expect(asked).not.toContain('member-list');
+    } finally {
+      page.remove();
+    }
+  });
+});
+
+describe('the visitor hero’s title', () => {
+  function withProfile(profile: GuildProfile) {
+    restore = setCommandClient({
+      read: (async (name: string): Promise<CommandResult> =>
+        name === 'guild-profile-get'
+          ? { success: true, data: profile }
+          : {
+              success: false,
+              error: { code: 'COMMAND_NOT_FOUND', message: 'Unknown command' },
+            }) as never,
+      run: async () => ({ success: true }),
+    });
+  }
+
+  it('reads the guild’s headline, its accent in <em>', async () => {
+    withProfile({ ...PROFILE, headline: { lead: 'Mistakes were', accent: 'made.' } });
+    const page = await mountHome();
+    try {
+      const h1 = page.shadowRoot?.querySelector('vintage-hero > h1');
+      expect(h1?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Mistakes were made.');
+      expect(h1?.querySelector('em')?.textContent).toBe('made.');
+      expect(h1?.hasAttribute('data-pending')).toBe(false);
+    } finally {
+      page.remove();
+    }
+  });
+
+  it('shows markup in a headline as text, and no <em> without an accent', async () => {
+    withProfile({ ...PROFILE, headline: { lead: '<b>Bold</b> claims', accent: '' } });
+    const page = await mountHome();
+    try {
+      const h1 = page.shadowRoot?.querySelector('vintage-hero > h1');
+      expect(h1?.textContent?.trim()).toBe('<b>Bold</b> claims');
+      expect(h1?.querySelector('b')).toBeNull();
+      expect(h1?.querySelector('em')).toBeNull();
     } finally {
       page.remove();
     }

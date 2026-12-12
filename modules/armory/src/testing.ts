@@ -252,12 +252,15 @@ export function createMemoryArmoryDeps(): MemoryArmoryDeps {
   const added: MemoryArmoryDeps['added'] = [];
   return {
     added,
-    // Like identity's character-add, just enough: a guild-wide unique name, the caller's own.
+    // Like identity's character-add, just enough: a guild-wide unique name (and realm, on
+    // retail), the caller's own.
     armoryCharacterAdd: {
       async add(caller, input) {
         const list = characters.get(caller.guildId) ?? [];
         if (!caller.memberId) return { ok: false, code: 'NOT_SIGNED_IN', message: 'No member' };
-        if (list.some((c) => c.name.toLowerCase() === input.name.toLowerCase())) {
+        const same = (c: ArmoryCharacter) =>
+          c.name.toLowerCase() === input.name.toLowerCase() && c.realm === input.realm;
+        if (list.some(same)) {
           return {
             ok: false,
             code: 'CHARACTER_NAME_TAKEN',
@@ -270,6 +273,7 @@ export function createMemoryArmoryDeps(): MemoryArmoryDeps {
           memberId: caller.memberId,
           name: input.name,
           class: input.class,
+          ...(input.realm ? { realm: input.realm } : {}),
         };
         characters.set(caller.guildId, [...list, character]);
         added.push({ ...input, id: character.id, memberId: caller.memberId });

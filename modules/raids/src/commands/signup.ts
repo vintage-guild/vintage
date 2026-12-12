@@ -1,7 +1,15 @@
 import { SIGNUP_STATUSES, type SignupStatus, signupStatusSchema } from '@vintage/comp-solver';
 import { type Caller, error, success, tierAllows } from '@vintage/guild-kit';
 import type { Character } from '@vintage/identity/contract';
-import { classRoles, cleanAlsoRoles, type Role, roleFor, roleSchema } from '@vintage/wow-data';
+import {
+  classRoles,
+  cleanAlsoRoles,
+  DEFAULT_GAME_FLAVOR,
+  type GameFlavor,
+  type Role,
+  roleFor,
+  roleSchema,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 import { accessOf, type LateMinutes, type RaidEvent, type Signup } from '../contract';
 import {
@@ -12,7 +20,7 @@ import {
   seriesWindow,
 } from '../domain/guess';
 import { command, type RaidsDeps } from '../store';
-import { eventNotFound, isLeader, notSignedIn, raidClosed } from './shared';
+import { eventNotFound, isLeader, notSignedIn, raidClosed, withRemoved } from './shared';
 
 const characterNotFound = () =>
   error('CHARACTER_NOT_FOUND', 'No such character, or it is not yours', {
@@ -26,9 +34,9 @@ const badSpec = (character: Character, spec: string) =>
     retryable: false,
   });
 
-const cantPlay = (character: Character, rejected: Role[]) =>
+const cantPlay = (character: Character, rejected: Role[], flavor: GameFlavor) =>
   error('INVALID_ROLE', `A ${character.class} can't play ${rejected.join(' or ')}`, {
-    suggestion: `alsoRoles takes the roles a ${character.class} can play: ${classRoles(character.class).join(', ')}`,
+    suggestion: `alsoRoles takes the roles a ${character.class} can play: ${classRoles(character.class, flavor).join(', ')}`,
     retryable: false,
   });
 
@@ -66,6 +74,7 @@ interface SignupWrite {
  * role unless a role was picked for it; a picked role wins. The saved character never changes.
  */
 function playOf(
+  flavor: GameFlavor,
   character: Character,
   existing: Signup | null,
   specInput: string | undefined,
@@ -77,11 +86,11 @@ function playOf(
   let rolePicked = same?.rolePicked ?? false;
   if (specInput !== undefined && specInput !== spec) {
     spec = specInput;
-    if (!rolePicked) role = roleForSpec(character, spec) ?? role;
+    if (!rolePicked) role = roleForSpec(character, spec, flavor) ?? role;
   }
   if (roleInput === null) {
     rolePicked = false;
-    role = roleForSpec(character, spec) ?? role;
+    role = roleForSpec(character, spec, flavor) ?? role;
   } else if (roleInput !== undefined) {
     role = roleInput;
     rolePicked = true;
@@ -91,19 +100,20 @@ function playOf(
 
 /** Resolve alsoRoles for a signup: explicit input wins, else keep same-character or copy character's. */
 function resolveAlsoRoles(
+  flavor: GameFlavor,
   character: Character,
   existing: Signup | null,
   role: Role,
   input: Role[] | undefined,
 ): { alsoRoles: Role[] } | { rejected: Role[] } {
   if (input !== undefined) {
-    const cleaned = cleanAlsoRoles(character.class, role, input);
+    const cleaned = cleanAlsoRoles(character.class, role, input, flavor);
     if (cleaned.rejected.length > 0) return { rejected: cleaned.rejected };
     return { alsoRoles: cleaned.alsoRoles };
   }
   const same = existing && existing.characterId === character.id ? existing : null;
   const base = same ? same.alsoRoles : character.alsoRoles;
-  return { alsoRoles: cleanAlsoRoles(character.class, role, base).alsoRoles };
+  return { alsoRoles: cleanAlsoRoles(character.class, role, base, flavor).alsoRoles };
 }
 
 /**
@@ -155,6 +165,8 @@ function writeSignup(deps: RaidsDeps, w: SignupWrite, at: number): Promise<Signu
       updatedAt: at,
       updatedBy: w.updatedBy,
       ...rosterPatch(w.existing, w, at),
+      // An answer makes an opt-out guild's implicit signup the member's own.
+      ...(w.existing.implicit ? { implicit: false } : {}),
     });
   }
   return deps.raids.insertSignup({
@@ -247,6 +259,17 @@ function signupReasoning(characterName: string, event: RaidEvent, written: Signu
   return `${characterName}: ${written.status} for ${event.name}`;
 }
 
+/**
+ * An answer, the member's own or a leader's for them, puts a member a leader removed back on the
+ * raid (#508): opt-out attendance may count them in again.
+ */
+async function clearRemoved(deps: RaidsDeps, event: RaidEvent, memberId: string) {
+  if (!(event.removedMembers ?? []).some((r) => r.memberId === memberId)) return;
+  await deps.raids.updateEvent(event.guildId, event.id, {
+    removedMembers: withRemoved(event, memberId, null),
+  });
+}
+
 export const signupSet = command({
   name: 'signup-set',
   description:
@@ -286,15 +309,18 @@ export const signupSet = command({
     if (!character || (character.memberId !== caller.memberId && !leader)) {
       return characterNotFound();
     }
-    if (spec !== undefined && !roleFor(character.class, spec)) return badSpec(character, spec);
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    if (spec !== undefined && !roleFor(character.class, spec, flavor)) {
+      return badSpec(character, spec);
+    }
 
     const existing = await deps.raids.getSignupByMember(guildId, eventId, character.memberId);
     const late = resolveLateMinutes(status, lateMinutes, existing);
     if ('missing' in late) return needsLateMinutes();
 
-    const play = playOf(character, existing, spec, role);
-    const resolvedAlso = resolveAlsoRoles(character, existing, play.role, alsoRoles);
-    if ('rejected' in resolvedAlso) return cantPlay(character, resolvedAlso.rejected);
+    const play = playOf(flavor, character, existing, spec, role);
+    const resolvedAlso = resolveAlsoRoles(flavor, character, existing, play.role, alsoRoles);
+    if ('rejected' in resolvedAlso) return cantPlay(character, resolvedAlso.rejected, flavor);
 
     const written = await writeSignup(
       deps,
@@ -312,6 +338,7 @@ export const signupSet = command({
       },
       now(),
     );
+    await clearRemoved(deps, event, character.memberId);
     if (signupChanged(existing, written)) {
       await deps.events.emit(guildId, 'signup-changed', {
         eventId,
@@ -381,7 +408,8 @@ export const signupSuggest = command({
         ? []
         : await seriesOf(deps, guildId, memberId, event);
 
-    const guess = guessCharacter(event, existing, characters, window);
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    const guess = guessCharacter(event, existing, characters, window, flavor);
     return success(guess, {
       reasoning: guess
         ? `${guess.characterName} (${guess.spec}): ${guess.reason}`

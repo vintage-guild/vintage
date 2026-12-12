@@ -86,10 +86,13 @@ export default defineSchema({
     // Drop once no row has it.
     secondaryRole: v.optional(v.union(role, v.null())),
     isMain: v.boolean(),
+    // Retail's realm slug (`terenas`). Optional: WoW: Forever characters have none, so every
+    // existing row stays valid as is.
+    realm: v.optional(v.string()),
   })
     .index('by_guild', ['guildId'])
     .index('by_guild_member', ['guildId', 'memberId'])
-    .index('by_guild_name', ['guildId', 'name']),
+    .index('by_guild_name_realm', ['guildId', 'name', 'realm']),
 
   /** Officer-editable map from a Discord role id to the guild rank it grants (PLAN §3.4). */
   roleRanks: defineTable({

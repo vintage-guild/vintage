@@ -1,4 +1,4 @@
-import { type Role, roleFor } from '@vintage/wow-data';
+import { type GameFlavor, type Role, roleFor } from '@vintage/wow-data';
 import {
   type BenchCode,
   COMP_ROLES,
@@ -110,6 +110,7 @@ function partition(
   signups: readonly CompSignup[],
   split: boolean,
   goingOnly: boolean,
+  flavor: GameFlavor | undefined,
 ): {
   candidates: Candidate[];
   standby: Candidate[];
@@ -127,7 +128,7 @@ function partition(
       excluded.push({ signup, code: 'tentative', reason: 'tentative' });
       continue;
     }
-    const role = signup.role ?? roleFor(signup.class, signup.spec);
+    const role = signup.role ?? roleFor(signup.class, signup.spec, flavor);
     if (role === undefined) {
       excluded.push({
         signup,
@@ -318,6 +319,7 @@ export function solveComp(input: CompInput): CompResult {
     input.signups,
     split,
     input.goingOnly ?? false,
+    input.flavor,
   );
 
   pickRequirements(roster, candidates, requirements);

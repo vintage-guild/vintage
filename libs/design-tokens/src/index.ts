@@ -2,6 +2,20 @@ import { tokens } from '../generated/tokens';
 import { hexToInt } from './color';
 import type { ThemeName } from './nodes';
 
+export {
+  ACCENT_ROLE_LABELS,
+  ACCENT_ROLES,
+  ACCENT_TOKENS,
+  type AccentCheck,
+  type AccentColors,
+  type AccentRole,
+  accentChecks,
+  accentHover,
+  accentOverrides,
+  HEX_COLOR,
+  mixHex,
+  vintageAccent,
+} from './accent-theme';
 export { buildOutputs, type ResolvedTheme, resolveThemes } from './build';
 export { contrastRatio, hexToInt, parseHex, type Rgba, relativeLuminance } from './color';
 export {

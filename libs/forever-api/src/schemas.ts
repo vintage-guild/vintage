@@ -8,12 +8,15 @@ import { z } from 'zod';
 /** `{ type: 'EPIC', name: 'Epic' }`; names are strings because every request sends a locale. */
 const typed = z.object({ type: z.string(), name: z.string().optional() });
 const named = z.object({ id: z.number().int(), name: z.string().optional() });
+/** A retail character's or guild's realm (`{ slug: 'terenas', name: 'Terenas' }`); Forever has none. */
+const realm = z.object({ slug: z.string(), name: z.string().optional() });
 
-/** `/profile/wow/character/{name}-{surname}` */
+/** `/profile/wow/character/{name}-{surname}` (retail: `/profile/wow/character/{realm}/{name}`) */
 export const characterProfileSchema = z.object({
   id: z.number().int(),
   name: z.string(),
   surname: z.string().optional(),
+  realm: realm.optional(),
   level: z.number().int(),
   character_class: named.optional(),
   race: named.optional(),
@@ -78,9 +81,11 @@ export type CharacterSpecializations = z.infer<typeof characterSpecializationsSc
  * (confirmed live 2026-11-19): each profession's skill points sit in `tiers[]`, one tier per
  * profession, whose `max_skill_points` is the current cap (75, 150, 225, 300), and whose
  * `known_recipes` lists every recipe the character knows (id and name). The top-level skill points
- * are kept in case Blizzard flattens it.
+ * are kept in case Blizzard flattens it. Retail lists one tier per expansion the character has
+ * trained ("Khaz Algar Blacksmithing"), each named in `tier`.
  */
 const professionTier = z.object({
+  tier: named.optional(),
   skill_points: z.number().optional(),
   max_skill_points: z.number().optional(),
   known_recipes: z.array(named).default([]),
@@ -97,7 +102,10 @@ export const characterProfessionsSchema = z.object({
 });
 export type CharacterProfessions = z.infer<typeof characterProfessionsSchema>;
 
-/** `/data/wow/guild/{slug}/roster` (profile namespace; Forever guilds have no realm). */
+/**
+ * `/data/wow/guild/{slug}/roster` (profile namespace; Forever guilds have no realm). Retail's is
+ * `/data/wow/guild/{realm}/{slug}/roster`, and its members carry a `realm` instead of a surname.
+ */
 export const guildRosterSchema = z.object({
   guild: z.object({ name: z.string(), slug: z.string().optional() }).optional(),
   members: z
@@ -107,6 +115,7 @@ export const guildRosterSchema = z.object({
           id: z.number().int(),
           name: z.string(),
           surname: z.string().optional(),
+          realm: realm.optional(),
           level: z.number().int().optional(),
           playable_class: z.object({ id: z.number().int() }).optional(),
           playable_race: z.object({ id: z.number().int() }).optional(),
@@ -205,9 +214,10 @@ export const tokenSchema = z.object({
 
 /**
  * `/profile/user/wow` with a user access token (`wow.profile` scope): every WoW account on the
- * signed-in Battle.net account and the Forever characters on each (checked live 2026-11-30,
- * forum post 60334). `id` is the Battle.net account id; each account's own id is unused here
- * (Vintage only cares which characters are the member's, not which account owns which).
+ * signed-in Battle.net account and the namespace's characters on each (Forever checked live
+ * 2026-11-30, forum post 60334; retail characters carry a `realm` instead of a surname). `id` is
+ * the Battle.net account id; each account's own id is unused here (Vintage only cares which
+ * characters are the member's, not which account owns which).
  */
 export const userWowProfileSchema = z.object({
   id: z.number().int(),
@@ -220,6 +230,7 @@ export const userWowProfileSchema = z.object({
               id: z.number().int(),
               name: z.string(),
               surname: z.string().optional(),
+              realm: realm.optional(),
               level: z.number().int().optional(),
             }),
           )

@@ -1,5 +1,6 @@
 import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetBrand, setBrand } from '../brand';
 import { type CommandClient, setCommandClient } from '../client';
 import { cleanup, mount, settle, shadowText } from '../test-helpers';
 import type { VintageCalendarDesk } from './calendar-desk';
@@ -93,6 +94,19 @@ const text = (e: Element | null | undefined) => (e?.textContent ?? '').replace(/
 const $$ = (el: Element, s: string) => [...(el.shadowRoot?.querySelectorAll(s) ?? [])];
 const button = (el: Element, label: string) =>
   $$(el, 'button').find((b) => b.textContent?.trim() === label) as HTMLButtonElement | undefined;
+
+describe("vintage-calendar-desk's guild clock", () => {
+  afterEach(() => resetBrand());
+
+  it("is the build's default zone until the guild has a schedule, then the schedule's", async () => {
+    setBrand({ timeZone: 'America/Los_Angeles' });
+    const el = await desk();
+    el.schedules = [];
+    expect(el.guildZone).toBe('America/Los_Angeles');
+    el.schedules = [SCHEDULE];
+    expect(el.guildZone).toBe(SCHEDULE.recurrence.timeZone);
+  });
+});
 
 describe('vintage-calendar-desk end dates', () => {
   it('asks before new dates cancel raids people can see, then saves with cancelOutside', async () => {

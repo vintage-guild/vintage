@@ -244,8 +244,28 @@ describe('kill-record', () => {
       code(await run('kill-record', { raidId: 'onyxias-lair', bossId: 'nefarian' }, leader)),
     ).toBe('BOSS_NOT_FOUND');
     expect(code(await run('kill-record', { raidId: 'naxxramas', bossId: 'onyxia' }, leader))).toBe(
+      'RAID_NOT_FOUND',
+    );
+    // Retail's raids aren't a Forever guild's.
+    expect(code(await run('kill-record', { raidId: 'the-voidspire', bossId: 'x' }, leader))).toBe(
+      'RAID_NOT_FOUND',
+    );
+    expect(code(await run('kill-record', { raidId: '', bossId: 'onyxia' }, leader))).toBe(
       'VALIDATION_ERROR',
     );
+  });
+
+  it('refuses a difficulty on a Forever raid, and stores none without one', async () => {
+    const input = { raidId: 'onyxias-lair', bossId: 'onyxia' };
+    expect(code(await run('kill-record', { ...input, difficulty: 'heroic' }, leader))).toBe(
+      'DIFFICULTY_NOT_ALLOWED',
+    );
+    const ok = await run('kill-record', { ...input, difficulty: null }, leader);
+    expect(ok.success).toBe(true);
+    expect([...deps.progress.kills.values()][0]).not.toHaveProperty('difficulty');
+    const view = await progress();
+    expect(view.raids.every((r) => r.difficulties.length === 0)).toBe(true);
+    expect(view.latest?.difficulty).toBeNull();
   });
 
   it('is a leader command', async () => {

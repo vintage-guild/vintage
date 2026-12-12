@@ -8,7 +8,7 @@ import {
   applicationReview,
 } from './review';
 
-export { BLOCKS, checkApply, guildLimit } from '../domain/eligibility';
+export { BLOCKS, blocksFor, checkApply, guildLimit } from '../domain/eligibility';
 export {
   LABEL_THRESHOLDS,
   labelApplication,

@@ -3,6 +3,7 @@
 // pages act through `vintage.oauth` from @vintage/web-session, which `src/connect.ts` installs
 // here. In development the fixtures install a stand-in (`fixtures/oauth.ts`).
 
+import { brand } from '@vintage/ui-kit/brand';
 import type { OAuthActions } from '@vintage/web-session';
 
 let actions: OAuthActions | null = null;
@@ -26,13 +27,13 @@ export function isOAuthPage(pathname: string): boolean {
 }
 
 /** What each scope lets the app do, in the member's words. Unknown scopes show as named. */
-const SCOPE_WORDS: Record<string, string> = {
-  commands: 'Run Vintage commands as you, with your current rank’s permissions',
+const scopeWordsFor = (): Record<string, string> => ({
+  commands: `Run ${brand().guildName} commands as you, with your current rank’s permissions`,
   offline_access: 'Stay connected until you disconnect',
-};
+});
 
 export function scopeWords(scope: string): string {
-  return SCOPE_WORDS[scope] ?? scope;
+  return scopeWordsFor()[scope] ?? scope;
 }
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);

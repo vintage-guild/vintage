@@ -1,5 +1,6 @@
 import { roleTargetsSchema } from '@vintage/comp-solver';
 import { error, success } from '@vintage/guild-kit';
+import type { GameFlavor } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   accessOf,
@@ -14,9 +15,13 @@ import { localDateOf, parseCalendarDate } from '../domain/absence';
 import { isValidTime, isValidTimeZone, nextOccurrence, occurrences } from '../domain/recurrence';
 import { command, type RaidsDeps } from '../store';
 import {
+  difficultySchema,
   eventSizeSchema,
+  flavorOf,
+  flavorProblem,
   instanceForKind,
   isLive,
+  keystoneSchema,
   kindRulesOrRaidType,
   kindSchema,
   notesSchema,
@@ -26,6 +31,7 @@ import {
   scheduleNotFound,
   sizeForKind,
   targetsTooBig,
+  withoutNoopClears,
 } from './shared';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -81,6 +87,10 @@ const scheduleFields = {
   raidTypeId: z.string().min(1).optional(),
   /** Several raids each night, back to back, as raid-create takes them. */
   parts: partsSchema.optional(),
+  /** A retail raid's difficulty, copied to each raid; null for none. */
+  difficulty: difficultySchema,
+  /** A Mythic+ run's keystone level, copied to each run; null for none. */
+  keystoneLevel: keystoneSchema,
 };
 
 const digestBeforeLock = (digestHours: number, lockHours: number) =>
@@ -122,8 +132,10 @@ export const scheduleCreate = command({
     'fills instance and size from it, overriding either given; parts instead runs several raids ' +
     'back to back each night, as raid-create takes them. startDate defaults to today; ' +
     'endDate (inclusive) defaults to none, so the series runs indefinitely until schedule-update ' +
-    'gives it one. notes (what to bring, when to be on) are copied to each raid. Events are ' +
-    'created ahead of time by schedule-materialize.',
+    'gives it one. notes (what to bring, when to be on) are copied to each raid. A retail guild ' +
+    'may give a raid a difficulty (lfr, normal, heroic, mythic; Mythic seats 20, the rest 10 to ' +
+    '30) and run kind mythic-plus (5 players) with a keystoneLevel; both are copied to each ' +
+    'event. Events are created ahead of time by schedule-materialize.',
   tier: 'leader',
   mutation: true,
   input: z
@@ -143,9 +155,15 @@ export const scheduleCreate = command({
       roleTargets: scheduleFields.roleTargets.default(null),
       lootMethodId: scheduleFields.lootMethodId.default(null),
       notes: scheduleFields.notes.default(null),
+      difficulty: scheduleFields.difficulty.optional(),
+      keystoneLevel: scheduleFields.keystoneLevel.optional(),
     })
     .superRefine(kindRulesOrRaidType),
-  handler: async ({ raidTypeId, parts: partsInput, ...input }, { guildId, deps, now }) => {
+  handler: async (
+    { raidTypeId, parts: partsInput, difficulty, keystoneLevel, ...input },
+    { guildId, deps, now },
+  ) => {
+    const flavor = flavorOf(deps);
     const typed = await resolveTyped(deps, guildId, input.kind, {
       raidTypeId,
       parts: partsInput,
@@ -156,7 +174,8 @@ export const scheduleCreate = command({
     const { raidType, night: parts, instance, size } = typed;
     const startDate = input.startDate ?? localDateOf(now(), input.timeZone);
     const invalid =
-      sizeForKind(input.kind, size) ??
+      flavorProblem(flavor, { kind: input.kind, difficulty, keystoneLevel }) ??
+      sizeForKind(input.kind, size, flavor, difficulty ?? null) ??
       instanceForKind(input.kind, instance) ??
       targetsTooBig(size, input.roleTargets) ??
       digestBeforeLock(input.digestHours, input.lockHours) ??
@@ -171,6 +190,9 @@ export const scheduleCreate = command({
       size,
       raidTypeId: parts?.raidTypeId ?? raidType?.id ?? null,
       ...(parts?.parts ? { parts: parts.parts } : {}),
+      // Only set when given, so Forever's schedules keep their shape.
+      ...(difficulty ? { difficulty } : {}),
+      ...(keystoneLevel ? { keystoneLevel } : {}),
       recurrence: {
         weekdays: input.weekdays,
         time: input.time,
@@ -277,14 +299,22 @@ function invalidScheduleUpdate(
     digestHours?: number;
     lockHours?: number;
     startDate?: string;
+    difficulty?: Schedule['difficulty'];
+    keystoneLevel?: Schedule['keystoneLevel'];
   },
   kind: Schedule['kind'],
   size: number | null,
   instance: string,
   endDate: string | null,
+  flavor: GameFlavor,
 ) {
+  const difficulty =
+    input.difficulty === undefined ? (current.difficulty ?? null) : input.difficulty;
+  const keystoneLevel =
+    input.keystoneLevel === undefined ? (current.keystoneLevel ?? null) : input.keystoneLevel;
   return (
-    sizeForKind(kind, size) ??
+    flavorProblem(flavor, { kind, difficulty, keystoneLevel }) ??
+    sizeForKind(kind, size, flavor, difficulty) ??
     instanceForKind(kind, instance) ??
     targetsTooBig(
       size,
@@ -301,7 +331,8 @@ function invalidScheduleUpdate(
 export const scheduleUpdate = command({
   name: 'schedule-update',
   description:
-    'Change a schedule (time, days, kind, size, timings, comp targets, default notes). ' +
+    'Change a schedule (time, days, kind, size, timings, comp targets, default notes, and on ' +
+    'retail its difficulty or keystoneLevel; null clears either). ' +
     'raidTypeId (#418) picks a raid type from raid-type-list and fills ' +
     'instance and size from it, overriding either given; parts sets several raids each night ' +
     'instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; ' +
@@ -320,11 +351,12 @@ export const scheduleUpdate = command({
     cancelOutside: z.boolean().optional(),
   }),
   handler: async (
-    { scheduleId, raidTypeId, parts: partsInput, cancelOutside, ...input },
+    { scheduleId, raidTypeId, parts: partsInput, cancelOutside, ...given },
     { guildId, deps, now },
   ) => {
     const current = await deps.raids.getSchedule(guildId, scheduleId);
     if (!current) return scheduleNotFound();
+    const input = withoutNoopClears(current, given);
     if (raidTypeId !== undefined && partsInput !== undefined) return typeOrParts();
     const kind = input.kind ?? current.kind;
     // The merged schedule must still make sense: null size means open, so it isn't `??`.
@@ -345,6 +377,7 @@ export const scheduleUpdate = command({
       size,
       instance ?? current.instance,
       endDate,
+      flavorOf(deps),
     );
     if (invalid) return invalid;
 
@@ -527,6 +560,8 @@ const eventFromSchedule = (
   size: schedule.size,
   raidTypeId: schedule.raidTypeId ?? null,
   ...(schedule.parts ? { parts: schedule.parts, subRaidCount: partsSplit(schedule.parts) } : {}),
+  ...(schedule.difficulty ? { difficulty: schedule.difficulty } : {}),
+  ...(schedule.keystoneLevel ? { keystoneLevel: schedule.keystoneLevel } : {}),
   startsAt,
   durationMinutes: schedule.durationMinutes,
   status: 'open',

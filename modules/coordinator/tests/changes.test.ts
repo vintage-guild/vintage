@@ -675,3 +675,53 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     expect(newLeads.some((t) => t.includes('**Moonglade** is now Late, 15 minutes.'))).toBe(true);
   });
 });
+
+describe('a retail guild’s change lines (B5, #507)', () => {
+  it('writes Blood Death Knight, and counts a Mythic raid’s tanks against 2', () => {
+    const event = makeEvent({ size: 20, roleTargets: null, difficulty: 'mythic' });
+    const tank = makeSignup({
+      id: 's_vex',
+      memberId: 'm_vex',
+      characterName: 'Vex',
+      class: 'deathknight',
+      spec: 'blood',
+      roster: 'rostered',
+      group: 1,
+    });
+    const before: TickEvent = {
+      event,
+      timings: DEFAULT_TIMINGS,
+      signups: [tank],
+      flavor: 'retail',
+    };
+    const previous = snapshotForEvent('g1', before, MEMBERS, RAID_START - 24 * HOUR);
+    const joined = makeSignup({
+      id: 's_hex',
+      memberId: 'm_hex',
+      characterName: 'Hex',
+      class: 'demonhunter',
+      spec: 'vengeance',
+      status: 'bench',
+      updatedAt: RAID_START - 20 * HOUR,
+    });
+    const gone = { ...tank, status: 'declined' as const, updatedAt: RAID_START - 20 * HOUR };
+    const after: TickEvent = { ...before, signups: [gone, joined] };
+    const diff = diffEventChanges('g1', after, MEMBERS, previous, RAID_START - 20 * HOUR);
+    expect(diff.lines).toEqual(['**Hex** signed up: Vengeance Demon Hunter, on Standby.']);
+    expect(diff.dropouts.map((d) => d.characterName)).toEqual(['Vex']);
+    const text = messageText(renderDropoutAlert(after, diff.dropouts[0]!, MEMBERS));
+    expect(text).toContain('Tanks 0/2 now.');
+    // The same raid on WoW: Forever plays to its own 20-player comp: 3 tanks.
+    const forever = messageText(
+      renderDropoutAlert({ ...after, flavor: undefined }, diff.dropouts[0]!, MEMBERS),
+    );
+    expect(forever).toContain('Tanks 0/3 now.');
+
+    const switched: TickEvent = {
+      ...before,
+      signups: [{ ...tank, spec: 'frost', role: 'melee', updatedAt: RAID_START - 20 * HOUR }],
+    };
+    const lines = diffEventChanges('g1', switched, MEMBERS, previous, RAID_START - 20 * HOUR).lines;
+    expect(lines).toEqual(['**Vex** switched to Frost Death Knight, melee.']);
+  });
+});

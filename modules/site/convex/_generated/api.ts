@@ -10,6 +10,7 @@
 
 import type * as profile from "../profile.js";
 import type * as recruiting from "../recruiting.js";
+import type * as theme from "../theme.js";
 
 import type {
   ApiFromModules,
@@ -21,6 +22,7 @@ import { anyApi, componentsGeneric } from "convex/server";
 const fullApi: ApiFromModules<{
   profile: typeof profile;
   recruiting: typeof recruiting;
+  theme: typeof theme;
 }> = anyApi as any;
 
 /**

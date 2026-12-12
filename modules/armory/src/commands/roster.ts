@@ -2,7 +2,14 @@
 // system-only commands (the sync never calls Blizzard directly; apps/api's action does, then
 // hands the results back here — same split as armory-sweep/armory-record).
 import { error, success, tierAllows } from '@vintage/guild-kit';
-import { classRoles, cleanAlsoRoles, isWowClass, type WowClass } from '@vintage/wow-data';
+import {
+  classRoles,
+  cleanAlsoRoles,
+  DEFAULT_GAME_FLAVOR,
+  type GameFlavor,
+  isWowClass,
+  type WowClass,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   ROSTER_ROLES,
@@ -12,6 +19,7 @@ import {
   type RosterRole,
 } from '../contract';
 import { MAX_ERROR } from '../domain/fetch';
+import { registeredSlug } from '../domain/names';
 import { type ArmoryCharacter, type ArmoryDeps, command } from '../store';
 
 type RosterDeps = Pick<ArmoryDeps, 'armoryRoster'>;
@@ -29,6 +37,7 @@ function classOf(className: string | null): WowClass | null {
  * role while the class is unknown) and main role; otherwise the old list without the main role.
  */
 function entryAlsoRoles(
+  flavor: GameFlavor,
   entry: RosterEntry,
   preferredRole: RosterRole,
   alsoRoles: RosterRole[] | undefined,
@@ -38,7 +47,7 @@ function entryAlsoRoles(
     return { alsoRoles: (entry.alsoRoles ?? []).filter((r) => r !== preferredRole) };
   }
   // An entry not yet enriched has no class: let a druid's every role through until it does.
-  const cleaned = cleanAlsoRoles(wowClass ?? 'druid', preferredRole, alsoRoles);
+  const cleaned = cleanAlsoRoles(wowClass ?? 'druid', preferredRole, alsoRoles, flavor);
   if (wowClass && cleaned.rejected.length > 0) return { rejected: cleaned.rejected, wowClass };
   return { alsoRoles: cleaned.alsoRoles };
 }
@@ -72,9 +81,10 @@ export const armoryGuildRoster = command({
       const char = charById.get(link.characterId);
       if (char) charBySlug.set(link.slug, char);
     }
-    // A registered "First Last" is the armory's `first-last`; a link wins over a name match.
+    // A registered "First Last" is the armory's `first-last` (retail: `name-realm`); a link
+    // wins over a name match.
     for (const c of characters) {
-      const slug = c.name.trim().toLowerCase().split(/\s+/).join('-');
+      const slug = registeredSlug(c, deps.guildRealm);
       if (!charBySlug.has(slug)) charBySlug.set(slug, c);
     }
     // Which Discord member plays which character is the guild's to know, like member-list.
@@ -118,11 +128,14 @@ export const armoryGuildRosterRoleSet = command({
         retryable: false,
       });
     }
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
     const also =
-      preferredRole === null ? { alsoRoles: [] } : entryAlsoRoles(entry, preferredRole, alsoRoles);
+      preferredRole === null
+        ? { alsoRoles: [] }
+        : entryAlsoRoles(flavor, entry, preferredRole, alsoRoles);
     if ('rejected' in also) {
       return error('INVALID_ROLE', `A ${also.wowClass} can't play ${also.rejected.join(' or ')}`, {
-        suggestion: `alsoRoles takes the roles a ${also.wowClass} can play: ${classRoles(also.wowClass).join(', ')}`,
+        suggestion: `alsoRoles takes the roles a ${also.wowClass} can play: ${classRoles(also.wowClass, flavor).join(', ')}`,
         retryable: false,
       });
     }
@@ -167,6 +180,7 @@ const memberSchema = z.object({
   blizzardId: z.number().int(),
   name: text(48),
   surname: text(48),
+  realm: text(64).optional(),
   slug: text(96),
   level: z.number().int().min(0).max(200),
   guildRank: z.number().int().min(0),
@@ -223,6 +237,7 @@ const pendingEntry = (guildId: string, m: Member): Omit<RosterEntry, 'id'> => ({
   blizzardId: m.blizzardId,
   name: m.name,
   surname: m.surname,
+  ...(m.realm ? { realm: m.realm } : {}),
   slug: m.slug,
   level: m.level,
   guildRank: m.guildRank,
@@ -283,13 +298,15 @@ async function syncMembers(
     const rename = found.slug !== member.slug;
     if (rename) counts.renamed++;
     const changed = rename || found.level !== member.level || found.guildRank !== member.guildRank;
-    const { name, surname, slug, level, guildRank } = member;
+    const { name, surname, realm, slug, level, guildRank } = member;
     current.set(
       member.slug,
       changed
         ? await deps.armoryRoster.updateEntry(guildId, found.id, {
             name,
             surname,
+            // A realm transfer is a rename: the slug changes with it.
+            ...(realm ? { realm } : {}),
             slug,
             level,
             guildRank,

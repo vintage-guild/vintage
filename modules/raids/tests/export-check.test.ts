@@ -564,6 +564,20 @@ describe('raid-export-record', () => {
     expect(raidEvents()).toEqual([]);
   });
 
+  it('keeps a character’s realm on attendance: the game’s Name-Realm, else the signup’s', async () => {
+    const bram = [...deps.raids.signups.values()].find((s) => s.characterId === 'bram')!;
+    bram.characterRealm = 'Terenas';
+    await record({ exportString: encode(nightExport()), eventId: raid.id });
+    const people = (await attendance()).attendance;
+    expect(people.map((p) => [p.name, p.characterRealm ?? null])).toEqual([
+      ['Aeryn', null],
+      ['Bramble', 'Terenas'],
+      ['Doran-Stonemaul', 'Stonemaul'],
+    ]);
+    // No realm known: the row keeps its old shape.
+    expect(people[0]).not.toHaveProperty('characterRealm');
+  });
+
   it('records who was in any snapshot and what dropped, then completes the raid', async () => {
     const { result } = await record({ exportString: encode(nightExport()), eventId: raid.id });
     expect(result).toMatchObject({

@@ -1,4 +1,14 @@
-export { BUFFS, defaultTemplate, REQUIREMENTS } from './catalog';
+export {
+  BUFFS,
+  buffsFor,
+  defaultTemplate,
+  REQUIREMENTS,
+  RETAIL_BUFFS,
+  RETAIL_REQUIREMENTS,
+  raidTemplate,
+  requirementsFor,
+  retailRoleTargets,
+} from './catalog';
 export {
   type GroupDraftOptions,
   type GroupDraftResult,
@@ -18,6 +28,7 @@ export {
   needSchema,
   needSourceSchema,
   needsFor,
+  partyPrioritiesFor,
 } from './needs';
 export * from './parts';
 export { compareSignups, solveComp } from './solve';

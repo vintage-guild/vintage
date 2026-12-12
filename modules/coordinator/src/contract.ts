@@ -8,6 +8,7 @@ import type {
   RoleTargets,
   RosterState,
   SignupStatus,
+  Weekday,
 } from '@vintage/raids/contract';
 import type { Role } from '@vintage/wow-data';
 
@@ -50,10 +51,40 @@ export interface CoordinatorConfig {
    * hasn't started), edited in place, with a My signups button. Off until an officer turns it on.
    */
   weekPost: boolean;
+  /**
+   * How the guild takes attendance (second-guild plan, workstream D). `signup` (the default):
+   * members answer each raid's post and the bot chases whoever hasn't. `opt-out`: everyone of the
+   * expected ranks is in for every guild raid unless an absence or their own answer says they're
+   * out, so there are no reminders, reminder DMs, or "Not answered" list, and the raid post shows
+   * the plan and who's out.
+   */
+  attendance: AttendanceMode;
+  /**
+   * The weekly plan post (second-guild plan, D5): once a week, on `planPostDay` at `planPostTime`
+   * in `planPostTimeZone`, post the officers' plan for the week (`coordinator-plan-set`) and who's
+   * out of each guild raid that week, then keep it up to date until the next one. Off by default.
+   */
+  planPost: boolean;
+  /** The weekday the plan post goes out, in the plan post's zone. Default `wed`. */
+  planPostDay: Weekday;
+  /** The local time the plan post goes out, `HH:MM` (24h). Default `18:00`. */
+  planPostTime: string;
+  /** IANA zone for the plan post's day and time; null is the guild's default zone. */
+  planPostTimeZone: string | null;
+  /** Where the plan post goes; null is the signup channel. */
+  planPostChannelId: string | null;
   /** Paused: ticks do nothing until resumed. */
   paused: boolean;
   updatedAt: number;
 }
+
+export const ATTENDANCE_MODES = ['signup', 'opt-out'] as const;
+/** `signup`: members answer each raid. `opt-out`: the expected ranks are in unless they're out. */
+export type AttendanceMode = (typeof ATTENDANCE_MODES)[number];
+
+/** True when the guild takes attendance opt-out (everyone expected is in unless out). */
+export const isOptOut = (config: Pick<CoordinatorConfig, 'attendance'>): boolean =>
+  config.attendance === 'opt-out';
 
 export const DEFAULT_EXPECTED_RANKS: GuildRank[] = [
   'officer',
@@ -77,6 +108,12 @@ export function defaultConfig(guildId: string): CoordinatorConfig {
     postRaidFeedbackSurvey: false,
     tentativeCheck: false,
     weekPost: false,
+    attendance: 'signup',
+    planPost: false,
+    planPostDay: 'wed',
+    planPostTime: '18:00',
+    planPostTimeZone: null,
+    planPostChannelId: null,
     paused: false,
     updatedAt: 0,
   };
@@ -119,6 +156,9 @@ export const COORDINATOR_COMMANDS = [
   'coordinator-resume',
   'coordinator-run',
   'coordinator-config-set',
+  'coordinator-attendance-get',
+  'coordinator-plan-set',
+  'coordinator-plan-preview',
   'coordinator-log',
   'coordinator-repost',
   'raid-night-poll',
@@ -156,6 +196,35 @@ export const UPCOMING_POST_DAYS = 29;
 /** Custom id of the week post's My signups button (apps/api/src/discord-week.ts). */
 export const MY_SIGNUPS_ID = 'my-signups';
 
+/** The weekly plan post belongs to no single raid; the action log files it under this event id. */
+export const PLAN_POST_EVENT_ID = 'plan-post';
+/** The weekly plan post's log rule for one week: `plan-post-2026-12-16` (the week's post day). */
+export const planPostRule = (week: string) => `${PLAN_POST_EVENT_ID}-${week}`;
+/**
+ * How far back a tick source loads weekly plans: a week (the post in its week) plus a day, so a
+ * week named in any zone is still loaded.
+ */
+export const PLAN_LOOKBACK_DAYS = 8;
+/** The earliest week (`YYYY-MM-DD`) a tick source loads plans from. */
+export const planLookback = (now: number): string =>
+  new Date(now - PLAN_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+/** The longest plan text officers can save; the post's embed holds it with room for the raids. */
+export const PLAN_TEXT_MAX = 2000;
+
+/**
+ * The officers' plan for one week (`coordinator-plan-set`), shown in that week's plan post. A week
+ * is named by its post day: the local date (`YYYY-MM-DD`) of `planPostDay` that starts it.
+ */
+export interface WeeklyPlan {
+  guildId: string;
+  /** The week's post day in the plan post's zone, `YYYY-MM-DD`. */
+  week: string;
+  text: string;
+  /** The member who saved it last; null for the system. */
+  updatedBy: string | null;
+  updatedAt: number;
+}
+
 /** The polls tag the coordinator owns: polls it opened to pick a raid night. */
 export const RAID_NIGHT_TAG = 'raid-night';
 
@@ -171,14 +240,21 @@ export type RaidNightOutcome = (typeof RAID_NIGHT_OUTCOMES)[number];
  * A raid-night poll: the raid to create once members pick a time. The poll holds the candidate
  * start times (each option's `value`); this holds everything else about the raid.
  */
+/** The kinds a raid-night poll makes: every kind but retail's Mythic+ (a key is run, not polled). */
+export const RAID_NIGHT_KINDS = ['raid', 'dungeon', 'battleground', 'other'] as const;
+export type RaidNightKind = Extract<EventKind, (typeof RAID_NIGHT_KINDS)[number]>;
+
 export interface RaidNight {
   id: string;
   guildId: string;
   pollId: string;
   name: string;
   instance: string;
-  /** The kind of event the winner becomes; nights from before kinds existed are raids. */
-  kind: EventKind;
+  /**
+   * The kind of event the winner becomes; nights from before kinds existed are raids. A poll
+   * never picks a Mythic+ run's night (`RAID_NIGHT_KINDS`).
+   */
+  kind: RaidNightKind;
   /** Guild raid or open (pugs welcome); nights from before access existed are guild. */
   access: RaidAccess;
   /** Null: an open `other` event (no cap, no queue). */

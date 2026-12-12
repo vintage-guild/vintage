@@ -457,7 +457,7 @@
     },
     {
       "name": "application-check",
-      "description": "Whether you can apply right now, and if not, why: sign in with Discord, already raiding, not in the Vintage Discord yet, an application still open, too many this month, or the guild's limit reached for a few minutes (with when to try again). Read it before showing the form, so nobody fills one in only to be refused.",
+      "description": "Whether you can apply right now, and if not, why: sign in with Discord, already raiding, not in the guild's Discord yet, an application still open, too many this month, or the guild's limit reached for a few minutes (with when to try again). Read it before showing the form, so nobody fills one in only to be refused.",
       "tier": "public",
       "mutation": false,
       "destructive": false,
@@ -481,7 +481,7 @@
     },
     {
       "name": "application-config-set",
-      "description": "Set the recruitment channel new applications are posted to (a Discord channel id, or null to stop posting), the onboarding note (`{site}` becomes the website address), and the guild’s rolling limit on new applications (`limitCount` per `limitWindowMinutes`; default 10 per 30). The channel must be visible to officers only: posts carry each applicant’s answers and labels.",
+      "description": "Set the recruitment channel new applications are posted to (a Discord channel id, or null to stop posting), the onboarding note (`{site}` becomes the website address, `{guild}` the guild’s name), and the guild’s rolling limit on new applications (`limitCount` per `limitWindowMinutes`; default 10 per 30). The channel must be visible to officers only: posts carry each applicant’s answers and labels.",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -652,7 +652,7 @@
     },
     {
       "name": "application-submit",
-      "description": "Apply to raid with Vintage as a raider or flex raider: your character, what you play, a few words about you, your raiding experience, and when you can raid. Needs a Discord account (apply from Discord, or sign in with Discord on the site). Officers answer in Discord.",
+      "description": "Apply to raid with the guild as a raider or flex raider: your character, what you play, a few words about you, your raiding experience, and when you can raid. Needs a Discord account (apply from Discord, or sign in with Discord on the site). Officers answer in Discord.",
       "tier": "public",
       "mutation": true,
       "destructive": false,
@@ -675,7 +675,11 @@
               "shaman",
               "mage",
               "warlock",
-              "druid"
+              "druid",
+              "deathknight",
+              "demonhunter",
+              "evoker",
+              "monk"
             ]
           },
           "spec": {
@@ -744,7 +748,7 @@
     },
     {
       "name": "armory-battlenet-add",
-      "description": "Add one of the Forever characters your Battle.net sign-in confirmed (by its slug from armory-battlenet-get): registers it under its full name and links its armory in one step. If you already have it under its first name only, with no armory link, that character is linked instead of adding another. The class is Blizzard’s, read at sign-in: one it hasn’t given (an older sign-in, or a character under about level 10) can’t be added this way. spec defaults to your talents’; give spec when you raid as another one, and role for a role other than the spec’s.",
+      "description": "Add one of the characters your Battle.net sign-in confirmed (by its slug from armory-battlenet-get): registers it under its full name (retail: its name and realm) and links its armory in one step. If you already have it under its first name only, with no armory link, that character is linked instead of adding another. The class is Blizzard’s, read at sign-in: one it hasn’t given (an older sign-in, or a character under about level 10) can’t be added this way. spec defaults to your talents’; give spec when you raid as another one, and role for a role other than the spec’s.",
       "tier": "member",
       "mutation": true,
       "destructive": false,
@@ -805,7 +809,7 @@
     },
     {
       "name": "armory-battlenet-connect-start",
-      "description": "Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, and approve access. Vintage then marks any of your linked characters that match as verified, and lists any of your Forever characters you haven’t registered yet.",
+      "description": "Battle.net’s own sign-in link (wow.profile scope), good for 10 minutes: open it, sign in, and approve access. The site then marks any of your linked characters that match as verified, and lists any of your characters you haven’t registered yet.",
       "tier": "member",
       "mutation": false,
       "destructive": false,
@@ -829,7 +833,7 @@
     },
     {
       "name": "armory-battlenet-get",
-      "description": "Your Battle.net sign-in, if you’ve connected one: the Forever characters it confirmed as of your last sign-in, each with its class and talent spec when Blizzard gave them, the registered character it is (characterId, or null), and for one that isn’t registered, a first-name-only character of yours it would link to (linkTo). Null if you’ve never connected one.",
+      "description": "Your Battle.net sign-in, if you’ve connected one: the characters it confirmed as of your last sign-in, each with its class and talent spec when Blizzard gave them, the registered character it is (characterId, or null), and for one that isn’t registered, a first-name-only character of yours it would link to (linkTo). Null if you’ve never connected one.",
       "tier": "member",
       "mutation": false,
       "destructive": false,
@@ -878,6 +882,10 @@
                 "surname": {
                   "type": "string",
                   "maxLength": 48
+                },
+                "realm": {
+                  "type": "string",
+                  "maxLength": 64
                 },
                 "slug": {
                   "type": "string",
@@ -977,6 +985,10 @@
                         "surname": {
                           "type": "string",
                           "maxLength": 48
+                        },
+                        "realm": {
+                          "type": "string",
+                          "maxLength": 64
                         },
                         "slug": {
                           "type": "string",
@@ -1242,6 +1254,10 @@
                 "surname": {
                   "type": "string",
                   "maxLength": 48
+                },
+                "realm": {
+                  "type": "string",
+                  "maxLength": 64
                 },
                 "slug": {
                   "type": "string",
@@ -1517,7 +1533,7 @@
     },
     {
       "name": "armory-link",
-      "description": "Link one of your registered characters to its WoW: Forever armory entry (Forever has no realms; the armory finds a character by first name and surname). A character registered with its last name (\"Bloodfen Il\") needs nothing more; otherwise give the surname. Vintage fetches the armory right away and keeps the level, item level, gear, and portrait fresh after that; armory-get shows them. Linking again with another surname replaces the link. Officers can link anyone’s character. A link is what the member says, not proof of ownership.",
+      "description": "Link one of your registered characters to its armory entry. WoW: Forever has no realms: the armory finds a character by first name and surname, so a character registered with its last name (\"Bloodfen Il\") needs nothing more; otherwise give the surname. Retail guilds find it by name and realm: the character’s registered realm, else the guild’s, unless realm is given. The site fetches the armory right away and keeps the level, item level, gear, and portrait fresh after that; armory-get shows them. Linking again with another surname replaces the link. Officers can link anyone’s character. A link is what the member says, not proof of ownership.",
       "tier": "member",
       "mutation": true,
       "destructive": false,
@@ -1532,6 +1548,10 @@
           "surname": {
             "type": "string",
             "pattern": "^\\p{L}{1,12}$"
+          },
+          "realm": {
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N}'’ -]{0,47}$"
           }
         },
         "required": [
@@ -1957,7 +1977,7 @@
     },
     {
       "name": "armory-unlink",
-      "description": "Remove a character’s armory link and what Vintage kept from the armory. Your own characters, or anyone’s for officers. Shows a preview first; confirm to remove.",
+      "description": "Remove a character’s armory link and what the site kept from the armory. Your own characters, or anyone’s for officers. Shows a preview first; confirm to remove.",
       "tier": "member",
       "mutation": true,
       "destructive": true,
@@ -1997,7 +2017,7 @@
     },
     {
       "name": "character-add",
-      "description": "Register one of your characters (main or alt). role is optional: leave it out to guess it from the spec, or pick one (a Fury warrior who tanks). alsoRoles lists other roles it can play (only roles its class can play; the main role is left out).",
+      "description": "Register one of your characters (main or alt). role is optional: leave it out to guess it from the spec, or pick one (a Fury warrior who tanks). alsoRoles lists other roles it can play (only roles its class can play; the main role is left out). realm is for retail guilds only (the guild’s home realm when left out); WoW: Forever has no realms.",
       "tier": "friend",
       "mutation": true,
       "destructive": false,
@@ -2020,7 +2040,11 @@
               "shaman",
               "mage",
               "warlock",
-              "druid"
+              "druid",
+              "deathknight",
+              "demonhunter",
+              "evoker",
+              "monk"
             ]
           },
           "spec": {
@@ -2053,6 +2077,10 @@
           "isMain": {
             "default": false,
             "type": "boolean"
+          },
+          "realm": {
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N}'’ -]{0,47}$"
           }
         },
         "required": [
@@ -2104,7 +2132,7 @@
     },
     {
       "name": "character-update",
-      "description": "Edit a character: name, class, spec, role, alsoRoles, or make it your main. role null goes back to guessing it from the spec; a guessed role follows a spec change, a picked one stays. alsoRoles replaces the other roles it plays ([] clears them); a class change clears them and a new main role leaves them. A new class needs a spec of that class.",
+      "description": "Edit a character: name, class, spec, role, alsoRoles, realm (retail guilds only), or make it your main. role null goes back to guessing it from the spec; a guessed role follows a spec change, a picked one stays. alsoRoles replaces the other roles it plays ([] clears them); a class change clears them and a new main role leaves them. A new class needs a spec of that class.",
       "tier": "friend",
       "mutation": true,
       "destructive": false,
@@ -2131,7 +2159,11 @@
               "shaman",
               "mage",
               "warlock",
-              "druid"
+              "druid",
+              "deathknight",
+              "demonhunter",
+              "evoker",
+              "monk"
             ]
           },
           "spec": {
@@ -2170,6 +2202,10 @@
           "isMain": {
             "type": "boolean",
             "const": true
+          },
+          "realm": {
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N}'’ -]{0,47}$"
           }
         },
         "required": [
@@ -2198,8 +2234,20 @@
       }
     },
     {
+      "name": "coordinator-attendance-get",
+      "description": "How the guild takes attendance: signup (members answer each raid) or opt-out (the expected ranks are in for every guild raid unless an absence or their own answer says they are out). The site words the raid card by it.",
+      "tier": "friend",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
       "name": "coordinator-config-set",
-      "description": "Set where the coordinator posts (signup and officer channels), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck), and whether the signup channel keeps an \"Upcoming raids\" post (every raid whose signup card is up and that has not started, cancelled ones left out) with a My signups button (weekPost).",
+      "description": "Set where the coordinator posts (signup and officer channels), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck), and whether the signup channel keeps an \"Upcoming raids\" post (every raid whose signup card is up and that has not started, cancelled ones left out) with a My signups button (weekPost). attendance: signup (members answer each raid; the default) or opt-out (the expected ranks are in for every guild raid unless an absence or their own answer says they are out; no reminders, reminder DMs, or Not answered list). The weekly plan post (planPost, off by default): on planPostDay (default wed) at planPostTime (HH:MM, default 18:00) in planPostTimeZone (null: the guild default zone), post the officers' plan for the week (coordinator-plan-set) and who's out of each guild raid that week to planPostChannelId (null: the signup channel), kept up to date until the next week's.",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -2307,6 +2355,49 @@
           },
           "weekPost": {
             "type": "boolean"
+          },
+          "attendance": {
+            "type": "string",
+            "enum": [
+              "signup",
+              "opt-out"
+            ]
+          },
+          "planPost": {
+            "type": "boolean"
+          },
+          "planPostDay": {
+            "type": "string",
+            "enum": [
+              "sun",
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat"
+            ]
+          },
+          "planPostTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "planPostTimeZone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "planPostChannelId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{17,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       }
@@ -2347,6 +2438,77 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {}
+      }
+    },
+    {
+      "name": "coordinator-plan-preview",
+      "description": "Preview a week's plan post without sending it: when it goes out and where, whether it's up, the officers' plan text, who's out of each guild raid left in the week, and the message (links to the raid posts are added when the tick sends it). Raids show once the coordinator sees them (their schedule's lead days before). week: this (the default: the week today is in, counted from the plan post day), next, or any date in the week (YYYY-MM-DD).",
+      "tier": "leader",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "week": {
+            "default": "this",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "this",
+                  "next"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "coordinator-plan-set",
+      "description": "Save the officers' plan for a week, shown in that week's plan post above who's out of each guild raid. text: up to 2000 characters, posted as written (it never pings); null clears it. week: this (the default: the week today is in, counted from the plan post day), next, or any date in the week (YYYY-MM-DD). A plan post already up is edited within seconds.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "week": {
+            "default": "this",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "this",
+                  "next"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "text"
+        ]
       }
     },
     {
@@ -2444,7 +2606,7 @@
     },
     {
       "name": "guild-profile-get",
-      "description": "The guild’s own words on the public pages: the hero’s pills (ruleset, raid nights, sizes, style) and intro, the About page’s lead and sections, the public Discord invite, and the contact email for privacy and terms questions. `updatedAt` is null while it shows the starter text no officer has saved.",
+      "description": "The guild’s own words on the public pages: the hero’s headline ({lead, accent}: the title reads lead then accent, the accent in the accent color), its pills (ruleset, raid nights, sizes, style) and intro, the About page’s lead and sections, the public Discord invite, and the contact email for privacy and terms questions. `updatedAt` is null while it shows the starter text no officer has saved.",
       "tier": "public",
       "mutation": false,
       "destructive": false,
@@ -2456,7 +2618,7 @@
     },
     {
       "name": "guild-profile-set",
-      "description": "Change the guild profile the public pages show. Give any of: `pills` (short hero facts, in order), `intro` (the hero paragraph), `aboutLead` (stored but no longer shown on any page), `aboutSections` (the About page: the whole list of {heading, body}; separate paragraphs in a body with a blank line), `discordInvite` (a discord.gg or discord.com/invite link, or null to remove it), `contactEmail` (or null). What you leave out stays as it is. Answers the profile as it now reads.",
+      "description": "Change the guild profile the public pages show. Give any of: `headline` ({lead, accent}: the visitor title, plain text, lead then accent in the accent color; accent may be empty), `pills` (short hero facts, in order), `intro` (the hero paragraph), `aboutLead` (stored but no longer shown on any page), `aboutSections` (the About page: the whole list of {heading, body}; separate paragraphs in a body with a blank line), `discordInvite` (a discord.gg or discord.com/invite link, or null to remove it), `contactEmail` (or null). What you leave out stays as it is. Answers the profile as it now reads.",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -2464,6 +2626,24 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
+          "headline": {
+            "type": "object",
+            "properties": {
+              "lead": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "accent": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "lead",
+              "accent"
+            ]
+          },
           "pills": {
             "minItems": 1,
             "maxItems": 6,
@@ -2582,8 +2762,70 @@
       }
     },
     {
+      "name": "guild-theme-get",
+      "description": "The guild’s colors over the site’s two themes (dark and light): per theme, the `accent` (buttons and focus), `highlight` (highlighted words and links), and `secondary` (the second accent), each a #rrggbb or absent for the default. `css` is the custom properties the site sets from them. `updatedAt` is null while the site shows its default colors.",
+      "tier": "public",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "guild-theme-set",
+      "description": "Set the guild’s colors on the site. Give the whole theme: `dark` and `light`, each with any of `accent` (buttons and focus), `highlight` (highlighted words and links), `secondary` (the second accent) as #rrggbb. A color left out uses the site’s default, so {} resets every color. Text on a button is chosen to read; every color must reach WCAG AA (4.5:1 for text, 3:1 for the accent against the page) on the theme’s surfaces, or nothing is saved.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "dark": {
+            "type": "object",
+            "properties": {
+              "accent": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "highlight": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "secondary": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          "light": {
+            "type": "object",
+            "properties": {
+              "accent": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "highlight": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "secondary": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "help-get",
-      "description": "How to use Random, the guild’s Discord bot: an overview, or one topic’s commands, options, and examples, for your own rank.",
+      "description": "How to use the guild’s Discord bot: an overview, or one topic’s commands, options, and examples, for your own rank.",
       "tier": "public",
       "mutation": false,
       "destructive": false,
@@ -2687,7 +2929,7 @@
     },
     {
       "name": "kill-list",
-      "description": "Every recorded kill for the guild (or one raid / boss), newest first, with who recorded it, what dropped, notes, and whether each entry is currently the ledger’s first kill.",
+      "description": "Every recorded kill for the guild (or one raid / boss / difficulty), newest first, with who recorded it, its difficulty (retail), what dropped, notes, and whether each entry is currently the ledger’s first kill.",
       "tier": "leader",
       "mutation": false,
       "destructive": false,
@@ -2697,22 +2939,28 @@
         "properties": {
           "raidId": {
             "type": "string",
-            "enum": [
-              "barrow-deeps",
-              "hyjal-summit",
-              "onyxias-lair"
-            ]
+            "minLength": 1,
+            "maxLength": 60
           },
           "bossId": {
             "type": "string",
             "minLength": 1
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "lfr",
+              "normal",
+              "heroic",
+              "mythic"
+            ]
           }
         }
       }
     },
     {
       "name": "kill-record",
-      "description": "Record a boss kill: the raid, the boss (ids from progress-get), when (defaults to now), and what dropped with its quality. The guild’s first kill of a boss is what the ledger shows; later kills are kept as the kill log. The same kill again (same raid, boss and time) changes nothing and answers duplicate: true.",
+      "description": "Record a boss kill: the raid, the boss (ids from progress-get), when (defaults to now), and what dropped with its quality. On retail, difficulty (lfr, normal, heroic, mythic) says which ledger it counts on; Forever raids have none. The guild’s first kill of a boss (per difficulty) is what the ledger shows; later kills are kept as the kill log. The same kill again (same raid, boss, difficulty and time) changes nothing and answers duplicate: true.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -2722,15 +2970,28 @@
         "properties": {
           "raidId": {
             "type": "string",
-            "enum": [
-              "barrow-deeps",
-              "hyjal-summit",
-              "onyxias-lair"
-            ]
+            "minLength": 1,
+            "maxLength": 60
           },
           "bossId": {
             "type": "string",
             "minLength": 1
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfr",
+                  "normal",
+                  "heroic",
+                  "mythic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "killedAt": {
             "anyOf": [
@@ -2798,7 +3059,7 @@
     },
     {
       "name": "kill-remove",
-      "description": "Remove a recorded boss kill. Officer-only and destructive: previews the boss, raid, time, and whether the ledger’s first kill moves to the next-earliest kill; confirm to delete.",
+      "description": "Remove a recorded boss kill. Officer-only and destructive: previews the boss, raid, time, and whether the ledger’s first kill moves to the next-earliest kill (on retail, the first kill on that kill’s difficulty); confirm to delete.",
       "tier": "officer",
       "mutation": true,
       "destructive": true,
@@ -2872,7 +3133,11 @@
                 "shaman",
                 "mage",
                 "warlock",
-                "druid"
+                "druid",
+                "deathknight",
+                "demonhunter",
+                "evoker",
+                "monk"
               ]
             }
           },
@@ -3013,7 +3278,11 @@
                 "shaman",
                 "mage",
                 "warlock",
-                "druid"
+                "druid",
+                "deathknight",
+                "demonhunter",
+                "evoker",
+                "monk"
               ]
             }
           },
@@ -3186,7 +3455,7 @@
     },
     {
       "name": "member-refresh",
-      "description": "Check your own Discord server membership again now, instead of waiting for the next sync (every 15 minutes): for someone who just joined the Vintage Discord. Read the result a few seconds later (application-check, member-me).",
+      "description": "Check your own Discord server membership again now, instead of waiting for the next sync (every 15 minutes): for someone who just joined the guild's Discord. Read the result a few seconds later (application-check, member-me).",
       "tier": "public",
       "mutation": true,
       "destructive": false,
@@ -3740,7 +4009,7 @@
     },
     {
       "name": "progress-get",
-      "description": "The progression ledger: the three launch raids, every boss with the guild’s first-kill time (null until it dies), the next target per raid, the totals, and the latest first kill with its loot. Before the raids unlock, `open` is false and every slot is empty. Boss names flagged `datamined` come from the beta client, not from Blizzard. Public: omits recorder ids and kill notes.",
+      "description": "The progression ledger: the guild’s raids (Forever’s three launch raids, or retail’s current expansion), every boss with the guild’s first-kill time (null until it dies) and, on retail, its first kill per difficulty, the next target per raid and difficulty, the totals, and the latest first kill with its loot. Before the raids unlock, `open` is false and every slot is empty. Boss names flagged `datamined` come from the beta client, not from Blizzard. Public: omits recorder ids and kill notes.",
       "tier": "public",
       "mutation": false,
       "destructive": false,
@@ -3817,7 +4086,7 @@
     },
     {
       "name": "raid-create",
-      "description": "Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. parts (instead of raidTypeId) runs several raids back to back on one signup, e.g. [{raidTypeId: onyxias-lair}, {raidTypeId: barrow-deeps, groups: 2}] for \"Onyxia's Lair, then Barrow Deeps ×2\": groups 2 or 4 splits that raid into sub-raids, and the night seats its largest split raid. roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring and when to be on; members see them on the signup card. An officer may give an open event (access open) a start that has passed, to record an outside run’s addon export against it (raid-export-record), e.g. a pick-up raid run in RCLootCouncil (loot-council LC9).",
+      "description": "Create a one-off event (not from a schedule), open for signups: a raid (10, 20 or 40), a dungeon (5), a battleground (10, 15 or 40), or another event (kind other, e.g. a levelling group: size 1 to 40 or none for open with no cap or queue; instance optional). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given. parts (instead of raidTypeId) runs several raids back to back on one signup, e.g. [{raidTypeId: onyxias-lair}, {raidTypeId: barrow-deeps, groups: 2}] for \"Onyxia's Lair, then Barrow Deeps ×2\": groups 2 or 4 splits that raid into sub-raids, and the night seats its largest split raid. roleTargets default to the kind: raid comps by size, 1 tank/1 healer/3 dps for dungeons, no tank for battlegrounds, none for other. notes (up to 500 characters) say what to bring and when to be on; members see them on the signup card. An officer may give an open event (access open) a start that has passed, to record an outside run’s addon export against it (raid-export-record), e.g. a pick-up raid run in RCLootCouncil (loot-council LC9). A retail guild may give a raid a difficulty (lfr, normal, heroic, mythic: Mythic seats 20, the rest flex 10 to 30) and run kind mythic-plus (5 players) with a keystoneLevel (+2 and up); a Forever guild has neither.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -3842,7 +4111,8 @@
               "raid",
               "dungeon",
               "battleground",
-              "other"
+              "other",
+              "mythic-plus"
             ]
           },
           "access": {
@@ -4008,6 +4278,34 @@
               {
                 "type": "string",
                 "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfr",
+                  "normal",
+                  "heroic",
+                  "mythic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keystoneLevel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 40
               },
               {
                 "type": "null"
@@ -4186,7 +4484,7 @@
     },
     {
       "name": "raid-night-poll",
-      "description": "Ask the raid which night works: post a poll of 2–10 start times for a one-off raid (or another kind: dungeon, battleground, other, with optional roleTargets; other may leave out size for an open event and instance). When the poll closes, the coordinator creates the event at the winning time; a tie, a missed quorum, or no votes goes to the ops channel instead. Labels use timeZone (Chicago by default); the post shows each time in every reader’s own zone.",
+      "description": "Ask the raid which night works: post a poll of 2–10 start times for a one-off raid (or another kind: dungeon, battleground, other, with optional roleTargets; other may leave out size for an open event and instance). When the poll closes, the coordinator creates the event at the winning time; a tie, a missed quorum, or no votes goes to the ops channel instead. Labels use timeZone (the guild's default zone when left out); the post shows each time in every reader’s own zone.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4342,7 +4640,6 @@
             ]
           },
           "timeZone": {
-            "default": "America/Chicago",
             "type": "string"
           },
           "question": {
@@ -4464,7 +4761,7 @@
     },
     {
       "name": "raid-type-add",
-      "description": "Add a raid type (#418): a name, its seats (10, 20, or 40), and how many bosses it has. Names are unique, ignoring case, spacing, and apostrophe style, including the built-in launch raids. Raid leaders and officers.",
+      "description": "Add a raid type (#418): a name, its seats (10, 20, or 40 on Forever; 10 to 30 on retail), and how many bosses it has. Names are unique, ignoring case, spacing, and apostrophe style, including the built-in raids. Raid leaders and officers.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4497,7 +4794,7 @@
     },
     {
       "name": "raid-type-list",
-      "description": "List the raid types events can use (#418): the built-in launch raids and any the guild added, each with its name, seats, and boss count. Built-ins come first; each group by seats, then name.",
+      "description": "List the raid types events can use (#418): the built-in raids of the guild’s game (Forever’s launch raids, or retail’s current expansion) and any the guild added, each with its name, seats, and boss count, plus the seats a new type may have. Built-ins come first; each group by seats, then name.",
       "tier": "member",
       "mutation": false,
       "destructive": false,
@@ -4509,7 +4806,7 @@
     },
     {
       "name": "raid-update",
-      "description": "Update a raid after it exists: rename it, move its start time (a recurring raid rescheduled to another day still holds its original night, so the schedule won’t make a new raid there), change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and seats are kept. Moving a raid with an approved roster opens it for signups and clears the approval, so a leader approves it again.",
+      "description": "Update a raid after it exists: rename it, move its start time (a recurring raid rescheduled to another day still holds its original night, so the schedule won’t make a new raid there), change its notes (what to bring, when to be on; empty or null clears them), change its instance (empty only for kind other), change its size (nullable for kind other), change its comp roleTargets (null resets to the kind default), or pick a raid type (#418, raidTypeId from raid-type-list) which fills instance and size from it, overriding either given, and tells the signup channel. parts (as on raid-create) changes the raids the night runs back to back, and its split; refused once the roster is approved and posted. A raid type, instance, or size by hand drops the parts. Give at least one. Allowed while open or locked, including after start; completed and cancelled raids refuse. Signups and seats are kept. Moving a raid with an approved roster opens it for signups and clears the approval, so a leader approves it again. On retail, difficulty (a raid’s) and keystoneLevel (a Mythic+ run’s) change too; null clears either.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4671,6 +4968,34 @@
                 "type": "null"
               }
             ]
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfr",
+                  "normal",
+                  "heroic",
+                  "mythic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keystoneLevel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4711,7 +5036,7 @@
             "maxLength": 2000
           },
           "needs": {
-            "maxItems": 45,
+            "maxItems": 65,
             "type": "array",
             "items": {
               "type": "object",
@@ -4727,7 +5052,11 @@
                     "shaman",
                     "mage",
                     "warlock",
-                    "druid"
+                    "druid",
+                    "deathknight",
+                    "demonhunter",
+                    "evoker",
+                    "monk"
                   ]
                 },
                 "role": {
@@ -4823,7 +5152,7 @@
     },
     {
       "name": "roster-approve",
-      "description": "Approve and post the drafted party groups for a raid, which locks a raid (other kinds never lock). Refuses if more players are seated than the raid holds or a group has more than 5. After approval, only leaders change seats and new signups land on Standby.",
+      "description": "Approve and post the drafted party groups for a raid. Approving never locks it, so signups stay open. Refuses if more players are seated than the raid holds or a group has more than 5. After approval, only leaders change seats and new signups land on Standby.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4864,26 +5193,6 @@
     {
       "name": "roster-draft",
       "description": "Seat the best comp from who signed up (raid buffs, role targets, then rank) and lay them into party groups, moving party-buff providers where the guild wants them (a Shadow Priest and Shamans with the healers, a Paladin with the tanks). Anyone a leader already placed keeps their group. Going signups the comp leaves out stay unassigned, never benched. Does not approve or post.",
-      "tier": "leader",
-      "mutation": true,
-      "destructive": false,
-      "input": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "eventId": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "eventId"
-        ]
-      }
-    },
-    {
-      "name": "roster-lock",
-      "description": "Lock signups for a raid; after this only raid leaders can change them.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -4958,7 +5267,7 @@
     },
     {
       "name": "roster-remove",
-      "description": "Remove someone's signup from a raid entirely. Shows a preview first; confirm to remove.",
+      "description": "Remove someone's signup from a raid entirely. Shows a preview first; confirm to remove. On a guild raid it also marks them removed, so opt-out attendance doesn't count them back in until they answer themselves or a leader runs roster-restore.",
       "tier": "leader",
       "mutation": true,
       "destructive": true,
@@ -4973,6 +5282,31 @@
         },
         "required": [
           "signupId"
+        ]
+      }
+    },
+    {
+      "name": "roster-restore",
+      "description": "Undo roster-remove for a member on a guild raid: clear the mark that keeps opt-out attendance from counting them in, so the next tick counts them in again. Their signup itself is not restored; in a signup guild they answer again as usual.",
+      "tier": "leader",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "memberId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "eventId",
+          "memberId"
         ]
       }
     },
@@ -5009,26 +5343,6 @@
       }
     },
     {
-      "name": "roster-unlock",
-      "description": "Reopen signups for a locked raid.",
-      "tier": "leader",
-      "mutation": true,
-      "destructive": false,
-      "input": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "eventId": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "eventId"
-        ]
-      }
-    },
-    {
       "name": "run-delete",
       "description": "Remove an imported run and its findings, freeing its run_key to be imported again. Refuses runs whose DMs were already sent unless allowSent is true (sent Discord DMs are not unsent). Shows a preview first; confirm to delete. Officers only.",
       "tier": "officer",
@@ -5054,7 +5368,7 @@
     },
     {
       "name": "run-import",
-      "description": "Import one Farsight Crawler run summary (the `farsight.run` v1 upload, never the raw log). Vintage keeps the run, finds what each raider could do better with the evidence, and links characters to members by name. Importing the same run again does nothing.",
+      "description": "Import one Farsight Crawler run summary (the `farsight.run` v1 upload, never the raw log). The site keeps the run, finds what each raider could do better with the evidence, and links characters to members by name. Importing the same run again does nothing.",
       "tier": "raider",
       "mutation": true,
       "destructive": false,
@@ -5881,7 +6195,7 @@
     },
     {
       "name": "schedule-create",
-      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts instead runs several raids back to back each night, as raid-create takes them. startDate defaults to today; endDate (inclusive) defaults to none, so the series runs indefinitely until schedule-update gives it one. notes (what to bring, when to be on) are copied to each raid. Events are created ahead of time by schedule-materialize.",
+      "description": "Create a recurring raid night, e.g. Molten Core every Monday and Wednesday at 20:00 Chicago time, or a weekly dungeon, battleground, or other event with kind (default raid; other may leave out size and instance). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts instead runs several raids back to back each night, as raid-create takes them. startDate defaults to today; endDate (inclusive) defaults to none, so the series runs indefinitely until schedule-update gives it one. notes (what to bring, when to be on) are copied to each raid. A retail guild may give a raid a difficulty (lfr, normal, heroic, mythic; Mythic seats 20, the rest 10 to 30) and run kind mythic-plus (5 players) with a keystoneLevel; both are copied to each event. Events are created ahead of time by schedule-materialize.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5906,7 +6220,8 @@
               "raid",
               "dungeon",
               "battleground",
-              "other"
+              "other",
+              "mythic-plus"
             ]
           },
           "access": {
@@ -6132,6 +6447,34 @@
                 "raidTypeId"
               ]
             }
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfr",
+                  "normal",
+                  "heroic",
+                  "mythic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keystoneLevel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6197,7 +6540,7 @@
     },
     {
       "name": "schedule-update",
-      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts sets several raids each night instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids not yet posted to Discord (more than the old leadDays ahead) are made again from the new schedule, unless they have signups or a leader edited them; raids already posted keep their time, size, comp, and notes; use raid-update for those. A new startDate or endDate that leaves open or locked raids outside the dates (posted, signed up for, or edited) is refused with RAIDS_OUTSIDE_DATES naming them, unless cancelOutside is true, which cancels them (signups stay for history).",
+      "description": "Change a schedule (time, days, kind, size, timings, comp targets, default notes, and on retail its difficulty or keystoneLevel; null clears either). raidTypeId (#418) picks a raid type from raid-type-list and fills instance and size from it, overriding either given; parts sets several raids each night instead, and a raid type, instance, or size by hand drops them. startDate moves when the series begins; endDate (inclusive) stops it making new raids after that date, or send null to make it run indefinitely again. Raids not yet posted to Discord (more than the old leadDays ahead) are made again from the new schedule, unless they have signups or a leader edited them; raids already posted keep their time, size, comp, and notes; use raid-update for those. A new startDate or endDate that leaves open or locked raids outside the dates (posted, signed up for, or edited) is refused with RAIDS_OUTSIDE_DATES naming them, unless cancelOutside is true, which cancels them (signups stay for history).",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -6224,7 +6567,8 @@
               "raid",
               "dungeon",
               "battleground",
-              "other"
+              "other",
+              "mythic-plus"
             ]
           },
           "access": {
@@ -6439,6 +6783,34 @@
               ]
             }
           },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfr",
+                  "normal",
+                  "heroic",
+                  "mythic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keystoneLevel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cancelOutside": {
             "type": "boolean"
           }
@@ -6469,6 +6841,36 @@
         },
         "required": [
           "eventId"
+        ]
+      }
+    },
+    {
+      "name": "signup-implicit-sync",
+      "description": "Opt-out attendance: count the given expected members in for a guild raid. Each one with no answer gets a signup flagged implicit (accepted, or late on a weekly late night) for their main or only character, unless an absence covers the raid. Implicit signups whose member is no longer expected or is now away are removed; answering (signup-set) makes a signup the member's own, which this never touches. Members a leader removed (roster-remove) stay out until they answer or roster-restore clears the mark. The coordinator runs it on every tick (system only: it trusts the member list it is given).",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "systemOnly": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "memberIds": {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "eventId",
+          "memberIds"
         ]
       }
     },

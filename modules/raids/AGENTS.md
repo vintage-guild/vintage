@@ -33,6 +33,22 @@ directly. Maturity: **core**.
   `other`. Raid buffs count as gaps only for raids (`eventTemplate`). The rules live in
   `@vintage/comp-solver` (`kinds.ts`) so the card and the site share them; the contract
   re-exports them.
+- **Retail** (second-guild plan B4, `deps.gameFlavor`): `mythic-plus` is a fifth kind (5
+  players, a `keystoneLevel` 2–40), refused on Forever (`KIND_NOT_IN_GAME`). Events and schedules
+  take an optional `difficulty`; a raid's size is 10–30, or 20 on Mythic (`raidSizesFor`).
+  Forever refuses a difficulty (`DIFFICULTY_NOT_ALLOWED`), and a keystone fits only Mythic+
+  (`KEYSTONE_NOT_ALLOWED`). Both are stored only when set, so Forever rows keep their shape.
+  Surfaces name the place with comp-solver's `instanceLabel` ("The Voidspire (Mythic)",
+  "Halls +12"). Raid-night polls keep the four Forever kinds (`RAID_NIGHT_KINDS`).
+- **Retail comps** (B5): `comp-suggest`, `roster-draft`, and roster approval pass
+  `flavorOf(deps)` to `solveEventComp` / `draftRoster` / `draftEventGroups`, so a retail raid
+  plays to retail's default targets (Mythic 20 is 2 tanks, 4 healers, 14 dps; flex raids scale
+  healers), seats retail's raid buffs, Bloodlust, and a battle res, and places groups by role
+  only (no party priorities). `rolesNeeded` takes the flavor too.
+- **`characterRealm`** on signups and attendance rows is optional: attendance takes it from an
+  export's `Name-Realm` (on Forever too, for cross-realm members), else the signup's; signups
+  get it once characters carry a realm (B3). `raid-update`/`schedule-update` skip a `null`
+  difficulty or keystone for a row that never had one (`withoutNoopClears`).
 - **`other` is the catch-all** (a levelling group anyone can join): `size` and `instance` are
   optional. No size (`null`) means open: no cap, so `comp-suggest` and `solveEventComp` play
   everyone going (`compSize`). No instance is stored as `''`. Zod is the
@@ -89,6 +105,19 @@ directly. Maturity: **core**.
   at once. A recurring night's guild-clock date goes in its schedule's `Recurrence.skipDates`,
   which `occurrences()` skips and `schedule-update` keeps, so materializing never makes it
   again. Records and attendance stay, as with `deletePastRaids`.
+- **Implicit signups (opt-out attendance).** `signup-implicit-sync` (system only; the coordinator
+  runs it each tick) gives each expected member with no signup and no `away`
+  absence an `implicit: true` signup for a guild raid (`takesImplicit`): accepted, or late on a
+  weekly late night, on their main or only character, `updatedBy: null`. It deletes implicit
+  signups whose member is no longer expected or is now away, and never touches a signup without
+  the flag. Any `signup-set` clears the flag; roster commands keep it. `absence-add`'s
+  `stillSignedUp` skips implicit signups.
+- **Removed by a leader (#508).** `roster-remove` on a guild raid (`takesImplicit`), implicit or
+  not, also records `{ memberId, by, at }` in `event.removedMembers`, and the sync leaves those
+  members out (`held` in its result) so the removal sticks. The member's next `signup-set` (or a
+  leader's for them) clears their mark, and so does `roster-restore` (leader). Other events
+  record no mark. Raids doesn't know the attendance mode, so a signup guild's guild raids get
+  the mark too; the coordinator reads it only for an opt-out guild.
 - **One signup per member per raid.** `signedUpAt` is when the member first answered, kept as
   a record through every later change (character, status, spec). Seating is comp-based, so it
   only orders `signup-list` within a status. Swapping characters or declining drops the roster
@@ -136,7 +165,7 @@ directly. Maturity: **core**.
   never for standing raid buffs. Approval and `comp-suggest` don't pull. Their own answer stays
   `bench`; only `roster` and `group` change.
 - **Locking and the roster due time** (raid-scheduling decision 33, TJ 2026-12-05): nothing
-  locks on a timer. `roster-approve` locks a raid (`status: 'locked'`); other kinds never lock.
+  locks on a timer. `roster-approve` never locks a raid (2026-12-06): signups stay open after approval, and the signup post never shows a lock.
   `locksAt` (`domain/timings.ts`) is when the roster is due: start minus the schedule's
   `lockHours`, or `DEFAULT_TIMINGS` for a one-off. The coordinator stops reminders then and
   tells the leads once if the raid isn't approved. `raid-list` rows and `raid-get` carry it;
@@ -241,9 +270,10 @@ directly. Maturity: **core**.
   recorded, which is how the guildmates who went get matched; once recorded it gets the usual
   raid summary.
 - **Boss kills from the export** (#221): for a `raid` (not a dungeon or other kind), each boss
-  killed is matched to a launch boss with progress's `findBoss` (by name until the encounter
+  killed is matched to a boss of `raidsFor(flavor)` with progress's `findBoss` (by name until the encounter
   ids are filled in after the Forever spike) and sent through `RaidsProgress.recordKill`, which
-  apps/api runs as `kill-record` for the officer recording, at the night's first kill time.
+  apps/api runs as `kill-record` for the officer recording, at the night's first kill time,
+  with the event's `difficulty` when it has one.
   The preview lists `kills` (`bossId: null` for no match); the result's `ledger` says what
   happened to each: `first`, `again`, `duplicate` (kill-record already had that boss at that
   time, so a later export of the night adds nothing), `unmatched`, or `refused` (e.g. before

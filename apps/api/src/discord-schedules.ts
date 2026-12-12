@@ -50,8 +50,9 @@ import {
   hasSplitDpsTargets,
   instanceOptional,
   KIND_LABELS,
-  KIND_SIZES,
   kindNoun,
+  kindSizes,
+  kindsFor,
   MAX_EVENT_SIZE,
   RAID_ACCESS,
   type RaidAccess,
@@ -72,7 +73,7 @@ import {
   failureText,
   type MemberPorts,
   type OptionValues,
-  SLASH_COMMAND,
+  slashCommand,
 } from './discord-common';
 import { hoursOptions, timeOptions, timeText, usualSize, zoneCity } from './discord-event-form';
 import {
@@ -85,6 +86,7 @@ import {
   whatText,
   when,
 } from './discord-events';
+import { gameFlavor } from './game-flavor';
 
 export const SCHEDULE_GROUP = 'schedule';
 export const SCHED_FORM_PREFIX = 'schedform';
@@ -103,7 +105,8 @@ export const SCHED_FORM_IDS = {
 
 export const NEEDS_LEADER_SCHEDULE =
   'Managing schedules from Discord needs the Raid Leader rank or higher. Ask a raid leader or officer.';
-export const NO_SCHEDULES = 'No schedules yet. Use `/vintage schedule create` to add one.';
+export const NO_SCHEDULES = () =>
+  `No schedules yet. Use \`/${slashCommand()} schedule create\` to add one.`;
 export const SCHEDULE_CANCELLED = 'Cancelled, nothing was saved.';
 
 const DRAFT_TAG = 's1.';
@@ -254,7 +257,7 @@ function countValues(draft: ScheduleDraft, size: number | null): OptionValues {
 }
 
 function targetsOfDraft(draft: ScheduleDraft, size: number | null): RoleTargets {
-  const usual = defaultRoleTargets(draft.kind, size);
+  const usual = defaultRoleTargets(draft.kind, size, gameFlavor());
   return roleTargetsFrom(countValues(draft, size), draft.kind) ?? usual;
 }
 
@@ -288,11 +291,11 @@ function scheduleCompProblems(
   targets: RoleTargets,
 ): string[] {
   const problems: string[] = [];
-  if (Number.isNaN(typedSize) || !sizeFits(draft.kind, typedSize)) {
+  if (Number.isNaN(typedSize) || !sizeFits(draft.kind, typedSize, gameFlavor())) {
     problems.push(
       draft.kind === 'other'
         ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
-        : `${AKind(draft.kind)} is ${sizesText(draft.kind)} players.`,
+        : `${AKind(draft.kind)} is ${sizesText(draft.kind, gameFlavor())} players.`,
     );
   }
   if (COUNTS.some((c) => draft[c].trim() && !isWhole(draft[c].trim()))) {
@@ -309,7 +312,7 @@ export function checkScheduleDraft(draft: ScheduleDraft): ScheduleDraftCheck {
   const typedSize = sizeOf(draft);
   const size = Number.isNaN(typedSize) ? null : typedSize;
   const targets = targetsOfDraft(draft, size);
-  const countsTyped = !sameTargets(targets, defaultRoleTargets(draft.kind, size));
+  const countsTyped = !sameTargets(targets, defaultRoleTargets(draft.kind, size, gameFlavor()));
   const problems: string[] = [];
 
   if (!draft.name.trim()) problems.push(`Give the ${kindNoun(draft.kind)} schedule a name.`);
@@ -369,12 +372,14 @@ export function draftFromSchedule(user: string, schedule: Schedule): ScheduleDra
 
 // ── Modals & preview ─────────────────────────────────────────────────────────────────────────
 
-const KIND_DESCRIPTIONS: Record<EventKind, string> = {
-  raid: '10, 20 or 40 players',
+/** Read per call: the raid line follows the game (src/game-flavor.ts). */
+const kindDescriptions = (): Record<EventKind, string> => ({
+  raid: `${sizesText('raid', gameFlavor())} players`,
   dungeon: '5 players',
   battleground: '10, 15 or 40 players, no tanks',
   other: 'Any size or open; where is optional',
-};
+  'mythic-plus': '5 players, a keystone run',
+});
 
 const value = (text: string | undefined) => (text ? { value: text } : {});
 
@@ -386,10 +391,10 @@ export function scheduleDetailsForm(
   const kind = draft.kind ?? 'raid';
   const zone = draft.timeZone ?? clock.zone;
   const selectedDays = new Set(draft.weekdays ?? []);
-  const kinds = EVENT_KINDS.map((k) => ({
+  const kinds = kindsFor(gameFlavor()).map((k) => ({
     label: KIND_LABELS[k],
     value: k,
-    description: KIND_DESCRIPTIONS[k],
+    description: kindDescriptions()[k],
     ...(k === kind ? { default: true } : {}),
   }));
   const dayOptions = WEEKDAY_ORDER.map((day) => ({
@@ -440,7 +445,9 @@ const countsFor = (kind: EventKind): readonly Count[] =>
   kind === 'battleground' ? ['healers', 'melee', 'ranged'] : COUNTS;
 
 const onlySize = (kind: EventKind) =>
-  kind !== 'other' && KIND_SIZES[kind].length === 1 ? KIND_SIZES[kind][0]! : null;
+  kind !== 'other' && kindSizes(kind, gameFlavor()).length === 1
+    ? kindSizes(kind, gameFlavor())[0]!
+    : null;
 
 function shownCounts(draft: ScheduleDraft): Record<Count, string> {
   const size = sizeOf(draft);
@@ -469,7 +476,7 @@ function sizeField(draft: ScheduleDraft): Label | null {
   }
   if (onlySize(kind) !== null) return null;
   const size = sizeOf(draft);
-  const options = KIND_SIZES[kind].map((n) => ({
+  const options = kindSizes(kind, gameFlavor()).map((n) => ({
     label: `${n} players`,
     value: String(n),
     ...(n === size ? { default: true } : {}),
@@ -662,8 +669,8 @@ function findSchedule(list: readonly ScheduleListItem[], query: string): Schedul
   );
 }
 
-export const NOT_FOUND =
-  'I couldn’t find that schedule. Pick one from the suggestions, or run `/vintage schedule list`.';
+export const NOT_FOUND = () =>
+  `I couldn’t find that schedule. Pick one from the suggestions, or run \`/${slashCommand()} schedule list\`.`;
 
 async function listSchedules(ports: SchedulePorts, caller: Caller): Promise<InteractionResponse> {
   const res = await ports.run(caller, 'schedule-list', {});
@@ -671,7 +678,7 @@ async function listSchedules(ports: SchedulePorts, caller: Caller): Promise<Inte
     return ephemeral(failureText(res, 'Listing schedules needs the Member rank or higher.'));
   }
   const items = (res.data as ScheduleListItem[] | undefined) ?? [];
-  if (items.length === 0) return ephemeral(NO_SCHEDULES);
+  if (items.length === 0) return ephemeral(NO_SCHEDULES());
   const lines = items.map((s) => {
     const next = s.nextStartsAt ? ` · next ${when(s.nextStartsAt)}` : '';
     return (
@@ -790,7 +797,7 @@ async function saveSchedule(
 
   if (draft.scheduleId) {
     const existing = findSchedule(await allSchedules(ports, caller), draft.scheduleId);
-    if (!existing) return done(NOT_FOUND);
+    if (!existing) return done(NOT_FOUND());
     const patch = diffSchedulePatch(existing, check.fields);
     if (Object.keys(patch).length === 0) {
       return done(`No changes to save for **${existing.name}**.`);
@@ -824,7 +831,7 @@ async function saveSchedule(
 // ── Interaction routing & autocomplete ───────────────────────────────────────────────────────
 
 const isScheduleGroup = (interaction: Interaction) =>
-  interaction.data?.name === SLASH_COMMAND && subcommandPath(interaction)[0] === SCHEDULE_GROUP;
+  interaction.data?.name === slashCommand() && subcommandPath(interaction)[0] === SCHEDULE_GROUP;
 
 const schedFormId = (interaction: Interaction) => {
   const id = interaction.data?.custom_id ?? '';
@@ -842,10 +849,10 @@ export function isScheduleInteraction(interaction: Interaction): boolean {
   );
 }
 
-const NOT_YOURS =
-  'That form belongs to someone else. Start your own with `/vintage schedule create`.';
-const EXPIRED =
-  'I can’t read that form any more. Start again with `/vintage schedule create`; nothing was saved.';
+const NOT_YOURS = () =>
+  `That form belongs to someone else. Start your own with \`/${slashCommand()} schedule create\`.`;
+const EXPIRED = () =>
+  `I can’t read that form any more. Start again with \`/${slashCommand()} schedule create\`; nothing was saved.`;
 
 async function handleSlash(
   interaction: Interaction,
@@ -864,12 +871,12 @@ async function handleSlash(
   const query = String(values.schedule ?? '');
   if (sub === 'edit') {
     const target = findSchedule(await allSchedules(ports, caller), query);
-    if (!target) return ephemeral(NOT_FOUND);
+    if (!target) return ephemeral(NOT_FOUND());
     return reply(schedulePreviewMessage(draftFromSchedule(user, target)), { ephemeral: true });
   }
   if (sub === 'delete') {
     const target = findSchedule(await allSchedules(ports, caller), query);
-    if (!target) return ephemeral(NOT_FOUND);
+    if (!target) return ephemeral(NOT_FOUND());
     return deleteAsk(ports, caller, target, values.delete_past_raids === true);
   }
   return null;
@@ -886,11 +893,11 @@ async function handleScheduleModal(
   if (id === SCHED_FORM_IDS.details) {
     const clock = await guildClock(ports, caller);
     const draft = readDetailsForm(interaction, user, earlier, clock.zone);
-    if (!draft) return ephemeral(EXPIRED);
+    if (!draft) return ephemeral(EXPIRED());
     const preview = schedulePreviewMessage(draft);
     return earlier ? updateMessage(preview) : reply(preview, { ephemeral: true });
   }
-  if (!id.startsWith(`${SCHED_FORM_IDS.kind}:`) || !earlier) return ephemeral(EXPIRED);
+  if (!id.startsWith(`${SCHED_FORM_IDS.kind}:`) || !earlier) return ephemeral(EXPIRED());
   const kind = id.slice(`${SCHED_FORM_IDS.kind}:`.length);
   const draft = kind === earlier.kind ? readKindForm(earlier, interaction) : earlier;
   return updateMessage(schedulePreviewMessage(draft));
@@ -918,7 +925,7 @@ async function handleScheduleClick(
     const { scheduleId, deletePastRaids } = parseDeleteConfirmId(id);
     return deleteConfirm(ports, caller, scheduleId, deletePastRaids);
   }
-  if (!earlier) return done(EXPIRED);
+  if (!earlier) return done(EXPIRED());
   if (id === SCHED_FORM_IDS.next || id === SCHED_FORM_IDS.editKind) {
     return scheduleKindForm(earlier);
   }
@@ -950,7 +957,7 @@ async function handleComponentOrModal(
   }
   const id = schedFormId(interaction)!;
   const earlier = draftOf(interaction);
-  if (earlier && earlier.user !== user) return ephemeral(NOT_YOURS);
+  if (earlier && earlier.user !== user) return ephemeral(NOT_YOURS());
   return interaction.type === InteractionType.MODAL_SUBMIT
     ? handleScheduleModal(interaction, ports, caller, user, id, earlier)
     : handleScheduleClick(interaction, ports, caller, id, earlier);

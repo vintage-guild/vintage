@@ -22,6 +22,7 @@ function useClient(run: (name: string, input: unknown) => CommandResult) {
 }
 
 const PROFILE: GuildProfileDeskProfile = {
+  headline: { lead: 'Forming for', accent: 'Forever.' },
   pills: ['Normal ruleset', 'Wed + Thu · 8 pm ET'],
   intro: 'We raid.',
   aboutSections: [
@@ -54,6 +55,8 @@ describe('vintage-guild-profile-desk', () => {
   it('shows the profile: pills one per line, each About section, empty links', async () => {
     const el = await desk();
     expect($<HTMLTextAreaElement>(el, '#pills').value).toBe('Normal ruleset\nWed + Thu · 8 pm ET');
+    expect($<HTMLInputElement>(el, '#headline-lead').value).toBe('Forming for');
+    expect($<HTMLInputElement>(el, '#headline-accent').value).toBe('Forever.');
     expect($<HTMLTextAreaElement>(el, '#intro').value).toBe('We raid.');
     expect(el.shadowRoot?.querySelectorAll('.section')).toHaveLength(2);
     expect($<HTMLInputElement>(el, '#invite').value).toBe('');
@@ -67,6 +70,8 @@ describe('vintage-guild-profile-desk', () => {
     el.addEventListener('profile-changed', changed);
     await type($(el, '#pills'), 'Normal ruleset\n\n  Tue + Thu · 9 pm ET  \n');
     await type($(el, '#invite'), 'https://discord.gg/vintage');
+    await type($(el, '#headline-lead'), '  Mistakes were ');
+    await type($(el, '#headline-accent'), ' made. ');
     const sections = el.shadowRoot?.querySelectorAll('.section') ?? [];
     await type(sections[1]!.querySelector('textarea')!, 'Ask in Discord.');
     $<HTMLButtonElement>(el, '.section .remove').click();
@@ -74,6 +79,7 @@ describe('vintage-guild-profile-desk', () => {
     $<HTMLFormElement>(el, 'form').dispatchEvent(new Event('submit', { cancelable: true }));
     await settle();
     expect(client.run).toHaveBeenCalledWith('guild-profile-set', {
+      headline: { lead: 'Mistakes were', accent: 'made.' },
       pills: ['Normal ruleset', 'Tue + Thu · 9 pm ET'],
       intro: 'We raid.',
       aboutSections: [{ heading: 'Joining', body: 'Ask in Discord.' }],

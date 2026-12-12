@@ -126,6 +126,10 @@
   --color-class-mage: #3fc7eb;
   --color-class-warlock: #8788ee;
   --color-class-druid: #ff7c0a;
+  --color-class-deathknight: #c41e3a;
+  --color-class-demonhunter: #a330c9;
+  --color-class-evoker: #33937f;
+  --color-class-monk: #00ff98;
   --color-role-tank: #79a9e0;
   --color-role-healer: #6fcf5a;
   --color-role-melee: #e8676b;
@@ -156,6 +160,7 @@
   --wow-frame-text: var(--color-parchment-100);
   --button-primary-bg: var(--color-accent-primary);
   --button-primary-text: var(--color-accent-contrast);
+  --button-primary-hover-bg: var(--color-verdigris-400);
   --logo-ink: var(--color-crimson-700);
   --logo-paper: var(--color-gold-300);
   --desk-space-xs: 0.375rem;
@@ -293,6 +298,10 @@
   --color-class-mage: #3fc7eb;
   --color-class-warlock: #8788ee;
   --color-class-druid: #ff7c0a;
+  --color-class-deathknight: #c41e3a;
+  --color-class-demonhunter: #a330c9;
+  --color-class-evoker: #33937f;
+  --color-class-monk: #00ff98;
   --color-role-tank: #2f5a87;
   --color-role-healer: #2e6b1f;
   --color-role-melee: #8f1d21;
@@ -323,6 +332,7 @@
   --wow-frame-text: var(--color-parchment-100);
   --button-primary-bg: var(--color-accent-primary);
   --button-primary-text: var(--color-accent-contrast);
+  --button-primary-hover-bg: var(--color-crimson-500);
   --logo-ink: var(--color-crimson-700);
   --logo-paper: var(--color-gold-300);
   --desk-space-xs: 0.375rem;

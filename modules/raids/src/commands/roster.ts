@@ -1,6 +1,6 @@
 import { type Caller, error, success } from '@vintage/guild-kit';
 import type { GuildRank } from '@vintage/identity/contract';
-import { CLASSES, roleFor } from '@vintage/wow-data';
+import { classSpecs, DEFAULT_GAME_FLAVOR, roleFor } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   describeOverSizeGroups,
@@ -8,7 +8,6 @@ import {
   draftRoster,
   type GroupDraftResult,
   kindNoun,
-  kindOf,
   MAX_EVENT_SIZE,
   type Need,
   needsFor,
@@ -20,9 +19,10 @@ import {
   type Signup,
   type SignupHoldings,
   solveEventComp,
+  takesImplicit,
 } from '../contract';
 import { command, type RaidsDeps } from '../store';
-import { eventNotFound, isLive, raidClosed, signupNotFound } from './shared';
+import { eventNotFound, flavorOf, isLive, raidClosed, signupNotFound, withRemoved } from './shared';
 
 const GROUP_SIZE = PARTY_SIZE;
 
@@ -41,45 +41,6 @@ const declined = (signup: Signup) =>
     suggestion: 'They need to change their answer (or a raid leader can with signup-set) first',
     retryable: false,
   });
-
-type CommandCtx = { guildId: string; deps: RaidsDeps };
-
-/** Handler for roster-lock / roster-unlock. */
-function setStatus(status: 'open' | 'locked') {
-  return async ({ eventId }: { eventId: string }, { guildId, deps }: CommandCtx) => {
-    const event = await deps.raids.getEvent(guildId, eventId);
-    if (!event) return eventNotFound();
-    if (!isLive(event)) return raidClosed(event);
-    if (event.status === status) {
-      return success(event, { reasoning: `${event.name} is already ${status}` });
-    }
-    const updated = await deps.raids.updateEvent(guildId, eventId, { status });
-    return success(updated, {
-      reasoning:
-        status === 'locked'
-          ? `${event.name} is locked; only raid leaders can change signups`
-          : `${event.name} is open for signups again`,
-    });
-  };
-}
-
-export const rosterLock = command({
-  name: 'roster-lock',
-  description: 'Lock signups for a raid; after this only raid leaders can change them.',
-  tier: 'leader',
-  mutation: true,
-  input: z.object({ eventId: z.string().min(1) }),
-  handler: setStatus('locked'),
-});
-
-export const rosterUnlock = command({
-  name: 'roster-unlock',
-  description: 'Reopen signups for a locked raid.',
-  tier: 'leader',
-  mutation: true,
-  input: z.object({ eventId: z.string().min(1) }),
-  handler: setStatus('open'),
-});
 
 function groupsBySignup(draft: GroupDraftResult): Map<string, number> {
   const groupBySignup = new Map<string, number>();
@@ -115,7 +76,7 @@ async function resolveApprovalSeats(
   for (const memberId of new Set(signups.map((s) => s.memberId))) {
     ranks.set(memberId, (await deps.members.getMember(guildId, memberId))?.rank ?? null);
   }
-  const comp = solveEventComp(event, signups, ranks, { goingOnly: true });
+  const comp = solveEventComp(event, signups, ranks, { goingOnly: true, flavor: flavorOf(deps) });
   const byId = new Map(signups.map((s) => [s.id, s]));
   return {
     selected: comp.selected
@@ -134,7 +95,9 @@ async function materializeApprovedRoster(
 ) {
   if (signups.length === 0) return;
   const { selected, bench } = await resolveApprovalSeats(deps, guildId, event, signups);
-  const groupBySignup = groupsBySignup(draftEventGroups(selected, event.size ?? MAX_EVENT_SIZE));
+  const groupBySignup = groupsBySignup(
+    draftEventGroups(selected, event.size ?? MAX_EVENT_SIZE, { flavor: flavorOf(deps) }),
+  );
 
   for (const s of selected) {
     const group = groupBySignup.get(s.id) ?? s.group;
@@ -152,8 +115,8 @@ async function materializeApprovedRoster(
 export const rosterApprove = command({
   name: 'roster-approve',
   description:
-    'Approve and post the drafted party groups for a raid, which locks a raid (other kinds never ' +
-    'lock). Refuses if more players are seated than the raid holds or a group has more than 5. ' +
+    'Approve and post the drafted party groups for a raid. Approving never locks it, so signups ' +
+    'stay open. Refuses if more players are seated than the raid holds or a group has more than 5. ' +
     'After approval, only leaders change seats and new signups land on Standby.',
   tier: 'leader',
   mutation: true,
@@ -192,11 +155,10 @@ export const rosterApprove = command({
     await materializeApprovedRoster(deps, guildId, event, signups);
     const actor = caller.memberId ?? caller.discordId ?? 'system';
     const at = now();
-    // Approving a raid's roster is what locks it; other kinds never lock (TJ, 2026-12-05).
+    // Approving sets the roster and never locks the raid (TJ, 2026-12-06): raiders keep answering.
     const updated = await deps.raids.updateEvent(guildId, eventId, {
       rosterApprovedAt: at,
       rosterApprovedBy: actor,
-      ...(kindOf(event) === 'raid' ? { status: 'locked' as const } : {}),
     });
     await deps.events.emit(guildId, 'roster-approved', {
       eventId: event.id,
@@ -254,10 +216,12 @@ export const rosterDraft = command({
       ranks.set(memberId, (await deps.members.getMember(guildId, memberId))?.rank ?? null);
     }
     // Guild party priorities for now; boss needs join when they're stored (#421).
-    const needs = needsFor();
+    const flavor = flavorOf(deps);
+    const needs = needsFor([], flavor);
     const holdings = await holdingsFor(deps, caller, needs);
     const { selected, draft } = draftRoster(event, signups, ranks, {
       needs,
+      flavor,
       ...(holdings ? { holdings } : {}),
     });
     const groupBySignup = groupsBySignup(draft);
@@ -443,9 +407,10 @@ export const rosterSpec = command({
     // Their own spec is the same as no roster spec: back as signed up.
     const target = spec === null || spec === signup.spec ? null : spec;
     if (target === null) return asSignedUp(deps, guildId, signup, by, now());
-    const role = roleFor(signup.class, target);
+    const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    const role = roleFor(signup.class, target, flavor);
     if (role === undefined) {
-      const specs = Object.keys(CLASSES[signup.class]).map(specWords).join(', ');
+      const specs = Object.keys(classSpecs(signup.class, flavor)).map(specWords).join(', ');
       return error('INVALID_SPEC', `"${target}" is not a ${signup.class} spec`, {
         suggestion: `Pick one of ${specs}, or null to play them as they signed up`,
         retryable: false,
@@ -481,21 +446,39 @@ export const rosterSpec = command({
 export const rosterRemove = command({
   name: 'roster-remove',
   description:
-    "Remove someone's signup from a raid entirely. Shows a preview first; confirm to remove.",
+    "Remove someone's signup from a raid entirely. Shows a preview first; confirm to remove. On " +
+    "a guild raid it also marks them removed, so opt-out attendance doesn't count them back in " +
+    'until they answer themselves or a leader runs roster-restore.',
   tier: 'leader',
   destructive: true,
   input: z.object({ signupId: z.string().min(1) }),
-  handler: async ({ signupId }, { guildId, deps, dryRun }) => {
+  handler: async ({ signupId }, { caller, guildId, deps, dryRun, now }) => {
     const found = await liveSignup(deps, guildId, signupId);
     if (found.failure) return found.failure;
     const { signup, event } = found;
+    // Only guild raids count anyone in implicitly, so only they need the mark (#508).
+    const staysOff = takesImplicit(event);
     if (dryRun) {
       return success(
-        { willRemove: signup },
-        { reasoning: `Removes ${signup.characterName} from ${event.name}` },
+        { willRemove: signup, staysOff },
+        {
+          reasoning:
+            `Removes ${signup.characterName} from ${event.name}` +
+            (staysOff ? '; they stay off this raid until they answer or are restored' : ''),
+        },
       );
     }
     await deps.raids.deleteSignup(guildId, signupId);
+    if (staysOff) {
+      const mark = {
+        memberId: signup.memberId,
+        by: caller.memberId ?? caller.discordId ?? null,
+        at: now(),
+      };
+      await deps.raids.updateEvent(guildId, event.id, {
+        removedMembers: withRemoved(event, signup.memberId, mark),
+      });
+    }
     await deps.events.emit(guildId, 'signup-changed', {
       eventId: event.id,
       memberId: signup.memberId,
@@ -503,6 +486,34 @@ export const rosterRemove = command({
       from: signup.status,
       to: null,
     });
-    return success({ removed: signup });
+    return success({ removed: signup, staysOff });
+  },
+});
+
+export const rosterRestore = command({
+  name: 'roster-restore',
+  description:
+    'Undo roster-remove for a member on a guild raid: clear the mark that keeps opt-out ' +
+    'attendance from counting them in, so the next tick counts them in again. Their signup ' +
+    'itself is not restored; in a signup guild they answer again as usual.',
+  tier: 'leader',
+  mutation: true,
+  input: z.object({ eventId: z.string().min(1), memberId: z.string().min(1) }),
+  handler: async ({ eventId, memberId }, { guildId, deps }) => {
+    const event = await deps.raids.getEvent(guildId, eventId);
+    if (!event) return eventNotFound();
+    if (!isLive(event)) return raidClosed(event);
+    if (!(event.removedMembers ?? []).some((r) => r.memberId === memberId)) {
+      return error('MEMBER_NOT_REMOVED', `Nobody removed that member from ${event.name}`, {
+        suggestion: 'Check raid-get: removedMembers lists who a leader took off this raid',
+        retryable: false,
+      });
+    }
+    const updated = await deps.raids.updateEvent(guildId, eventId, {
+      removedMembers: withRemoved(event, memberId, null),
+    });
+    return success(updated, {
+      reasoning: `Restored to ${event.name}; opt-out attendance counts them in at the next tick`,
+    });
   },
 });

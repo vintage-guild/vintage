@@ -2,7 +2,7 @@ import type { Caller } from '@vintage/guild-kit';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { siteCommands } from '../src/commands';
-import { type GuildProfile, STARTER_PROFILE } from '../src/contract';
+import { type GuildProfile, PROFILE_LIMITS, STARTER_PROFILE } from '../src/contract';
 import type { SiteDeps } from '../src/store';
 import { createMemorySiteDeps } from '../src/testing';
 
@@ -54,6 +54,43 @@ describe('guild-profile-set', () => {
     expect(profile.updatedAt).toBe(NOW);
     expect(profile).not.toHaveProperty('updatedBy');
     expect(deps.site.profiles.get(officer.guildId)?.updatedBy).toBe(officer.memberId);
+  });
+
+  it('sets the headline: a lead and an accented tail, the accent may be empty', async () => {
+    expect((await read()).headline).toEqual({ lead: 'Forming for', accent: 'Forever.' });
+    const result = await run(
+      'guild-profile-set',
+      { headline: { lead: '  Mistakes were  ', accent: ' made. ' } },
+      officer,
+    );
+    expect(code(result)).toBe('OK');
+    expect((await read()).headline).toEqual({ lead: 'Mistakes were', accent: 'made.' });
+    await run('guild-profile-set', { headline: { lead: 'No accent here', accent: '' } }, officer);
+    expect((await read()).headline).toEqual({ lead: 'No accent here', accent: '' });
+    expect((await read()).intro).toBe(STARTER_PROFILE.intro);
+  });
+
+  it('refuses a headline with no lead or over its limits', async () => {
+    for (const headline of [
+      { lead: '   ', accent: 'Forever.' },
+      { lead: 'x'.repeat(PROFILE_LIMITS.headlineLead + 1), accent: '' },
+      { lead: 'Forming for', accent: 'x'.repeat(PROFILE_LIMITS.headlineAccent + 1) },
+      { lead: 'Forming for' },
+    ]) {
+      expect(code(await run('guild-profile-set', { headline }, officer))).toBe('VALIDATION_ERROR');
+    }
+    expect((await read()).updatedAt).toBeNull();
+  });
+
+  it('reads a profile saved before headlines existed with the starter headline', async () => {
+    await run('guild-profile-set', { intro: 'Saved long ago.' }, officer);
+    const stored = deps.site.profiles.get(officer.guildId)!;
+    delete stored.headline;
+    const profile = await read();
+    expect(profile.headline).toEqual(STARTER_PROFILE.headline);
+    expect(profile.intro).toBe('Saved long ago.');
+    await run('guild-profile-set', { pills: ['Retail'] }, officer);
+    expect(deps.site.profiles.get(officer.guildId)?.headline).toEqual(STARTER_PROFILE.headline);
   });
 
   it('clears the invite and the contact with null', async () => {

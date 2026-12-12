@@ -9,6 +9,8 @@ import {
 } from '@vintage/guild-kit';
 import { type Infer, v } from 'convex/values';
 import { hasAdminAccess } from '../src/admin-access';
+import { brand } from '../src/brand';
+import { gameFlavor, guildRealm } from '../src/game-flavor';
 import { onboardAfterSync } from '../src/onboarding';
 import { refuseMutationInRead } from '../src/read-only';
 import { commands, type VintageDeps } from '../src/registry';
@@ -39,10 +41,9 @@ const TICK_TRIGGERS = new Set([
   'roster-spec',
   'roster-bench',
   'roster-remove',
+  'roster-restore',
   'roster-approve',
   'roster-draft',
-  'roster-lock',
-  'roster-unlock',
   'raid-create',
   'raid-update',
   'raid-cancel',
@@ -59,7 +60,7 @@ export const GUILD_ID = process.env.VINTAGE_GUILD_ID ?? 'vintage';
 export function registry() {
   const confirmSecret = process.env.VINTAGE_CONFIRM_SECRET;
   if (!confirmSecret) throw new Error('Set VINTAGE_CONFIRM_SECRET in the Convex environment');
-  return createGuildRegistry<VintageDeps>({ commands, confirmSecret });
+  return createGuildRegistry<VintageDeps>({ commands, confirmSecret, brand: brand() });
 }
 
 type Ctx = Parameters<typeof identityStore>[0];
@@ -83,6 +84,8 @@ export const deps = (ctx: Ctx, options: { agentDelivery?: AgentDelivery } = {}):
   ...lootDeps(ctx),
   ...armoryDeps(ctx, (caller, name, input) => runAs(ctx, caller, { name, input })),
   ...wishlistDeps(ctx),
+  gameFlavor: gameFlavor(),
+  ...(guildRealm() ? { guildRealm: guildRealm() } : {}),
 });
 
 /** The website caller: the signed-in member from the token's Discord id (convex/auth.ts), else public. */

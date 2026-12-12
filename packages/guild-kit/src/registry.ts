@@ -1,4 +1,5 @@
 import { type CommandResult, error, success } from '@lushly-dev/afd-core';
+import { DEFAULT_BRAND, type GuildBrand } from './brand';
 import type { Caller } from './caller';
 import { hashInput, issueConfirmToken, verifyConfirmToken } from './confirm';
 import type { AnyGuildCommand, GuildContext } from './define';
@@ -23,6 +24,8 @@ export interface GuildRegistryOptions<Deps> {
   /** HMAC secret for confirm tokens (an env var in each host). */
   confirmSecret: string;
   now?: () => number;
+  /** Who the deployment is; defaults to Vintage's names (`DEFAULT_BRAND`). */
+  brand?: GuildBrand;
 }
 
 export interface GuildRegistry<Deps> {
@@ -52,6 +55,7 @@ export function createGuildRegistry<Deps>(
 ): GuildRegistry<Deps> {
   const commands = options.commands;
   const now = options.now ?? Date.now;
+  const brand = options.brand ?? DEFAULT_BRAND;
   const byName = new Map<string, AnyGuildCommand<Deps>>();
   for (const command of commands) {
     if (byName.has(command.name)) throw new Error(`Duplicate command name "${command.name}"`);
@@ -91,6 +95,7 @@ export function createGuildRegistry<Deps>(
         deps,
         dryRun,
         now,
+        brand,
       });
 
       if (!command.destructive) return command.handler(parsed.data, context(false));

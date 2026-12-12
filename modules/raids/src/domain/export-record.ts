@@ -4,7 +4,7 @@
 // loot method can weigh it.
 import type { RaidExport } from '@vintage/bridge-format';
 import type { LootDropInput, LootImportedAwardInput } from '@vintage/loot/contract';
-import { findBoss } from '@vintage/progress/contract';
+import { findBoss, LAUNCH_RAIDS, type Raid } from '@vintage/progress/contract';
 import type {
   ExportCheck,
   ExportKill,
@@ -15,6 +15,15 @@ import type {
 } from '../contract';
 
 const key = (name: string) => name.toLocaleLowerCase('en-US');
+
+/** The realm in a `Name-Realm` the game showed, or null for a plain name. */
+export const realmOf = (name: string): string | null => {
+  const dash = name.indexOf('-');
+  return dash > 0 && dash < name.length - 1 ? name.slice(dash + 1) : null;
+};
+
+/** Only a known realm is stored, so rows without one keep their shape. */
+const realmField = (realm: string | null | undefined) => (realm ? { characterRealm: realm } : {});
 
 /** Identifies one export: the same export pasted twice has the same key. */
 export const exportKey = (exported: RaidExport) => `${exported.exporter}@${exported.exportedAt}`;
@@ -29,6 +38,32 @@ function seenAgain(person: RaidAttendanceInput, snapshot: Snapshot, cls: string 
   person.class ??= cls ?? null;
 }
 
+type Member = Snapshot['members'][number];
+type Attendee = ExportCheck['attendees'][number];
+
+/** Someone's first snapshot: matched as the check matched them, with their realm when known. */
+function firstSeen(
+  m: Member,
+  snapshot: Snapshot,
+  match: Attendee | undefined,
+  realmOfSignup: Map<string, string | null>,
+): RaidAttendanceInput {
+  // The game's realm first; the game leaves out one's own, so the signup's stands in.
+  const realm =
+    realmOf(m.name) ?? (match?.characterId ? realmOfSignup.get(match.characterId) : null);
+  return {
+    name: m.name,
+    class: m.class ?? null,
+    characterId: match?.characterId ?? null,
+    memberId: match?.memberId ?? null,
+    snapshots: 1,
+    labels: snapshot.label ? [snapshot.label] : [],
+    firstSeenAt: snapshot.at * 1000,
+    lastSeenAt: snapshot.at * 1000,
+    ...realmField(realm),
+  };
+}
+
 /**
  * Everyone in any snapshot, matched as the check matched them, and everyone the leader confirmed
  * stood by (matched to their signup by character), sorted by name.
@@ -39,25 +74,13 @@ export function attendanceFrom(
   signups: Signup[],
 ): RaidAttendanceInput[] {
   const matched = new Map(check.attendees.map((a) => [key(a.name), a]));
+  const realmOfSignup = new Map(signups.map((s) => [s.characterId, s.characterRealm ?? null]));
   const people = new Map<string, RaidAttendanceInput>();
   for (const snapshot of [...exported.attendance].sort((a, b) => a.at - b.at)) {
     for (const m of snapshot.members) {
       const seen = people.get(key(m.name));
-      if (seen) {
-        seenAgain(seen, snapshot, m.class);
-        continue;
-      }
-      const match = matched.get(key(m.name));
-      people.set(key(m.name), {
-        name: m.name,
-        class: m.class ?? null,
-        characterId: match?.characterId ?? null,
-        memberId: match?.memberId ?? null,
-        snapshots: 1,
-        labels: snapshot.label ? [snapshot.label] : [],
-        firstSeenAt: snapshot.at * 1000,
-        lastSeenAt: snapshot.at * 1000,
-      });
+      if (seen) seenAgain(seen, snapshot, m.class);
+      else people.set(key(m.name), firstSeen(m, snapshot, matched.get(key(m.name)), realmOfSignup));
     }
   }
   creditStandby(people, exported, check, signups);
@@ -86,6 +109,7 @@ function creditStandby(
       firstSeenAt: exported.exportedAt * 1000,
       lastSeenAt: exported.exportedAt * 1000,
       stoodBy: true,
+      ...realmField(signup?.characterRealm),
     });
   }
 }
@@ -152,11 +176,14 @@ export function attendeesOf(
   return [...seen.values()];
 }
 
-/** Each boss the export killed, with the launch boss it matched (by id once known, else name). */
-export function killsFrom(check: ExportCheck): ExportKill[] {
+/**
+ * Each boss the export killed, with the guild's raid boss it matched (by id once known, else
+ * name). `raids` is the guild's game's catalog (progress `raidsFor`); Forever's by default.
+ */
+export function killsFrom(check: ExportCheck, raids: readonly Raid[] = LAUNCH_RAIDS): ExportKill[] {
   return check.bosses.flatMap((b) => {
     if (b.firstKilledAt === null) return [];
-    const match = findBoss(b);
+    const match = findBoss(b, raids);
     return [
       {
         name: b.name,
@@ -170,13 +197,18 @@ export function killsFrom(check: ExportCheck): ExportKill[] {
 }
 
 /** The night's boss attempts in sum, or null for an export without any. */
-export function tallyBosses(exported: RaidExport, check: ExportCheck): RecordBosses | null {
+export function tallyBosses(
+  exported: RaidExport,
+  check: ExportCheck,
+  raids: readonly Raid[] = LAUNCH_RAIDS,
+): RecordBosses | null {
   const attempts = exported.encounters ?? [];
   if (!attempts.length) return null;
-  // The raid is whichever launch raid the attempts, kills or wipes, matched first. Against it,
-  // only its own bosses count, so an encounter that isn't one of them can't make 9/8.
-  const raid = check.bosses.map((b) => findBoss(b)?.raid).find((r) => r !== undefined);
-  const counts = (b: ExportCheck['bosses'][number]) => !raid || findBoss(b)?.raid.id === raid.id;
+  // The raid is whichever of the guild's raids the attempts, kills or wipes, matched first.
+  // Against it, only its own bosses count, so an encounter that isn't one of them can't make 9/8.
+  const raid = check.bosses.map((b) => findBoss(b, raids)?.raid).find((r) => r !== undefined);
+  const counts = (b: ExportCheck['bosses'][number]) =>
+    !raid || findBoss(b, raids)?.raid.id === raid.id;
   return {
     killed: check.bosses.filter((b) => b.kills > 0 && counts(b)).length,
     total: raid?.bosses.length ?? null,

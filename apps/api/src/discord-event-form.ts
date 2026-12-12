@@ -63,8 +63,9 @@ import {
   hasSplitDpsTargets,
   instanceOptional,
   KIND_LABELS,
-  KIND_SIZES,
   kindNoun,
+  kindSizes,
+  kindsFor,
   MAX_EVENT_SIZE,
   RAID_ACCESS,
   type RaidAccess,
@@ -82,7 +83,7 @@ import {
   ephemeral,
   failureText,
   type OptionValues,
-  SLASH_COMMAND,
+  slashCommand,
 } from './discord-common';
 import {
   DEFAULT_RAID_HOURS,
@@ -98,6 +99,7 @@ import {
   roleTargetsFrom,
   when,
 } from './discord-events';
+import { gameFlavor } from './game-flavor';
 
 /** Every custom id the form uses starts with this. */
 export const FORM_PREFIX = 'evform';
@@ -116,8 +118,8 @@ export const FORM_IDS = {
 export const POST_LABEL = 'Post event';
 export const SET_UP_LABEL = 'Set up event';
 export const CANCELLED = 'Cancelled, nothing was made.';
-export const OLD_DRAFT =
-  'That draft is from an older version; run `/vintage event create` again. Nothing was made.';
+export const OLD_DRAFT = () =>
+  `That draft is from an older version; run \`/${slashCommand()} event create\` again. Nothing was made.`;
 /** Before the draft in the footer, so a reader finds it and nothing else. */
 const DRAFT_TAG = 'v3.';
 
@@ -319,7 +321,7 @@ function pickedFrom(start: string, zone: string): Pick<Draft, 'date' | 'time'> |
 /** The size picked when none was: the site's one-off form starts at 40 and keeps what fits. */
 export function usualSize(kind: EventKind): number | null {
   if (kind === 'other') return null;
-  return sizeFits(kind, 40) ? 40 : KIND_SIZES[kind][0]!;
+  return sizeFits(kind, 40, gameFlavor()) ? 40 : kindSizes(kind, gameFlavor())[0]!;
 }
 
 const isWhole = (s: string) => /^\d{1,2}$/.test(s);
@@ -344,7 +346,7 @@ function countValues(draft: Draft, size: number | null): OptionValues {
 
 /** The targets the event would play to: the counts typed, filled in from the kind's usual comp. */
 function targetsOfDraft(draft: Draft, size: number | null): RoleTargets {
-  const usual = defaultRoleTargets(draft.kind, size);
+  const usual = defaultRoleTargets(draft.kind, size, gameFlavor());
   return roleTargetsFrom(countValues(draft, size), draft.kind) ?? usual;
 }
 
@@ -434,11 +436,11 @@ function detailsProblems(
 /** Stage 2's problems: a size the kind takes, whole counts, and counts that fit the size. */
 function compProblems(draft: Draft, size: number | null, targets: RoleTargets) {
   const problems: string[] = [];
-  if (Number.isNaN(size) || !sizeFits(draft.kind, size)) {
+  if (Number.isNaN(size) || !sizeFits(draft.kind, size, gameFlavor())) {
     problems.push(
       draft.kind === 'other'
         ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
-        : `${AKind(draft.kind)} is ${sizesText(draft.kind)} players.`,
+        : `${AKind(draft.kind)} is ${sizesText(draft.kind, gameFlavor())} players.`,
     );
   }
   if (COUNTS.some((c) => draft[c].trim() && !isWhole(draft[c].trim()))) {
@@ -472,7 +474,7 @@ export function checkDraft(draft: Draft, zone: string, now: number): DraftCheck 
   const typedSize = sizeOf(draft);
   const size = Number.isNaN(typedSize) ? null : typedSize;
   const targets = targetsOfDraft(draft, size);
-  const countsTyped = !sameTargets(targets, defaultRoleTargets(draft.kind, size));
+  const countsTyped = !sameTargets(targets, defaultRoleTargets(draft.kind, size, gameFlavor()));
   const base = { startsAt, size, targets, minutes, countsTyped };
   const problems = [
     ...detailsProblems(draft, startsAt, minutes, zone, now),
@@ -495,12 +497,14 @@ export function checkDraft(draft: Draft, zone: string, now: number): DraftCheck 
 
 // ── The two forms ────────────────────────────────────────────────────────────────────────────
 
-const KIND_DESCRIPTIONS: Record<EventKind, string> = {
-  raid: '10, 20 or 40 players',
+/** Read per call: the raid line follows the game (src/game-flavor.ts). */
+const kindDescriptions = (): Record<EventKind, string> => ({
+  raid: `${sizesText('raid', gameFlavor())} players`,
   dungeon: '5 players',
   battleground: '10, 15 or 40 players, no tanks',
   other: 'Any size or open; where is optional',
-};
+  'mythic-plus': '5 players, a keystone run',
+});
 
 const value = (text: string | undefined) => (text ? { value: text } : {});
 
@@ -515,10 +519,10 @@ export function detailsForm(
   customId: string = FORM_IDS.details,
 ): InteractionResponse {
   const kind = draft.kind ?? 'raid';
-  const kinds = EVENT_KINDS.map((k) => ({
+  const kinds = kindsFor(gameFlavor()).map((k) => ({
     label: KIND_LABELS[k],
     value: k,
-    description: KIND_DESCRIPTIONS[k],
+    description: kindDescriptions()[k],
     ...(k === kind ? { default: true } : {}),
   }));
   return modal(
@@ -548,7 +552,7 @@ export function detailsForm(
     label(
       'Date',
       stringSelect('date', dateOptions(clock.zone, now, draft.date), { placeholder: 'Pick a day' }),
-      'Further ahead? Type it: /vintage event create start:',
+      `Further ahead? Type it: /${slashCommand()} event create start:`,
     ),
     label(
       `Time (${zoneCity(clock.zone)})`.slice(0, 45),
@@ -593,7 +597,9 @@ const countsFor = (kind: EventKind): readonly Count[] =>
 
 /** A kind with one size (a dungeon) asks for none: the form's title says it. */
 const onlySize = (kind: EventKind) =>
-  kind !== 'other' && KIND_SIZES[kind].length === 1 ? KIND_SIZES[kind][0]! : null;
+  kind !== 'other' && kindSizes(kind, gameFlavor()).length === 1
+    ? kindSizes(kind, gameFlavor())[0]!
+    : null;
 
 /** The size field for the kind: a box for Event, radio for 2-10 sizes, else a select. */
 function sizeField(draft: Draft): Label | null {
@@ -612,7 +618,7 @@ function sizeField(draft: Draft): Label | null {
   }
   if (onlySize(kind) !== null) return null;
   const size = sizeOf(draft);
-  const options = KIND_SIZES[kind].map((n) => ({
+  const options = kindSizes(kind, gameFlavor()).map((n) => ({
     label: `${n} players`,
     value: String(n),
     ...(n === size ? { default: true } : {}),
@@ -824,7 +830,7 @@ export function previewMessage(
 
 const isCreate = (interaction: Interaction) => {
   const [group, sub] = subcommandPath(interaction);
-  return interaction.data?.name === SLASH_COMMAND && group === EVENT_GROUP && sub === 'create';
+  return interaction.data?.name === slashCommand() && group === EVENT_GROUP && sub === 'create';
 };
 
 /** A bare (or partly typed) `/vintage event create`: no name or no start, so the form opens. */
@@ -887,9 +893,10 @@ function draftFromOptions(values: OptionValues, zone: string): Partial<Draft> {
   };
 }
 
-const NOT_YOURS = 'That form belongs to someone else. Start your own with `/vintage event create`.';
-const EXPIRED =
-  'I can’t read that form any more. Start again with `/vintage event create`; nothing was made.';
+const NOT_YOURS = () =>
+  `That form belongs to someone else. Start your own with \`/${slashCommand()} event create\`.`;
+const EXPIRED = () =>
+  `I can’t read that form any more. Start again with \`/${slashCommand()} event create\`; nothing was made.`;
 
 const done = (content: string) =>
   updateMessage({ content, embeds: [], components: [], allowed_mentions: { parse: [] } });
@@ -920,9 +927,9 @@ export async function handleEventFormInteraction(
 
   const id = formId(interaction)!;
   // A preview from before the pickers: say so, rather than "can't read that form".
-  if (id !== FORM_IDS.cancel && isOldDraft(footerOf(interaction))) return done(OLD_DRAFT);
+  if (id !== FORM_IDS.cancel && isOldDraft(footerOf(interaction))) return done(OLD_DRAFT());
   const earlier = draftOf(interaction);
-  if (earlier && earlier.user !== user) return ephemeral(NOT_YOURS);
+  if (earlier && earlier.user !== user) return ephemeral(NOT_YOURS());
 
   const step = { interaction, ports, caller, user, id, earlier };
   return interaction.type === InteractionType.MODAL_SUBMIT ? submitted(step) : clicked(step);
@@ -944,7 +951,7 @@ async function submitted({ interaction, ports, caller, user, id, earlier }: Step
   const zone = await guildTimeZone(ports, caller);
   if (id === FORM_IDS.details || id.startsWith(`${FORM_IDS.details}:`)) {
     const extras = EXTRAS_SHAPE.exec(id);
-    if (!extras) return ephemeral(OLD_DRAFT);
+    if (!extras) return ephemeral(OLD_DRAFT());
     const [, size = '', tanks = '', healers = '', melee = '', ranged = '', hours = '', open = ''] =
       extras;
     const draft = readDetailsForm(interaction, user, earlier, {
@@ -956,13 +963,13 @@ async function submitted({ interaction, ports, caller, user, id, earlier }: Step
       hours,
       access: open === '1' ? 'open' : 'guild',
     });
-    if (draft === 'old') return ephemeral(OLD_DRAFT);
-    if (!draft) return ephemeral(EXPIRED);
+    if (draft === 'old') return ephemeral(OLD_DRAFT());
+    if (!draft) return ephemeral(EXPIRED());
     const preview = previewMessage(draft, zone, ports.now());
     // From Edit details the preview is there to update; from the slash command it's new.
     return earlier ? updateMessage(preview) : reply(preview, { ephemeral: true });
   }
-  if (!id.startsWith(`${FORM_IDS.kind}:`) || !earlier) return ephemeral(EXPIRED);
+  if (!id.startsWith(`${FORM_IDS.kind}:`) || !earlier) return ephemeral(EXPIRED());
   // The form was built for the draft's kind; one for another kind doesn't fit it.
   const kind = id.slice(`${FORM_IDS.kind}:`.length);
   const draft = kind === earlier.kind ? readKindForm(earlier, interaction) : earlier;
@@ -972,7 +979,7 @@ async function submitted({ interaction, ports, caller, user, id, earlier }: Step
 /** A button or select on the preview. */
 async function clicked({ interaction, ports, caller, id, earlier }: Step) {
   if (id === FORM_IDS.cancel) return done(CANCELLED);
-  if (!earlier) return done(EXPIRED);
+  if (!earlier) return done(EXPIRED());
   if (id === FORM_IDS.next || id === FORM_IDS.editKind) return kindForm(earlier);
   if (id === FORM_IDS.edit) {
     return detailsForm(earlier, await guildClock(ports, caller), ports.now());

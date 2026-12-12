@@ -14,9 +14,13 @@ import {
 import { tierAllows } from '@vintage/guild-kit';
 import { RANK_TIER } from '@vintage/identity/contract';
 import type { Poll, Survey } from '@vintage/polls/contract';
+import type { GameFlavor } from '@vintage/wow-data';
 import {
   type CoordinatorAction,
   type CoordinatorConfig,
+  isOptOut,
+  PLAN_POST_EVENT_ID,
+  planPostRule,
   type RaidNight,
   TEST_RULE_PREFIX,
   WEEK_POST_EVENT_ID,
@@ -45,7 +49,8 @@ import {
   snapshotForEvent,
 } from './domain/changes';
 import { triageNotes } from './domain/notes';
-import { type PlannedAction, planTick } from './domain/plan';
+import { optOutFor, type PlannedAction, planTick } from './domain/plan';
+import { livePlanWeek, planClock, renderPlanPost } from './domain/plan-post';
 import {
   decideRaidNight,
   type RaidNightDecision,
@@ -75,7 +80,7 @@ import {
 import { hashServerEvent, renderServerEvent, signupLink } from './domain/server-event';
 import { renderRaidSummary } from './domain/summary';
 import { renderWeekPost } from './domain/week-post';
-import type { TickEvent, TickFailure, TickMember, TickPorts, TickState } from './store';
+import type { TickEvent, TickFailure, TickMember, TickPorts, TickSource, TickState } from './store';
 
 /** A claim older than this is treated as abandoned (the tick that took it crashed). */
 export const CLAIM_STALE_MS = 10 * 60 * 1000;
@@ -115,8 +120,136 @@ type Logged = Exclude<PlannedAction, Unlogged>;
 /** Discord 50013: the bot lacks a permission. For server events that is CREATE_EVENTS. */
 const MISSING_PERMISSIONS = 50013;
 
+/** Why a member a leader removed reads as out (#508), in the digest and the change lines. */
+export const REMOVED_BY_LEADER = 'removed by a leader';
+
+/**
+ * Opt-out attendance (#508): a member a leader took off a raid (`roster-remove`) isn't counted
+ * back in, so they read as out like an absence: Out on the post, in the digest's Absent line,
+ * and never "couldn't count in". A signup guild's raids are unchanged.
+ */
+function withRemovedAway(state: TickState): TickState {
+  const marked = (tick: TickEvent) =>
+    Boolean(tick.event.removedMembers?.length) && optOutFor(state.config, tick.event);
+  if (!state.events.some(marked)) return state;
+  const byId = new Map(state.members.map((m) => [m.memberId, m]));
+  const events = state.events.map((tick) => {
+    if (!marked(tick)) return tick;
+    const removed = tick.event.removedMembers ?? [];
+    const listed = new Set([
+      ...tick.signups.map((s) => s.memberId),
+      ...(tick.away ?? []).map((a) => a.memberId),
+    ]);
+    const away = [...(tick.away ?? [])];
+    for (const { memberId } of removed) {
+      const member = byId.get(memberId);
+      if (!member || listed.has(memberId)) continue;
+      away.push({
+        memberId,
+        displayName: member.displayName,
+        reason: REMOVED_BY_LEADER,
+        summary: 'this raid',
+      });
+    }
+    away.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    const out = new Set(removed.map((r) => r.memberId));
+    const usuallyLate = tick.usuallyLate?.filter((u) => !out.has(u.memberId));
+    return { ...tick, away, ...(usuallyLate ? { usuallyLate } : {}) };
+  });
+  return { ...state, events };
+}
+
+/**
+ * The tick's state with the deployment's game stamped on every raid (`TickEvent.flavor`), so
+ * comps, cards, and change lines use its role targets and raid buffs. Forever leaves it unset.
+ * Members a leader removed from an opt-out raid read as away (`withRemovedAway`).
+ */
+export async function loadTickState(
+  source: Pick<TickSource, 'load'>,
+  guildId: string,
+  now: number,
+  flavor: GameFlavor | undefined,
+): Promise<TickState> {
+  const state = withRemovedAway(await source.load(guildId, now));
+  if (!flavor || flavor === 'forever') return state;
+  const stamp = (tick: TickEvent): TickEvent => ({ ...tick, flavor });
+  return {
+    ...state,
+    events: state.events.map(stamp),
+    ...(state.cancelled ? { cancelled: state.cancelled.map(stamp) } : {}),
+    ...(state.recorded
+      ? { recorded: state.recorded.map((r) => ({ ...r, tick: stamp(r.tick) })) }
+      : {}),
+  };
+}
+
 /** Card options shared across signup, party draft, party post, and final roster renders. */
 const cardOptions = (ports: TickPorts) => ({ siteUrl: ports.links?.siteUrl ?? null });
+
+/** The signup post's options: the site link, and how the guild takes attendance. */
+const signupCardOptions = (ports: TickPorts, state: Pick<TickState, 'config'>) => ({
+  ...cardOptions(ports),
+  attendance: state.config.attendance,
+});
+
+/**
+ * Opt-out attendance (second-guild plan, D1): count the expected ranks in for every upcoming
+ * guild raid before planning, so the card, digest, and roster read them as in. Absences and
+ * members' own answers still win (signup-implicit-sync). Once a guild switches back to signups,
+ * the same sync clears the rows it made. Nothing for a paused
+ * coordinator, or a port without the sync. True when any raid's signups changed.
+ */
+async function syncOptOut(
+  state: TickState,
+  ports: TickPorts,
+  now: number,
+  outcomes: TickOutcome[],
+): Promise<boolean> {
+  const { config } = state;
+  if (config.paused || !ports.raids.syncImplicit) return false;
+  const expected = new Set(config.expectedRanks);
+  const memberIds = state.members
+    .filter((m) => m.rank !== null && expected.has(m.rank))
+    .map((m) => m.memberId);
+  let changed = false;
+  for (const { event, signups } of state.events) {
+    if (now >= event.startsAt) continue;
+    // A raid that isn't opt-out (the guild switched back to signups) keeps no implicit rows: an
+    // empty sync clears them, so absences and roster removals work again. A signup guild never
+    // has any, so Vintage's tick never makes this call.
+    const optOut = optOutFor(config, event);
+    if (!optOut && !signups.some((s) => s.implicit)) continue;
+    try {
+      const result = await ports.raids.syncImplicit(
+        state.guildId,
+        event.id,
+        optOut ? memberIds : [],
+      );
+      changed ||= result.changed;
+    } catch (err) {
+      const detail = describe(err);
+      outcomes.push({
+        eventId: event.id,
+        rule: 'signup-implicit-sync',
+        target: event.id,
+        status: 'failed',
+        detail,
+      });
+      await reportTickFailure(
+        config,
+        ports,
+        {
+          key: 'coordinator:signup-implicit-sync',
+          step: 'signup-implicit-sync',
+          subject: event.name,
+          error: detail,
+        },
+        now,
+      );
+    }
+  }
+  return changed;
+}
 
 /** The server event a raid should have, using its short site link when VINTAGE_SITE_URL is set. */
 function serverEventFor(tick: TickEvent, ports: TickPorts) {
@@ -164,7 +297,7 @@ async function perform(
     ({ status: 'sent', messageId: (await ports.discord.post(action.target, message)).id }) as const;
   switch (action.kind) {
     case 'post': {
-      const message = renderSignupPost(tick, state.members, cardOptions(ports));
+      const message = renderSignupPost(tick, state.members, signupCardOptions(ports, state));
       const sent = await send(message);
       if (previousMessageId) {
         // A repost: clear the old card so the channel has one live post per raid.
@@ -202,7 +335,12 @@ async function perform(
       );
     case 'digest': {
       const labels = await triageNotes(ports.decisions, state.guildId, digestNotes(tick));
-      const sent = await send(renderDigest(tick, state.members, action.waiting, labels));
+      const sent = await send(
+        renderDigest(tick, state.members, action.waiting, labels, {
+          optOut: optOutFor(state.config, tick.event),
+          chases: !isOptOut(state.config),
+        }),
+      );
       await ports.store.upsertAnnouncedState?.(
         snapshotForEvent(state.guildId, tick, state.members, now),
       );
@@ -372,7 +510,7 @@ export async function sendTestDms(
   memberId: string,
   now: number,
 ): Promise<TickOutcome[]> {
-  const state = await ports.source.load(guildId, now);
+  const state = await loadTickState(ports.source, guildId, now, ports.gameFlavor);
   const member = state.members.find((m) => m.memberId === memberId);
   const [tick] = state.events;
   // coordinator-test-dm checked both; the raid or the member may have gone since.
@@ -438,7 +576,7 @@ export async function sendReminderNow(
   memberId: string,
   now: number,
 ): Promise<TickOutcome> {
-  const state = await ports.source.load(guildId, now);
+  const state = await loadTickState(ports.source, guildId, now, ports.gameFlavor);
   const tick = state.events.find((t) => t.event.id === eventId);
   const member = state.members.find((m) => m.memberId === memberId);
   const key = { guildId, eventId, rule: 'remind-now', target: `${memberId}:${now}` };
@@ -482,7 +620,7 @@ function refresh(
     'refresh',
     tick,
     post,
-    renderSignupPost(tick, state.members, cardOptions(ports)),
+    renderSignupPost(tick, state.members, signupCardOptions(ports, state)),
     state,
     ports,
     now,
@@ -828,7 +966,7 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   }
   let state: TickState;
   try {
-    state = await ports.source.load(guildId, now);
+    state = await loadTickState(ports.source, guildId, now, ports.gameFlavor);
   } catch (err) {
     const detail = describe(err);
     outcomes.push({
@@ -846,10 +984,32 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
     );
     return { outcomes };
   }
+  if (await syncOptOut(state, ports, now, outcomes)) {
+    // A signup was added, changed, or removed: plan from what raids holds now.
+    try {
+      state = await loadTickState(ports.source, guildId, now, ports.gameFlavor);
+    } catch (err) {
+      const detail = describe(err);
+      outcomes.push({
+        eventId: 'tick',
+        rule: 'source-load',
+        target: guildId,
+        status: 'failed',
+        detail,
+      });
+      await reportTickFailure(
+        config,
+        ports,
+        { key: 'coordinator:source-load', step: 'source-load', error: detail },
+        now,
+      );
+      return { outcomes };
+    }
+  }
   const plan = planTick(
     state,
     now,
-    (tick) => hashMessage(renderSignupPost(tick, state.members, cardOptions(ports))),
+    (tick) => hashMessage(renderSignupPost(tick, state.members, signupCardOptions(ports, state))),
     (tick) => hashServerEvent(serverEventFor(tick, ports)),
     (recorded) => hashMessage(renderRaidSummary(recorded)),
     (tick, locked) =>
@@ -864,6 +1024,7 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   }
   const postedCard = outcomes.some((o) => o.rule === 'post' && o.status === 'sent');
   outcomes.push(...(await runWeekPost(ports, state, config, now, postedCard)));
+  outcomes.push(...(await runPlanPost(ports, state, now)));
   outcomes.push(...(await runAssessment(ports, state, config, now)));
   outcomes.push(...(await runSurveys(ports, state, config, now)));
   return { outcomes };
@@ -1052,7 +1213,9 @@ async function runWeekPost(
   };
   let current: CoordinatorAction | undefined;
   try {
-    const state = postedCard ? await ports.source.load(loaded.guildId, now) : loaded;
+    const state = postedCard
+      ? await loadTickState(ports.source, loaded.guildId, now, ports.gameFlavor)
+      : loaded;
     const message = renderWeekPost(state, now, ports.links);
     const renderHash = hashMessage(message);
     current = state.actions.find(
@@ -1108,6 +1271,87 @@ async function runWeekPost(
   }
 }
 
+/**
+ * The weekly plan post (`planPost`, D5): from the week's post time, one message in the plan
+ * channel with the officers' plan and who's out of each guild raid left in the week, claimed once
+ * per week (`plan-post-<week>`), then edited whenever what it shows changes, until the next
+ * week's post time. One deleted in Discord is marked failed, so the next tick posts it again.
+ */
+async function runPlanPost(
+  ports: TickPorts,
+  state: TickState,
+  now: number,
+): Promise<TickOutcome[]> {
+  const { config } = state;
+  const channel = config.planPostChannelId ?? config.signupChannelId;
+  if (!config.planPost || !channel) return [];
+  const week = livePlanWeek(now, planClock(config, ports.timeZone));
+  const key = {
+    guildId: state.guildId,
+    eventId: PLAN_POST_EVENT_ID,
+    rule: planPostRule(week.week),
+    target: channel,
+  };
+  const plan = state.plans?.find((p) => p.week === week.week) ?? null;
+  const message = renderPlanPost({ week, plan, state, now, links: ports.links });
+  const renderHash = hashMessage(message);
+  const current = state.actions.find(
+    (a) =>
+      a.eventId === key.eventId &&
+      a.rule === key.rule &&
+      a.target === channel &&
+      a.status === 'sent' &&
+      a.discordMessageId,
+  );
+  try {
+    if (current?.discordMessageId) {
+      if (current.renderHash === renderHash) return [];
+      await ports.discord.edit(channel, current.discordMessageId, message);
+      await ports.store.setRenderHash(state.guildId, current.id, renderHash);
+      return [{ ...key, status: 'edited' }];
+    }
+    const claimed = await ports.store.claimAction(key, now, CLAIM_STALE_MS);
+    if (!claimed) return [];
+    try {
+      const sent = await ports.discord.post(channel, message);
+      const detail = plan ? 'with the plan' : 'no plan saved yet';
+      await ports.store.completeAction(
+        state.guildId,
+        claimed.action.id,
+        { status: 'sent', discordMessageId: sent.id, renderHash, detail },
+        now,
+      );
+      return [{ ...key, status: 'sent', detail }];
+    } catch (err) {
+      await ports.store.completeAction(
+        state.guildId,
+        claimed.action.id,
+        { status: 'failed', detail: describe(err) },
+        now,
+      );
+      throw err;
+    }
+  } catch (err) {
+    if (current && err instanceof DiscordRestError && err.code === 10008) {
+      await ports.store.completeAction(
+        state.guildId,
+        current.id,
+        { status: 'failed', detail: 'the post was deleted in Discord; reposting' },
+        now,
+      );
+      return [{ ...key, status: 'failed', detail: 'post deleted; it will be reposted' }];
+    }
+    const detail = describe(err);
+    await reportTickFailure(
+      config,
+      ports,
+      { key: 'coordinator:plan-post', step: 'plan-post', error: detail },
+      now,
+    );
+    return [{ ...key, status: 'failed', detail }];
+  }
+}
+
 /** The weekly roster and recruitment check (#130), claimed once per week like any action. */
 async function runAssessment(
   ports: TickPorts,
@@ -1123,7 +1367,7 @@ async function runAssessment(
   if (!claimed) return [];
   try {
     const needs = (await ports.recruiting?.needs(state.guildId)) ?? [];
-    const assessment = buildAssessment(state.events, state.members, needs);
+    const assessment = buildAssessment(state.events, state.members, needs, ports.gameFlavor);
     const wording = await (
       ports.wording?.write(WORDING_INSTRUCTIONS, assessmentFacts(assessment)) ??
       Promise.resolve(null)

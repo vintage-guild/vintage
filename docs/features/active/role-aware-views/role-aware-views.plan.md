@@ -190,6 +190,7 @@ New jobs for [docs/jtbd](../../../jtbd/README.md), each as a scenario test and a
 | 2026-12-05 | The home page lists the raids Vintage has posted on Discord, the same ones the bot lists (TJ): a recurring event's raid from its lead days out, a one-off at once. `raid-list` says which (`posted`, `postsAt`). The signup card counts each answer (Going, Late, Tentative, Standby, Absent) for everyone, in place of Tanks, Healers and DPS, which members can't read. The hero's countdown shows hours under a day, then minutes in the last hour. On Tonight, a raid not posted yet says when Vintage posts it, in place of Waiting on, and raiders can still answer early on the website. |
 | 2026-12-04 | The guiding principles are on the Recruitment page only, in the recruiting pitch (TJ). The starter About page drops its Guiding principles section, which changes the 2026-11-27 decision that put them on both. The Recruitment page's title is "Recruitment", like every page's is its name. The officers' headline is the lead under it, and the "Recruiting · updated" eyebrow is gone. |
 | 2026-12-09 | Raiders and members get the calendar at `/calendar` (#451, TJ), in the header after Home: the officers' desk with `can-edit` off, reading `raid-list` for the month in view (every status, so the month shows what ran and what was called off) and nothing else. The desk links names to raid pages (`raid-href`) and marks raids not on Discord yet with when they post, on the officers' tab too. No new command or manifest change. |
+| 2026-12-10 | The visitor hero's title joins the guild profile, so a second guild on this codebase (Mistakes Were Made) shows its own: `headline` is `{ lead, accent }`, two plain-text parts with the accent in the accent color, edited in the Guild tab's Title fields. Two fields, not markup in one string, so no surface parses anything. The signed-in greeting stays as it is. |
 
 ## Open questions
 
@@ -255,7 +256,7 @@ New jobs for [docs/jtbd](../../../jtbd/README.md), each as a scenario test and a
 - `vintage-tonight` (ui-kit): the picked raid (the next one by default, a picker when there are
   several), counts, comp gaps, who hasn't answered, signups by role with answer, place (group,
   benched, queued, unplaced), and note, and declines in one line. Every action is an
-  `@command`: lock and unlock (`roster-lock` / `roster-unlock`), place in a group
+  `@command`: place in a group
   (`roster-move`, five to a group), bench (`roster-bench`), remove (`roster-remove`), and copy
   the addon import. Removal shows the server's preview and runs only with its confirm token;
   the confirm line is built from the preview's signup, not the registry's agent-facing hint.

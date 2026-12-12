@@ -19,6 +19,14 @@ describe('vintage-class-badge', () => {
     expect(el.shadowRoot?.querySelector('violet-badge')).not.toBeNull();
   });
 
+  it('names a retail two-word class as the game writes it (#518)', async () => {
+    const el = await mount<VintageClassBadge>(
+      '<vintage-class-badge wow-class="deathknight" spec="blood"></vintage-class-badge>',
+    );
+    expect(shadowText(el)).toBe('Blood Death Knight');
+    expect(swatchStyle(el)).toBe('--_swatch: var(--color-class-deathknight)');
+  });
+
   it('follows attribute changes', async () => {
     const el = await mount<VintageClassBadge>(
       '<vintage-class-badge wow-class="mage"></vintage-class-badge>',

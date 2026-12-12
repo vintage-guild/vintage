@@ -1,7 +1,11 @@
-import { CLASS_NAMES, ROLES, type Role, type WowClass } from '@vintage/wow-data';
+import { CLASS_NAMES, classLabel, ROLES, type Role, type WowClass } from '@vintage/wow-data';
 
-/** `beast-mastery` → `Beast Mastery`: display text for wow-data's kebab-case ids. */
+/**
+ * `beast-mastery` → `Beast Mastery`: display text for wow-data's kebab-case ids. A class id reads
+ * as the game writes it (`deathknight` → `Death Knight`).
+ */
 export function titleCase(id: string): string {
+  if (isWowClass(id)) return classLabel(id);
   return id
     .split('-')
     .filter(Boolean)
@@ -9,8 +13,9 @@ export function titleCase(id: string): string {
     .join(' ');
 }
 
-export const isWowClass = (value: string): value is WowClass =>
-  (CLASS_NAMES as string[]).includes(value);
+export function isWowClass(value: string): value is WowClass {
+  return (CLASS_NAMES as string[]).includes(value);
+}
 
 export const isRole = (value: string): value is Role =>
   (ROLES as readonly string[]).includes(value);

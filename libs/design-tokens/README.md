@@ -79,6 +79,15 @@ officers' quarters is a working surface, so `component.desk` (`--desk-space-*`,
 `--space-xs…lg` onto `--desk-space-*` inside every desk and sizes inputs, selects, and buttons
 to `--desk-control-height`, so a row of fields lines up.
 
+**Guild colors.** Another guild on this codebase keeps Vintage's surfaces and text and sets three
+colors per theme: `accent` (buttons and focus), `highlight` (highlighted words and links), and
+`secondary` (the second accent). `src/accent-theme.ts` owns what they paint: `accentOverrides`
+gives the custom properties (the text on a filled color is derived, the theme's canvas or primary
+text, whichever reads better; the button's hover is the accent a step toward the text, which is
+why `button.primary.hover-bg` is a token) and `accentChecks` the pairs they make, held to 4.5:1
+for text and 3:1 for the accent against the page. The site module's `guild-theme-set` validates
+with it, the site applies its output, and the officers' Theme tab previews with it.
+
 ```ts
 import { discordColor, tokenValue } from '@vintage/design-tokens';
 

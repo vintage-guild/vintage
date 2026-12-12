@@ -1,4 +1,5 @@
 import { commandsFor } from '@vintage/guild-kit';
+import type { GameFlavor } from '@vintage/wow-data';
 import type {
   Application,
   ApplicationLabels,
@@ -81,6 +82,8 @@ export interface ApplicationsDeps {
   applicationEffects: ApplicationEffects;
   applicationRoles: ApplicationRoles;
   applicationMembers: ApplicationMembers;
+  /** The deployment's game; applications must name one of its classes. Default `forever`. */
+  gameFlavor?: GameFlavor;
 }
 
 export type { ApplicationLabels };

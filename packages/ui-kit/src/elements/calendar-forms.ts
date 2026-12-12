@@ -11,13 +11,13 @@ import {
 import {
   AKind,
   defaultRoleTargets,
-  EVENT_KINDS,
   type EventKind,
   hasSplitDpsTargets,
   instanceOptional,
   KIND_LABELS,
-  KIND_SIZES,
   kindNoun,
+  kindSizes,
+  kindsFor,
   MAX_EVENT_SIZE,
   PART_GROUPS,
   type PartGroups,
@@ -32,6 +32,7 @@ import {
   sizesText,
   totalRoleTargets,
 } from '@vintage/comp-solver';
+import { gameFlavor } from '../flavor';
 import {
   browserTimeZone,
   dayKey,
@@ -52,6 +53,7 @@ import {
 } from './calendar-shared';
 import { deskStyles } from './desk-styles';
 import './raid-type-select';
+import { brand } from '../brand';
 import type { RaidTypePicked } from './raid-type-select';
 
 /** What a form hands the desk: the command to run and its input. */
@@ -328,7 +330,7 @@ const kindFields = html<KindedForm>`
     <select id="kind" :value="${(x) => x.kind}"
       @change="${(x, c) => x.setKind((c.event.target as HTMLSelectElement).value as EventKind)}">
       ${repeat(
-        () => EVENT_KINDS,
+        () => kindsFor(gameFlavor()),
         html<EventKind>`<option value="${(k) => k}">${(k) => KIND_LABELS[k]}</option>`,
       )}
     </select>
@@ -408,7 +410,7 @@ export abstract class KindedForm extends FASTElement {
 
   /** The sizes the size picker offers for the kind (`other` types one instead). */
   sizeChoices(): readonly number[] {
-    return this.kind === 'other' ? [] : KIND_SIZES[this.kind];
+    return this.kind === 'other' ? [] : kindSizes(this.kind, gameFlavor());
   }
 
   /** Kind, access, size, and counts from a stored event or schedule, or the defaults for a new one. */
@@ -429,7 +431,7 @@ export abstract class KindedForm extends FASTElement {
     this.raidTypeId = from?.raidTypeId ?? null;
     this.loadParts(from);
     const saved = from?.roleTargets ?? null;
-    const targets = saved ?? defaultRoleTargets(this.kind, this.size);
+    const targets = saved ?? defaultRoleTargets(this.kind, this.size, gameFlavor());
     this.tanks = targets.tank;
     this.healers = targets.healer;
     if (saved && hasSplitDpsTargets(saved)) {
@@ -545,8 +547,8 @@ export abstract class KindedForm extends FASTElement {
     }
     // Keep the size when the new kind allows it; otherwise its first (a dungeon is 5). Every
     // size fits `other`, including none.
-    if (!sizeFits(kind, this.size)) {
-      this.size = kind === 'other' ? this.size : KIND_SIZES[kind][0]!;
+    if (!sizeFits(kind, this.size, gameFlavor())) {
+      this.size = kind === 'other' ? this.size : kindSizes(kind, gameFlavor())[0]!;
     }
     this.legacyDps = null;
     this.refillCounts();
@@ -596,8 +598,8 @@ export abstract class KindedForm extends FASTElement {
   }
 
   private refillCounts(): void {
-    if (this.countsTouched || !sizeFits(this.kind, this.size)) return;
-    const targets = defaultRoleTargets(this.kind, this.size);
+    if (this.countsTouched || !sizeFits(this.kind, this.size, gameFlavor())) return;
+    const targets = defaultRoleTargets(this.kind, this.size, gameFlavor());
     this.tanks = targets.tank;
     this.healers = targets.healer;
     this.melee = null;
@@ -616,10 +618,10 @@ export abstract class KindedForm extends FASTElement {
   kindProblem(): string {
     const partsProblem = this.partsProblem();
     if (partsProblem) return partsProblem;
-    if (!sizeFits(this.kind, this.size)) {
+    if (!sizeFits(this.kind, this.size, gameFlavor())) {
       return this.kind === 'other'
         ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
-        : `${AKind(this.kind)} is ${sizesText(this.kind)} players.`;
+        : `${AKind(this.kind)} is ${sizesText(this.kind, gameFlavor())} players.`;
     }
     const required = [this.tanks, this.healers];
     const optional = [this.melee, this.ranged].filter((n): n is number => n !== null);
@@ -640,7 +642,7 @@ export abstract class KindedForm extends FASTElement {
 
   /** The counts as roleTargets, or null when they are the kind's default (the command's null). */
   roleTargets(): RoleTargets | null {
-    const usual = defaultRoleTargets(this.kind, this.size);
+    const usual = defaultRoleTargets(this.kind, this.size, gameFlavor());
     if (this.melee !== null || this.ranged !== null) {
       const rest = this.size === null ? 0 : Math.max(0, this.size - this.tanks - this.healers);
       const melee = this.melee ?? Math.max(0, rest - (this.ranged ?? 0));
@@ -786,7 +788,7 @@ const scheduleTemplate = html<VintageScheduleForm>`
             @input="${(x, c) => x.set('digestHours', Number((c.event.target as HTMLInputElement).value))}" />
         </div>
       </div>
-      <small>Vintage posts the signup that many days ahead, reminds anyone who hasn't answered at each reminder, and sends the leads the roster before it's due.</small>
+      <small>${() => brand().assistantName} posts the signup that many days ahead, reminds anyone who hasn't answered at each reminder, and sends the leads the roster before it's due.</small>
     </fieldset>
 
     ${notesField('Each new raid copies these; change one raid from the agenda. A blank line starts a new paragraph.')}

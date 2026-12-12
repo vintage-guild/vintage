@@ -5152,7 +5152,7 @@
     },
     {
       "name": "roster-approve",
-      "description": "Approve and post the drafted party groups for a raid, which locks a raid (other kinds never lock). Refuses if more players are seated than the raid holds or a group has more than 5. After approval, only leaders change seats and new signups land on Standby.",
+      "description": "Approve and post the drafted party groups for a raid. Approving never locks it, so signups stay open. Refuses if more players are seated than the raid holds or a group has more than 5. After approval, only leaders change seats and new signups land on Standby.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5193,26 +5193,6 @@
     {
       "name": "roster-draft",
       "description": "Seat the best comp from who signed up (raid buffs, role targets, then rank) and lay them into party groups, moving party-buff providers where the guild wants them (a Shadow Priest and Shamans with the healers, a Paladin with the tanks). Anyone a leader already placed keeps their group. Going signups the comp leaves out stay unassigned, never benched. Does not approve or post.",
-      "tier": "leader",
-      "mutation": true,
-      "destructive": false,
-      "input": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "eventId": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "eventId"
-        ]
-      }
-    },
-    {
-      "name": "roster-lock",
-      "description": "Lock signups for a raid; after this only raid leaders can change them.",
       "tier": "leader",
       "mutation": true,
       "destructive": false,
@@ -5359,26 +5339,6 @@
         "required": [
           "signupId",
           "spec"
-        ]
-      }
-    },
-    {
-      "name": "roster-unlock",
-      "description": "Reopen signups for a locked raid.",
-      "tier": "leader",
-      "mutation": true,
-      "destructive": false,
-      "input": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "eventId": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "eventId"
         ]
       }
     },

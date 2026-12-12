@@ -656,7 +656,7 @@ describe('raids commands', () => {
       });
     });
 
-    it('locks a raid when its roster is approved, and moving it needs approving again', async () => {
+    it('approving a roster never locks a raid, and moving it needs approving again', async () => {
       const raid = await createRaid({ startsAt: clock.now() + 3 * HOUR });
       await ok(
         'signup-set',
@@ -664,20 +664,19 @@ describe('raids commands', () => {
         as('cade'),
       );
       expect(await ok<RaidEvent>('roster-approve', { eventId: raid.id }, leader)).toMatchObject({
-        status: 'locked',
+        status: 'open',
       });
-      expect(
-        await run(
-          'signup-set',
-          { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
-          as('aeryn'),
-        ),
-      ).toMatchObject({ error: { code: 'RAID_CLOSED' } });
+      // Raiders still answer after approval (2026-12-06).
+      await ok(
+        'signup-set',
+        { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
+        as('aeryn'),
+      );
 
-      // A save that keeps the same time isn't a move: it stays locked.
+      // A save that keeps the same time isn't a move: it stays approved and open.
       expect(
         await run('raid-update', { eventId: raid.id, startsAt: raid.startsAt }, leader),
-      ).toMatchObject({ success: true, data: { status: 'locked' } });
+      ).toMatchObject({ success: true, data: { status: 'open' } });
 
       // Moved, even inside the 2-hour roster due window: it opens and needs approving again.
       const result = await run(
@@ -699,7 +698,7 @@ describe('raids commands', () => {
       const signups = await ok<Signup[]>('signup-list', { eventId: raid.id }, leader);
       expect(signups.find((s) => s.memberId === 'cade')?.roster).toBe('rostered');
       expect(await ok<RaidEvent>('roster-approve', { eventId: raid.id }, leader)).toMatchObject({
-        status: 'locked',
+        status: 'open',
       });
     });
 
@@ -1649,24 +1648,8 @@ describe('raids commands', () => {
       expect(deps.events.emitted).toHaveLength(1);
     });
 
-    it('lets only leaders change a locked raid or one that started', async () => {
+    it('stops raider changes once a raid has started', async () => {
       const raid = await createRaid();
-      await ok('roster-lock', { eventId: raid.id }, leader);
-      expect(
-        await run(
-          'signup-set',
-          { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
-          as('aeryn'),
-        ),
-      ).toMatchObject({
-        error: { code: 'RAID_CLOSED' },
-      });
-      await ok(
-        'signup-set',
-        { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
-        leader,
-      );
-      await ok('roster-unlock', { eventId: raid.id }, leader);
       clock.advance(3 * DAY);
       expect(
         await run(
@@ -2112,13 +2095,12 @@ describe('raids commands', () => {
         group: 1,
       });
 
-      // Approving locks the raid, so a late answer comes through a leader, and stays pending
-      // until a leader seats or benches it.
-      expect(approved.status).toBe('locked');
+      // Approving doesn't lock the raid: a late answer stays pending until a leader seats it.
+      expect(approved.status).toBe('open');
       const lateComer = await ok<Signup>(
         'signup-set',
         { eventId: openRaid.id, characterId: 'aeryn', status: 'accepted' },
-        leader,
+        as('aeryn'),
       );
       expect(lateComer.roster).toBe('pending');
 

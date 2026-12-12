@@ -132,7 +132,7 @@ describe('Guild agent', () => {
       selection: { kind: 'raid' as const, id: g.raid.id, label: 'Molten Core' },
     };
     const { runId } = await g.host.ok<{ runId: string }>(g.officer, 'agent-ask', {
-      question: 'Lock the roster for this raid',
+      question: 'Approve the roster for this raid',
       thread: 'tab-1',
       context,
     });
@@ -152,22 +152,24 @@ describe('Guild agent', () => {
     const store = g.host.deps.agent;
     await store.updateRun(g.officer.guildId, runId, { status: 'running' });
     await recordProgress(store, g.officer.guildId, runId, {
-      notes: ['I’ll prepare locking Molten Core.'],
+      notes: ['I’ll prepare approving Molten Core.'],
       draft: null,
     });
     expect(await view()).toMatchObject({
       status: 'running',
-      notes: ['I’ll prepare locking Molten Core.'],
+      notes: ['I’ll prepare approving Molten Core.'],
     });
 
-    // The turn ends with the lock prepared, not done: one row, one change to confirm.
+    // The turn ends with the approval prepared, not done: one row, one change to confirm.
     await g.host.agentUi.answer(
       runId,
-      [{ tool: 'afd-call', args: { name: 'roster-lock', input: { eventId: g.raid.id } } }],
-      'Press Confirm to lock the roster.',
+      [{ tool: 'afd-call', args: { name: 'roster-approve', input: { eventId: g.raid.id } } }],
+      'Press Confirm to approve the roster.',
     );
     const answered = await view();
-    expect(answered.toolCalls).toMatchObject([{ command: 'roster-lock', summary: 'roster-lock' }]);
+    expect(answered.toolCalls).toMatchObject([
+      { command: 'roster-approve', summary: 'roster-approve' },
+    ]);
     expect(answered.confirmations).toMatchObject([{ status: 'pending' }]);
     const before = await g.host.ok<{ event: RaidEvent }>(g.officer, 'raid-get', {
       eventId: g.raid.id,
@@ -179,7 +181,8 @@ describe('Guild agent', () => {
     const after = await g.host.ok<{ event: RaidEvent }>(g.officer, 'raid-get', {
       eventId: g.raid.id,
     });
-    expect(after.event.status).toBe('locked');
+    expect(after.event.rosterApprovedAt).not.toBeNull();
+    expect(after.event.status).toBe('open');
 
     // A reload reads the conversation back by thread.
     const thread = await g.host.ok<{ id: string }[]>(g.officer, 'agent-runs', { thread: 'tab-1' });

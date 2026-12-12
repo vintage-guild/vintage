@@ -50,7 +50,7 @@ import {
 import type { TickEvent, TickMember, TickRecorded, TickState } from '../store';
 import { type DropoutAlert, diffEventChanges } from './changes';
 import { runsWhole } from './kind-words';
-import { finalRoster, hashJson } from './render';
+import { approvedRoster, finalRoster, hashJson } from './render';
 import { MAX_SERVER_EVENTS } from './server-event';
 
 const HOUR = 60 * 60 * 1000;
@@ -337,7 +337,7 @@ function planReminderCleanup(
     )
     .sort((a, b) => a.claimedAt - b.claimedAt);
   const closed =
-    tick.event.status === 'locked' || now >= tick.event.startsAt - tick.timings.lockHours * HOUR;
+    approvedRoster(tick.event) || now >= tick.event.startsAt - tick.timings.lockHours * HOUR;
   const out: PlannedAction[] = [];
   sent.forEach((reminder, i) => {
     const replacedBy = sent[i + 1] ?? null;
@@ -560,8 +560,9 @@ function planParties(
   partyPostHash?: (tick: TickEvent, locked: boolean) => string,
 ): PlannedAction[] {
   const pastLock = now >= tick.event.startsAt - tick.timings.lockHours * HOUR;
-  // Only a raid locks, when a leader approves its roster (TJ, 2026-12-05); never on a timer.
-  const locked = tick.event.status === 'locked';
+  // The party side locks when a leader approves the roster (TJ, 2026-12-05); never on a timer.
+  // The signup post itself never locks (2026-12-06), so approval is tracked here, not in status.
+  const locked = approvedRoster(tick.event);
   return [
     ...planPartyDraft(state, tick, done, now, locked, pastLock, partyDraftHash),
     ...planPartyPost(state, tick, done, locked, partyPostHash),

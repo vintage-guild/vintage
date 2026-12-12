@@ -2986,24 +2986,6 @@ export class VintageTonight extends FASTElement {
     );
   }
 
-  @command('vintage.roster-lock', {
-    label: 'Lock the roster',
-    description: 'Lock signups for tonight; after this only raid leaders can change them.',
-    category: 'Officers',
-  })
-  async lock(): Promise<ElementResult<unknown>> {
-    return this.change('roster-lock', { eventId: this.raid?.id }, 'Roster locked');
-  }
-
-  @command('vintage.roster-unlock', {
-    label: 'Unlock signups',
-    description: 'Reopen signups for tonight.',
-    category: 'Officers',
-  })
-  async unlock(): Promise<ElementResult<unknown>> {
-    return this.change('roster-unlock', { eventId: this.raid?.id }, 'Signups reopened');
-  }
-
   @command('vintage.roster-move', {
     label: 'Place in a group',
     description: 'Put a signed-up character in a raid group, or back in Unassigned with null.',

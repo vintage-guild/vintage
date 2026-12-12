@@ -249,7 +249,7 @@ New jobs for [docs/jtbd](../../../jtbd/README.md), each as a scenario test and a
 - `vintage-tonight` (ui-kit): the picked raid (the next one by default, a picker when there are
   several), counts, comp gaps, who hasn't answered, signups by role with answer, place (group,
   benched, queued, unplaced), and note, and declines in one line. Every action is an
-  `@command`: lock and unlock (`roster-lock` / `roster-unlock`), place in a group
+  `@command`: place in a group
   (`roster-move`, five to a group), bench (`roster-bench`), remove (`roster-remove`), and copy
   the addon import. Removal shows the server's preview and runs only with its confirm token;
   the confirm line is built from the preview's signup, not the registry's agent-facing hint.

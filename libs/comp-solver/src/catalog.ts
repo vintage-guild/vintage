@@ -82,8 +82,10 @@ export const BUFFS: readonly Requirement[] = [
   ...Object.values(REQUIREMENTS).filter((r) => r.scope === 'raid'),
   buff('battle-shout', 'Battle Shout', 25289, [{ class: 'warrior' }]),
   buff('trueshot-aura', 'Trueshot Aura', 20906, [{ class: 'hunter', spec: 'marksmanship' }]),
-  buff('moonkin-aura', 'Moonkin Aura', 24907, [{ class: 'druid', spec: 'balance' }]),
-  buff('leader-of-the-pack', 'Leader of the Pack', 17007, [
+  // One crit buff, not two: a raid with a Balance Moonkin Aura or a Feral Leader of the Pack has
+  // it, and the second never adds anything. Each druid form is a provider of the same buff.
+  buff('moonkin-aura', 'Moonkin Aura or Leader of the Pack', 24907, [
+    { class: 'druid', spec: 'balance' },
     { class: 'druid', spec: 'feral' },
     { class: 'druid', spec: 'feral-tank' },
   ]),

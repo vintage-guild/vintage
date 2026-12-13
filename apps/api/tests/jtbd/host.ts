@@ -71,7 +71,6 @@ import {
   handleEventInteraction,
 } from '../../src/discord-events';
 import { handleHelpInteraction } from '../../src/discord-help';
-import { handleManageInteraction } from '../../src/discord-manage';
 import { handlePollInteraction } from '../../src/discord-polls';
 import { handleScheduleAutocomplete, handleScheduleInteraction } from '../../src/discord-schedules';
 import { handleSignupInteraction } from '../../src/discord-signups';
@@ -706,28 +705,6 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     now: clock.now,
   };
 
-  /** The signup card's Manage button and its private steps, run through src/discord-manage.ts. */
-  const manageUi = (discordId: string, interaction: Partial<Interaction>) =>
-    handleManageInteraction(
-      {
-        id: 'i',
-        application_id: 'app',
-        token: 'token',
-        type: InteractionType.MESSAGE_COMPONENT,
-        guild_id: DISCORD_GUILD,
-        channel_id: SIGNUP_CHANNEL,
-        member: { user: { id: discordId, username: discordId }, roles: [] },
-        ...interaction,
-      } as Interaction,
-      {
-        discordGuildId: DISCORD_GUILD,
-        guildId: GUILD,
-        memberByDiscordId,
-        siteUrl: SITE_URL,
-        run: (caller, name, input) => registry.execute({ name, input, caller }, deps),
-      },
-    );
-
   /** A button on the tentative-check DM: from a DM, so no guild id (src/discord-tentative.ts). */
   const tentativeUi = (discordId: string, customId: string) =>
     handleTentativeInteraction(
@@ -1343,7 +1320,6 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     characterUi,
     eventUi,
     scheduleUi,
-    manageUi,
     tentativeUi,
     weekUi,
     pollUi,

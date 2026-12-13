@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   emoji,
   fitLines,
+  manageSiteLink,
   renderFinalRoster,
   renderPartyDraft,
   renderPartyPost,
@@ -784,5 +785,21 @@ describe('a retail guild’s card (B5)', () => {
     expect(await loadTickState({ load: async () => state }, 'g', 0, undefined)).toBe(state);
     expect(heads(renderSignupPost(mythic, []))).toEqual(['Tanks 1/3', 'Healers 0/5']);
     expect(messageText(renderSignupPost(mythic, []))).toMatch(/\*\*Missing\*\* .*Tremor Totem/);
+  });
+});
+
+describe('the signup card’s Manage link', () => {
+  it('links to the event’s management page on the site', () => {
+    expect(manageSiteLink('https://vintageguild.gg/', 'raid-1')).toBe(
+      'https://vintageguild.gg/officers/events/raid-1',
+    );
+    expect(manageSiteLink('https://vintageguild.gg', 'raid with space')).toBe(
+      'https://vintageguild.gg/officers/events/raid%20with%20space',
+    );
+  });
+
+  it('is absent without a site URL', () => {
+    expect(manageSiteLink(null, 'raid-1')).toBeNull();
+    expect(manageSiteLink('  ', 'raid-1')).toBeNull();
   });
 });

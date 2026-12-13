@@ -121,14 +121,13 @@ describe('JTBD: raid night', () => {
     const posts = g.host.sentTo(SIGNUP_CHANNEL);
     for (const p of posts) expect(p.message.embeds?.[0]?.title).toBe('Raid night · Molten Core');
     expect(posts).toHaveLength(2);
-    // No Roster yet: a new card hides no one. Manage is for raid leaders and officers.
+    // No Roster yet and no site URL: a new card hides no one and has no Manage link.
     expect(buttonLabels(posts[0]!.message)).toEqual([
       'Accept',
       'Late',
       'Tentative',
       'Standby',
       'Absent',
-      'Manage',
     ]);
     // Running again posts nothing new.
     await g.host.tick();
@@ -2194,29 +2193,28 @@ describe('JTBD: raid night', () => {
     expect(finalPost?.message.embeds?.[0]?.description).toContain(`· ${masked}`);
   });
 
-  it('J75 · a leader manages an event from its website workspace link', async () => {
+  it("J75 · a signup card's Manage button links straight to the event on the site", async () => {
     const { wed, thu } = await scheduleRaidNights(g);
-    const text = (r: unknown) => (r as { data?: { content?: string } }).data?.content ?? '';
-    const json = (r: unknown) => JSON.stringify((r as { data?: unknown }).data ?? {});
-    const click = (who: Caller, customId: string) =>
-      g.host.manageUi(who.discordId!, { data: { custom_id: customId, component_type: 2 } });
+    // The cards were posted without a site URL; a tick with one edits them to show the link.
+    await g.host.tick({ siteUrl: 'https://vintageguild.gg' });
+    type Button = { label?: string; url?: string; style?: number; custom_id?: string };
+    const buttons = (m: { components?: unknown }) =>
+      ((m.components ?? []) as { components?: Button[] }[]).flatMap((row) => row.components ?? []);
+    const manage = [...g.host.sentTo(SIGNUP_CHANNEL), ...g.host.editsTo(SIGNUP_CHANNEL)]
+      .flatMap((m) => buttons(m.message))
+      .filter((btn) => btn.label === 'Manage');
 
-    // A raider can press Manage but gets a private "ask a raid leader"; nothing changes.
-    expect(text(await click(g.aeryn, `manage:${wed.id}`))).toMatch(/needs the Raid Leader rank/);
-
-    // The leader gets a direct link to the event's unique management page.
-    const menu = await click(g.rook, `manage:${wed.id}`);
-    expect(text(menu)).toContain('Manage this event on the website.');
-    expect(json(menu)).toContain(`https://vintageguild.gg/officers/events/${wed.id}`);
-    expect(json(menu)).not.toMatch(/manage:(move|cancel|confirm):/);
-    const after = await g.host.ok<{ event: RaidEvent }>(g.aeryn, 'raid-get', { eventId: wed.id });
-    expect(after.event.startsAt).toBe(wed.startsAt);
-
-    // A second event has its own independent deep link; neither action changes it in Discord.
-    const second = await click(g.rook, `manage:${thu.id}`);
-    expect(json(second)).toContain(`https://vintageguild.gg/officers/events/${thu.id}`);
-    const gone = await g.host.ok<{ event: RaidEvent }>(g.aeryn, 'raid-get', { eventId: thu.id });
-    expect(gone.event.status).toBe('open');
+    // Every card's Manage is a link (style 5) to that event's management page, not a button.
+    expect(manage.length).toBeGreaterThan(0);
+    expect(manage.every((btn) => btn.style === 5 && btn.custom_id === undefined)).toBe(true);
+    expect(manage.map((btn) => btn.url)).toEqual(
+      expect.arrayContaining([
+        `https://vintageguild.gg/officers/events/${wed.id}`,
+        `https://vintageguild.gg/officers/events/${thu.id}`,
+      ]),
+    );
+    // Nothing is left of the old Move/Cancel menu.
+    expect(JSON.stringify(g.host.discord.sent)).not.toContain('manage:');
   });
 
   it('J84 · see the week in one post and check my own signups privately', async () => {

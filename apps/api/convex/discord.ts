@@ -21,7 +21,6 @@ import { handleEventFormInteraction } from '../src/discord-event-form';
 import { handleEventAutocomplete, handleEventInteraction } from '../src/discord-events';
 import { handleHelpInteraction } from '../src/discord-help';
 import { handleLeadsInteraction } from '../src/discord-leads';
-import { handleManageInteraction } from '../src/discord-manage';
 import { handlePollInteraction } from '../src/discord-polls';
 import { handleRosterInteraction } from '../src/discord-roster';
 import { handleScheduleAutocomplete, handleScheduleInteraction } from '../src/discord-schedules';
@@ -110,7 +109,6 @@ async function tentativeReply(
 
 export const interaction = internalMutation({
   args: { interaction: v.any() },
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: ordered dispatch across Discord interaction handlers
   handler: async (ctx, args) => {
     const incoming = args.interaction as Interaction;
     const discordGuildId = process.env.DISCORD_GUILD_ID;
@@ -180,16 +178,7 @@ export const interaction = internalMutation({
       afterChange: () => scheduleCoalescedTick(ctx, GUILD_ID),
     });
 
-    // The card's Manage button links to the website's event workspace.
-    const manage = await handleManageInteraction(incoming, {
-      discordGuildId,
-      guildId: GUILD_ID,
-      memberByDiscordId,
-      run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
-      siteUrl: process.env.VINTAGE_SITE_URL ?? null,
-    });
-    const leadOrManage = leads ?? manage;
-    if (leadOrManage) return leadOrManage;
+    if (leads) return leads;
 
     // The tentative-check DM's buttons; clicked in a DM, so they carry no guild id.
     const tentative = await tentativeReply(ctx, incoming, discordGuildId, memberByDiscordId, raids);

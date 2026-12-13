@@ -117,8 +117,9 @@ and posts the final roster and addon import string. Maturity: **core**.
   edit refreshes the post on the next tick. Each field uses line-safe character-budget packing
   (`fitLines`, <= 1,024 chars) ending in `+N more…` only when a field overflows; the **Roster**
   button (`roster:<eventId>`) appears only when someone is hidden and shows everyone privately.
-  **Manage** (`manage:<eventId>`, always on the card) gives raid leaders and officers a private
-  Move / Cancel menu (`apps/api/src/discord-manage.ts`); everyone else gets a private refusal.
+  **Manage** is a link button (`manageSiteLink`) to `/officers/events/<eventId>` on the website,
+  shown when a site URL is set. Discord can't hide a link button, so everyone sees it; the site
+  enforces the officer tier.
   `tests/card.test.ts` checks a full raid against Discord's embed limits. Icons are the app's
   own emoji (`emoji('status_late')`, `emoji('spec_warrior_protection')`, falling back to
   `emoji('square_<class>')`): our art in `assets/emoji` (`scripts/build-emoji-art.mjs`) plus

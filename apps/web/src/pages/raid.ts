@@ -40,6 +40,7 @@ import { characterLabel } from '../characters';
 import { preferredTimeZone } from '../dates';
 import { GAME_FLAVOR } from '../game-flavor';
 import { paragraphs } from '../guild-profile';
+import { officerEventHref } from '../officer-sections';
 import {
   type CompSuggest,
   kindLabel,
@@ -124,7 +125,7 @@ const template = html<Page>`
             <a href="/#raids">All raids</a>
             ${when(
               (x) => x.view === 'officer',
-              html`<a href="/officers">Run it in the quarters</a>`,
+              html`<a href="${(x) => (x.event ? officerEventHref(x.event.id) : '/officers')}">Manage this event</a>`,
             )}
           </p>
         </header>
@@ -173,7 +174,7 @@ const template = html<Page>`
                 ${(x) => x.placeLine} · <a href="/#raids">All raids</a>
                 ${when(
                   (x) => x.view === 'officer',
-                  html` · <a href="/officers">Run it in the quarters</a>`,
+                  html` · <a href="${(x) => (x.event ? officerEventHref(x.event.id) : '/officers')}">Manage this event</a>`,
                 )}
               </p>
               ${when(

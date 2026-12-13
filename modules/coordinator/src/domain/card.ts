@@ -310,6 +310,17 @@ function stripTrailingSlashes(value: string): string {
 }
 
 /** Short site link for a raid (`vintageguild.gg/r/<code>`), or `/raids/<id>` on unbackfilled rows. */
+/**
+ * The website's management page for an event: the Tonight screen, with its details and roster.
+ * Built here rather than imported from apps/web (module boundaries); keep it in step with
+ * `officerEventHref` in apps/web/src/officer-sections.ts.
+ */
+export function manageSiteLink(siteUrl: string | null | undefined, eventId: string): string | null {
+  const base = siteUrl ? stripTrailingSlashes(siteUrl.trim()) : '';
+  if (!base) return null;
+  return `${base}/officers/events/${encodeURIComponent(eventId)}`;
+}
+
 export function raidSiteLink(
   siteUrl: string | null | undefined,
   event: Pick<RaidEvent, 'id' | 'shortCode'>,
@@ -490,11 +501,12 @@ export function renderSignupPost(
   const awayCount = tick.away?.length ?? 0;
   const showRoster = hidden > 0;
   const siteLink = raidSiteLink(options.siteUrl, event);
+  const manageUrl = manageSiteLink(options.siteUrl, event.id);
   const row2 = [
     ...(siteLink ? [linkButton(siteLink.url, 'Raid page')] : []),
     ...(showRoster ? [button(`roster:${event.id}`, 'Roster', ButtonStyle.SECONDARY)] : []),
-    // Move or cancel, for raid leaders and officers; everyone else gets a private "can't".
-    button(`${MANAGE_PREFIX}:${event.id}`, 'Manage', ButtonStyle.SECONDARY),
+    // Leaders and officers manage the event on the site, where its details and roster live.
+    ...(manageUrl ? [linkButton(manageUrl, 'Manage')] : []),
   ];
 
   return {
@@ -519,14 +531,11 @@ export function renderSignupPost(
           button(`signup:${event.id}:${status}`, text, style),
         ),
       ),
-      actionRow(...row2),
+      ...(row2.length ? [actionRow(...row2)] : []),
     ],
     allowed_mentions: { parse: [] },
   };
 }
-
-/** The custom id prefix of the card's Manage button (`manage:<eventId>`). */
-export const MANAGE_PREFIX = 'manage';
 
 /** A cancelled raid's signup post: the title and time kept, no answer buttons. */
 export function renderCancelledPost(event: TickEvent['event']): MessageData {

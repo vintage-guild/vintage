@@ -158,7 +158,7 @@ describe('opt-out attendance', () => {
     expect(text).toContain('**1** out');
     expect(text).toContain('**Out** Cade');
     expect(text).not.toContain('Signups open');
-    expect(buttonLabels(card())).toEqual(["I'm in", 'Late', 'Tentative', "I'm out", 'Manage']);
+    expect(buttonLabels(card())).toEqual(["I'm in", 'Late', 'Tentative', "I'm out"]);
   });
 
   it('takes someone out when an absence lands after they were counted in', async () => {
@@ -314,14 +314,7 @@ describe('signup attendance (the default) is unchanged', () => {
     expect(raids.calls.some((c) => c.startsWith('sync-implicit'))).toBe(false);
     const posted = discord.sent.find((s) => s.to === SIGNUPS)!.message;
     expect(messageText(posted)).toContain('Signups open');
-    expect(buttonLabels(posted)).toEqual([
-      'Accept',
-      'Late',
-      'Tentative',
-      'Standby',
-      'Absent',
-      'Manage',
-    ]);
+    expect(buttonLabels(posted)).toEqual(['Accept', 'Late', 'Tentative', 'Standby', 'Absent']);
     const actions = (await store.listActions(G)).map((a) => a.rule);
     expect(actions).toContain('remind-24h');
     expect(actions.filter((r) => r === 'dm-24h').length).toBeGreaterThan(0);

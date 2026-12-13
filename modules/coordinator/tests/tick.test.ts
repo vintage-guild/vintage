@@ -149,8 +149,7 @@ describe('runTick', () => {
       'signup:raid-1:tentative',
       'signup:raid-1:bench',
       'signup:raid-1:declined',
-      'manage:raid-1',
-    ]); // no Roster: an empty card hides no one; Manage is always there
+    ]); // no Roster and no site URL: an empty card hides no one, and no Manage link
   });
 
   it('edits the post only when signups change', async () => {
@@ -739,14 +738,7 @@ describe('runTick', () => {
     expect(text).toMatch(/\*\*Standby\*\* <:spec_mage_frost:\d+> Pip/);
     expect(text).toMatch(/\*\*Tentative\*\* <:spec_warrior_protection:\d+> Cade(?! \(maybe\))/);
     expect(text).not.toContain('(maybe)');
-    expect(buttonLabels(message)).toEqual([
-      'Accept',
-      'Late',
-      'Tentative',
-      'Standby',
-      'Absent',
-      'Manage',
-    ]);
+    expect(buttonLabels(message)).toEqual(['Accept', 'Late', 'Tentative', 'Standby', 'Absent']);
   });
 
   it('posts T-12h party draft to leads, and the final roster once a leader approves', async () => {

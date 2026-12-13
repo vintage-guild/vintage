@@ -104,7 +104,7 @@ describe('JTBD: opt-out attendance', () => {
     ]);
     const card = () => g.host.sentTo(SIGNUP_CHANNEL)[0]!.message;
     expect(messageText(card())).toContain("Everyone's in unless they're out");
-    expect(buttonLabels(card())).toEqual(["I'm in", 'Late', 'Tentative', "I'm out", 'Manage']);
+    expect(buttonLabels(card())).toEqual(["I'm in", 'Late', 'Tentative', "I'm out"]);
 
     // Bram can't make it and says so from the post; the reply says Out.
     const out = await g.host.discordUi.click(g.bram.discordId!, `signup:${wed.id}:declined`);

@@ -213,6 +213,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             level: number;
             name: string;
             raceName: string | null;
+            realm?: string;
             surname: string;
           } | null;
           realm?: string;
@@ -273,6 +274,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               level: number;
               name: string;
               raceName: string | null;
+              realm?: string;
               surname: string;
             } | null;
             realm?: string;

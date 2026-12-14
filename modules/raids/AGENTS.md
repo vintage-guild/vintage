@@ -46,9 +46,12 @@ directly. Maturity: **core**.
   plays to retail's default targets (Mythic 20 is 2 tanks, 4 healers, 14 dps; flex raids scale
   healers), seats retail's raid buffs, Bloodlust, and a battle res, and places groups by role
   only (no party priorities). `rolesNeeded` takes the flavor too.
-- **`characterRealm`** on signups and attendance rows is optional: attendance takes it from an
-  export's `Name-Realm` (on Forever too, for cross-realm members), else the signup's; signups
-  get it once characters carry a realm (B3). `raid-update`/`schedule-update` skip a `null`
+- **`characterRealm`** on signups and attendance rows is optional: `signup-set` and
+  `signup-implicit-sync` fill it from the character's `realm` (omitting it on Forever / realm-less
+  characters, clearing to `null` if switching from a realmed character to a realm-less one);
+  `signupMatcher` matches `Name-Realm` against `characterRealm` directly before falling back to
+  loose realm-less matching; attendance takes it from an export's `Name-Realm` (on Forever too,
+  for cross-realm members), else the signup's. `raid-update`/`schedule-update` skip a `null`
   difficulty or keystone for a row that never had one (`withoutNoopClears`).
 - **`other` is the catch-all** (a levelling group anyone can join): `size` and `instance` are
   optional. No size (`null`) means open: no cap, so `comp-suggest` and `solveEventComp` play

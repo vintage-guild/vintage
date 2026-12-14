@@ -147,9 +147,16 @@ function rosterPatch(existing: Signup, w: SignupWrite, at: number): RosterPatch 
  * standby only ever comes from the member pressing Standby or a leader seating/benching them.
  */
 function writeSignup(deps: RaidsDeps, w: SignupWrite, at: number): Promise<Signup> {
+  const realm =
+    w.character.realm !== undefined
+      ? { characterRealm: w.character.realm }
+      : w.existing?.characterRealm
+        ? { characterRealm: null }
+        : {};
   const snapshot = {
     characterId: w.character.id,
     characterName: w.character.name,
+    ...realm,
     class: w.character.class,
     spec: w.spec,
     role: w.role,

@@ -25,7 +25,7 @@ export interface InsightsStore {
 /**
  * Which guild member plays each player on a run's roster (identity's characters; apps/api
  * matches with `ownersByName`). `players` are the log's names, realm and all ("Thrall-Area52");
- * the answer is keyed by `shortName`.
+ * the answer is keyed by `characterLabel` (`shortName` on Forever, `Name-Realm` on retail).
  */
 export interface CharacterOwners {
   ownersOf(guildId: string, players: readonly string[]): Promise<Map<string, string>>;
@@ -40,6 +40,8 @@ export interface InsightsDeps {
   insights: InsightsStore;
   characterOwners: CharacterOwners;
   insightsEffects: InsightsEffects;
+  /** The deployment's game (`forever` by default); retail keys findings by realm as well. */
+  gameFlavor?: 'forever' | 'retail';
 }
 
 export const command = commandsFor<InsightsDeps>();

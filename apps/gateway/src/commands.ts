@@ -376,98 +376,124 @@ export const professionChoices = (flavor: GameFlavor) => {
 };
 
 /** One of the member's own characters, suggested as they type (autocomplete, #149). */
-const OWN_CHARACTER = {
+const ownCharacterOption = (flavor: GameFlavor) => ({
   type: T.STRING,
   name: 'name',
   description: 'One of your characters',
   required: true,
-  max_length: 25,
+  // Retail autocomplete values carry `Name-Realm` (up to 61 chars), or a character id.
+  max_length: flavor === 'retail' ? 64 : 25,
   autocomplete: true,
+});
+
+/** Retail-only realm option for `character add`. */
+const CHARACTER_ADD_REALM = {
+  type: T.STRING,
+  name: 'realm',
+  description: 'Its realm, e.g. Area 52 (default: the guild’s realm)',
+  max_length: 48,
+};
+
+/** Retail-only realm option to disambiguate same-named characters on `main` / `remove`. */
+const CHARACTER_PICK_REALM = {
+  type: T.STRING,
+  name: 'realm',
+  description: 'Its realm, when you have more than one character with that name',
+  max_length: 48,
 };
 
 /**
  * `/vintage character …` (#149): character-add, character-list, character-update and
  * character-remove, run as the member. `spec` and `name` are autocompleted in Convex (spec by
  * the chosen class, names from the member's own characters); the commands still check what's
- * typed, since a member can ignore the suggestions.
+ * typed, since a member can ignore the suggestions. On retail, `add`, `main`, and `remove` also
+ * carry an optional `realm` option.
  */
-const characterGroup = (flavor: GameFlavor) => ({
-  type: T.SUB_COMMAND_GROUP,
-  name: 'character',
-  description: 'Your characters: add, list, set your main, remove',
-  options: [
-    GROUP_HELP,
-    {
-      type: T.SUB_COMMAND,
-      name: 'add',
-      description: 'Register one of your characters',
-      options: [
-        {
-          type: T.STRING,
-          name: 'name',
-          description: 'The character’s name, e.g. Aeryn or Bloodfen Il',
-          required: true,
-          max_length: 25,
-        },
-        {
-          type: T.STRING,
-          name: 'class',
-          description: 'Its class',
-          required: true,
-          choices: classChoices(flavor),
-        },
-        {
-          type: T.STRING,
-          name: 'spec',
-          description: 'Its spec, e.g. restoration (suggested for the class)',
-          required: true,
-          max_length: 40,
-          autocomplete: true,
-        },
-        {
-          type: T.STRING,
-          name: 'role',
-          description: 'Main raid role (default: guessed from the spec)',
-          choices: [
-            { name: 'Tank', value: 'tank' },
-            { name: 'Healer', value: 'healer' },
-            { name: 'Melee DPS', value: 'melee' },
-            { name: 'Ranged DPS', value: 'ranged' },
-          ],
-        },
-        {
-          type: T.STRING,
-          name: 'also',
-          description:
-            'Other roles it can play, e.g. "tank, melee" (only roles its class can play)',
-          max_length: 40,
-        },
-        {
-          type: T.BOOLEAN,
-          name: 'main',
-          description: 'Make it your main (your first character always is)',
-        },
-      ],
-    },
-    {
-      type: T.SUB_COMMAND,
-      name: 'list',
-      description: 'Your characters, main first',
-    },
-    {
-      type: T.SUB_COMMAND,
-      name: 'main',
-      description: 'Make one of your characters your main',
-      options: [OWN_CHARACTER],
-    },
-    {
-      type: T.SUB_COMMAND,
-      name: 'remove',
-      description: 'Remove one of your characters (asks you to confirm)',
-      options: [OWN_CHARACTER],
-    },
-  ],
-});
+const characterGroup = (flavor: GameFlavor) => {
+  const retail = flavor === 'retail';
+  const ownCharacter = ownCharacterOption(flavor);
+  const pickOptions = retail ? [ownCharacter, CHARACTER_PICK_REALM] : [ownCharacter];
+  return {
+    type: T.SUB_COMMAND_GROUP,
+    name: 'character',
+    description: 'Your characters: add, list, set your main, remove',
+    options: [
+      GROUP_HELP,
+      {
+        type: T.SUB_COMMAND,
+        name: 'add',
+        description: 'Register one of your characters',
+        options: [
+          {
+            type: T.STRING,
+            name: 'name',
+            description: retail
+              ? 'The character’s name, e.g. Thrall'
+              : 'The character’s name, e.g. Aeryn or Bloodfen Il',
+            required: true,
+            max_length: 25,
+          },
+          {
+            type: T.STRING,
+            name: 'class',
+            description: 'Its class',
+            required: true,
+            choices: classChoices(flavor),
+          },
+          {
+            type: T.STRING,
+            name: 'spec',
+            description: 'Its spec, e.g. restoration (suggested for the class)',
+            required: true,
+            max_length: 40,
+            autocomplete: true,
+          },
+          ...(retail ? [CHARACTER_ADD_REALM] : []),
+          {
+            type: T.STRING,
+            name: 'role',
+            description: 'Main raid role (default: guessed from the spec)',
+            choices: [
+              { name: 'Tank', value: 'tank' },
+              { name: 'Healer', value: 'healer' },
+              { name: 'Melee DPS', value: 'melee' },
+              { name: 'Ranged DPS', value: 'ranged' },
+            ],
+          },
+          {
+            type: T.STRING,
+            name: 'also',
+            description:
+              'Other roles it can play, e.g. "tank, melee" (only roles its class can play)',
+            max_length: 40,
+          },
+          {
+            type: T.BOOLEAN,
+            name: 'main',
+            description: 'Make it your main (your first character always is)',
+          },
+        ],
+      },
+      {
+        type: T.SUB_COMMAND,
+        name: 'list',
+        description: 'Your characters, main first',
+      },
+      {
+        type: T.SUB_COMMAND,
+        name: 'main',
+        description: 'Make one of your characters your main',
+        options: pickOptions,
+      },
+      {
+        type: T.SUB_COMMAND,
+        name: 'remove',
+        description: 'Remove one of your characters (asks you to confirm)',
+        options: pickOptions,
+      },
+    ],
+  };
+};
 
 /**
  * `/vintage absence …` (absences.plan.md §5): date-range absences and weekly absent/late nights.

@@ -14,6 +14,7 @@ import type {
 } from '../src/contract';
 import { matchBattleNetCharacters } from '../src/domain/battlenet';
 import { currentTiers, fetchCatalog } from '../src/domain/catalog';
+import { type ArmoryClient, fetchArmory, toProfile } from '../src/domain/fetch';
 import { characterLabel, registeredSlug } from '../src/domain/names';
 import {
   currentProfessionTiers,
@@ -317,5 +318,165 @@ describe('the current expansion’s profession tier', () => {
       professions: [{ name: 'Blacksmithing', level: 40, maxLevel: 100 }],
       profileUrl: 'https://worldofwarcraft.blizzard.com/en-us/character/us/terenas/thrall',
     });
+
+    // When the profile reports its own realm (e.g. a connected realm), profileUrl follows it.
+    const moved = await fetchRosterEntry(
+      {
+        ...client,
+        characterProfile: async () => ({
+          id: 7,
+          name: 'Thrall',
+          realm: { slug: 'area-52', name: 'Area 52' },
+          level: 90,
+          character_class: { id: 7, name: 'Shaman' },
+        }),
+      },
+      'us',
+      ref,
+      'retail',
+    );
+    expect(moved).toMatchObject({
+      status: 'found',
+      profileUrl: 'https://worldofwarcraft.blizzard.com/en-us/character/us/area-52/thrall',
+    });
+  });
+});
+
+describe('profile-reported realm on armory links (#513)', () => {
+  const baseProfile = {
+    blizzardId: 7,
+    name: 'Thrall',
+    surname: '',
+    level: 90,
+    className: 'Shaman',
+    raceName: 'Orc',
+    faction: 'HORDE',
+    guildName: 'Mistakes Were Made',
+    guildSlug: 'mistakes-were-made',
+    activeSpec: 'Enhancement',
+    equippedItemLevel: 630,
+    averageItemLevel: 632,
+    lastLoginAt: NOW,
+  };
+
+  it('reads the profile’s realm in fetchArmory, falls back to the ref’s realm, and omits it on Forever', async () => {
+    const client: ArmoryClient = {
+      characterProfile: async () => ({
+        id: 7,
+        name: 'Thrall',
+        realm: { slug: 'hydraxis', name: 'Hydraxis' },
+        level: 90,
+      }),
+      characterEquipment: async () => null,
+      characterMedia: async () => null,
+      characterSpecializations: async () => null,
+    };
+    const fetched = await fetchArmory(client, { name: 'Thrall', surname: '', realm: 'terenas' });
+    expect(fetched).toMatchObject({ status: 'found', profile: { realm: 'hydraxis' } });
+
+    // Single-realm fallback: when Blizzard omits realm (or sends an empty slug), keep the ref's realm.
+    const fallback = toProfile({ id: 7, name: 'Thrall', level: 90 }, '', 'terenas');
+    expect(fallback.realm).toBe('terenas');
+    const emptySlug = toProfile(
+      { id: 7, name: 'Thrall', realm: { slug: '' }, level: 90 },
+      '',
+      'terenas',
+    );
+    expect(emptySlug.realm).toBe('terenas');
+
+    // WoW: Forever keeps no realm even if Blizzard sends one next to a surname.
+    const forever = toProfile(
+      { id: 1, name: 'Bloodfen', surname: 'Il', realm: { slug: 'ignored' }, level: 60 },
+      'Il',
+    );
+    expect(forever.surname).toBe('Il');
+    expect(forever).not.toHaveProperty('realm');
+  });
+
+  it('updates a retail link’s realm and slug to what the profile reports, unless another link owns it', async () => {
+    const linked = await ok<ArmoryLink>('armory-link', { characterId: 'c-thrall' }, alice);
+    expect(linked).toMatchObject({ realm: 'terenas', slug: 'thrall-terenas' });
+
+    const recorded = await ok<{ recorded: boolean; link: ArmoryLink }>(
+      'armory-record',
+      {
+        linkId: linked.id,
+        slug: linked.slug,
+        result: {
+          status: 'found',
+          profile: { ...baseProfile, realm: 'hydraxis' },
+          equipment: [],
+          avatarUrl: null,
+        },
+      },
+      system,
+    );
+    expect(recorded).toMatchObject({
+      recorded: true,
+      link: {
+        realm: 'hydraxis',
+        slug: 'thrall-hydraxis',
+        profile: { realm: 'hydraxis' },
+      },
+    });
+
+    // Two characters sharing the name "Thrall" on different realms: recording a profile whose
+    // reported realm is already linked to another character keeps the existing slug unique.
+    deps.characters.set(GUILD, [
+      ...deps.characters.get(GUILD)!,
+      { id: 'c-thrall-2', memberId: 'm-rhea', name: 'Thrall', class: 'shaman', realm: 'area-52' },
+    ]);
+    const other = await ok<ArmoryLink>(
+      'armory-link',
+      { characterId: 'c-thrall-2' },
+      makeCaller('member', { memberId: 'm-rhea' }),
+    );
+    expect(other).toMatchObject({ realm: 'area-52', slug: 'thrall-area-52' });
+    const contested = await ok<{ recorded: boolean; link: ArmoryLink }>(
+      'armory-record',
+      {
+        linkId: other.id,
+        slug: other.slug,
+        result: {
+          status: 'found',
+          profile: { ...baseProfile, realm: 'hydraxis' },
+          equipment: [],
+          avatarUrl: null,
+        },
+      },
+      system,
+    );
+    expect(contested.link).toMatchObject({
+      realm: 'area-52',
+      slug: 'thrall-area-52',
+      profile: { realm: 'hydraxis' },
+    });
+  });
+
+  it('never writes a realm onto a Forever surname link when armory-record runs', async () => {
+    deps.gameFlavor = 'forever';
+    deps.guildRealm = undefined;
+    const linked = await ok<ArmoryLink>(
+      'armory-link',
+      { characterId: 'c-thrall', surname: 'Il' },
+      alice,
+    );
+    const recorded = await ok<{ recorded: boolean; link: ArmoryLink }>(
+      'armory-record',
+      {
+        linkId: linked.id,
+        slug: linked.slug,
+        result: {
+          status: 'found',
+          profile: { ...baseProfile, surname: 'Il', realm: 'terenas' },
+          equipment: [],
+          avatarUrl: null,
+        },
+      },
+      system,
+    );
+    expect(recorded.link).not.toHaveProperty('realm');
+    expect(recorded.link.slug).toBe('thrall-il');
+    expect(recorded.link.profile).not.toHaveProperty('realm');
   });
 });

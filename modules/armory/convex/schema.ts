@@ -15,6 +15,7 @@ export const profile = v.object({
   blizzardId: v.number(),
   name: v.string(),
   surname: v.string(),
+  realm: v.optional(v.string()),
   level: v.number(),
   className: nullableString,
   raceName: nullableString,

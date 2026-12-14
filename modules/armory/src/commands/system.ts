@@ -1,6 +1,8 @@
 // System-only commands: the cron's sweep, and recording what a fetch found. Both take trusted
 // data the host read itself, so no member may run them (guild-kit's systemOnly).
+import { characterRefSlug } from '@vintage/forever-api';
 import { success } from '@vintage/guild-kit';
+import { realmSchema, realmSlug } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   ARMORY_REFRESH_COOLDOWN_MS,
@@ -9,7 +11,7 @@ import {
   type ArmoryLink,
 } from '../contract';
 import { classDiffers, MAX_EQUIPPED, MAX_ERROR } from '../domain/fetch';
-import { command } from '../store';
+import { type ArmoryDeps, command } from '../store';
 
 export const armorySweep = command({
   name: 'armory-sweep',
@@ -65,6 +67,7 @@ const profileSchema = z.object({
   blizzardId: z.number().int(),
   name: text(48),
   surname: text(48),
+  realm: realmSchema.optional(),
   level: z.number().int().min(0).max(200),
   className: nullableText(48),
   raceName: nullableText(48),
@@ -99,6 +102,49 @@ const resultSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('error'), error: text(MAX_ERROR) }),
 ]);
 
+type FoundResult = Extract<z.infer<typeof resultSchema>, { status: 'found' }>;
+
+/**
+ * Updates a retail link's realm and slug to the profile's reported realm unless another link
+ * already owns that slug. Forever links (carrying a surname) never take a realm.
+ */
+async function reportedRealmPatch(
+  deps: ArmoryDeps,
+  guildId: string,
+  link: ArmoryLink,
+  reportedRealm: string | undefined,
+): Promise<Pick<Partial<ArmoryLink>, 'realm' | 'slug'>> {
+  if (!reportedRealm || reportedRealm === link.realm) return {};
+  const nextSlug = characterRefSlug({ name: link.name, surname: '', realm: reportedRealm });
+  const taken = await deps.armory.getLinkBySlug(guildId, nextSlug);
+  return !taken || taken.id === link.id ? { realm: reportedRealm, slug: nextSlug } : {};
+}
+
+async function foundPatch(
+  deps: ArmoryDeps,
+  guildId: string,
+  link: ArmoryLink,
+  result: FoundResult,
+  at: number,
+): Promise<Partial<ArmoryLink>> {
+  const character = await deps.armoryCharacters.getCharacter(guildId, link.characterId);
+  const { realm: rawProfileRealm, ...profileRest } = result.profile;
+  const reportedRealm = !link.surname && rawProfileRealm ? realmSlug(rawProfileRealm) : undefined;
+  const profile = reportedRealm ? { ...profileRest, realm: reportedRealm } : profileRest;
+  const realmPatch = await reportedRealmPatch(deps, guildId, link, reportedRealm);
+  return {
+    ...realmPatch,
+    status: 'found',
+    profile,
+    equipment: result.equipment,
+    avatarUrl: result.avatarUrl,
+    classMismatch: character ? classDiffers(character.class, result.profile.className) : false,
+    error: null,
+    checkedAt: at,
+    fetchedAt: at,
+  };
+}
+
 export const armoryRecord = command({
   name: 'armory-record',
   description:
@@ -118,24 +164,12 @@ export const armoryRecord = command({
       );
     }
     const at = now();
-    let patch: Partial<ArmoryLink>;
-    if (result.status === 'found') {
-      const character = await deps.armoryCharacters.getCharacter(guildId, link.characterId);
-      patch = {
-        status: 'found',
-        profile: result.profile,
-        equipment: result.equipment,
-        avatarUrl: result.avatarUrl,
-        classMismatch: character ? classDiffers(character.class, result.profile.className) : false,
-        error: null,
-        checkedAt: at,
-        fetchedAt: at,
-      };
-    } else if (result.status === 'not-found') {
-      patch = { status: 'not-found', error: null, checkedAt: at };
-    } else {
-      patch = { status: 'error', error: result.error, checkedAt: at };
-    }
+    const patch: Partial<ArmoryLink> =
+      result.status === 'found'
+        ? await foundPatch(deps, guildId, link, result, at)
+        : result.status === 'not-found'
+          ? { status: 'not-found', error: null, checkedAt: at }
+          : { status: 'error', error: result.error, checkedAt: at };
     const updated = await deps.armory.updateLink(guildId, linkId, patch);
     return success({ recorded: true, link: updated }, { reasoning: `${slug}: ${result.status}` });
   },

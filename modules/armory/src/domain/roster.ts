@@ -12,7 +12,7 @@ import {
   type ForeverRegion,
   type GuildRoster,
 } from '@vintage/forever-api';
-import { DEFAULT_GAME_FLAVOR, type GameFlavor } from '@vintage/wow-data';
+import { DEFAULT_GAME_FLAVOR, type GameFlavor, realmSlug } from '@vintage/wow-data';
 import type { RosterFetchResult, RosterMember, RosterProfession, RosterRecipe } from '../contract';
 import { MAX_ERROR, toActiveSpec, toAvatar } from './fetch';
 
@@ -136,6 +136,8 @@ export async function fetchRosterEntry(
     settle(client.characterProfessions(ref)),
   ]);
   const spec = profile.active_spec?.name;
+  const profileRealm = profile.realm?.slug ? realmSlug(profile.realm.slug) : '';
+  const profileRef = !ref.surname && profileRealm ? { ...ref, realm: profileRealm } : ref;
   return {
     status: 'found',
     className: profile.character_class?.name ?? null,
@@ -148,7 +150,7 @@ export async function fetchRosterEntry(
           recipes: toRecipes(professions, flavor),
         }),
     ...(media === failed ? {} : { avatarUrl: toAvatar(media) }),
-    profileUrl: armoryProfileUrl(region, ref, flavor),
+    profileUrl: armoryProfileUrl(region, profileRef, flavor),
   };
 }
 

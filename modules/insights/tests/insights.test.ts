@@ -421,10 +421,16 @@ describe('ownersByName', () => {
     const realms = { guildRealm: 'terenas' };
     expect(logRealm('Thrall-Area52-US')).toBe('area52');
     expect(logRealm('Thrall')).toBeNull();
-    expect(ownersByName(['Thrall-Area52-US'], characters, realms).get('Thrall')).toBe('m-a');
-    expect(ownersByName(['Thrall-Terenas-US'], characters, realms).get('Thrall')).toBe('m-b');
-    expect(ownersByName(["Jaina-Kel'Thuzad"], characters, realms).get('Jaina')).toBe('m-c');
-    expect(ownersByName(['Jaina-Stormrage'], characters, realms).has('Jaina')).toBe(false);
+    expect(ownersByName(['Thrall-Area52-US'], characters, realms).get('Thrall-Area52')).toBe('m-a');
+    expect(ownersByName(['Thrall-Terenas-US'], characters, realms).get('Thrall-Terenas')).toBe(
+      'm-b',
+    );
+    expect(ownersByName(["Jaina-Kel'Thuzad"], characters, realms).get("Jaina-Kel'Thuzad")).toBe(
+      'm-c',
+    );
+    expect(ownersByName(['Jaina-Stormrage'], characters, realms).has('Jaina-Stormrage')).toBe(
+      false,
+    );
     // A log without a realm still matches by name.
     expect(ownersByName(['Jaina'], characters, realms).get('Jaina')).toBe('m-c');
   });

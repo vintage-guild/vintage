@@ -16,10 +16,10 @@ local ROLES = { "tank", "healer", "healer", "melee", "ranged" }
 local CLASSES = { "warrior", "priest", "druid", "rogue", "mage" }
 
 --- An import of `size` people, the player first, five to a planned group.
-local function bigImport(ns, size)
+local function bigImport(ns, size, names)
 	local roster, groups = {}, {}
 	for index = 1, size do
-		local name = index == 1 and "Aeryn" or ("Raider" .. string.char(64 + index))
+		local name = (names and names[index]) or (index == 1 and "Aeryn" or ("Raider" .. string.char(64 + index)))
 		local id = "c" .. index
 		roster[index] =
 			{ characterId = id, name = name, class = CLASSES[(index - 1) % 5 + 1], role = ROLES[(index - 1) % 5 + 1] }
@@ -51,6 +51,7 @@ local function fakeGroup(host, options)
 		updates = 0,
 		invited = {},
 		decline = options.decline or {},
+		offline = options.offline or {},
 	}
 	local function update()
 		g.updates = g.updates + 1
@@ -113,7 +114,8 @@ local function fakeGroup(host, options)
 	end
 	_G.ERR_DECLINE_GROUP_S = "%s declines your group invitation."
 	_G.ERR_ALREADY_IN_GROUP_S = "%s is already in a group."
-	_G.ERR_BAD_PLAYER_NAME_S = "No player named '%s' is currently playing."
+	-- What the game prints when an invited character isn't online.
+	_G.ERR_BAD_PLAYER_NAME_S = "Cannot find player '%s'."
 	g.join = join
 	g.update = update
 	_G.C_PartyInfo = {
@@ -127,7 +129,9 @@ local function fakeGroup(host, options)
 				return
 			end
 			C_Timer.After(0, function()
-				if g.decline[name] then
+				if g.offline[name] then
+					host:Fire("CHAT_MSG_SYSTEM", string.format(_G.ERR_BAD_PLAYER_NAME_S, name))
+				elseif g.decline[name] then
 					host:Fire("CHAT_MSG_SYSTEM", string.format(_G.ERR_DECLINE_GROUP_S, name))
 				else
 					join(name)
@@ -252,6 +256,52 @@ describe("Inviting the roster", function()
 		assert.are.equal("declined", states.RaiderC)
 		assert.are.equal("in", states.RaiderB)
 		assert.are.equal(0, status.toInvite)
+	end)
+
+	it("invites someone offline once per run, not over and over", function()
+		local host, ns, g = start({ offline = { ["Raider Bee"] = true } })
+		ns.Executor:Execute("raid-import", { text = bigImport(ns, 5, { [2] = "Raider Bee" }) })
+		local done
+		ns.Executor:Subscribe(function(name, result)
+			if name == "forming-done" then
+				done = result
+			end
+		end)
+		local function sent()
+			local count = 0
+			for _, name in ipairs(g.invited) do
+				if name == "Raider Bee" then
+					count = count + 1
+				end
+			end
+			return count
+		end
+		ns.Executor:Execute("raid-invite")
+		host:RunTimers()
+		assert.are.equal(1, sent())
+		assert.is_true(done.success)
+		assert.are.equal(4, #g.members)
+		local status = ns.Executor:Execute("raid-status").data
+		assert.are.equal("Raider Bee", status.rows[2].name)
+		assert.are.equal("offline", status.rows[2].state)
+		assert.are.equal(1, status.toInvite)
+
+		-- Pressing Invite missing again tries them once more: they may have logged on.
+		ns.Executor:Execute("raid-invite")
+		host:RunTimers()
+		assert.are.equal(2, sent())
+	end)
+
+	it("keeps showing someone offline when a press is refused", function()
+		local host, ns = start({ hold = true, leader = false })
+		ns.Executor:Execute("raid-import", { text = bigImport(ns, 3) })
+		host:Fire("CHAT_MSG_SYSTEM", "Cannot find player 'RaiderB'.")
+		-- In someone else's group, without the lead.
+		_G.IsInGroup = function()
+			return true
+		end
+		assert.are.equal("NOT_LEADER", ns.Executor:Execute("raid-invite").error.code)
+		assert.are.equal("offline", ns.Executor:Execute("raid-status").data.rows[2].state)
 	end)
 
 	it("invites one person from their row, even after a decline", function()
@@ -384,7 +434,7 @@ describe("Invites that go unanswered", function()
 	it("reads an offline answer and counts them as still to invite", function()
 		local host, ns = start({ hold = true })
 		ns.Executor:Execute("raid-import", { text = bigImport(ns, 3) })
-		host:Fire("CHAT_MSG_SYSTEM", "No player named 'RaiderB' is currently playing.")
+		host:Fire("CHAT_MSG_SYSTEM", "Cannot find player 'RaiderB'.")
 		local status = ns.Executor:Execute("raid-status").data
 		assert.are.equal("offline", status.rows[2].state)
 		assert.are.equal(2, status.toInvite)

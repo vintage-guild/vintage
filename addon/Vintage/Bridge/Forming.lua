@@ -80,6 +80,16 @@ function Invites:Clear()
 	self.entries = {}
 end
 
+--- Forgets every answer of one kind ("offline" before a new run: they may have logged on).
+---@param state string
+function Invites:ForgetState(state)
+	for name, entry in pairs(self.entries) do
+		if entry.state == state then
+			self.entries[name] = nil
+		end
+	end
+end
+
 --- Reads an invite answer from a system message.
 ---@param message string
 ---@return string|nil name, string|nil state
@@ -91,7 +101,7 @@ function Invites:Read(message)
 	for global, state in pairs({
 		ERR_DECLINE_GROUP_S = "declined",
 		ERR_ALREADY_IN_GROUP_S = "busy",
-		-- "No player named '%s' is currently playing."
+		-- "Cannot find player '%s'." (an invite to someone offline)
 		ERR_BAD_PLAYER_NAME_S = "offline",
 	}) do
 		local pattern = Core.FormatPattern(rawget(_G, global))

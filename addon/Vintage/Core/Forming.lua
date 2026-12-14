@@ -47,8 +47,9 @@ function Forming.InviteOrder(roster)
 	return out
 end
 
---- Answers that end an invite: they won't come from this invite.
-local FINAL = { declined = true, busy = true }
+--- Answers that end an invite: they won't come from this invite. Offline is one too: inviting
+--- again at once just repeats "Cannot find player"; the next run tries them again.
+local FINAL = { declined = true, busy = true, offline = true }
 
 --- The next invite step.
 ---@param import table a raid-import payload

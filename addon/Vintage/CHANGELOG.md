@@ -11,6 +11,12 @@ All notable changes to the Vintage addon. The version is the `## Version` line i
   tab lists the bench person in the first missing same-role person's planned group (in roster
   order, taken once), and **Arrange groups** moves them there.
 
+### Fixed
+
+- **Invite missing** invites an offline person once per press and shows them as Offline, instead
+  of inviting them over and over (a wall of "Cannot find player" in chat). Pressing it again tries
+  them once more.
+
 ## [0.1.0-beta.2] - 2026-12-11
 
 ### Added

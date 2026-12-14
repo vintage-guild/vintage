@@ -121,10 +121,21 @@ export const createForRaidNight = internalMutation({
         v.literal('dungeon'),
         v.literal('battleground'),
         v.literal('other'),
+        v.literal('mythic-plus'),
       ),
       access: v.optional(v.union(v.literal('guild'), v.literal('open'))),
       // raid-create checks the size against the kind.
       size: v.union(v.number(), v.null()),
+      difficulty: v.optional(
+        v.union(
+          v.literal('lfr'),
+          v.literal('normal'),
+          v.literal('heroic'),
+          v.literal('mythic'),
+          v.null(),
+        ),
+      ),
+      keystoneLevel: v.optional(v.union(v.number(), v.null())),
       roleTargets: v.union(
         v.object({ tank: v.number(), healer: v.number(), melee: v.number(), ranged: v.number() }),
         v.object({ tank: v.number(), healer: v.number(), dps: v.number() }),

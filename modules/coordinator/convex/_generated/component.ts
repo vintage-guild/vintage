@@ -177,10 +177,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           createdAt: number;
           createdBy: string;
           detail: string | null;
+          difficulty?: "lfr" | "normal" | "heroic" | "mythic" | null;
           durationMinutes: number;
           guildId: string;
           instance: string;
-          kind?: "raid" | "dungeon" | "battleground" | "other";
+          keystoneLevel?: number | null;
+          kind?: "raid" | "dungeon" | "battleground" | "other" | "mythic-plus";
           name: string;
           outcome: "pending" | "created" | "unresolved" | "cancelled";
           pollId: string;

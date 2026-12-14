@@ -3,7 +3,7 @@ import { type CommandClient, setCommandClient } from '../client';
 import { setGameFlavor } from '../flavor';
 import { cleanup, mount, settle, shadowText } from '../test-helpers';
 import type { VintageRaidForm, VintageScheduleForm } from './calendar-forms';
-import type { CalendarRaid } from './calendar-shared';
+import type { CalendarRaid, CalendarSchedule } from './calendar-shared';
 import './calendar-forms';
 
 let restore: CommandClient | undefined;
@@ -174,12 +174,209 @@ describe('several raids in one night on the calendar forms', () => {
       [...(form.shadowRoot?.querySelectorAll(`#${id} option`) ?? [])].map((o) => o.textContent);
     const forever = await scheduleForm();
     expect(options(forever.form, 'kind')).not.toContain('Mythic+');
+    expect(forever.form.shadowRoot?.querySelector('#difficulty')).toBeNull();
+    expect(forever.form.shadowRoot?.querySelector('#keystoneLevel')).toBeNull();
     setGameFlavor('retail');
     try {
       const { form } = await scheduleForm();
       expect(options(form, 'kind')).toContain('Mythic+');
+      expect(options(form, 'difficulty')).toEqual([
+        'None',
+        'Raid Finder',
+        'Normal',
+        'Heroic',
+        'Mythic',
+      ]);
+      expect(form.shadowRoot?.querySelector('#keystoneLevel')).toBeNull();
       form.setKind('raid');
       expect(form.sizeChoices()).toContain(25);
+    } finally {
+      setGameFlavor('forever');
+    }
+  });
+
+  it('picks, edits, and clears difficulty and keystone level on retail one-off events', async () => {
+    setGameFlavor('retail');
+    try {
+      useTypes();
+      const form = await mount<VintageRaidForm>(
+        '<vintage-raid-form default-zone="America/New_York"></vintage-raid-form>',
+      );
+      form.now = NOW;
+      form.day = '2026-11-05';
+      await settle();
+      const submitted = vi.fn();
+      form.addEventListener('form-submit', (e) => submitted((e as CustomEvent).detail));
+
+      // Create a Mythic retail raid.
+      form.name = 'Progression';
+      form.pickRaidType({ raidTypeId: 'the-voidspire', name: 'The Voidspire', size: 20 });
+      form.setDifficulty('mythic');
+      await settle();
+      expect(form.shadowRoot?.querySelector<HTMLSelectElement>('#difficulty')?.value).toBe(
+        'mythic',
+      );
+      await submit(form);
+      expect(submitted).toHaveBeenLastCalledWith({
+        command: 'raid-create',
+        input: expect.objectContaining({
+          kind: 'raid',
+          raidTypeId: 'the-voidspire',
+          size: 20,
+          difficulty: 'mythic',
+        }),
+      });
+      expect(submitted.mock.calls.at(-1)![0].input).not.toHaveProperty('keystoneLevel');
+
+      // Switch to Mythic+: difficulty hides and clears, keystone picker shows and validates bounds.
+      form.setKind('mythic-plus');
+      await settle();
+      expect(form.shadowRoot?.querySelector('#difficulty')).toBeNull();
+      expect(form.shadowRoot?.querySelector('#keystoneLevel')).not.toBeNull();
+      form.instance = 'Sample Halls';
+      form.setKeystoneLevel(1);
+      await submit(form);
+      expect(form.problem).toBe('Keystone level is a whole number from 2 to 40.');
+
+      form.setKeystoneLevel(12);
+      await submit(form);
+      expect(submitted).toHaveBeenLastCalledWith({
+        command: 'raid-create',
+        input: expect.objectContaining({
+          kind: 'mythic-plus',
+          instance: 'Sample Halls',
+          size: 5,
+          keystoneLevel: 12,
+        }),
+      });
+      expect(submitted.mock.calls.at(-1)![0].input).not.toHaveProperty('difficulty');
+
+      // Edit a 25-player Heroic raid: Mythic is refused for size 25, clearing sends null.
+      const heroicRaid: CalendarRaid = {
+        id: 'r2',
+        scheduleId: null,
+        name: 'Alt Heroic',
+        instance: 'The Voidspire',
+        kind: 'raid',
+        size: 25,
+        difficulty: 'heroic',
+        startsAt: Date.UTC(2026, 10, 5, 1),
+        durationMinutes: 180,
+        status: 'open',
+        notes: null,
+        counts: null,
+      };
+      form.raid = heroicRaid;
+      await settle();
+      expect(form.difficulty).toBe('heroic');
+      form.setDifficulty('mythic');
+      await submit(form);
+      expect(form.problem).toBe('A Mythic raid is 20 players.');
+      form.setDifficulty('');
+      await submit(form);
+      expect(submitted).toHaveBeenLastCalledWith({
+        command: 'raid-update',
+        input: { eventId: 'r2', difficulty: null },
+      });
+
+      // Changing only difficulty preserves custom legacy combined-DPS roleTargets.
+      form.raid = {
+        ...heroicRaid,
+        id: 'r2-legacy',
+        size: 20,
+        roleTargets: { tank: 2, healer: 4, dps: 10 },
+      };
+      await settle();
+      form.setDifficulty('mythic');
+      await submit(form);
+      expect(submitted).toHaveBeenLastCalledWith({
+        command: 'raid-update',
+        input: { eventId: 'r2-legacy', difficulty: 'mythic' },
+      });
+
+      // Edit a Mythic+ event: update and clear keystone level.
+      form.raid = {
+        id: 'r3',
+        scheduleId: null,
+        name: 'Keys',
+        instance: 'Sample Halls',
+        kind: 'mythic-plus',
+        size: 5,
+        keystoneLevel: 12,
+        startsAt: Date.UTC(2026, 10, 5, 1),
+        durationMinutes: 120,
+        status: 'open',
+        notes: null,
+        counts: null,
+      };
+      await settle();
+      expect(form.keystoneLevel).toBe(12);
+      form.setKeystoneLevel(15);
+      await submit(form);
+      expect(submitted).toHaveBeenLastCalledWith({
+        command: 'raid-update',
+        input: { eventId: 'r3', keystoneLevel: 15 },
+      });
+      form.setKeystoneLevel(null);
+      await submit(form);
+      expect(submitted).toHaveBeenLastCalledWith({
+        command: 'raid-update',
+        input: { eventId: 'r3', keystoneLevel: null },
+      });
+    } finally {
+      setGameFlavor('forever');
+    }
+  });
+
+  it('picks and updates difficulty and keystone level on retail schedules', async () => {
+    setGameFlavor('retail');
+    try {
+      const { form, submitted } = await scheduleForm();
+      form.name = 'Friday Mythic';
+      form.pickRaidType({ raidTypeId: 'the-voidspire', name: 'The Voidspire', size: 20 });
+      form.setDifficulty('mythic');
+      await submit(form);
+      expect(submitted).toHaveBeenLastCalledWith({
+        command: 'schedule-create',
+        input: expect.objectContaining({
+          kind: 'raid',
+          size: 20,
+          difficulty: 'mythic',
+        }),
+      });
+
+      const existing: CalendarSchedule = {
+        id: 's1',
+        name: 'Friday Heroic',
+        instance: 'The Voidspire',
+        kind: 'raid',
+        size: 20,
+        difficulty: 'heroic',
+        roleTargets: null,
+        recurrence: { weekdays: ['fri'], time: '19:00', timeZone: 'America/Los_Angeles' },
+        durationMinutes: 180,
+        timings: { leadDays: 7, reminderHours: [24], digestHours: 12, lockHours: 2 },
+        notes: null,
+      };
+      form.schedule = existing;
+      await settle();
+      expect(form.difficulty).toBe('heroic');
+      // Switching from Heroic raid to Mythic+ +12 clears difficulty and sets keystoneLevel.
+      form.setKind('mythic-plus');
+      form.instance = 'Sample Halls';
+      form.setKeystoneLevel(12);
+      await submit(form);
+      expect(submitted).toHaveBeenLastCalledWith({
+        command: 'schedule-update',
+        input: expect.objectContaining({
+          scheduleId: 's1',
+          kind: 'mythic-plus',
+          instance: 'Sample Halls',
+          size: 5,
+          difficulty: null,
+          keystoneLevel: 12,
+        }),
+      });
     } finally {
       setGameFlavor('forever');
     }

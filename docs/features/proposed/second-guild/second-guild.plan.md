@@ -116,8 +116,11 @@ goes live, since the journal adds a raid only once it ships. `raidId` is a strin
 `difficulty`, the ledger tallies first kills per difficulty, `mythic-plus` events (retail only)
 take a `keystoneLevel`, retail raids allow 10–30 players (Mythic 20), and signups and attendance
 rows take `characterRealm` (attendance fills it from `Name-Realm`; signups are a follow-up now that B3 has landed). The
-officers' progress desk picks a difficulty; Discord and web event forms don't yet, and
-raid-night polls stay on the four Forever kinds.
+officers' progress desk picks a difficulty; the web and Discord event/schedule forms pick retail
+raid difficulty and Mythic+ keystone level, retail slash commands expose `mythic-plus`,
+`difficulty`, and `keystone`, and `raid-night-poll` supports `mythic-plus`, `difficulty`, and
+`keystoneLevel` via additive optional fields on `raidNights` (#514; built and tested, not deployed
+or re-registered live).
 
 **B5 status (2026-12-09):** 🚧 built and tested, not merged or deployed. wow-data holds
 `RETAIL_RAID_BUFFS` and retail's spell tooltips (`RETAIL_SPELLS`, from Wowhead's retail tooltip

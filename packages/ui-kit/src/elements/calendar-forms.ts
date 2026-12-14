@@ -14,6 +14,8 @@ import {
   type EventKind,
   hasSplitDpsTargets,
   instanceOptional,
+  KEYSTONE_LEVEL_MAX,
+  KEYSTONE_LEVEL_MIN,
   KIND_LABELS,
   kindNoun,
   kindSizes,
@@ -32,6 +34,12 @@ import {
   sizesText,
   totalRoleTargets,
 } from '@vintage/comp-solver';
+import {
+  DIFFICULTY_LABELS,
+  isRaidDifficulty,
+  RAID_DIFFICULTIES,
+  type RaidDifficulty,
+} from '@vintage/wow-data';
 import { gameFlavor } from '../flavor';
 import {
   browserTimeZone,
@@ -294,6 +302,45 @@ const sizeAndCompFields = html<KindedForm>`
     )}
     ${when((x) => x.kind === 'raid', html<KindedForm>`<small>Set by the raid type.</small>`)}
   </div>
+  ${when(
+    (x) => gameFlavor() === 'retail' && x.kind === 'raid',
+    html<KindedForm>`
+      <div class="field">
+        <label for="difficulty">Difficulty</label>
+        <select
+          id="difficulty"
+          @change="${(x, c) => x.setDifficulty((c.event.target as HTMLSelectElement).value)}"
+        >
+          <option value="" ?selected="${(x) => x.difficulty === null}">None</option>
+          ${repeat(
+            () => RAID_DIFFICULTIES,
+            html<
+              RaidDifficulty,
+              KindedForm
+            >`<option value="${(d) => d}" ?selected="${(d, c) => c.parent.difficulty === d}">${(d) => DIFFICULTY_LABELS[d]}</option>`,
+          )}
+        </select>
+      </div>
+    `,
+  )}
+  ${when(
+    (x) => gameFlavor() === 'retail' && x.kind === 'mythic-plus',
+    html<KindedForm>`
+      <div class="field">
+        <label for="keystoneLevel">Keystone</label>
+        <input
+          id="keystoneLevel"
+          type="number"
+          min="${KEYSTONE_LEVEL_MIN}"
+          max="${KEYSTONE_LEVEL_MAX}"
+          step="1"
+          placeholder="Any (+${KEYSTONE_LEVEL_MIN}–+${KEYSTONE_LEVEL_MAX})"
+          :value="${(x) => (x.keystoneLevel === null ? '' : String(x.keystoneLevel))}"
+          @input="${(x, c) => x.setKeystoneLevel(countFromInput((c.event.target as HTMLInputElement).value))}"
+        />
+      </div>
+    `,
+  )}
   ${repeat(
     () => REQUIRED_COUNT_FIELDS,
     html<(typeof REQUIRED_COUNT_FIELDS)[number], KindedForm>`
@@ -366,6 +413,10 @@ export abstract class KindedForm extends FASTElement {
   @observable kind: EventKind = 'raid';
   @observable size: CalendarRaidSize = 40;
   @observable access: CalendarRaidAccess = 'guild';
+  /** A retail raid's difficulty; null for none (always null on Forever). */
+  @observable difficulty: RaidDifficulty | null = null;
+  /** A Mythic+ run's keystone level; null for none (always null on Forever). */
+  @observable keystoneLevel: number | null = null;
   @observable tanks = 0;
   @observable healers = 0;
   /** Blank (null) until split targets are set, so legacy DPS-only targets stay combined. */
@@ -392,6 +443,10 @@ export abstract class KindedForm extends FASTElement {
     this.syncSelects();
   }
 
+  difficultyChanged(): void {
+    this.syncSelects();
+  }
+
   /**
    * Point the kind and size pickers at the form's values once their options exist. A select's
    * value binding runs before `repeat` adds the options, so on first open the browser showed its
@@ -405,7 +460,41 @@ export abstract class KindedForm extends FASTElement {
       };
       pick('kind', this.kind);
       pick('size', String(this.size));
+      pick('difficulty', this.difficulty ?? '');
     });
+  }
+
+  /** Difficulty when it applies (retail raids only); null otherwise. */
+  protected activeDifficulty(): RaidDifficulty | null {
+    return gameFlavor() === 'retail' && this.kind === 'raid' ? this.difficulty : null;
+  }
+
+  /** Keystone level when it applies (retail Mythic+ only); null otherwise. */
+  protected activeKeystone(): number | null {
+    return gameFlavor() === 'retail' && this.kind === 'mythic-plus' ? this.keystoneLevel : null;
+  }
+
+  /** Retail-only fields to include on create (omitted when unset so Forever payloads stay clean). */
+  protected retailFields(): Record<string, unknown> {
+    const difficulty = this.activeDifficulty();
+    const keystoneLevel = this.activeKeystone();
+    return {
+      ...(difficulty ? { difficulty } : {}),
+      ...(keystoneLevel !== null ? { keystoneLevel } : {}),
+    };
+  }
+
+  /** Only the retail fields that changed against a stored event or schedule (null clears either). */
+  protected retailDiff(before: {
+    difficulty?: RaidDifficulty | null;
+    keystoneLevel?: number | null;
+  }): Record<string, unknown> {
+    const nextDifficulty = this.activeDifficulty();
+    const nextKeystone = this.activeKeystone();
+    return {
+      ...(nextDifficulty === (before.difficulty ?? null) ? {} : { difficulty: nextDifficulty }),
+      ...(nextKeystone === (before.keystoneLevel ?? null) ? {} : { keystoneLevel: nextKeystone }),
+    };
   }
 
   /** The sizes the size picker offers for the kind (`other` types one instead). */
@@ -423,15 +512,20 @@ export abstract class KindedForm extends FASTElement {
       raidTypeId?: string | null;
       instance?: string;
       parts?: RaidPart[] | null;
+      difficulty?: RaidDifficulty | null;
+      keystoneLevel?: number | null;
     } | null,
   ): void {
     this.kind = from?.kind ?? 'raid';
     this.access = from?.access ?? 'guild';
-    this.size = from ? from.size : 40;
+    this.size = from ? from.size : sizeFits('raid', 40, gameFlavor()) ? 40 : 20;
+    this.difficulty = from?.difficulty ?? null;
+    this.keystoneLevel = from?.keystoneLevel ?? null;
     this.raidTypeId = from?.raidTypeId ?? null;
     this.loadParts(from);
     const saved = from?.roleTargets ?? null;
-    const targets = saved ?? defaultRoleTargets(this.kind, this.size, gameFlavor());
+    const targets =
+      saved ?? defaultRoleTargets(this.kind, this.size, gameFlavor(), this.activeDifficulty());
     this.tanks = targets.tank;
     this.healers = targets.healer;
     if (saved && hasSplitDpsTargets(saved)) {
@@ -539,19 +633,41 @@ export abstract class KindedForm extends FASTElement {
 
   setKind(kind: EventKind): void {
     this.kind = kind;
-    // A raid type (#418) only makes sense for kind "raid"; leaving it clears the pick.
+    // A raid type (#418) and difficulty only make sense for kind "raid"; leaving it clears both.
     if (kind !== 'raid') {
       this.raidTypeId = null;
       this.firstGroups = 1;
       this.more = [];
+      this.difficulty = null;
+    }
+    if (kind !== 'mythic-plus') {
+      this.keystoneLevel = null;
     }
     // Keep the size when the new kind allows it; otherwise its first (a dungeon is 5). Every
     // size fits `other`, including none.
-    if (!sizeFits(kind, this.size, gameFlavor())) {
-      this.size = kind === 'other' ? this.size : kindSizes(kind, gameFlavor())[0]!;
+    const diff = this.activeDifficulty();
+    if (!sizeFits(kind, this.size, gameFlavor(), diff)) {
+      this.size =
+        kind === 'other'
+          ? this.size
+          : kind === 'raid' && sizeFits('raid', 20, gameFlavor(), diff)
+            ? 20
+            : kindSizes(kind, gameFlavor(), diff)[0]!;
     }
     this.legacyDps = null;
     this.refillCounts();
+    this.changed();
+  }
+
+  setDifficulty(value: string): void {
+    this.difficulty = isRaidDifficulty(value) ? value : null;
+    if (!this.countsTouched) this.legacyDps = null;
+    this.refillCounts();
+    this.changed();
+  }
+
+  setKeystoneLevel(value: number | null): void {
+    this.keystoneLevel = value;
     this.changed();
   }
 
@@ -598,8 +714,9 @@ export abstract class KindedForm extends FASTElement {
   }
 
   private refillCounts(): void {
-    if (this.countsTouched || !sizeFits(this.kind, this.size, gameFlavor())) return;
-    const targets = defaultRoleTargets(this.kind, this.size, gameFlavor());
+    const diff = this.activeDifficulty();
+    if (this.countsTouched || !sizeFits(this.kind, this.size, gameFlavor(), diff)) return;
+    const targets = defaultRoleTargets(this.kind, this.size, gameFlavor(), diff);
     this.tanks = targets.tank;
     this.healers = targets.healer;
     this.melee = null;
@@ -614,35 +731,43 @@ export abstract class KindedForm extends FASTElement {
   /** Called after any kind/size/count/access change, to clear the form's problem line. */
   protected abstract changed(): void;
 
-  /** What's wrong with the raids, kind, size, or counts, or empty. */
-  kindProblem(): string {
-    const partsProblem = this.partsProblem();
-    if (partsProblem) return partsProblem;
-    if (!sizeFits(this.kind, this.size, gameFlavor())) {
-      return this.kind === 'other'
-        ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
-        : `${AKind(this.kind)} is ${sizesText(this.kind, gameFlavor())} players.`;
-    }
+  private countsProblem(): string {
     const required = [this.tanks, this.healers];
     const optional = [this.melee, this.ranged].filter((n): n is number => n !== null);
     if ([...required, ...optional].some((n) => !Number.isInteger(n) || n < 0)) {
       return 'Tank, healer, melee, and ranged counts are whole numbers, 0 or more.';
     }
-    if (this.size !== null) {
-      const total =
-        this.melee !== null || this.ranged !== null
-          ? this.tanks + this.healers + (this.melee ?? 0) + (this.ranged ?? 0)
-          : this.tanks + this.healers + (this.legacyDps ?? 0);
-      if (total > this.size) {
-        return `The counts add up to more than ${this.size} players.`;
-      }
+    if (this.size === null) return '';
+    const total =
+      this.melee !== null || this.ranged !== null
+        ? this.tanks + this.healers + (this.melee ?? 0) + (this.ranged ?? 0)
+        : this.tanks + this.healers + (this.legacyDps ?? 0);
+    return total > this.size ? `The counts add up to more than ${this.size} players.` : '';
+  }
+
+  /** What's wrong with the raids, kind, size, or counts, or empty. */
+  kindProblem(): string {
+    const partsProblem = this.partsProblem();
+    if (partsProblem) return partsProblem;
+    const diff = this.activeDifficulty();
+    if (!sizeFits(this.kind, this.size, gameFlavor(), diff)) {
+      return this.kind === 'other'
+        ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
+        : `${diff ? `A ${DIFFICULTY_LABELS[diff]} raid` : AKind(this.kind)} is ${sizesText(this.kind, gameFlavor(), diff)} players.`;
     }
-    return '';
+    const key = this.activeKeystone();
+    if (
+      key !== null &&
+      (!Number.isInteger(key) || key < KEYSTONE_LEVEL_MIN || key > KEYSTONE_LEVEL_MAX)
+    ) {
+      return `Keystone level is a whole number from ${KEYSTONE_LEVEL_MIN} to ${KEYSTONE_LEVEL_MAX}.`;
+    }
+    return this.countsProblem();
   }
 
   /** The counts as roleTargets, or null when they are the kind's default (the command's null). */
   roleTargets(): RoleTargets | null {
-    const usual = defaultRoleTargets(this.kind, this.size, gameFlavor());
+    const usual = defaultRoleTargets(this.kind, this.size, gameFlavor(), this.activeDifficulty());
     if (this.melee !== null || this.ranged !== null) {
       const rest = this.size === null ? 0 : Math.max(0, this.size - this.tanks - this.healers);
       const melee = this.melee ?? Math.max(0, rest - (this.ranged ?? 0));
@@ -969,7 +1094,10 @@ export class VintageScheduleForm extends KindedForm {
     const fields = this.fields();
     const s = this.schedule;
     if (!s) {
-      this.$emit('form-submit', { command: 'schedule-create', input: fields });
+      this.$emit('form-submit', {
+        command: 'schedule-create',
+        input: { ...fields, ...this.retailFields() },
+      });
       return;
     }
     const before: Record<string, unknown> = {
@@ -992,9 +1120,12 @@ export class VintageScheduleForm extends KindedForm {
       digestHours: s.timings.digestHours ?? DEFAULT_ROSTER_HOURS,
       notes: s.notes ?? null,
     };
-    const changed = Object.fromEntries(
-      Object.entries(fields).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k])),
-    );
+    const changed = {
+      ...Object.fromEntries(
+        Object.entries(fields).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k])),
+      ),
+      ...this.retailDiff(s),
+    };
     if (Object.keys(changed).length === 0) {
       this.problem = 'Nothing changed.';
       return;
@@ -1201,6 +1332,7 @@ export class VintageRaidForm extends KindedForm {
       ...(JSON.stringify(nextTargets) === JSON.stringify(prevTargets)
         ? {}
         : { roleTargets: nextTargets }),
+      ...this.retailDiff(raid),
     };
     if (Object.keys(changed).length === 0) {
       this.problem = 'Nothing changed.';
@@ -1245,6 +1377,7 @@ export class VintageRaidForm extends KindedForm {
         access: this.access,
         size: this.size,
         ...this.typeFields(),
+        ...this.retailFields(),
         roleTargets: this.roleTargets(),
         startsAt,
         durationMinutes: this.durationMinutes,

@@ -39,7 +39,8 @@ directly. Maturity: **core**.
   Forever refuses a difficulty (`DIFFICULTY_NOT_ALLOWED`), and a keystone fits only Mythic+
   (`KEYSTONE_NOT_ALLOWED`). Both are stored only when set, so Forever rows keep their shape.
   Surfaces name the place with comp-solver's `instanceLabel` ("The Voidspire (Mythic)",
-  "Halls +12"). Raid-night polls keep the four Forever kinds (`RAID_NIGHT_KINDS`).
+  "Halls +12"). Raid-night polls (`raid-night-poll`) also follow the deployment's flavor
+  (`mythic-plus`, `difficulty`, and `keystoneLevel` on retail; Forever keeps its four kinds).
 - **Retail comps** (B5): `comp-suggest`, `roster-draft`, and roster approval pass
   `flavorOf(deps)` to `solveEventComp` / `draftRoster` / `draftEventGroups`, so a retail raid
   plays to retail's default targets (Mythic 20 is 2 tanks, 4 healers, 14 dps; flex raids scale

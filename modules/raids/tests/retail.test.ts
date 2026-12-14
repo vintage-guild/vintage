@@ -102,6 +102,45 @@ describe('a retail guild', () => {
     );
   });
 
+  it('round-trips a Mythic+ keystone level through raid-update and recurring schedules', async () => {
+    const made = (
+      await run(
+        'raid-create',
+        raid({ kind: 'mythic-plus', instance: 'Sample Halls', size: 5, keystoneLevel: 10 }),
+      )
+    ).data as RaidEvent;
+    const raised = await run('raid-update', { eventId: made.id, keystoneLevel: 14 });
+    expect(raised.data).toMatchObject({ keystoneLevel: 14 });
+    expect(raised.reasoning).toContain('keystone set');
+    const cleared = await run('raid-update', { eventId: made.id, keystoneLevel: null });
+    expect((cleared.data as RaidEvent).keystoneLevel).toBeNull();
+
+    const sched = (
+      await run('schedule-create', {
+        name: 'Weekly keys',
+        kind: 'mythic-plus',
+        instance: 'Sample Halls',
+        size: 5,
+        keystoneLevel: 12,
+        weekdays: ['thu'],
+        time: '19:00',
+        timeZone: 'America/Los_Angeles',
+      })
+    ).data as Schedule;
+    expect(sched.keystoneLevel).toBe(12);
+    await run('schedule-materialize', { scheduleId: sched.id });
+    const runs = await deps.raids.listEvents(TEST_GUILD_ID, { scheduleId: sched.id });
+    expect(runs.length).toBeGreaterThan(0);
+    expect(runs.every((e) => e.kind === 'mythic-plus' && e.keystoneLevel === 12)).toBe(true);
+    const updated = await run('schedule-update', { scheduleId: sched.id, keystoneLevel: 15 });
+    expect(updated.data).toMatchObject({ keystoneLevel: 15 });
+    const clearedSched = await run('schedule-update', {
+      scheduleId: sched.id,
+      keystoneLevel: null,
+    });
+    expect((clearedSched.data as Schedule).keystoneLevel).toBeNull();
+  });
+
   it('lists the retail catalog as raid types, at Mythic’s 20 seats, and takes flex seats', async () => {
     const listed = (await run('raid-type-list', {})).data as { types: RaidType[]; sizes: number[] };
     // Every raid in the generated catalog, whatever the journal held when it was last fetched.

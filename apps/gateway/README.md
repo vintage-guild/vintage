@@ -56,11 +56,11 @@ flow (`apps/api/src/discord-signups.ts`) and returns the response this endpoint 
 Discord. Without the two variables, members get a private "not set up yet" reply.
 
 The New event form (`/vintage event create` with no name or start) works the same way: its modals,
-buttons, and length select all use `evform:…` custom ids (`evform:new`, `evform:kind:<kind>`,
-`evform:next`, `evform:edit`, `evform:edit-kind`, `evform:access`, `evform:hours`, `evform:post`,
-`evform:cancel`) and are forwarded like any other click; Convex runs them in
-`apps/api/src/discord-event-form.ts`. Every `create` option is optional so the bare command is valid,
-which means re-registering the commands after it deploys.
+buttons, and preview selects all use `evform:…` custom ids (`evform:new`, `evform:kind:<kind>`,
+`evform:next`, `evform:edit`, `evform:edit-kind`, `evform:access`, `evform:hours`,
+`evform:difficulty` on retail raids, `evform:post`, `evform:cancel`) and are forwarded like any
+other click; Convex runs them in `apps/api/src/discord-event-form.ts`. Every `create` option is
+optional so the bare command is valid, which means re-registering the commands after it deploys.
 
 ## Build and deploy
 

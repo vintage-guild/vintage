@@ -12,6 +12,7 @@ import { createMemoryInsightsStore } from '@vintage/insights/testing';
 import { createMemoryPollsStore } from '@vintage/polls/testing';
 import { createMemoryWishlistStore } from '@vintage/wishlist/testing';
 import { describe, expect, it } from 'vitest';
+import { components, internal } from '../../convex/_generated/api';
 import {
   agentStore,
   applicationsStore,
@@ -20,6 +21,7 @@ import {
   coordinatorStore,
   insightsStore,
   pollsStore,
+  raidsStore,
   rosterStore,
   siteStore,
   wishlistStore,
@@ -634,6 +636,173 @@ parity('wishlistStore', createMemoryWishlistStore, wishlistStore, (setup) => {
       expect(await s.listByCharacter(GUILD_B, 'char-1')).toEqual([]);
       expect(await s.listByCharacter(GUILD_A, 'char-1')).toHaveLength(2);
     });
+  });
+});
+
+describe('raid-night polls: Mythic+ and old poll data (convex)', () => {
+  it('reads legacy pre-kind raidNight rows alongside Mythic+ and retail difficulty rows with no migration', async () => {
+    const t = await createConvexBackend();
+    // Insert a legacy pre-#151 row (omitting kind, access, roleTargets, difficulty, keystoneLevel)
+    // and an existing Forever row directly into the coordinator component.
+    await t.run(async (ctx) => {
+      await ctx.runMutation(components.coordinator.raidNights.insert, {
+        guildId: GUILD_A,
+        pollId: 'p-legacy',
+        name: 'Legacy MC',
+        instance: 'Molten Core',
+        size: 40,
+        durationMinutes: 180,
+        createdBy: 'leader',
+        createdAt: 1000,
+        outcome: 'pending',
+        raidEventId: null,
+        detail: null,
+      });
+      await ctx.runMutation(components.coordinator.raidNights.insert, {
+        guildId: GUILD_A,
+        pollId: 'p-forever',
+        name: 'Forever Dungeon',
+        instance: 'Scarlet Monastery',
+        kind: 'dungeon',
+        access: 'open',
+        size: 5,
+        roleTargets: null,
+        durationMinutes: 120,
+        createdBy: 'leader',
+        createdAt: 2000,
+        outcome: 'pending',
+        raidEventId: null,
+        detail: null,
+      });
+    });
+
+    // Also insert retail Mythic+ and Mythic raid nights through the store adapter.
+    await t.run(async (ctx) => {
+      const s = coordinatorStore(ctx);
+      await s.insertRaidNight({
+        guildId: GUILD_A,
+        pollId: 'p-key',
+        name: 'Key night',
+        instance: 'Sample Halls',
+        kind: 'mythic-plus',
+        access: 'guild',
+        size: 5,
+        keystoneLevel: 12,
+        roleTargets: null,
+        durationMinutes: 120,
+        createdBy: 'leader',
+        createdAt: 3000,
+        outcome: 'pending',
+        raidEventId: null,
+        detail: null,
+      });
+      await s.insertRaidNight({
+        guildId: GUILD_A,
+        pollId: 'p-mythic',
+        name: 'Voidspire Prog',
+        instance: 'The Voidspire',
+        kind: 'raid',
+        access: 'guild',
+        size: 20,
+        difficulty: 'mythic',
+        roleTargets: null,
+        durationMinutes: 180,
+        createdBy: 'leader',
+        createdAt: 4000,
+        outcome: 'pending',
+        raidEventId: null,
+        detail: null,
+      });
+    });
+
+    const nights = await t.run((ctx) => coordinatorStore(ctx).listRaidNights(GUILD_A));
+    expect(nights).toHaveLength(4);
+    expect(nights[0]).toMatchObject({
+      pollId: 'p-legacy',
+      kind: 'raid',
+      access: 'guild',
+      size: 40,
+      roleTargets: null,
+    });
+    expect(nights[0]).not.toHaveProperty('difficulty');
+    expect(nights[0]).not.toHaveProperty('keystoneLevel');
+    expect(nights[1]).toMatchObject({ pollId: 'p-forever', kind: 'dungeon', access: 'open' });
+    expect(nights[2]).toMatchObject({
+      pollId: 'p-key',
+      kind: 'mythic-plus',
+      size: 5,
+      keystoneLevel: 12,
+    });
+    expect(nights[3]).toMatchObject({
+      pollId: 'p-mythic',
+      kind: 'raid',
+      size: 20,
+      difficulty: 'mythic',
+    });
+
+    // Settle both the legacy Forever row and the retail Mythic+ row through createForRaidNight.
+    const prevGuild = process.env.VINTAGE_GUILD_ID;
+    const prevFlavor = process.env.VINTAGE_GAME_FLAVOR;
+    const prevSecret = process.env.VINTAGE_CONFIRM_SECRET;
+    const future = Date.now() + 7 * 86_400_000;
+    try {
+      process.env.VINTAGE_CONFIRM_SECRET = 'convex-test-secret';
+      process.env.VINTAGE_GUILD_ID = GUILD_A;
+      delete process.env.VINTAGE_GAME_FLAVOR;
+      const legacyCreated = await t.mutation(internal.coordinator.createForRaidNight, {
+        guildId: GUILD_A,
+        raidNightId: nights[0]!.id,
+        raid: {
+          name: nights[0]!.name,
+          instance: nights[0]!.instance,
+          kind: nights[0]!.kind,
+          access: nights[0]!.access,
+          size: nights[0]!.size,
+          roleTargets: nights[0]!.roleTargets,
+          startsAt: future,
+          durationMinutes: nights[0]!.durationMinutes,
+        },
+        detail: 'created from legacy poll',
+      });
+
+      process.env.VINTAGE_GAME_FLAVOR = 'retail';
+      const keyCreated = await t.mutation(internal.coordinator.createForRaidNight, {
+        guildId: GUILD_A,
+        raidNightId: nights[2]!.id,
+        raid: {
+          name: nights[2]!.name,
+          instance: nights[2]!.instance,
+          kind: nights[2]!.kind,
+          access: nights[2]!.access,
+          size: nights[2]!.size,
+          keystoneLevel: nights[2]!.keystoneLevel,
+          roleTargets: nights[2]!.roleTargets,
+          startsAt: future + 86_400_000,
+          durationMinutes: nights[2]!.durationMinutes,
+        },
+        detail: 'created from mythic-plus poll',
+      });
+
+      const events = await t.run((ctx) => raidsStore(ctx).listEvents(GUILD_A));
+      expect(events.find((e) => e.id === legacyCreated.id)).toMatchObject({
+        name: 'Legacy MC',
+        kind: 'raid',
+        size: 40,
+      });
+      expect(events.find((e) => e.id === keyCreated.id)).toMatchObject({
+        name: 'Key night',
+        kind: 'mythic-plus',
+        size: 5,
+        keystoneLevel: 12,
+      });
+    } finally {
+      if (prevGuild === undefined) delete process.env.VINTAGE_GUILD_ID;
+      else process.env.VINTAGE_GUILD_ID = prevGuild;
+      if (prevFlavor === undefined) delete process.env.VINTAGE_GAME_FLAVOR;
+      else process.env.VINTAGE_GAME_FLAVOR = prevFlavor;
+      if (prevSecret === undefined) delete process.env.VINTAGE_CONFIRM_SECRET;
+      else process.env.VINTAGE_CONFIRM_SECRET = prevSecret;
+    }
   });
 });
 

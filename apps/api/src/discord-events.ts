@@ -40,6 +40,7 @@ import {
   targetsOf,
   totalRoleTargets,
 } from '@vintage/raids/contract';
+import { isRaidDifficulty, type RaidDifficulty } from '@vintage/wow-data';
 import { brand } from './brand';
 import {
   commandOptions,
@@ -151,7 +152,11 @@ const kindFrom = (values: OptionValues): EventKind =>
  * out come from the kind's default; dps left out fills the rest, so `healers: 3` on a 10-player
  * battleground means 0/3/7. Undefined when none was given, so the command keeps the kind's default.
  */
-export function roleTargetsFrom(values: OptionValues, kind: EventKind): RoleTargets | undefined {
+export function roleTargetsFrom(
+  values: OptionValues,
+  kind: EventKind,
+  difficulty: RaidDifficulty | null = null,
+): RoleTargets | undefined {
   const given = (name: string) => (typeof values[name] === 'number' ? Number(values[name]) : null);
   const [tanks, healers, melee, ranged, dps] = [
     given('tanks'),
@@ -164,7 +169,7 @@ export function roleTargetsFrom(values: OptionValues, kind: EventKind): RoleTarg
     return undefined;
   }
   const size = typeof values.size === 'number' ? values.size : null;
-  const base = defaultRoleTargets(kind, size, gameFlavor());
+  const base = defaultRoleTargets(kind, size, gameFlavor(), difficulty);
   const tank = tanks ?? base.tank;
   const healer = healers ?? base.healer;
   if (melee !== null || ranged !== null) {
@@ -178,12 +183,27 @@ export function roleTargetsFrom(values: OptionValues, kind: EventKind): RoleTarg
   return { tank, healer, dps: dps ?? rest };
 }
 
-/** The kind, access (`open` when requested), and roleTargets only when the member set some. */
+/** Optional retail raid difficulty and Mythic+ keystone level from slash options. */
+function retailOptionInput(values: OptionValues) {
+  const difficulty = isRaidDifficulty(values.difficulty) ? values.difficulty : undefined;
+  const keystoneLevel =
+    typeof values.keystone === 'number' && Number.isInteger(values.keystone)
+      ? values.keystone
+      : undefined;
+  return {
+    ...(difficulty ? { difficulty } : {}),
+    ...(keystoneLevel !== undefined ? { keystoneLevel } : {}),
+  };
+}
+
+/** The kind, access (`open` when requested), retail fields, and roleTargets only when set. */
 function kindInput(values: OptionValues) {
   const kind = kindFrom(values);
-  const roleTargets = roleTargetsFrom(values, kind);
+  const retail = retailOptionInput(values);
+  const roleTargets = roleTargetsFrom(values, kind, retail.difficulty ?? null);
   return {
     kind,
+    ...retail,
     ...(values.open === true ? { access: 'open' as const } : {}),
     ...(roleTargets ? { roleTargets } : {}),
   };
@@ -277,16 +297,21 @@ async function pickNight(ports: EventPorts, caller: Caller, values: OptionValues
   }
   const { poll, raidNight } = result.data as {
     poll: { closesAt: number | null };
-    raidNight: Pick<RaidEvent, 'kind' | 'size' | 'roleTargets'>;
+    raidNight: Pick<
+      RaidEvent,
+      'instance' | 'kind' | 'size' | 'roleTargets' | 'difficulty' | 'keystoneLevel'
+    >;
   };
   const sorted = [...startTimes].sort((a, b) => a - b);
   const closes = poll.closesAt
     ? ` Voting closes ${discordTimestamp(poll.closesAt, TimestampStyle.RELATIVE)}.`
     : '';
+  const detail =
+    raidNight.difficulty || raidNight.keystoneLevel ? ` (${instanceLabel(raidNight)})` : '';
   return ephemeral(
     `The vote on **${String(values.name)}**’s night is up in the signup channel.${closes}\n` +
       `${sorted.map((t) => `• ${when(t)}`).join('\n')}\n` +
-      `The winning time becomes the ${sizeLabel(raidNight.kind, raidNight.size)}, looking for ` +
+      `The winning time becomes the ${sizeLabel(raidNight.kind, raidNight.size)}${detail}, looking for ` +
       `${rolesText(targetsOf(raidNight, gameFlavor()))}; a tie or too few votes goes to the officers instead.`,
   );
 }

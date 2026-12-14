@@ -49,6 +49,8 @@ import {
   type EventKind,
   hasSplitDpsTargets,
   instanceOptional,
+  KEYSTONE_LEVEL_MAX,
+  KEYSTONE_LEVEL_MIN,
   KIND_LABELS,
   kindNoun,
   kindSizes,
@@ -65,6 +67,12 @@ import {
   WEEKDAYS,
   type Weekday,
 } from '@vintage/raids/contract';
+import {
+  DIFFICULTY_LABELS,
+  isRaidDifficulty,
+  type RaidDifficulty,
+  raidDifficultySchema,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   commandOptions,
@@ -75,7 +83,16 @@ import {
   type OptionValues,
   slashCommand,
 } from './discord-common';
-import { hoursOptions, timeOptions, timeText, usualSize, zoneCity } from './discord-event-form';
+import {
+  difficultyOptions,
+  hoursOptions,
+  pickedDifficulty,
+  retailPreviewField,
+  timeOptions,
+  timeText,
+  usualSize,
+  zoneCity,
+} from './discord-event-form';
 import {
   DEFAULT_RAID_HOURS,
   type EventPorts,
@@ -98,6 +115,7 @@ export const SCHED_FORM_IDS = {
   editKind: `${SCHED_FORM_PREFIX}:edit-kind`,
   access: `${SCHED_FORM_PREFIX}:access`,
   hours: `${SCHED_FORM_PREFIX}:hours`,
+  difficulty: `${SCHED_FORM_PREFIX}:difficulty`,
   save: `${SCHED_FORM_PREFIX}:save`,
   cancel: `${SCHED_FORM_PREFIX}:cancel`,
   deleteConfirm: `${SCHED_FORM_PREFIX}:delconfirm`,
@@ -108,8 +126,10 @@ export const NEEDS_LEADER_SCHEDULE =
 export const NO_SCHEDULES = () =>
   `No schedules yet. Use \`/${slashCommand()} schedule create\` to add one.`;
 export const SCHEDULE_CANCELLED = 'Cancelled, nothing was saved.';
+export const OLD_SCHEDULE_DRAFT = () =>
+  `That draft is from an older version; run \`/${slashCommand()} schedule create\` again. Nothing was saved.`;
 
-const DRAFT_TAG = 's1.';
+const DRAFT_TAG = 's2.';
 const MAX = { name: 60, where: 60, hours: 4, count: 2 } as const;
 const COUNTS = ['tanks', 'healers', 'melee', 'ranged'] as const;
 type Count = (typeof COUNTS)[number];
@@ -169,6 +189,8 @@ const scheduleDraftSchema = z
     healers: z.string().max(MAX.count),
     melee: z.string().max(MAX.count),
     ranged: z.string().max(MAX.count),
+    difficulty: z.union([raidDifficultySchema, z.literal('')]),
+    keystone: z.string().max(MAX.count),
     step: z.union([z.literal(1), z.literal(2)]),
   })
   .strict();
@@ -201,7 +223,7 @@ export const encodeScheduleDraft = (draft: ScheduleDraft) =>
   `${DRAFT_TAG}${toBase64Url(JSON.stringify(draft))}`;
 
 export function decodeScheduleDraft(footer: string | undefined): ScheduleDraft | null {
-  const match = /(?:^|\s)s1\.([A-Za-z0-9_-]{1,1500})$/.exec(footer ?? '');
+  const match = /(?:^|\s)s2\.([A-Za-z0-9_-]{1,1500})$/.exec(footer ?? '');
   if (!match) return null;
   try {
     const parsed = scheduleDraftSchema.safeParse(JSON.parse(fromBase64Url(match[1]!)));
@@ -210,6 +232,9 @@ export function decodeScheduleDraft(footer: string | undefined): ScheduleDraft |
     return null;
   }
 }
+
+export const isOldScheduleDraft = (footer: string | undefined) =>
+  /(?:^|\s)s1\.[A-Za-z0-9_-]{1,1500}$/.test(footer ?? '');
 
 const footerOf = (interaction: Interaction) => interaction.message?.embeds?.[0]?.footer?.text;
 const draftOf = (interaction: Interaction) => decodeScheduleDraft(footerOf(interaction));
@@ -240,9 +265,22 @@ const hoursText = (minutes: number) => {
   return `${h} ${h === 1 ? 'hour' : 'hours'}`;
 };
 
+function difficultyOf(draft: Pick<ScheduleDraft, 'kind' | 'difficulty'>): RaidDifficulty | null {
+  return gameFlavor() === 'retail' && draft.kind === 'raid' && isRaidDifficulty(draft.difficulty)
+    ? draft.difficulty
+    : null;
+}
+
+function keystoneOf(draft: Pick<ScheduleDraft, 'kind' | 'keystone'>): number | null {
+  if (gameFlavor() !== 'retail' || draft.kind !== 'mythic-plus') return null;
+  const typed = draft.keystone.trim();
+  if (!typed) return null;
+  return isWhole(typed) ? Number(typed) : Number.NaN;
+}
+
 function sizeOf(draft: ScheduleDraft): number | null {
   const typed = draft.size.trim();
-  if (!typed) return usualSize(draft.kind);
+  if (!typed) return usualSize(draft.kind, difficultyOf(draft));
   return isWhole(typed) ? Number(typed) : Number.NaN;
 }
 
@@ -257,8 +295,9 @@ function countValues(draft: ScheduleDraft, size: number | null): OptionValues {
 }
 
 function targetsOfDraft(draft: ScheduleDraft, size: number | null): RoleTargets {
-  const usual = defaultRoleTargets(draft.kind, size, gameFlavor());
-  return roleTargetsFrom(countValues(draft, size), draft.kind) ?? usual;
+  const diff = difficultyOf(draft);
+  const usual = defaultRoleTargets(draft.kind, size, gameFlavor(), diff);
+  return roleTargetsFrom(countValues(draft, size), draft.kind, diff) ?? usual;
 }
 
 const sameTargets = (a: RoleTargets | null, b: RoleTargets | null) =>
@@ -281,6 +320,8 @@ export interface ScheduleDraftCheck {
     time: string;
     timeZone: string;
     durationMinutes: number;
+    difficulty?: RaidDifficulty;
+    keystoneLevel?: number;
   } | null;
 }
 
@@ -289,13 +330,23 @@ function scheduleCompProblems(
   typedSize: number | null,
   size: number | null,
   targets: RoleTargets,
+  difficulty: RaidDifficulty | null,
+  keystone: number | null,
 ): string[] {
   const problems: string[] = [];
-  if (Number.isNaN(typedSize) || !sizeFits(draft.kind, typedSize, gameFlavor())) {
+  if (Number.isNaN(typedSize) || !sizeFits(draft.kind, typedSize, gameFlavor(), difficulty)) {
     problems.push(
       draft.kind === 'other'
         ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
-        : `${AKind(draft.kind)} is ${sizesText(draft.kind, gameFlavor())} players.`,
+        : `${difficulty ? `A ${DIFFICULTY_LABELS[difficulty]} raid` : AKind(draft.kind)} is ${sizesText(draft.kind, gameFlavor(), difficulty)} players.`,
+    );
+  }
+  if (
+    keystone !== null &&
+    (Number.isNaN(keystone) || keystone < KEYSTONE_LEVEL_MIN || keystone > KEYSTONE_LEVEL_MAX)
+  ) {
+    problems.push(
+      `Keystone level is a whole number from ${KEYSTONE_LEVEL_MIN} to ${KEYSTONE_LEVEL_MAX}.`,
     );
   }
   if (COUNTS.some((c) => draft[c].trim() && !isWhole(draft[c].trim()))) {
@@ -309,10 +360,16 @@ function scheduleCompProblems(
 
 export function checkScheduleDraft(draft: ScheduleDraft): ScheduleDraftCheck {
   const minutes = minutesOf(draft.hours);
+  const difficulty = difficultyOf(draft);
+  const typedKeystone = keystoneOf(draft);
+  const keystone = typedKeystone === null || Number.isNaN(typedKeystone) ? null : typedKeystone;
   const typedSize = sizeOf(draft);
   const size = Number.isNaN(typedSize) ? null : typedSize;
   const targets = targetsOfDraft(draft, size);
-  const countsTyped = !sameTargets(targets, defaultRoleTargets(draft.kind, size, gameFlavor()));
+  const countsTyped = !sameTargets(
+    targets,
+    defaultRoleTargets(draft.kind, size, gameFlavor(), difficulty),
+  );
   const problems: string[] = [];
 
   if (!draft.name.trim()) problems.push(`Give the ${kindNoun(draft.kind)} schedule a name.`);
@@ -321,7 +378,9 @@ export function checkScheduleDraft(draft: ScheduleDraft): ScheduleDraftCheck {
   }
   if (draft.weekdays.length === 0) problems.push('Pick at least one night.');
   if (minutes === null) problems.push('Length is half an hour to 8 hours.');
-  problems.push(...scheduleCompProblems(draft, typedSize, size, targets));
+  problems.push(
+    ...scheduleCompProblems(draft, typedSize, size, targets, difficulty, typedKeystone),
+  );
 
   if (problems.length > 0 || minutes === null) {
     return { problems, size, targets, countsTyped, minutes, fields: null };
@@ -343,6 +402,8 @@ export function checkScheduleDraft(draft: ScheduleDraft): ScheduleDraftCheck {
       time: draft.time,
       timeZone: draft.timeZone,
       durationMinutes: minutes,
+      ...(difficulty ? { difficulty } : {}),
+      ...(keystone !== null ? { keystoneLevel: keystone } : {}),
     },
   };
 }
@@ -366,6 +427,8 @@ export function draftFromSchedule(user: string, schedule: Schedule): ScheduleDra
     healers: saved ? String(saved.healer) : '',
     melee: split ? String(saved.melee) : '',
     ranged: split ? String(saved.ranged) : '',
+    difficulty: schedule.difficulty ?? '',
+    keystone: schedule.keystoneLevel != null ? String(schedule.keystoneLevel) : '',
     step: 2,
   };
 }
@@ -444,13 +507,13 @@ export function scheduleDetailsForm(
 const countsFor = (kind: EventKind): readonly Count[] =>
   kind === 'battleground' ? ['healers', 'melee', 'ranged'] : COUNTS;
 
-const onlySize = (kind: EventKind) =>
-  kind !== 'other' && kindSizes(kind, gameFlavor()).length === 1
-    ? kindSizes(kind, gameFlavor())[0]!
+const onlySize = (kind: EventKind, difficulty: RaidDifficulty | null = null) =>
+  kind !== 'other' && kindSizes(kind, gameFlavor(), difficulty).length === 1
+    ? kindSizes(kind, gameFlavor(), difficulty)[0]!
     : null;
 
 function shownCounts(draft: ScheduleDraft): Record<Count, string> {
-  const size = sizeOf(draft);
+  const size = onlySize(draft.kind, difficultyOf(draft)) ?? sizeOf(draft);
   const targets = targetsOfDraft(draft, Number.isInteger(size) ? size : null);
   const split = hasSplitDpsTargets(targets);
   return {
@@ -474,9 +537,10 @@ function sizeField(draft: ScheduleDraft): Label | null {
       }),
     );
   }
-  if (onlySize(kind) !== null) return null;
+  const diff = difficultyOf(draft);
+  if (onlySize(kind, diff) !== null) return null;
   const size = sizeOf(draft);
-  const options = kindSizes(kind, gameFlavor()).map((n) => ({
+  const options = kindSizes(kind, gameFlavor(), diff).map((n) => ({
     label: `${n} players`,
     value: String(n),
     ...(n === size ? { default: true } : {}),
@@ -487,11 +551,27 @@ function sizeField(draft: ScheduleDraft): Label | null {
   );
 }
 
-/** Stage 2 modal (5/5 for raid/other, 4/5 for dungeon/BG): Size, Tanks, Healers, Melee, Ranged. */
+function keystoneField(draft: ScheduleDraft): Label | null {
+  if (draft.kind !== 'mythic-plus') return null;
+  return label(
+    'Keystone level',
+    labelledTextInput('keystone', {
+      required: false,
+      max_length: MAX.count,
+      placeholder: `Optional, ${KEYSTONE_LEVEL_MIN}–${KEYSTONE_LEVEL_MAX} (e.g. 12)`,
+      ...value(draft.keystone.trim()),
+    }),
+  );
+}
+
+/** Stage 2 modal (5/5 for raid/other/mythic-plus, 4/5 for dungeon/BG): Size or Keystone + counts. */
 export function scheduleKindForm(draft: ScheduleDraft): InteractionResponse {
   const { kind } = draft;
+  const diff = difficultyOf(draft);
   const size = sizeField(draft);
-  const single = onlySize(kind);
+  const keystone = keystoneField(draft);
+  const lead = size ?? keystone;
+  const single = onlySize(kind, diff);
   const shown = shownCounts(draft);
   const asked = countsFor(kind);
   const counts = asked.map((c) => {
@@ -508,7 +588,7 @@ export function scheduleKindForm(draft: ScheduleDraft): InteractionResponse {
     );
   });
   const title = `${KIND_LABELS[kind]} comp${single ? ` (${single} players)` : ''}`;
-  const fields = size ? [size, ...counts] : counts;
+  const fields = lead ? [lead, ...counts] : counts;
   return modal(`${SCHED_FORM_IDS.kind}:${kind}`, title, ...fields);
 }
 
@@ -540,8 +620,10 @@ function readDetailsForm(
           healers: earlier.healers,
           melee: earlier.melee,
           ranged: earlier.ranged,
+          difficulty: earlier.difficulty,
+          keystone: earlier.keystone,
         }
-      : { size: '', tanks: '', healers: '', melee: '', ranged: '' }),
+      : { size: '', tanks: '', healers: '', melee: '', ranged: '', difficulty: '', keystone: '' }),
     step: same ? earlier.step : earlier?.scheduleId ? 2 : 1,
   });
   return parsed.success ? parsed.data : null;
@@ -554,10 +636,15 @@ function readKindForm(draft: ScheduleDraft, interaction: Interaction): ScheduleD
   const size =
     draft.kind === 'other'
       ? (text.size ?? '')
-      : onlySize(draft.kind) !== null
+      : onlySize(draft.kind, difficultyOf(draft)) !== null
         ? ''
         : (picked.size?.[0] ?? '');
-  const next: ScheduleDraft = { ...draft, size: size.trim().slice(0, MAX.count), step: 2 };
+  const next: ScheduleDraft = {
+    ...draft,
+    size: size.trim().slice(0, MAX.count),
+    keystone: draft.kind === 'mythic-plus' ? (text.keystone ?? '').trim().slice(0, MAX.count) : '',
+    step: 2,
+  };
   const asked = countsFor(draft.kind);
   const typed = (c: Count) => (text[c] ?? '').trim().slice(0, MAX.count);
   const asShown = (c: Count) => typed(c) === shown[c] || (!typed(c) && !draft[c].trim());
@@ -582,15 +669,40 @@ function previewDescription(draft: ScheduleDraft, problems: readonly string[], p
     : 'Check it, then **Create schedule**. This week’s raids post right away.';
 }
 
-/** Preview message (2 of 5 action rows): Row 1 buttons + Open to pugs toggle; Row 2 Length select. */
+function schedulePreviewButtons(draft: ScheduleDraft, primaryLabel: string, hasProblems: boolean) {
+  const toggle = button(
+    SCHED_FORM_IDS.access,
+    draft.access === 'open' ? 'Open to pugs: On' : 'Open to pugs: Off',
+    draft.access === 'open' ? ButtonStyle.PRIMARY : ButtonStyle.SECONDARY,
+  );
+  if (draft.step === 2) {
+    return [
+      button(SCHED_FORM_IDS.save, primaryLabel, ButtonStyle.SUCCESS, { disabled: hasProblems }),
+      button(SCHED_FORM_IDS.edit, 'Edit details'),
+      button(SCHED_FORM_IDS.editKind, 'Edit size and comp'),
+      toggle,
+      button(SCHED_FORM_IDS.cancel, 'Cancel'),
+    ];
+  }
+  return [
+    button(SCHED_FORM_IDS.next, 'Set up schedule', ButtonStyle.PRIMARY),
+    button(SCHED_FORM_IDS.edit, 'Edit details'),
+    toggle,
+    button(SCHED_FORM_IDS.cancel, 'Cancel'),
+  ];
+}
+
+/** Preview message (2–3 of 5 action rows): buttons, Length select, and retail raid Difficulty. */
 export function schedulePreviewMessage(draft: ScheduleDraft, refusal?: string): MessageData {
   const check = checkScheduleDraft(draft);
   const problems = refusal ? [...check.problems, refusal] : check.problems;
+  const retailRaid = gameFlavor() === 'retail' && draft.kind === 'raid';
   const primaryLabel = draft.scheduleId !== null ? 'Save schedule' : 'Create schedule';
   const roles = `${rolesText(check.targets)}${check.countsTyped ? '' : ' (the usual comp)'}`;
   const fields = [
     { name: 'Kind', value: KIND_LABELS[draft.kind], inline: true },
     { name: 'Where', value: draft.where.trim() || 'Anywhere', inline: true },
+    ...retailPreviewField(draft.kind, difficultyOf(draft), draft.keystone, keystoneOf(draft)),
     {
       name: 'Nights',
       value: `${nightsList(draft.weekdays)} at ${timeText(draft.time)} (${zoneCity(draft.timeZone)})`,
@@ -618,35 +730,22 @@ export function schedulePreviewMessage(draft: ScheduleDraft, refusal?: string): 
     fields,
     footer: { text: `Only you can see this draft. ${encodeScheduleDraft(draft)}` },
   });
-  const toggle = button(
-    SCHED_FORM_IDS.access,
-    draft.access === 'open' ? 'Open to pugs: On' : 'Open to pugs: Off',
-    draft.access === 'open' ? ButtonStyle.PRIMARY : ButtonStyle.SECONDARY,
-  );
-  const buttons =
-    draft.step === 2
-      ? [
-          button(SCHED_FORM_IDS.save, primaryLabel, ButtonStyle.SUCCESS, {
-            disabled: problems.length > 0,
-          }),
-          button(SCHED_FORM_IDS.edit, 'Edit details'),
-          button(SCHED_FORM_IDS.editKind, 'Edit size and comp'),
-          toggle,
-          button(SCHED_FORM_IDS.cancel, 'Cancel'),
-        ]
-      : [
-          button(SCHED_FORM_IDS.next, 'Set up schedule', ButtonStyle.PRIMARY),
-          button(SCHED_FORM_IDS.edit, 'Edit details'),
-          toggle,
-          button(SCHED_FORM_IDS.cancel, 'Cancel'),
-        ];
   return {
     embeds: [card],
     components: [
-      actionRow(...buttons),
+      actionRow(...schedulePreviewButtons(draft, primaryLabel, problems.length > 0)),
       actionRow(
         stringSelect(SCHED_FORM_IDS.hours, hoursOptions(draft.hours), { placeholder: 'Length' }),
       ),
+      ...(retailRaid
+        ? [
+            actionRow(
+              stringSelect(SCHED_FORM_IDS.difficulty, difficultyOptions(draft.difficulty), {
+                placeholder: 'Difficulty',
+              }),
+            ),
+          ]
+        : []),
     ],
     allowed_mentions: { parse: [] },
   };
@@ -711,6 +810,10 @@ function diffSchedulePatch(
   if (fields.durationMinutes !== existing.durationMinutes) {
     patch.durationMinutes = fields.durationMinutes;
   }
+  const nextDifficulty = fields.difficulty ?? null;
+  if (nextDifficulty !== (existing.difficulty ?? null)) patch.difficulty = nextDifficulty;
+  const nextKeystone = fields.keystoneLevel ?? null;
+  if (nextKeystone !== (existing.keystoneLevel ?? null)) patch.keystoneLevel = nextKeystone;
   return patch;
 }
 
@@ -941,6 +1044,14 @@ async function handleScheduleClick(
     const hours = (interaction.data?.values?.[0] ?? '').trim().slice(0, MAX.hours);
     return updateMessage(schedulePreviewMessage({ ...earlier, hours: hours || earlier.hours }));
   }
+  if (id === SCHED_FORM_IDS.difficulty) {
+    const difficulty = pickedDifficulty(
+      earlier.kind,
+      earlier.difficulty,
+      interaction.data?.values?.[0],
+    );
+    return updateMessage(schedulePreviewMessage({ ...earlier, difficulty }));
+  }
   if (id === SCHED_FORM_IDS.save) return saveSchedule(ports, caller, earlier);
   return null;
 }
@@ -956,6 +1067,13 @@ async function handleComponentOrModal(
     return component ? done(NEEDS_LEADER_SCHEDULE) : ephemeral(NEEDS_LEADER_SCHEDULE);
   }
   const id = schedFormId(interaction)!;
+  if (
+    id !== SCHED_FORM_IDS.cancel &&
+    !id.startsWith(`${SCHED_FORM_IDS.deleteConfirm}:`) &&
+    isOldScheduleDraft(footerOf(interaction))
+  ) {
+    return done(OLD_SCHEDULE_DRAFT());
+  }
   const earlier = draftOf(interaction);
   if (earlier && earlier.user !== user) return ephemeral(NOT_YOURS());
   return interaction.type === InteractionType.MODAL_SUBMIT

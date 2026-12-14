@@ -9,7 +9,14 @@
 import { type ApplicationCommand, ApplicationCommandOptionType } from '@vintage/discord-kit';
 import { featureOn } from '@vintage/features';
 import { DEFAULT_BRAND, type GuildBrand } from '@vintage/guild-kit';
-import { classLabel, DEFAULT_GAME_FLAVOR, flavorData, type GameFlavor } from '@vintage/wow-data';
+import {
+  classLabel,
+  DEFAULT_GAME_FLAVOR,
+  DIFFICULTY_LABELS,
+  flavorData,
+  type GameFlavor,
+  RAID_DIFFICULTIES,
+} from '@vintage/wow-data';
 
 const T = ApplicationCommandOptionType;
 
@@ -118,58 +125,88 @@ const EVENT_NAME = {
 /** The option pick-night requires; the start times follow it. create takes it optional. */
 const EVENT_BASICS = [{ ...EVENT_NAME, required: true }];
 
+const DIFFICULTY_CHOICES = RAID_DIFFICULTIES.map((d) => ({
+  name: DIFFICULTY_LABELS[d],
+  value: d,
+}));
+
 /**
  * The optional options both event subcommands share. Instance and size are optional here only
  * because kind `other` may leave them out (an open levelling group): raid-create and
- * raid-night-poll still require them for the other kinds, and the reply says so.
+ * raid-night-poll still require them for the other kinds, and the reply says so. Retail adds
+ * Mythic+ to `kind`, plus `difficulty` (raids) and `keystone` (Mythic+).
  */
-const EVENT_EXTRAS = [
-  {
-    type: T.STRING,
-    name: 'instance',
-    description: 'Where, e.g. Onyxia’s Lair (needed except for kind other: Westfall, levels 10–20)',
-    max_length: 60,
-  },
-  {
-    // Not a fixed choice: the command checks it per kind (raid 10/20/40, dungeon 5,
-    // battleground 10/15/40, other 1–40 or none for open) and says which sizes fit.
-    type: T.INTEGER,
-    name: 'size',
-    description: 'Players: raid 10/20/40, dungeon 5, BG 10/15/40; other 1–40, or none for open',
-    min_value: 1,
-    max_value: 40,
-  },
-  {
-    type: T.STRING,
-    name: 'kind',
-    description: 'What kind of event (default raid)',
-    choices: [
-      { name: 'Raid', value: 'raid' },
-      { name: 'Dungeon', value: 'dungeon' },
-      { name: 'Battleground', value: 'battleground' },
-      { name: 'Other', value: 'other' },
-    ],
-  },
-  ...(['tanks', 'healers', 'melee', 'ranged'] as const).map((name) => ({
-    type: T.INTEGER,
-    name,
-    description: `How many ${name} (default: the kind’s usual comp)`,
-    min_value: 0,
-    max_value: 40,
-  })),
-  {
-    type: T.BOOLEAN,
-    name: 'open',
-    description: 'Open to pugs (Friends and Members can sign up)',
-  },
-  {
-    type: T.NUMBER,
-    name: 'hours',
-    description: 'How long it runs, in hours (default 3)',
-    min_value: 0.5,
-    max_value: 8,
-  },
-];
+function eventExtras(flavor: GameFlavor) {
+  const retail = flavor === 'retail';
+  return [
+    {
+      type: T.STRING,
+      name: 'instance',
+      description:
+        'Where, e.g. Onyxia’s Lair (needed except for kind other: Westfall, levels 10–20)',
+      max_length: 60,
+    },
+    {
+      // Not a fixed choice: the command checks it per kind (Forever: raid 10/20/40; retail: raid
+      // 10–30 / Mythic 20; dungeon/M+ 5; BG 10/15/40; other 1–40 or none for open).
+      type: T.INTEGER,
+      name: 'size',
+      description: retail
+        ? 'Players: raid 10–30 (Mythic 20), dungeon/M+ 5, BG 10/15/40; other 1–40, or none for open'
+        : 'Players: raid 10/20/40, dungeon 5, BG 10/15/40; other 1–40, or none for open',
+      min_value: 1,
+      max_value: 40,
+    },
+    {
+      type: T.STRING,
+      name: 'kind',
+      description: 'What kind of event (default raid)',
+      choices: [
+        { name: 'Raid', value: 'raid' },
+        { name: 'Dungeon', value: 'dungeon' },
+        ...(retail ? [{ name: 'Mythic+', value: 'mythic-plus' }] : []),
+        { name: 'Battleground', value: 'battleground' },
+        { name: 'Other', value: 'other' },
+      ],
+    },
+    ...(retail
+      ? [
+          {
+            type: T.STRING,
+            name: 'difficulty',
+            description: 'Raid difficulty (raids only)',
+            choices: DIFFICULTY_CHOICES,
+          },
+          {
+            type: T.INTEGER,
+            name: 'keystone',
+            description: 'Mythic+ keystone level (+2 to +40)',
+            min_value: 2,
+            max_value: 40,
+          },
+        ]
+      : []),
+    ...(['tanks', 'healers', 'melee', 'ranged'] as const).map((name) => ({
+      type: T.INTEGER,
+      name,
+      description: `How many ${name} (default: the kind’s usual comp)`,
+      min_value: 0,
+      max_value: 40,
+    })),
+    {
+      type: T.BOOLEAN,
+      name: 'open',
+      description: 'Open to pugs (Friends and Members can sign up)',
+    },
+    {
+      type: T.NUMBER,
+      name: 'hours',
+      description: 'How long it runs, in hours (default 3)',
+      min_value: 0.5,
+      max_value: 8,
+    },
+  ];
+}
 
 /**
  * `/vintage event create`, `/vintage event pick-night` (#151; `/vintage raid` until then), and
@@ -178,11 +215,9 @@ const EVENT_EXTRAS = [
  * battleground, or other event. Times are typed in the guild's clock (`2026-11-10 20:00`, or
  * `2026-11-10 8pm`) and echoed back as Discord timestamps, so mistakes show at once.
  */
-const EVENT_GROUP = {
-  type: T.SUB_COMMAND_GROUP,
-  name: 'event',
-  description: 'Raids, dungeons, battlegrounds, and other events (raid leaders and officers)',
-  options: [
+function eventGroup(flavor: GameFlavor) {
+  const extras = eventExtras(flavor);
+  const options = [
     GROUP_HELP,
     {
       type: T.SUB_COMMAND,
@@ -198,39 +233,44 @@ const EVENT_GROUP = {
           description: 'When, in the guild’s clock: 2026-11-10 20:00 (or 8pm)',
           max_length: 40,
         },
-        ...EVENT_EXTRAS,
+        ...extras,
       ],
     },
-    {
-      type: T.SUB_COMMAND,
-      name: 'pick-night',
-      description: 'Let people vote on a start time; the winner becomes the event',
-      options: [
-        ...EVENT_BASICS,
-        {
-          type: T.STRING,
-          name: 'times',
-          description: '2–10 start times, separated by ; (2026-11-10 20:00; 2026-11-12 20:00)',
-          required: true,
-          max_length: 400,
-        },
-        ...EVENT_EXTRAS,
-        {
-          type: T.INTEGER,
-          name: 'vote_hours',
-          description: 'How long voting stays open (default 24)',
-          min_value: 1,
-          max_value: 168,
-        },
-        {
-          type: T.INTEGER,
-          name: 'quorum',
-          description: 'Fewest ballots for the result to count',
-          min_value: 1,
-          max_value: 40,
-        },
-      ],
-    },
+    ...(POLLS_ON
+      ? [
+          {
+            type: T.SUB_COMMAND,
+            name: 'pick-night',
+            description: 'Let people vote on a start time; the winner becomes the event',
+            options: [
+              ...EVENT_BASICS,
+              {
+                type: T.STRING,
+                name: 'times',
+                description:
+                  '2–10 start times, separated by ; (2026-11-10 20:00; 2026-11-12 20:00)',
+                required: true,
+                max_length: 400,
+              },
+              ...extras,
+              {
+                type: T.INTEGER,
+                name: 'vote_hours',
+                description: 'How long voting stays open (default 24)',
+                min_value: 1,
+                max_value: 168,
+              },
+              {
+                type: T.INTEGER,
+                name: 'quorum',
+                description: 'Fewest ballots for the result to count',
+                min_value: 1,
+                max_value: 40,
+              },
+            ],
+          },
+        ]
+      : []),
     {
       type: T.SUB_COMMAND,
       name: 'check-export',
@@ -254,8 +294,16 @@ const EVENT_GROUP = {
         },
       ],
     },
-  ],
-};
+  ];
+  return {
+    type: T.SUB_COMMAND_GROUP,
+    name: 'event',
+    description: 'Raids, dungeons, battlegrounds, and other events (raid leaders and officers)',
+    options,
+  };
+}
+
+const EVENT_GROUP = eventGroup(DEFAULT_GAME_FLAVOR);
 
 /** One of the guild's schedules, suggested as the leader types (autocomplete). */
 const SCHEDULE_PICK = {
@@ -605,16 +653,12 @@ const HELP = {
 const CHARACTER_GROUP = characterGroup(DEFAULT_GAME_FLAVOR);
 const APPLY = apply(DEFAULT_GAME_FLAVOR);
 
-const REGISTERED_EVENT_GROUP = POLLS_ON
-  ? EVENT_GROUP
-  : { ...EVENT_GROUP, options: EVENT_GROUP.options.filter((o) => o.name !== 'pick-night') };
-
 /** The names a member reads in the command definitions. */
 export type SlashBrand = Pick<GuildBrand, 'guildName' | 'botName' | 'slashCommand'>;
 
 /**
  * The bot's slash command for a deployment: its name, the descriptions that name the bot or guild,
- * and the classes `character add` and `apply` offer for its game.
+ * and the classes and event options for its game.
  */
 export function slashCommandFor(
   brand: SlashBrand = DEFAULT_BRAND,
@@ -640,7 +684,7 @@ export function slashCommandFor(
         })),
       },
       ...(POLLS_ON ? [POLL_GROUP] : []),
-      REGISTERED_EVENT_GROUP,
+      eventGroup(flavor),
       SCHEDULE_GROUP,
       characterGroup(flavor),
       ABSENCE_GROUP,

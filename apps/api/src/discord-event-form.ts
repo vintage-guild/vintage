@@ -15,20 +15,21 @@
 //                                   and comp, Open to pugs toggle, Cancel, and the Length select
 //   button evform:access          → toggles Open to pugs on the preview
 //   select evform:hours           → changes Length (0.5h–8h) on the preview
+//   select evform:difficulty      → changes Difficulty (retail raids only) on the preview
 //   button evform:edit            → stage 1 again, prefilled
 //   button evform:edit-kind       → stage 2 again, prefilled
 //   button evform:post            → raid-create as the member, then a tick (afterChange); the
 //                                   preview becomes the "Made **X** …" line
 //   button evform:cancel          → "Cancelled, nothing was made."
 //
-// No draft is stored. It rides in the preview's embed footer as base64url JSON (`v3.…`), and
+// No draft is stored. It rides in the preview's embed footer as base64url JSON (`v4.…`), and
 // Discord sends that message back with every click and with a modal opened from it. The draft is
 // read as untrusted: a strict schema caps each field at what the form lets a member pick or type,
 // the member who opened the form must be the one clicking, and every step re-reads the guild
 // clock, re-checks the tier, and re-validates the whole draft against raid-create's own input
 // schema. Post event runs raid-create through the registry, which checks the Raid Leader tier and
 // every rule again; the preview's checks only say early what the command would refuse. Older `v1.`
-// and `v2.` drafts get a "start again" line instead of an error.
+// through `v3.` drafts get a "start again" line instead of an error.
 import {
   actionRow,
   ButtonStyle,
@@ -62,6 +63,8 @@ import {
   type EventKind,
   hasSplitDpsTargets,
   instanceOptional,
+  KEYSTONE_LEVEL_MAX,
+  KEYSTONE_LEVEL_MIN,
   KIND_LABELS,
   kindNoun,
   kindSizes,
@@ -76,6 +79,13 @@ import {
   sizesText,
   totalRoleTargets,
 } from '@vintage/raids/contract';
+import {
+  DIFFICULTY_LABELS,
+  isRaidDifficulty,
+  RAID_DIFFICULTIES,
+  type RaidDifficulty,
+  raidDifficultySchema,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   commandOptions,
@@ -111,6 +121,7 @@ export const FORM_IDS = {
   editKind: `${FORM_PREFIX}:edit-kind`,
   access: `${FORM_PREFIX}:access`,
   hours: `${FORM_PREFIX}:hours`,
+  difficulty: `${FORM_PREFIX}:difficulty`,
   post: `${FORM_PREFIX}:post`,
   cancel: `${FORM_PREFIX}:cancel`,
 } as const;
@@ -121,7 +132,7 @@ export const CANCELLED = 'Cancelled, nothing was made.';
 export const OLD_DRAFT = () =>
   `That draft is from an older version; run \`/${slashCommand()} event create\` again. Nothing was made.`;
 /** Before the draft in the footer, so a reader finds it and nothing else. */
-const DRAFT_TAG = 'v3.';
+const DRAFT_TAG = 'v4.';
 
 /** How many days the date picker offers, today first (Discord shows at most 25 options). */
 export const DATE_DAYS = 25;
@@ -173,6 +184,10 @@ const draftSchema = z
     healers: z.string().max(MAX.count),
     melee: z.string().max(MAX.count),
     ranged: z.string().max(MAX.count),
+    /** A retail raid's difficulty, or empty for none. */
+    difficulty: z.union([raidDifficultySchema, z.literal('')]),
+    /** A Mythic+ run's keystone level as typed, or empty for none. */
+    keystone: z.string().max(MAX.count),
     /** 1 until the size and comp step has been submitted. */
     step: z.union([z.literal(1), z.literal(2)]),
   })
@@ -197,7 +212,7 @@ export const encodeDraft = (draft: Draft) => `${DRAFT_TAG}${toBase64Url(JSON.str
 
 /** The draft a footer carries, or null when it carries none or anything that isn't one. */
 export function decodeDraft(footer: string | undefined): Draft | null {
-  const match = /(?:^|\s)v3\.([A-Za-z0-9_-]{1,1500})$/.exec(footer ?? '');
+  const match = /(?:^|\s)v4\.([A-Za-z0-9_-]{1,1500})$/.exec(footer ?? '');
   if (!match) return null;
   try {
     const parsed = draftSchema.safeParse(JSON.parse(fromBase64Url(match[1]!)));
@@ -207,9 +222,9 @@ export function decodeDraft(footer: string | undefined): Draft | null {
   }
 }
 
-/** A footer from an earlier version (`v1.` or `v2.`): a preview posted before the schema changed. */
+/** A footer from an earlier version (`v1.`–`v3.`): a preview posted before the schema changed. */
 export const isOldDraft = (footer: string | undefined) =>
-  /(?:^|\s)v[12]\.[A-Za-z0-9_-]{1,1500}$/.test(footer ?? '');
+  /(?:^|\s)v[123]\.[A-Za-z0-9_-]{1,1500}$/.test(footer ?? '');
 
 const footerOf = (interaction: Interaction) => interaction.message?.embeds?.[0]?.footer?.text;
 
@@ -318,18 +333,39 @@ function pickedFrom(start: string, zone: string): Pick<Draft, 'date' | 'time'> |
 
 // ── Reading the draft ────────────────────────────────────────────────────────────────────────
 
-/** The size picked when none was: the site's one-off form starts at 40 and keeps what fits. */
-export function usualSize(kind: EventKind): number | null {
+/** The size picked when none was: 40 on Forever, 20 on retail raids, else the kind's first. */
+export function usualSize(
+  kind: EventKind,
+  difficulty: RaidDifficulty | null = null,
+): number | null {
   if (kind === 'other') return null;
-  return sizeFits(kind, 40, gameFlavor()) ? 40 : kindSizes(kind, gameFlavor())[0]!;
+  const flavor = gameFlavor();
+  if (sizeFits(kind, 40, flavor, difficulty)) return 40;
+  if (kind === 'raid' && sizeFits(kind, 20, flavor, difficulty)) return 20;
+  return kindSizes(kind, flavor, difficulty)[0]!;
 }
 
 const isWhole = (s: string) => /^\d{1,2}$/.test(s);
 
+/** The raid's difficulty when it applies (retail raids only); null otherwise. */
+function difficultyOf(draft: Pick<Draft, 'kind' | 'difficulty'>): RaidDifficulty | null {
+  return gameFlavor() === 'retail' && draft.kind === 'raid' && isRaidDifficulty(draft.difficulty)
+    ? draft.difficulty
+    : null;
+}
+
+/** The Mythic+ keystone level as typed: null when empty/other kind, NaN when unreadable. */
+function keystoneOf(draft: Pick<Draft, 'kind' | 'keystone'>): number | null {
+  if (gameFlavor() !== 'retail' || draft.kind !== 'mythic-plus') return null;
+  const typed = draft.keystone.trim();
+  if (!typed) return null;
+  return isWhole(typed) ? Number(typed) : Number.NaN;
+}
+
 /** The size the draft says: null is open (Event only), NaN is something unreadable. */
 function sizeOf(draft: Draft): number | null {
   const typed = draft.size.trim();
-  if (!typed) return usualSize(draft.kind);
+  if (!typed) return usualSize(draft.kind, difficultyOf(draft));
   return isWhole(typed) ? Number(typed) : Number.NaN;
 }
 
@@ -346,8 +382,9 @@ function countValues(draft: Draft, size: number | null): OptionValues {
 
 /** The targets the event would play to: the counts typed, filled in from the kind's usual comp. */
 function targetsOfDraft(draft: Draft, size: number | null): RoleTargets {
-  const usual = defaultRoleTargets(draft.kind, size, gameFlavor());
-  return roleTargetsFrom(countValues(draft, size), draft.kind) ?? usual;
+  const diff = difficultyOf(draft);
+  const usual = defaultRoleTargets(draft.kind, size, gameFlavor(), diff);
+  return roleTargetsFrom(countValues(draft, size), draft.kind, diff) ?? usual;
 }
 
 const sameTargets = (a: RoleTargets, b: RoleTargets) => {
@@ -393,6 +430,19 @@ export function hoursOptions(picked?: string): SelectOption[] {
   }));
 }
 
+/** The difficulty picker on the preview for retail raids (None + the four retail difficulties). */
+export function difficultyOptions(picked?: string): SelectOption[] {
+  const current = isRaidDifficulty(picked) ? picked : '';
+  return [
+    { label: 'Difficulty: None', value: 'none', ...(current === '' ? { default: true } : {}) },
+    ...RAID_DIFFICULTIES.map((d) => ({
+      label: `Difficulty: ${DIFFICULTY_LABELS[d]}`,
+      value: d,
+      ...(current === d ? { default: true } : {}),
+    })),
+  ];
+}
+
 const RAID_CREATE = raidsCommands.find((c) => c.name === 'raid-create')!;
 
 export interface DraftCheck {
@@ -433,14 +483,28 @@ function detailsProblems(
   return problems;
 }
 
-/** Stage 2's problems: a size the kind takes, whole counts, and counts that fit the size. */
-function compProblems(draft: Draft, size: number | null, targets: RoleTargets) {
+/** Stage 2's problems: a size the kind takes, keystone bounds, whole counts, and counts that fit. */
+function compProblems(
+  draft: Draft,
+  size: number | null,
+  targets: RoleTargets,
+  difficulty: RaidDifficulty | null,
+  keystone: number | null,
+) {
   const problems: string[] = [];
-  if (Number.isNaN(size) || !sizeFits(draft.kind, size, gameFlavor())) {
+  if (Number.isNaN(size) || !sizeFits(draft.kind, size, gameFlavor(), difficulty)) {
     problems.push(
       draft.kind === 'other'
         ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
-        : `${AKind(draft.kind)} is ${sizesText(draft.kind, gameFlavor())} players.`,
+        : `${difficulty ? `A ${DIFFICULTY_LABELS[difficulty]} raid` : AKind(draft.kind)} is ${sizesText(draft.kind, gameFlavor(), difficulty)} players.`,
+    );
+  }
+  if (
+    keystone !== null &&
+    (Number.isNaN(keystone) || keystone < KEYSTONE_LEVEL_MIN || keystone > KEYSTONE_LEVEL_MAX)
+  ) {
+    problems.push(
+      `Keystone level is a whole number from ${KEYSTONE_LEVEL_MIN} to ${KEYSTONE_LEVEL_MAX}.`,
     );
   }
   if (COUNTS.some((c) => draft[c].trim() && !isWhole(draft[c].trim()))) {
@@ -471,14 +535,20 @@ function schemaProblem(input: Record<string, unknown>, kind: EventKind): string 
 export function checkDraft(draft: Draft, zone: string, now: number): DraftCheck {
   const startsAt = parseLocalTime(`${draft.date} ${draft.time}`, zone);
   const minutes = minutesOf(draft);
+  const difficulty = difficultyOf(draft);
+  const typedKeystone = keystoneOf(draft);
+  const keystone = typedKeystone === null || Number.isNaN(typedKeystone) ? null : typedKeystone;
   const typedSize = sizeOf(draft);
   const size = Number.isNaN(typedSize) ? null : typedSize;
   const targets = targetsOfDraft(draft, size);
-  const countsTyped = !sameTargets(targets, defaultRoleTargets(draft.kind, size, gameFlavor()));
+  const countsTyped = !sameTargets(
+    targets,
+    defaultRoleTargets(draft.kind, size, gameFlavor(), difficulty),
+  );
   const base = { startsAt, size, targets, minutes, countsTyped };
   const problems = [
     ...detailsProblems(draft, startsAt, minutes, zone, now),
-    ...compProblems(draft, typedSize, targets),
+    ...compProblems(draft, typedSize, targets, difficulty, typedKeystone),
   ];
   if (problems.length > 0) return { ...base, problems, input: null };
   const input = {
@@ -489,6 +559,8 @@ export function checkDraft(draft: Draft, zone: string, now: number): DraftCheck 
     size,
     startsAt,
     durationMinutes: minutes,
+    ...(difficulty ? { difficulty } : {}),
+    ...(keystone !== null ? { keystoneLevel: keystone } : {}),
     ...(countsTyped ? { roleTargets: targets } : {}),
   };
   const refused = schemaProblem(input, draft.kind);
@@ -564,12 +636,20 @@ export function detailsForm(
 
 const HINT_STAGE_2 = 'Submit to preview, then Post event.';
 
+/** A kind with one size (dungeon, Mythic+, or a Mythic raid) asks for none: the title says it. */
+const onlySize = (kind: EventKind, difficulty: RaidDifficulty | null = null) =>
+  kind !== 'other' && kindSizes(kind, gameFlavor(), difficulty).length === 1
+    ? kindSizes(kind, gameFlavor(), difficulty)[0]!
+    : null;
+
 /**
  * The counts the stage 2 form shows: tanks and healers default to the usual comp, while melee and
- * ranged stay blank until set so legacy/default comps keep DPS combined (#323).
+ * ranged stay blank until set so legacy/default comps keep DPS combined (#323). A fixed-size
+ * kind (such as a Mythic raid locked to 20 players) uses that size even if the draft still holds
+ * an older flex size from before the difficulty changed.
  */
 function shownCounts(draft: Draft): Record<Count, string> {
-  const size = sizeOf(draft);
+  const size = onlySize(draft.kind, difficultyOf(draft)) ?? sizeOf(draft);
   const targets = targetsOfDraft(draft, Number.isInteger(size) ? size : null);
   const split = hasSplitDpsTargets(targets);
   return {
@@ -595,12 +675,6 @@ function countsHint(draft: Draft): string {
 const countsFor = (kind: EventKind): readonly Count[] =>
   kind === 'battleground' ? ['healers', 'melee', 'ranged'] : COUNTS;
 
-/** A kind with one size (a dungeon) asks for none: the form's title says it. */
-const onlySize = (kind: EventKind) =>
-  kind !== 'other' && kindSizes(kind, gameFlavor()).length === 1
-    ? kindSizes(kind, gameFlavor())[0]!
-    : null;
-
 /** The size field for the kind: a box for Event, radio for 2-10 sizes, else a select. */
 function sizeField(draft: Draft): Label | null {
   const { kind } = draft;
@@ -616,9 +690,10 @@ function sizeField(draft: Draft): Label | null {
       HINT_STAGE_2,
     );
   }
-  if (onlySize(kind) !== null) return null;
+  const diff = difficultyOf(draft);
+  if (onlySize(kind, diff) !== null) return null;
   const size = sizeOf(draft);
-  const options = kindSizes(kind, gameFlavor()).map((n) => ({
+  const options = kindSizes(kind, gameFlavor(), diff).map((n) => ({
     label: `${n} players`,
     value: String(n),
     ...(n === size ? { default: true } : {}),
@@ -630,22 +705,41 @@ function sizeField(draft: Draft): Label | null {
   );
 }
 
+/** The keystone level input for Mythic+ runs (fits slot 1 since Mythic+ is always 5 players). */
+function keystoneField(draft: Draft): Label | null {
+  if (draft.kind !== 'mythic-plus') return null;
+  return label(
+    'Keystone level',
+    labelledTextInput('keystone', {
+      required: false,
+      max_length: MAX.count,
+      placeholder: `Optional, ${KEYSTONE_LEVEL_MIN}–${KEYSTONE_LEVEL_MAX} (e.g. 12)`,
+      ...value(draft.keystone.trim()),
+    }),
+    HINT_STAGE_2,
+  );
+}
+
 /**
  * Stage 2, built for the kind: its sizes (a box for Event, where empty is open; none for a
- * dungeon's one size) and the tank, healer, melee, and ranged counts (5 fields for raid/other, 4
- * for dungeon/battleground). Length lives on the preview's second action row (#323).
+ * dungeon's one size; a keystone level input for Mythic+) and the tank, healer, melee, and ranged
+ * counts (5 fields for raid/other/mythic-plus, 4 for dungeon/battleground). Length and retail raid
+ * difficulty live on the preview's action rows (#323, #514).
  */
 export function kindForm(draft: Draft): InteractionResponse {
   const { kind } = draft;
+  const diff = difficultyOf(draft);
   const size = sizeField(draft);
-  const single = onlySize(kind);
+  const keystone = keystoneField(draft);
+  const lead = size ?? keystone;
+  const single = onlySize(kind, diff);
   const shown = shownCounts(draft);
   const asked = countsFor(kind);
   const counts = asked.map((c, i) => {
     const isSplit = c === 'melee' || c === 'ranged';
     const prefill = kind === 'other' && !draft[c].trim() ? '' : shown[c];
     const hint =
-      i === 0 ? countsHint(draft) : !size && i === asked.length - 1 ? HINT_STAGE_2 : undefined;
+      i === 0 ? countsHint(draft) : !lead && i === asked.length - 1 ? HINT_STAGE_2 : undefined;
     return label(
       COUNT_LABELS[c],
       labelledTextInput(c, {
@@ -658,7 +752,7 @@ export function kindForm(draft: Draft): InteractionResponse {
     );
   });
   const title = `${KIND_LABELS[kind]} details${single ? ` (${single} players)` : ''}`;
-  const fields = size ? [size, ...counts] : counts;
+  const fields = lead ? [lead, ...counts] : counts;
   return modal(`${FORM_IDS.kind}:${kind}`, title, ...fields);
 }
 
@@ -675,12 +769,13 @@ export function readKindForm(draft: Draft, interaction: Interaction): Draft {
   const size =
     draft.kind === 'other'
       ? (text.size ?? '')
-      : onlySize(draft.kind) !== null
+      : onlySize(draft.kind, difficultyOf(draft)) !== null
         ? ''
         : (picked.size?.[0] ?? '');
   const next: Draft = {
     ...draft,
     size: size.trim().slice(0, MAX.count),
+    keystone: draft.kind === 'mythic-plus' ? (text.keystone ?? '').trim().slice(0, MAX.count) : '',
     step: 2,
   };
   const asked = countsFor(draft.kind);
@@ -695,6 +790,76 @@ export function readKindForm(draft: Draft, interaction: Interaction): Draft {
   return next;
 }
 
+/** The preview embed field for retail raid difficulty or Mythic+ keystone, or none. */
+export function retailPreviewField(
+  kind: EventKind,
+  difficulty: RaidDifficulty | null,
+  rawKeystone: string,
+  keystone: number | null,
+): { name: string; value: string; inline: boolean }[] {
+  if (gameFlavor() !== 'retail') return [];
+  if (kind === 'raid') {
+    return [
+      {
+        name: 'Difficulty',
+        value: difficulty ? DIFFICULTY_LABELS[difficulty] : 'None',
+        inline: true,
+      },
+    ];
+  }
+  if (kind !== 'mythic-plus') return [];
+  const typed = rawKeystone.trim();
+  const value = !typed
+    ? 'None'
+    : keystone !== null && Number.isInteger(keystone)
+      ? `+${keystone}`
+      : typed;
+  return [{ name: 'Keystone', value, inline: true }];
+}
+
+/** Reads the Difficulty select on a preview, ignoring it outside retail raids. */
+export function pickedDifficulty(
+  kind: EventKind,
+  current: Draft['difficulty'],
+  rawValue: string | undefined,
+): Draft['difficulty'] {
+  if (gameFlavor() !== 'retail' || kind !== 'raid') return '';
+  const raw = (rawValue ?? '').trim();
+  if (raw === 'none') return '';
+  return isRaidDifficulty(raw) ? raw : current;
+}
+
+/** The size, comp, difficulty, and keystone carried across stage 1 submit. */
+function carriedStage2(
+  kind: string | undefined,
+  earlier: Draft | null,
+  extras: Pick<Draft, 'size' | 'difficulty' | 'keystone' | Count>,
+) {
+  if (earlier && earlier.kind === kind) {
+    return {
+      size: earlier.size,
+      tanks: earlier.tanks,
+      healers: earlier.healers,
+      melee: earlier.melee,
+      ranged: earlier.ranged,
+      difficulty: earlier.difficulty,
+      keystone: earlier.keystone,
+      step: earlier.step,
+    };
+  }
+  const initial = !earlier;
+  return {
+    size: extras.size,
+    tanks: extras.tanks,
+    healers: extras.healers,
+    melee: extras.melee,
+    ranged: extras.ranged,
+    difficulty: initial && kind === 'raid' && gameFlavor() === 'retail' ? extras.difficulty : '',
+    keystone: initial && kind === 'mythic-plus' ? extras.keystone : '',
+    step: 1 as const,
+  };
+}
+
 /**
  * The stage 1 answers, on top of the earlier draft when there is one. `old` when the modal is
  * the typed-date form from before the pickers (opened before a deploy, submitted after).
@@ -703,13 +868,12 @@ function readDetailsForm(
   interaction: Interaction,
   user: string,
   earlier: Draft | null,
-  extras: Pick<Draft, 'size' | 'hours' | 'access' | Count>,
+  extras: Pick<Draft, 'size' | 'hours' | 'access' | 'difficulty' | 'keystone' | Count>,
 ): Draft | 'old' | null {
   const text = modalValues(interaction);
   const picked = modalSelections(interaction);
   if (!picked.date && !picked.time && text.start !== undefined) return 'old';
   const kind = picked.kind?.[0];
-  const same = earlier && earlier.kind === kind;
   const parsed = draftSchema.safeParse({
     user,
     name: (text.name ?? '').trim(),
@@ -719,23 +883,7 @@ function readDetailsForm(
     date: picked.date?.[0],
     time: picked.time?.[0],
     hours: earlier ? earlier.hours : extras.hours,
-    // A new kind starts its size and comp over; the same kind keeps them.
-    ...(same
-      ? {
-          size: earlier.size,
-          tanks: earlier.tanks,
-          healers: earlier.healers,
-          melee: earlier.melee,
-          ranged: earlier.ranged,
-        }
-      : {
-          size: extras.size,
-          tanks: extras.tanks,
-          healers: extras.healers,
-          melee: extras.melee,
-          ranged: extras.ranged,
-        }),
-    step: same ? earlier.step : 1,
+    ...carriedStage2(kind, earlier, extras),
   });
   return parsed.success ? parsed.data : null;
 }
@@ -749,6 +897,37 @@ const accessButton = (access: RaidAccess) =>
     access === 'open' ? ButtonStyle.PRIMARY : ButtonStyle.SECONDARY,
   );
 
+function previewSizeText(kind: EventKind, size: number | null): string {
+  if (size !== null) return sizeLabel(kind, size);
+  return kind === 'other' ? 'Open: no cap, no queue' : 'Not set';
+}
+
+function previewDescription(stage2: boolean, hasProblems: boolean): string {
+  if (!stage2) return '**Set up event** next for its size and comp.';
+  return hasProblems
+    ? 'Fix what’s below, then **Post event**.'
+    : 'Check it, then **Post event**. Its signup card goes up in the signup channel.';
+}
+
+function previewButtons(draft: Draft, hasProblems: boolean) {
+  const toggle = accessButton(draft.access);
+  if (draft.step === 2) {
+    return [
+      button(FORM_IDS.post, POST_LABEL, ButtonStyle.SUCCESS, { disabled: hasProblems }),
+      button(FORM_IDS.edit, 'Edit details'),
+      button(FORM_IDS.editKind, 'Edit size and comp'),
+      toggle,
+      button(FORM_IDS.cancel, 'Cancel'),
+    ];
+  }
+  return [
+    button(FORM_IDS.next, SET_UP_LABEL, ButtonStyle.PRIMARY),
+    button(FORM_IDS.edit, 'Edit details'),
+    toggle,
+    button(FORM_IDS.cancel, 'Cancel'),
+  ];
+}
+
 /** The draft as a private message: what it would make, what's wrong, and the next buttons. */
 export function previewMessage(
   draft: Draft,
@@ -758,22 +937,18 @@ export function previewMessage(
 ): MessageData {
   const check = checkDraft(draft, zone, now);
   const problems = refusal ? [...check.problems, refusal] : check.problems;
-  const sizeText =
-    check.size === null
-      ? draft.kind === 'other'
-        ? 'Open: no cap, no queue'
-        : 'Not set'
-      : sizeLabel(draft.kind, check.size);
+  const retailRaid = gameFlavor() === 'retail' && draft.kind === 'raid';
   const roles = `${rolesText(check.targets)}${check.countsTyped ? '' : ' (the usual comp)'}`;
   const fields = [
     { name: 'Kind', value: KIND_LABELS[draft.kind], inline: true },
     { name: 'Where', value: draft.where.trim() || 'Anywhere', inline: true },
+    ...retailPreviewField(draft.kind, difficultyOf(draft), draft.keystone, keystoneOf(draft)),
     {
       name: 'Starts',
       value: check.startsAt === null ? 'Pick another time' : when(check.startsAt),
       inline: false,
     },
-    { name: 'Size', value: sizeText, inline: true },
+    { name: 'Size', value: previewSizeText(draft.kind, check.size), inline: true },
     {
       name: 'Length',
       value: check.minutes === null ? 'Not readable yet' : hoursText(check.minutes),
@@ -789,38 +964,26 @@ export function previewMessage(
       ? [{ name: 'Fix before posting', value: problems.map((p) => `• ${p}`).join('\n') }]
       : []),
   ];
-  const stage2 = draft.step === 2;
-  const description = stage2
-    ? problems.length
-      ? 'Fix what’s below, then **Post event**.'
-      : 'Check it, then **Post event**. Its signup card goes up in the signup channel.'
-    : '**Set up event** next for its size and comp.';
   const card: Embed = embed({
     title: draft.name.trim() || `New ${kindNoun(draft.kind)}`,
-    description,
+    description: previewDescription(draft.step === 2, problems.length > 0),
     fields,
     footer: { text: `Only you can see this draft. ${encodeDraft(draft)}` },
   });
-  const toggle = accessButton(draft.access);
-  const buttons = stage2
-    ? [
-        button(FORM_IDS.post, POST_LABEL, ButtonStyle.SUCCESS, { disabled: problems.length > 0 }),
-        button(FORM_IDS.edit, 'Edit details'),
-        button(FORM_IDS.editKind, 'Edit size and comp'),
-        toggle,
-        button(FORM_IDS.cancel, 'Cancel'),
-      ]
-    : [
-        button(FORM_IDS.next, SET_UP_LABEL, ButtonStyle.PRIMARY),
-        button(FORM_IDS.edit, 'Edit details'),
-        toggle,
-        button(FORM_IDS.cancel, 'Cancel'),
-      ];
   return {
     embeds: [card],
     components: [
-      actionRow(...buttons),
+      actionRow(...previewButtons(draft, problems.length > 0)),
       actionRow(stringSelect(FORM_IDS.hours, hoursOptions(draft.hours), { placeholder: 'Length' })),
+      ...(retailRaid
+        ? [
+            actionRow(
+              stringSelect(FORM_IDS.difficulty, difficultyOptions(draft.difficulty), {
+                placeholder: 'Difficulty',
+              }),
+            ),
+          ]
+        : []),
     ],
     allowed_mentions: { parse: [] },
   };
@@ -858,11 +1021,12 @@ export function isEventFormInteraction(interaction: Interaction): boolean {
 }
 
 /**
- * Size, counts, length, and open flag typed as slash options, carried in the stage 1 custom id
- * until it comes back: `evform:new:<size>:<tanks>:<healers>:<melee>:<ranged>:<hours>:<open>`.
+ * Size, counts, length, open flag, and optional retail difficulty/keystone typed as slash options,
+ * carried in the stage 1 custom id until it comes back:
+ * `evform:new:<size>:<tanks>:<healers>:<melee>:<ranged>:<hours>:<open>[:<difficulty>:<keystone>]`.
  */
 const EXTRAS_SHAPE =
-  /^evform:new(?::(\d{0,2}):(\d{0,2}):(\d{0,2}):(\d{0,2}):(\d{0,2}):([\d.]{0,4}):(1?))?$/;
+  /^evform:new(?::(\d{0,2}):(\d{0,2}):(\d{0,2}):(\d{0,2}):(\d{0,2}):([\d.]{0,4}):(1?)(?::([a-z]{0,6}):(\d{0,2}))?)?$/;
 
 function extrasId(values: OptionValues): string {
   const part = (v: unknown) =>
@@ -872,9 +1036,12 @@ function extrasId(values: OptionValues): string {
       ? String(values.hours).slice(0, MAX.hours)
       : '';
   const open = values.open === true ? '1' : '';
+  const difficulty = isRaidDifficulty(values.difficulty) ? values.difficulty : '';
+  const keystone = part(values.keystone);
   const parts = [values.size, values.tanks, values.healers, values.melee, values.ranged].map(part);
-  return [...parts, hours, open].some(Boolean)
-    ? `${FORM_IDS.details}:${parts.join(':')}:${hours}:${open}`
+  const retailSuffix = difficulty || keystone ? `:${difficulty}:${keystone}` : '';
+  return [...parts, hours, open, difficulty, keystone].some(Boolean)
+    ? `${FORM_IDS.details}:${parts.join(':')}:${hours}:${open}${retailSuffix}`
     : FORM_IDS.details;
 }
 
@@ -946,23 +1113,41 @@ interface Step {
   earlier: Draft | null;
 }
 
+function parseExtrasId(id: string) {
+  const extras = EXTRAS_SHAPE.exec(id);
+  if (!extras) return null;
+  const [
+    ,
+    size = '',
+    tanks = '',
+    healers = '',
+    melee = '',
+    ranged = '',
+    hours = '',
+    open = '',
+    rawDifficulty = '',
+    keystone = '',
+  ] = extras;
+  return {
+    size,
+    tanks,
+    healers,
+    melee,
+    ranged,
+    hours,
+    access: open === '1' ? ('open' as const) : ('guild' as const),
+    difficulty: isRaidDifficulty(rawDifficulty) ? rawDifficulty : ('' as const),
+    keystone,
+  };
+}
+
 /** A form came back: stage 1 (new or edited) or stage 2. Either way, the preview. */
 async function submitted({ interaction, ports, caller, user, id, earlier }: Step) {
   const zone = await guildTimeZone(ports, caller);
   if (id === FORM_IDS.details || id.startsWith(`${FORM_IDS.details}:`)) {
-    const extras = EXTRAS_SHAPE.exec(id);
+    const extras = parseExtrasId(id);
     if (!extras) return ephemeral(OLD_DRAFT());
-    const [, size = '', tanks = '', healers = '', melee = '', ranged = '', hours = '', open = ''] =
-      extras;
-    const draft = readDetailsForm(interaction, user, earlier, {
-      size,
-      tanks,
-      healers,
-      melee,
-      ranged,
-      hours,
-      access: open === '1' ? 'open' : 'guild',
-    });
+    const draft = readDetailsForm(interaction, user, earlier, extras);
     if (draft === 'old') return ephemeral(OLD_DRAFT());
     if (!draft) return ephemeral(EXPIRED());
     const preview = previewMessage(draft, zone, ports.now());
@@ -976,6 +1161,10 @@ async function submitted({ interaction, ports, caller, user, id, earlier }: Step
   return updateMessage(previewMessage(draft, zone, ports.now()));
 }
 
+async function refreshPreview(ports: EventPorts, caller: Caller, next: Draft) {
+  return updateMessage(previewMessage(next, await guildTimeZone(ports, caller), ports.now()));
+}
+
 /** A button or select on the preview. */
 async function clicked({ interaction, ports, caller, id, earlier }: Step) {
   if (id === FORM_IDS.cancel) return done(CANCELLED);
@@ -985,13 +1174,22 @@ async function clicked({ interaction, ports, caller, id, earlier }: Step) {
     return detailsForm(earlier, await guildClock(ports, caller), ports.now());
   }
   if (id === FORM_IDS.access) {
-    const next: Draft = { ...earlier, access: earlier.access === 'open' ? 'guild' : 'open' };
-    return updateMessage(previewMessage(next, await guildTimeZone(ports, caller), ports.now()));
+    return refreshPreview(ports, caller, {
+      ...earlier,
+      access: earlier.access === 'open' ? 'guild' : 'open',
+    });
   }
   if (id === FORM_IDS.hours) {
     const hours = (interaction.data?.values?.[0] ?? '').trim().slice(0, MAX.hours);
-    const next: Draft = { ...earlier, hours: hours || earlier.hours };
-    return updateMessage(previewMessage(next, await guildTimeZone(ports, caller), ports.now()));
+    return refreshPreview(ports, caller, { ...earlier, hours: hours || earlier.hours });
+  }
+  if (id === FORM_IDS.difficulty) {
+    const difficulty = pickedDifficulty(
+      earlier.kind,
+      earlier.difficulty,
+      interaction.data?.values?.[0],
+    );
+    return refreshPreview(ports, caller, { ...earlier, difficulty });
   }
   if (id === FORM_IDS.post) return post(ports, caller, earlier);
   return null;

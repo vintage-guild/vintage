@@ -19,6 +19,7 @@ import {
   NEEDS_LEADER_SCHEDULE,
   NO_SCHEDULES,
   NOT_FOUND,
+  OLD_SCHEDULE_DRAFT,
   SCHED_FORM_IDS,
   SCHEDULE_CANCELLED,
   type SchedulePorts,
@@ -516,5 +517,136 @@ describe('discord schedules (/vintage schedule)', () => {
       ports,
     );
     expect(dataOf(stranger).content).toBe(NOT_FOUND());
+  });
+
+  it('picks and updates difficulty and keystone level on retail schedule forms', async () => {
+    const prev = process.env.VINTAGE_GAME_FLAVOR;
+    process.env.VINTAGE_GAME_FLAVOR = 'retail';
+    deps.gameFlavor = 'retail';
+    try {
+      const p1 = await handleScheduleInteraction(
+        modalSubmit('rook', SCHED_FORM_IDS.details, {
+          text: { name: 'Mythic Fri', where: 'The Voidspire' },
+          select: { kind: ['raid'], weekdays: ['fri'], time: ['19:00'] },
+        }),
+        ports,
+      );
+      const pDiff = await handleScheduleInteraction(
+        {
+          ...base('rook'),
+          type: InteractionType.MESSAGE_COMPONENT,
+          data: { custom_id: SCHED_FORM_IDS.difficulty, component_type: 3, values: ['mythic'] },
+          message: { id: 'm1', embeds: dataOf(p1).embeds },
+        },
+        ports,
+      );
+      expect(dataOf(pDiff).embeds?.[0]?.fields?.find((f) => f.name === 'Difficulty')?.value).toBe(
+        'Mythic',
+      );
+      const p2 = await handleScheduleInteraction(
+        modalSubmit(
+          'rook',
+          `${SCHED_FORM_IDS.kind}:raid`,
+          { text: { tanks: '2', healers: '4', melee: '', ranged: '' } },
+          dataOf(pDiff),
+        ),
+        ports,
+      );
+      const created = await handleScheduleInteraction(
+        click('rook', SCHED_FORM_IDS.save, dataOf(p2)),
+        ports,
+      );
+      expect(dataOf(created).content).toContain('The Voidspire (Mythic)');
+      const [sched] = [...deps.raids.schedules.values()];
+      expect(sched).toMatchObject({ kind: 'raid', size: 20, difficulty: 'mythic' });
+
+      // Edit schedule: clear difficulty to none and save.
+      const edit = await handleScheduleInteraction(
+        slash('rook', 'edit', { schedule: sched!.id }),
+        ports,
+      );
+      const cleared = await handleScheduleInteraction(
+        {
+          ...base('rook'),
+          type: InteractionType.MESSAGE_COMPONENT,
+          data: { custom_id: SCHED_FORM_IDS.difficulty, component_type: 3, values: ['none'] },
+          message: { id: 'm2', embeds: dataOf(edit).embeds },
+        },
+        ports,
+      );
+      const saved = await handleScheduleInteraction(
+        click('rook', SCHED_FORM_IDS.save, dataOf(cleared)),
+        ports,
+      );
+      expect(dataOf(saved).content).toContain('Saved **Mythic Fri**');
+      expect((await deps.raids.getSchedule(GUILD, sched!.id))?.difficulty).toBeNull();
+
+      // Create a Mythic+ schedule with keystone level +12.
+      const kp1 = await handleScheduleInteraction(
+        modalSubmit('rook', SCHED_FORM_IDS.details, {
+          text: { name: 'Weekly Keys', where: 'Sample Halls' },
+          select: { kind: ['mythic-plus'], weekdays: ['thu'], time: ['20:00'] },
+        }),
+        ports,
+      );
+      const kp2 = await handleScheduleInteraction(
+        modalSubmit(
+          'rook',
+          `${SCHED_FORM_IDS.kind}:mythic-plus`,
+          { text: { keystone: '12', tanks: '1', healers: '1', melee: '', ranged: '' } },
+          dataOf(kp1),
+        ),
+        ports,
+      );
+      const kCreated = await handleScheduleInteraction(
+        click('rook', SCHED_FORM_IDS.save, dataOf(kp2)),
+        ports,
+      );
+      expect(dataOf(kCreated).content).toContain('Sample Halls +12');
+      const kSched = [...deps.raids.schedules.values()].find((s) => s.kind === 'mythic-plus');
+      expect(kSched).toMatchObject({ kind: 'mythic-plus', size: 5, keystoneLevel: 12 });
+
+      // Switching a 25-player Heroic draft (untouched counts) to Mythic and editing comp prefills Mythic's 2/4 defaults.
+      const p25 = await handleScheduleInteraction(
+        modalSubmit(
+          'rook',
+          `${SCHED_FORM_IDS.kind}:raid`,
+          { select: { size: ['25'] }, text: { tanks: '2', healers: '4', melee: '', ranged: '' } },
+          dataOf(p1),
+        ),
+        ports,
+      );
+      const p25Mythic = await handleScheduleInteraction(
+        {
+          ...base('rook'),
+          type: InteractionType.MESSAGE_COMPONENT,
+          data: { custom_id: SCHED_FORM_IDS.difficulty, component_type: 3, values: ['mythic'] },
+          message: { id: 'm3', embeds: dataOf(p25).embeds },
+        },
+        ports,
+      );
+      const s2Mythic = await handleScheduleInteraction(
+        click('rook', SCHED_FORM_IDS.editKind, dataOf(p25Mythic)),
+        ports,
+      );
+      const s2Fields = (dataOf(s2Mythic).components ?? []) as {
+        component: { custom_id: string; value?: string };
+      }[];
+      expect(s2Fields.find((f) => f.component.custom_id === 'tanks')?.component.value).toBe('2');
+      expect(s2Fields.find((f) => f.component.custom_id === 'healers')?.component.value).toBe('4');
+
+      // Older s1. drafts ask to start again cleanly without saving.
+      const oldDraft = await handleScheduleInteraction(
+        click('rook', SCHED_FORM_IDS.save, {
+          embeds: [{ footer: { text: 'Only you can see this draft. s1.e30' } }],
+        }),
+        ports,
+      );
+      expect(dataOf(oldDraft).content).toBe(OLD_SCHEDULE_DRAFT());
+    } finally {
+      if (prev === undefined) delete process.env.VINTAGE_GAME_FLAVOR;
+      else process.env.VINTAGE_GAME_FLAVOR = prev;
+      delete deps.gameFlavor;
+    }
   });
 });

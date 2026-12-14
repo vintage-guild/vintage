@@ -43,3 +43,45 @@ describe('class choices', () => {
     expect(command.name).toBe(RANDOM_COMMAND.name);
   });
 });
+
+describe('event options by game flavor', () => {
+  const subOptions = (command: { options: readonly unknown[] }, ...path: string[]) => {
+    let options = command.options as Option[];
+    for (const name of path) options = options.find((o) => o.name === name)?.options ?? [];
+    return options;
+  };
+
+  it('keeps Forever’s four event kinds with no difficulty or keystone options', () => {
+    const createOpts = subOptions(RANDOM_COMMAND, 'event', 'create');
+    expect(createOpts.find((o) => o.name === 'kind')?.choices?.map((c) => c.value)).toEqual([
+      'raid',
+      'dungeon',
+      'battleground',
+      'other',
+    ]);
+    expect(createOpts.find((o) => o.name === 'difficulty')).toBeUndefined();
+    expect(createOpts.find((o) => o.name === 'keystone')).toBeUndefined();
+  });
+
+  it('adds Mythic+, difficulty, and keystone options on retail', () => {
+    const retail = randomCommandFor('retail');
+    const createOpts = subOptions(retail, 'event', 'create');
+    expect(createOpts.find((o) => o.name === 'kind')?.choices?.map((c) => c.value)).toEqual([
+      'raid',
+      'dungeon',
+      'mythic-plus',
+      'battleground',
+      'other',
+    ]);
+    expect(createOpts.find((o) => o.name === 'difficulty')?.choices?.map((c) => c.value)).toEqual([
+      'lfr',
+      'normal',
+      'heroic',
+      'mythic',
+    ]);
+    expect(createOpts.find((o) => o.name === 'keystone')).toMatchObject({
+      min_value: 2,
+      max_value: 40,
+    });
+  });
+});

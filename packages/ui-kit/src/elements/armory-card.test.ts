@@ -107,6 +107,9 @@ describe('vintage-armory-card', () => {
       el.shadowRoot?.querySelector('[part="verified"], [part="unverified"]')?.textContent?.trim();
     const linked = await card({ id: 'c1', name: 'Bloodfen Il', class: 'warrior' }, FOUND);
     expect(badge(linked)).toBe('Unverified');
+    expect(
+      linked.shadowRoot?.querySelector('[part="unverified"]')?.getAttribute('title'),
+    ).toContain('Connect Battle.net to verify it.');
     const unlinked = await card({ id: 'c2', name: 'Bladefen', class: 'rogue' }, null);
     expect(badge(unlinked)).toBe('Unverified');
     const verified = await card(
@@ -114,6 +117,55 @@ describe('vintage-armory-card', () => {
       { ...FOUND, verified: true },
     );
     expect(badge(verified)).toBe('Verified');
+  });
+
+  it('hides verification badges and connection hint while armory state is unknown, then recovers (#457)', async () => {
+    const badges = (el: Element) =>
+      el.shadowRoot?.querySelectorAll('[part="verified"], [part="unverified"]') ?? [];
+    const hasConnectHint = (el: Element) =>
+      [...(el.shadowRoot?.querySelectorAll('[title]') ?? [])].some((node) =>
+        (node.getAttribute('title') ?? '').includes('Connect Battle.net to verify it'),
+      ) || shadowText(el).includes('Connect Battle.net to verify it');
+
+    // Initial read failed: mount already unavailable with entry null.
+    const el = await mount<VintageArmoryCard>(
+      '<vintage-armory-card armory-unavailable></vintage-armory-card>',
+    );
+    el.now = NOW;
+    el.character = { id: 'c1', name: 'Bloodfen Il', class: 'warrior' };
+    el.entry = null;
+    await settle();
+    expect(badges(el)).toHaveLength(0);
+    expect(hasConnectHint(el)).toBe(false);
+
+    // Recovery as known unverified first, then entry arrives as verified (proves entry stays tracked).
+    el.armoryUnavailable = false;
+    await settle();
+    expect(el.shadowRoot?.querySelector('[part="unverified"]')?.textContent?.trim()).toBe(
+      'Unverified',
+    );
+    expect(hasConnectHint(el)).toBe(true);
+
+    el.entry = { ...FOUND, verified: true };
+    await settle();
+    expect(el.shadowRoot?.querySelector('[part="verified"]')?.textContent?.trim()).toBe('Verified');
+    expect(el.shadowRoot?.querySelector('[part="unverified"]')).toBeNull();
+    expect(hasConnectHint(el)).toBe(false);
+
+    // Subsequent read failed while a stale entry is still on the card: hide badge again.
+    el.armoryUnavailable = true;
+    await settle();
+    expect(badges(el)).toHaveLength(0);
+    expect(hasConnectHint(el)).toBe(false);
+
+    // Recovery as linked-unverified.
+    el.entry = FOUND;
+    el.armoryUnavailable = false;
+    await settle();
+    expect(el.shadowRoot?.querySelector('[part="unverified"]')?.textContent?.trim()).toBe(
+      'Unverified',
+    );
+    expect(hasConnectHint(el)).toBe(true);
   });
 
   it('flags an armory class that differs from the registered one', async () => {

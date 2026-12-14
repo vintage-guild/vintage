@@ -15,14 +15,24 @@ export type ArmoryRead =
 
 /** Your armory links (`armory-list`), keyed by character id. */
 export async function readArmory(): Promise<ArmoryRead> {
-  const result = await getCommandClient().read<ArmoryEntry[]>('armory-list', {});
-  if (!result.success || !result.data) {
+  try {
+    const result = await getCommandClient().read<ArmoryEntry[]>('armory-list', {});
+    if (!result.success || !result.data) {
+      return {
+        ok: false,
+        message: result.success ? 'No armory data' : result.error?.message || 'Could not read',
+      };
+    }
+    return {
+      ok: true,
+      byCharacter: Object.fromEntries(result.data.map((e) => [e.characterId, e])),
+    };
+  } catch (err) {
     return {
       ok: false,
-      message: result.success ? 'No armory data' : (result.error?.message ?? 'Could not read'),
+      message: err instanceof Error && err.message ? err.message : 'Could not read',
     };
   }
-  return { ok: true, byCharacter: Object.fromEntries(result.data.map((e) => [e.characterId, e])) };
 }
 
 /**

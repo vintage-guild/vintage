@@ -89,7 +89,52 @@ local function plannedGroups(import)
 	return groupOf
 end
 
---- The planned group of each raid member the import names, keyed by raid index.
+--- Planned group for each promoted bench character (in the group now): takes the planned
+--- group of the first missing rostered character of the same role, in roster order, once.
+---@param import table a raid-import payload
+---@param find function Roster.MemberLookup
+---@param groupOf table<string, number> characterId → planned group
+---@return table<string, number> bench characterId → planned group
+local function promotedGroups(import, find, groupOf)
+	local bench = import.bench
+	if type(bench) ~= "table" or #bench == 0 then
+		return {}
+	end
+	local vacancies, inGroup = {}, {}
+	for _, character in ipairs(import.roster or {}) do
+		local member = find(character.name)
+		if member then
+			inGroup[member] = true
+		else
+			local target = groupOf[character.characterId]
+			if target and character.role then
+				local list = vacancies[character.role]
+				if not list then
+					list = {}
+					vacancies[character.role] = list
+				end
+				list[#list + 1] = target
+			end
+		end
+	end
+	local assigned, nextIndex = {}, {}
+	for _, character in ipairs(bench) do
+		local member = find(character.name)
+		if member and not inGroup[member] and character.role then
+			local list = vacancies[character.role]
+			local index = (nextIndex[character.role] or 0) + 1
+			if list and list[index] then
+				inGroup[member] = true
+				nextIndex[character.role] = index
+				assigned[character.characterId] = list[index]
+			end
+		end
+	end
+	return assigned
+end
+
+--- The planned group of each raid member the import names (including a promoted bench person
+--- filling a missing same-role rostered person's slot), keyed by raid index.
 ---@param import table|nil a raid-import payload
 ---@param members table[] the raid now: { name, index }
 ---@return table<number, number> raid index → planned group
@@ -104,6 +149,14 @@ function Roster.PlannedGroups(import, members)
 		local target = groupOf[character.characterId]
 		local member = target and find(character.name)
 		if member and member.index then
+			planned[member.index] = target
+		end
+	end
+	local benchGroup = promotedGroups(import, find, groupOf)
+	for _, character in ipairs(import.bench or {}) do
+		local target = benchGroup[character.characterId]
+		local member = target and find(character.name)
+		if member and member.index and not planned[member.index] then
 			planned[member.index] = target
 		end
 	end
@@ -169,16 +222,19 @@ end
 
 --- One row per bench character (the import's standby, queued, and benched), as Rows makes
 --- them plus the reason, in the import's order. A bench character in the group shows as in it
---- (promoted).
+--- (promoted), and takes the planned group of the first missing rostered person of the same
+--- role when there is one.
 ---@param import table|nil a raid-import payload
 ---@param members table[]|string[] the group now
 ---@param invites table|nil
----@return table[] rows { characterId, name, class, role, reason, inGroup, subgroup, online, state }
+---@return table[] rows { characterId, name, class, role, reason, group, inGroup, subgroup, online, state }
 function Roster.BenchRows(import, members, invites)
 	if type(import) ~= "table" or type(import.bench) ~= "table" then
 		return {}
 	end
+	local groupOf = plannedGroups(import)
 	local find = Roster.MemberLookup(members)
+	local benchGroup = promotedGroups(import, find, groupOf)
 	local rows = {}
 	for index, character in ipairs(import.bench) do
 		local member = find(character.name)
@@ -188,6 +244,7 @@ function Roster.BenchRows(import, members, invites)
 			class = character.class,
 			role = character.role,
 			reason = character.reason,
+			group = benchGroup[character.characterId],
 			inGroup = member ~= nil,
 			subgroup = member and member.group or nil,
 			online = member and member.online ~= false or nil,

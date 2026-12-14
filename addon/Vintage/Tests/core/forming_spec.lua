@@ -146,4 +146,104 @@ describe("Forming.NextMove", function()
 		-- Group 2 is full: Elowen and Fenwick belong; A, B and C don't, so Cyra swaps with A.
 		assert.are.equal("swap", Forming.NextMove(IMPORT, members).op)
 	end)
+
+	it("plans a promoted standby into the first missing same-role group, taken once", function()
+		local withBench = {
+			roster = IMPORT.roster,
+			groups = IMPORT.groups,
+			bench = {
+				{ characterId = "b1", name = "Fenna", class = "paladin", role = "healer", reason = "standby" },
+				{ characterId = "b2", name = "Maren", class = "priest", role = "healer", reason = "queued" },
+				{ characterId = "b3", name = "Garrick", class = "hunter", role = "ranged", reason = "benched" },
+			},
+		}
+		-- Both Brann (healer, group 1) and Elowen (healer, group 2) are absent; Fenna takes group 1 once.
+		local members = {
+			member(1, "Aeryn", 1),
+			member(2, "Doran", 1),
+			member(3, "Cyra", 2),
+			member(4, "Fenwick", 2),
+			member(5, "Fenna", 2),
+		}
+		assert.are.equal(1, Forming.Misplaced(withBench, members))
+		assert.are.same({ op = "move", index = 5, group = 1, name = "Fenna" }, Forming.NextMove(withBench, members))
+		-- Once Fenna is in group 1, nothing else moves (she does not also claim Elowen's group 2).
+		members[5].group = 1
+		assert.are.equal(0, Forming.Misplaced(withBench, members))
+		assert.are.same({ op = "done", stuck = 0 }, Forming.NextMove(withBench, members))
+
+		-- A second promoted healer (Maren) claims the second missing healer's group (2).
+		members[6] = member(6, "Maren", 1)
+		assert.are.equal(1, Forming.Misplaced(withBench, members))
+		assert.are.same({ op = "move", index = 6, group = 2, name = "Maren" }, Forming.NextMove(withBench, members))
+
+		-- With only one healer missing (Elowen present), Fenna takes group 1 once and Maren stays unplanned.
+		local oneVacancy = {
+			member(1, "Aeryn", 1),
+			member(2, "Doran", 1),
+			member(3, "Cyra", 2),
+			member(4, "Elowen", 2),
+			member(5, "Fenwick", 2),
+			member(6, "Fenna", 1),
+			member(7, "Maren", 3),
+		}
+		assert.are.equal(0, Forming.Misplaced(withBench, oneVacancy))
+		assert.are.same({ op = "done", stuck = 0 }, Forming.NextMove(withBench, oneVacancy))
+	end)
+
+	it("leaves a promoted standby of an unmatched role where they are, and skips unpromoted bench", function()
+		local withBench = {
+			roster = IMPORT.roster,
+			groups = IMPORT.groups,
+			bench = {
+				{ characterId = "b1", name = "Fenna", class = "paladin", role = "healer", reason = "standby" },
+				{ characterId = "b2", name = "Maren", class = "priest", role = "healer", reason = "queued" },
+				{ characterId = "b3", name = "Garrick", class = "hunter", role = "ranged", reason = "benched" },
+			},
+		}
+		-- Both ranged (Cyra, Fenwick) are in; only healers are missing. Garrick (ranged) stays in group 3.
+		local unmatched = {
+			member(1, "Aeryn", 1),
+			member(2, "Doran", 1),
+			member(3, "Cyra", 2),
+			member(4, "Fenwick", 2),
+			member(5, "Garrick", 3),
+		}
+		assert.are.equal(0, Forming.Misplaced(withBench, unmatched))
+		assert.are.same({ op = "done", stuck = 0 }, Forming.NextMove(withBench, unmatched))
+
+		-- Fenna is not in the raid (unpromoted), so she does not consume Brann's slot: Maren takes group 1.
+		local secondPromoted = {
+			member(1, "Aeryn", 1),
+			member(2, "Doran", 1),
+			member(3, "Cyra", 2),
+			member(4, "Elowen", 2),
+			member(5, "Fenwick", 2),
+			member(6, "Maren", 3),
+		}
+		assert.are.same({ op = "move", index = 6, group = 1, name = "Maren" }, Forming.NextMove(withBench, secondPromoted))
+	end)
+
+	it("swaps a promoted standby into a full planned group with someone who doesn't belong", function()
+		local withBench = {
+			roster = IMPORT.roster,
+			groups = IMPORT.groups,
+			bench = {
+				{ characterId = "b1", name = "Fenna", class = "paladin", role = "healer", reason = "standby" },
+			},
+		}
+		-- Group 1 is full with Pugs; Brann is missing and Fenna (planned for group 1) is in group 2.
+		local members = {
+			member(1, "Aeryn", 1),
+			member(2, "Doran", 1),
+			member(3, "Pug1", 1),
+			member(4, "Pug2", 1),
+			member(5, "Pug3", 1),
+			member(6, "Fenna", 2),
+		}
+		assert.are.same(
+			{ op = "swap", index = 6, other = 3, name = "Fenna", group = 1 },
+			Forming.NextMove(withBench, members)
+		)
+	end)
 end)

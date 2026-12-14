@@ -82,10 +82,19 @@ describe('the slash command for a brand', () => {
 describe('the endpoint for a brand', () => {
   const mwm = () => createInteractionHandler({ publicKey, now: () => NOW, brand: MWM });
 
-  it('answers the configured command and not Vintage’s', async () => {
+  it('answers the configured command and reports a mismatch on Vintage’s (#504)', async () => {
     const ping = await (await mwm()(await command('mwm', 'ping'))).json();
     expect(ping.data.content).toBe(`pong · <t:${NOW.getTime() / 1000}:F>`);
-    expect((await mwm()(await command('vintage', 'ping'))).status).toBe(400);
+    const mismatchRes = await mwm()(await command('vintage', 'ping'));
+    expect(mismatchRes.status).toBe(200);
+    expect(await mismatchRes.json()).toMatchObject({
+      type: 4,
+      data: {
+        content:
+          'Patch is misconfigured: the gateway expects `/mwm`, not `/vintage`. Check `VINTAGE_SLASH_COMMAND` in Vercel and Convex, and re-register slash commands if you change it.',
+        flags: 64,
+      },
+    });
   });
 
   it('names the configured bot in its own replies', async () => {

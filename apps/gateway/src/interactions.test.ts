@@ -103,19 +103,81 @@ describe('interactions endpoint', () => {
     });
   });
 
-  it('returns 400 for unknown commands and interaction types', async () => {
-    // The command was /random before it became /vintage; the old name is no longer answered.
-    const retired = await signedRequest({
-      ...base,
-      type: InteractionType.APPLICATION_COMMAND,
-      data: { name: 'random', options: [{ name: 'ping', type: 1 }] },
+  it('answers a mismatched slash command name with a private configuration error without forwarding (#504)', async () => {
+    const forwarded: unknown[] = [];
+    const fakeFetch = (async () => {
+      forwarded.push(1);
+      return new Response('{}');
+    }) as typeof fetch;
+    const handle = createInteractionHandler({
+      publicKey,
+      now: () => NOW,
+      convex: { siteUrl: 'https://x.convex.site', secret: 's', fetch: fakeFetch },
     });
-    expect((await handler()(retired)).status).toBe(400);
-    const unknownType = await signedRequest({
+    for (const received of ['mwm', 'random']) {
+      const req = await signedRequest({
+        ...base,
+        type: InteractionType.APPLICATION_COMMAND,
+        data: { name: received, options: [{ name: 'ping', type: 1 }] },
+      });
+      const res = await handle(req);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        type: 4,
+        data: {
+          content: expect.stringMatching(
+            new RegExp(`gateway expects \`/vintage\`, not \`/${received}\`.*VINTAGE_SLASH_COMMAND`),
+          ),
+          flags: 64,
+        },
+      });
+    }
+    expect(forwarded).toEqual([]);
+  });
+
+  it('answers mismatched slash autocomplete with no suggestions without forwarding (#504)', async () => {
+    const forwarded: unknown[] = [];
+    const fakeFetch = (async () => {
+      forwarded.push(1);
+      return new Response('{}');
+    }) as typeof fetch;
+    const handle = createInteractionHandler({
+      publicKey,
+      now: () => NOW,
+      convex: { siteUrl: 'https://x.convex.site', secret: 's', fetch: fakeFetch },
+    });
+    const req = await signedRequest({
       ...base,
       type: InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE,
+      data: {
+        name: 'mwm',
+        options: [{ name: 'character', type: 2, options: [{ name: 'add', type: 1 }] }],
+      },
     });
-    expect((await handler()(unknownType)).status).toBe(400);
+    const res = await handle(req);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ type: 8, data: { choices: [] } });
+    expect(forwarded).toEqual([]);
+  });
+
+  it('returns 400 for unknown or malformed interactions (distinct from a command name mismatch)', async () => {
+    for (const payload of [
+      { ...base, type: 99 },
+      { ...base, type: InteractionType.APPLICATION_COMMAND },
+      { ...base, type: InteractionType.APPLICATION_COMMAND, data: { name: '   ' } },
+      {
+        ...base,
+        type: InteractionType.APPLICATION_COMMAND,
+        data: { name: 'Inspect user', type: 2 },
+      },
+      { ...base, type: InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE },
+    ]) {
+      const res = await handler()(await signedRequest(payload));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'unknown interaction' });
+    }
+    const badJson = await handler()(await signedRequest(null, { rawBody: '{not-json' }));
+    expect(badJson.status).toBe(400);
   });
 
   it('returns 405 for non-POST and 500 for a malformed public key', async () => {

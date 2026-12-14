@@ -4,8 +4,9 @@ import {
   signedMessage,
   TIMESTAMP_HEADER,
 } from '@vintage/discord-kit';
+import { DEFAULT_BRAND } from '@vintage/guild-kit';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { verifyGatewayInteraction } from '../src/gateway-auth';
+import { slashCommandMismatchResponse, verifyGatewayInteraction } from '../src/gateway-auth';
 
 const toHex = (bytes: ArrayBuffer) =>
   [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -188,5 +189,116 @@ describe('verifyGatewayInteraction (#263)', () => {
     });
     expect((res as Response).status).toBe(400);
     expect(await (res as Response).json()).toEqual({ error: 'invalid JSON' });
+  });
+});
+
+describe('slashCommandMismatchResponse (#504)', () => {
+  const mwmBrand = { guildName: 'Mistakes Were Made', botName: 'Patch', slashCommand: 'mwm' };
+
+  it('returns null when the slash command name matches the deployment brand', () => {
+    expect(
+      slashCommandMismatchResponse(
+        {
+          type: InteractionType.APPLICATION_COMMAND,
+          guild_id: 'g1',
+          data: { name: 'vintage', options: [{ name: 'help', type: 1 }] },
+        },
+        { brand: DEFAULT_BRAND, discordGuildId: 'g1' },
+      ),
+    ).toBeNull();
+    expect(
+      slashCommandMismatchResponse(
+        {
+          type: InteractionType.APPLICATION_COMMAND,
+          guild_id: 'g1',
+          data: { name: 'mwm', options: [{ name: 'help', type: 1 }] },
+        },
+        { brand: mwmBrand, discordGuildId: 'g1' },
+      ),
+    ).toBeNull();
+  });
+
+  it('returns an ephemeral configuration error when a forwarded slash command name disagrees', () => {
+    const res = slashCommandMismatchResponse(
+      {
+        type: InteractionType.APPLICATION_COMMAND,
+        guild_id: 'g1',
+        data: { name: 'mwm', options: [{ name: 'help', type: 1 }] },
+      },
+      { brand: DEFAULT_BRAND, discordGuildId: 'g1' },
+    );
+    expect(res).toMatchObject({
+      type: 4,
+      data: {
+        content:
+          'Random is misconfigured: Convex expects `/vintage`, not `/mwm`. Check `VINTAGE_SLASH_COMMAND` in Convex and Vercel, and re-register slash commands if you change it.',
+        flags: 64,
+      },
+    });
+  });
+
+  it('refuses a foreign guild or unset DISCORD_GUILD_ID without revealing command config', () => {
+    for (const opts of [
+      { brand: DEFAULT_BRAND, discordGuildId: 'g1' },
+      { brand: DEFAULT_BRAND, discordGuildId: undefined },
+    ]) {
+      const res = slashCommandMismatchResponse(
+        {
+          type: InteractionType.APPLICATION_COMMAND,
+          guild_id: 'g-other',
+          data: { name: 'mwm', options: [{ name: 'help', type: 1 }] },
+        },
+        opts,
+      );
+      expect(res).toMatchObject({
+        type: 4,
+        data: {
+          content: 'Random only runs commands in the Vintage guild server.',
+          flags: 64,
+        },
+      });
+    }
+  });
+
+  it('returns empty suggestions for mismatched slash autocomplete', () => {
+    expect(
+      slashCommandMismatchResponse(
+        {
+          type: InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE,
+          guild_id: 'g1',
+          data: { name: 'mwm' },
+        },
+        { brand: DEFAULT_BRAND, discordGuildId: 'g1' },
+      ),
+    ).toEqual({ type: 8, data: { choices: [] } });
+  });
+
+  it('returns null for non-slash interactions, context menu commands, and malformed payloads', () => {
+    for (const payload of [
+      null,
+      { type: 99, data: { name: 'mwm' } },
+      { type: InteractionType.MESSAGE_COMPONENT, data: { custom_id: 'future:btn' } },
+      { type: InteractionType.MODAL_SUBMIT, data: { custom_id: 'future:modal' } },
+      { type: InteractionType.APPLICATION_COMMAND, data: { name: '' } },
+      { type: InteractionType.APPLICATION_COMMAND, data: { name: '   ' } },
+      { type: InteractionType.APPLICATION_COMMAND, data: { name: 'Inspect user', type: 2 } },
+      { type: InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE, data: {} },
+    ]) {
+      expect(
+        slashCommandMismatchResponse(payload, { brand: DEFAULT_BRAND, discordGuildId: 'g1' }),
+      ).toBeNull();
+    }
+  });
+
+  it('strips backticks and newlines from the echoed command name', () => {
+    const res = slashCommandMismatchResponse(
+      {
+        type: InteractionType.APPLICATION_COMMAND,
+        guild_id: 'g1',
+        data: { name: 'bad`\nname' },
+      },
+      { brand: DEFAULT_BRAND, discordGuildId: 'g1' },
+    );
+    expect((res as { data: { content: string } }).data.content).toContain('not `/badname`');
   });
 });

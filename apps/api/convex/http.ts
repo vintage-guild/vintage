@@ -4,7 +4,13 @@
 import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider';
 import { httpRouter } from 'convex/server';
 import { BNET_CALLBACK_PATH } from '../src/battlenet-oauth';
-import { isAutocomplete, json, verifyGatewayInteraction } from '../src/gateway-auth';
+import { brand } from '../src/brand';
+import {
+  isAutocomplete,
+  json,
+  slashCommandMismatchResponse,
+  verifyGatewayInteraction,
+} from '../src/gateway-auth';
 import { createMcpGatewayRoutes } from '../src/mcp-gateway';
 import { internal } from './_generated/api';
 import { httpAction } from './_generated/server';
@@ -34,8 +40,9 @@ http.route({
 });
 
 /**
- * POST /gateway/interaction: a verified Discord component or modal interaction from the gateway.
- * Answers with the interaction response for the gateway to return to Discord, or 404 when it
+ * POST /gateway/interaction: a verified Discord interaction from the gateway. Answers with the
+ * interaction response for the gateway to return to Discord, a private configuration error when a
+ * slash command's name disagrees with Convex's `VINTAGE_SLASH_COMMAND` (#504), or 404 when it
  * isn't one Vintage handles (signups, polls). Autocomplete runs as a query, the rest as a mutation.
  */
 http.route({
@@ -48,6 +55,11 @@ http.route({
     });
     if (verified instanceof Response) return verified;
     const { interaction } = verified;
+    const mismatch = slashCommandMismatchResponse(interaction, {
+      brand: brand(),
+      discordGuildId: process.env.DISCORD_GUILD_ID,
+    });
+    if (mismatch) return json(mismatch);
     // Autocomplete only reads (a query); everything else may change data (a mutation).
     const response = isAutocomplete(interaction)
       ? await ctx.runQuery(internal.discord.autocomplete, { interaction })

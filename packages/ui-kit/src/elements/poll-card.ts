@@ -220,7 +220,7 @@ const styles = css`
     block-size: 1.3rem;
     border-radius: 50%;
     background: var(--color-accent-primary);
-    color: var(--color-surface-canvas);
+    color: var(--color-accent-contrast);
     font-family: var(--font-family-mono);
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-bold);
@@ -245,7 +245,7 @@ const styles = css`
   .track i {
     display: block;
     block-size: 100%;
-    background: var(--color-verdigris-200);
+    background: var(--color-accent-secondary);
     transition: inline-size var(--motion-duration-normal) var(--motion-ease-out);
   }
 
@@ -274,7 +274,7 @@ const styles = css`
   .btn.primary {
     border-color: transparent;
     background: var(--color-accent-secondary);
-    color: var(--color-surface-canvas);
+    color: var(--color-accent-on-secondary);
   }
 
   .btn:disabled {

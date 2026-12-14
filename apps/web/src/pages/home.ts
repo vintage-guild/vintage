@@ -701,7 +701,7 @@ const styles = css`
     font-family: var(--font-family-mono);
     font-size: var(--font-size-xs);
     letter-spacing: var(--font-tracking-wide);
-    color: var(--color-verdigris-200);
+    color: var(--color-accent-secondary);
     text-align: end;
     white-space: nowrap;
   }

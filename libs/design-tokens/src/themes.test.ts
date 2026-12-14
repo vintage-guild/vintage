@@ -104,6 +104,28 @@ describe('WCAG contrast', () => {
     ]);
     expect(result).toMatchObject({ pass: false });
   });
+
+  it('catches pale accent tokens on parchment canvas and raised surfaces', () => {
+    const parchment = new Map(themes[1]!.tokens);
+    const pale = parchment.get('color.verdigris.200')!;
+    parchment.set('color.accent.secondary', {
+      ...parchment.get('color.accent.secondary')!,
+      resolved: pale.resolved,
+    });
+    parchment.set('color.accent.primary', {
+      ...parchment.get('color.accent.primary')!,
+      resolved: pale.resolved,
+    });
+    const failures = checkContrast(parchment).filter((r) => !r.pass);
+    expect(failures.filter((r) => r.fg === 'color.accent.secondary').map((r) => r.bg)).toEqual([
+      'color.surface.canvas',
+      'color.surface.raised',
+    ]);
+    expect(failures.filter((r) => r.fg === 'color.accent.primary').map((r) => r.bg)).toEqual([
+      'color.surface.canvas',
+      'color.surface.raised',
+    ]);
+  });
 });
 
 describe('TS helpers', () => {

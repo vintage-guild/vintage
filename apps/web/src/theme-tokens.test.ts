@@ -92,10 +92,13 @@ function themeVarsFromCss(theme: ThemeName, override?: AccentColors): Map<string
   if (override) {
     // Emit both themes together just as applyGuildTheme does at runtime.
     const css = guildThemeCss({
-      'vintage-dark': accentOverrides('vintage-dark', GUILD_OVERRIDE['vintage-dark']),
+      'vintage-dark': accentOverrides(
+        'vintage-dark',
+        theme === 'vintage-dark' ? override : GUILD_OVERRIDE['vintage-dark'],
+      ),
       'vintage-parchment': accentOverrides(
         'vintage-parchment',
-        GUILD_OVERRIDE['vintage-parchment'],
+        theme === 'vintage-parchment' ? override : GUILD_OVERRIDE['vintage-parchment'],
       ),
     });
     applyBlocks(css, theme, vars);

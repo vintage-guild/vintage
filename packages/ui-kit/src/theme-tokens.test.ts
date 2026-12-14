@@ -1,4 +1,10 @@
 import {
+  type ComposableStyles,
+  ElementStyles,
+  type FASTElement,
+  FASTElementDefinition,
+} from '@lushly-dev/fast-element';
+import {
   type AccentColors,
   accentOverrides,
   buildOutputs,
@@ -7,6 +13,7 @@ import {
   flattenNode,
   mixHex,
   NODES,
+  parseHex,
   type ThemeName,
   tokenValue,
 } from '@vintage/design-tokens';
@@ -35,37 +42,42 @@ const GLOBAL_COLOR_VARS = new Set(
     .map((token) => cssVarName(token.id)),
 );
 
+function flattenStyles(styles: ComposableStyles | undefined): string {
+  if (!styles) return '';
+  if (typeof styles === 'string') return styles;
+  if (styles instanceof ElementStyles) {
+    return styles.styles.map((s) => flattenStyles(s)).join('\n');
+  }
+  return [...styles.cssRules].map((r) => r.cssText).join('\n');
+}
+
+function elementCss(el: FASTElement): string {
+  return flattenStyles(FASTElementDefinition.getForInstance(el)?.styles);
+}
+
 function normalizeSelector(selector: string): string {
   return selector.replace(/\s+/g, ' ').replaceAll('"', "'").trim();
 }
 
-function ruleProperty(root: ShadowRoot, selector: string, property: string): string {
+function ruleProperty(el: FASTElement, selector: string, property: string): string {
   const wanted = normalizeSelector(selector);
+  const stripped = elementCss(el).replace(/\/\*[\s\S]*?\*\//g, '');
   let value = '';
-  for (const sheet of root.adoptedStyleSheets) {
-    for (const rule of sheet.cssRules) {
-      if (!('selectorText' in rule) || !('style' in rule)) continue;
-      const cssRule = rule as CSSStyleRule;
-      const selectors = cssRule.selectorText.split(',').map(normalizeSelector);
-      if (selectors.includes(wanted)) {
-        const next = cssRule.style.getPropertyValue(property).trim();
-        if (next) value = next;
-      }
+  for (const match of stripped.matchAll(/([^{}@]+)\{([^{}]+)\}/g)) {
+    const selectors = match[1]!.split(',').map(normalizeSelector);
+    if (!selectors.includes(wanted)) continue;
+    for (const decl of match[2]!.matchAll(/([a-z-]+)\s*:\s*([^;]+);/gi)) {
+      if (decl[1]!.toLowerCase() === property.toLowerCase()) value = decl[2]!.trim();
     }
   }
   if (!value) throw new Error(`no rule "${selector}" setting "${property}"`);
   return value;
 }
 
-function globalColorReads(root: ShadowRoot): string[] {
+function globalColorReads(el: FASTElement): string[] {
   const hits: string[] = [];
-  const varRef = /var\(\s*(--[a-z0-9-]+)/g;
-  for (const sheet of root.adoptedStyleSheets) {
-    for (const rule of sheet.cssRules) {
-      for (const match of rule.cssText.matchAll(varRef)) {
-        if (GLOBAL_COLOR_VARS.has(match[1]!)) hits.push(match[1]!);
-      }
-    }
+  for (const match of elementCss(el).matchAll(/var\(\s*(--[a-z0-9-]+)/g)) {
+    if (GLOBAL_COLOR_VARS.has(match[1]!)) hits.push(match[1]!);
   }
   return hits;
 }
@@ -93,18 +105,64 @@ function themeVarsFromCss(theme: ThemeName, override?: AccentColors): Map<string
   return vars;
 }
 
-function resolveColor(raw: string, vars: Map<string, string>): string {
+function resolveColor(raw: string, vars: Map<string, string>, backdrop?: string): string {
   let value = raw.trim();
+  const mix = /^color-mix\(\s*in srgb\s*,\s*([^,]+?)\s+(\d+(?:\.\d+)?)%\s*,\s*(.+)\)$/i.exec(value);
+  if (mix) {
+    const a = resolveColor(mix[1]!, vars, backdrop);
+    const pct = Number(mix[2]!) / 100;
+    const bExpr = mix[3]!.trim();
+    const b = bExpr === 'transparent' ? (backdrop ?? '') : resolveColor(bExpr, vars, backdrop);
+    if (!b) throw new Error(`transparent color-mix "${raw}" needs a backdrop`);
+    return mixHex(b, a, pct);
+  }
   for (let depth = 0; depth < 8; depth++) {
     const match = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(value);
     if (!match) break;
     value = vars.get(match[1]!) ?? '';
   }
   if (/^#[0-9a-f]{6}$/i.test(value)) return value.toLowerCase();
+  if (/^#[0-9a-f]{8}$/i.test(value) && backdrop) {
+    const [, , , alpha] = parseHex(value);
+    return mixHex(backdrop, value.slice(0, 7), alpha);
+  }
   throw new Error(`could not resolve "${raw}" to #rrggbb (got "${value}")`);
 }
 
+function extractColorMix(expr: string): string {
+  const start = expr.indexOf('color-mix(');
+  if (start === -1) throw new Error(`expected color-mix(...) in "${expr}"`);
+  let depth = 0;
+  for (let i = start; i < expr.length; i++) {
+    if (expr[i] === '(') depth++;
+    else if (expr[i] === ')') {
+      depth--;
+      if (depth === 0) return expr.slice(start, i + 1);
+    }
+  }
+  throw new Error(`unclosed color-mix(...) in "${expr}"`);
+}
+
 const POLL_FIXTURES: PollsDeskPoll[] = [
+  {
+    id: 'p-draft',
+    question: 'Loot council start?',
+    status: 'draft',
+    method: 'single',
+    eligibleTier: 'raider',
+    anonymous: false,
+    resultsVisible: 'live',
+    quorum: null,
+    opensAt: null,
+    closesAt: null,
+    closedAt: null,
+    ballots: 0,
+    options: [
+      { id: 'd1', label: 'Week 1' },
+      { id: 'd2', label: 'Week 2' },
+    ],
+    results: null,
+  },
   {
     id: 'p-open',
     question: 'Off-night dungeons?',
@@ -187,12 +245,9 @@ describe('component contrast across themes and guild color overrides', () => {
         '<vintage-figure value="3" unit="roles" caption="we need most" tone="good"></vintage-figure>',
       );
       expect(el.shadowRoot!.querySelector('.value')).toBeTruthy();
-      expect(globalColorReads(el.shadowRoot!)).toEqual([]);
+      expect(globalColorReads(el)).toEqual([]);
 
-      const fg = resolveColor(
-        ruleProperty(el.shadowRoot!, ":host([tone='good']) .value", 'color'),
-        vars,
-      );
+      const fg = resolveColor(ruleProperty(el, ":host([tone='good']) .value", 'color'), vars);
       const canvas = String(tokenValue(theme, 'color.surface.canvas'));
       const raised = String(tokenValue(theme, 'color.surface.raised'));
 
@@ -215,24 +270,32 @@ describe('component contrast across themes and guild color overrides', () => {
       ];
       el.myChoices = ['o1', 'o2'];
       await settle();
+      expect(el.shadowRoot!.querySelector('.option.leading .track i')).toBeTruthy();
       expect(el.shadowRoot!.querySelector('.option:not(.leading) .track i')).toBeTruthy();
       expect(el.shadowRoot!.querySelector('.rank')).toBeTruthy();
       expect(el.shadowRoot!.querySelector('.btn.primary')).toBeTruthy();
-      expect(globalColorReads(el.shadowRoot!)).toEqual([]);
+      expect(globalColorReads(el)).toEqual([]);
 
       const raised = String(tokenValue(theme, 'color.surface.raised'));
-      const barColor = resolveColor(ruleProperty(el.shadowRoot!, '.track i', 'background'), vars);
-      expect(contrastRatio(barColor, raised)).toBeGreaterThanOrEqual(3);
+      const trackBg = resolveColor(ruleProperty(el, '.track', 'background'), vars, raised);
+      const barColor = resolveColor(ruleProperty(el, '.track i', 'background'), vars);
+      const leadingBar = resolveColor(
+        ruleProperty(el, '.option.leading .track i', 'background'),
+        vars,
+      );
+      expect(contrastRatio(barColor, trackBg)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(leadingBar, trackBg)).toBeGreaterThanOrEqual(3);
       if (override?.secondary) expect(barColor).toBe(override.secondary);
+      if (override?.accent) expect(leadingBar).toBe(override.accent);
 
-      const rankBg = resolveColor(ruleProperty(el.shadowRoot!, '.rank', 'background'), vars);
-      const rankFg = resolveColor(ruleProperty(el.shadowRoot!, '.rank', 'color'), vars);
+      const rankBg = resolveColor(ruleProperty(el, '.rank', 'background'), vars);
+      const rankFg = resolveColor(ruleProperty(el, '.rank', 'color'), vars);
       expect(contrastRatio(rankFg, rankBg)).toBeGreaterThanOrEqual(4.5);
       if (override?.accent) expect(rankBg).toBe(override.accent);
       else expect(rankFg).toBe(String(tokenValue(theme, 'color.accent.contrast')));
 
-      const btnBg = resolveColor(ruleProperty(el.shadowRoot!, '.btn.primary', 'background'), vars);
-      const btnFg = resolveColor(ruleProperty(el.shadowRoot!, '.btn.primary', 'color'), vars);
+      const btnBg = resolveColor(ruleProperty(el, '.btn.primary', 'background'), vars);
+      const btnFg = resolveColor(ruleProperty(el, '.btn.primary', 'color'), vars);
       expect(contrastRatio(btnFg, btnBg)).toBeGreaterThanOrEqual(4.5);
       if (override?.secondary) expect(btnBg).toBe(override.secondary);
       else expect(btnFg).toBe(String(tokenValue(theme, 'color.accent.on-secondary')));
@@ -248,16 +311,22 @@ describe('component contrast across themes and guild color overrides', () => {
       );
       el.polls = POLL_FIXTURES;
       await settle();
+      expect(el.shadowRoot!.querySelector('.tally li.winner .bar i')).toBeTruthy();
       expect(el.shadowRoot!.querySelector('.tally li:not(.winner) .bar i')).toBeTruthy();
-      expect(globalColorReads(el.shadowRoot!)).toEqual([]);
+      expect(el.shadowRoot!.querySelector('.btn.primary')).toBeTruthy();
+      expect(globalColorReads(el)).toEqual([]);
 
       const raised = String(tokenValue(theme, 'color.surface.raised'));
-      const barColor = resolveColor(ruleProperty(el.shadowRoot!, '.bar i', 'background'), vars);
-      expect(contrastRatio(barColor, raised)).toBeGreaterThanOrEqual(3);
+      const trackBg = resolveColor(ruleProperty(el, '.bar', 'background'), vars, raised);
+      const barColor = resolveColor(ruleProperty(el, '.bar i', 'background'), vars);
+      const winnerBar = resolveColor(ruleProperty(el, '.winner .bar i', 'background'), vars);
+      expect(contrastRatio(barColor, trackBg)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(winnerBar, trackBg)).toBeGreaterThanOrEqual(3);
       if (override?.secondary) expect(barColor).toBe(override.secondary);
+      if (override?.accent) expect(winnerBar).toBe(override.accent);
 
-      const btnBg = resolveColor(ruleProperty(el.shadowRoot!, '.btn.primary', 'background'), vars);
-      const btnFg = resolveColor(ruleProperty(el.shadowRoot!, '.btn.primary', 'color'), vars);
+      const btnBg = resolveColor(ruleProperty(el, '.btn.primary', 'background'), vars);
+      const btnFg = resolveColor(ruleProperty(el, '.btn.primary', 'color'), vars);
       expect(contrastRatio(btnFg, btnBg)).toBeGreaterThanOrEqual(4.5);
       if (override?.secondary) expect(btnBg).toBe(override.secondary);
       else expect(btnFg).toBe(String(tokenValue(theme, 'color.accent.on-secondary')));
@@ -295,34 +364,45 @@ describe('component contrast across themes and guild color overrides', () => {
         loot: [],
       };
       await settle();
+      expect(el.shadowRoot!.querySelector('.callout')).toBeTruthy();
       expect(el.shadowRoot!.querySelector('.badge')).toBeTruthy();
       expect(el.shadowRoot!.querySelector('.slot.killed')).toBeTruthy();
       expect(el.shadowRoot!.querySelector('.slot.next .index')).toBeTruthy();
-      expect(globalColorReads(el.shadowRoot!)).toEqual([]);
+      expect(globalColorReads(el)).toEqual([]);
 
-      const badgeBg = resolveColor(ruleProperty(el.shadowRoot!, '.badge', 'background'), vars);
-      const badgeFg = resolveColor(ruleProperty(el.shadowRoot!, '.badge', 'color'), vars);
+      const canvas = String(tokenValue(theme, 'color.surface.canvas'));
+      const raised = String(tokenValue(theme, 'color.surface.raised'));
+      const textSecondary = String(tokenValue(theme, 'color.text.secondary'));
+
+      const calloutBorderRule = ruleProperty(el, '.callout', 'border-inline-start');
+      const calloutBorderToken = [...calloutBorderRule.matchAll(/var\(\s*--[a-z0-9-]+\s*\)/gi)].at(
+        -1,
+      )![0];
+      const calloutBorder = resolveColor(calloutBorderToken, vars);
+      expect(contrastRatio(calloutBorder, raised)).toBeGreaterThanOrEqual(3);
+      if (override?.secondary) expect(calloutBorder).toBe(override.secondary);
+
+      const calloutBg = resolveColor(
+        extractColorMix(ruleProperty(el, '.callout', 'background')),
+        vars,
+        raised,
+      );
+      expect(contrastRatio(textSecondary, calloutBg)).toBeGreaterThanOrEqual(4.5);
+
+      const badgeBg = resolveColor(ruleProperty(el, '.badge', 'background'), vars);
+      const badgeFg = resolveColor(ruleProperty(el, '.badge', 'color'), vars);
       expect(contrastRatio(badgeFg, badgeBg)).toBeGreaterThanOrEqual(4.5);
       if (override?.secondary) expect(badgeBg).toBe(override.secondary);
 
-      const killedBg = resolveColor(
-        ruleProperty(el.shadowRoot!, '.slot.killed', 'background'),
-        vars,
-      );
-      const killedFg = resolveColor(ruleProperty(el.shadowRoot!, '.slot.killed', 'color'), vars);
+      const killedBg = resolveColor(ruleProperty(el, '.slot.killed', 'background'), vars);
+      const killedFg = resolveColor(ruleProperty(el, '.slot.killed', 'color'), vars);
       expect(contrastRatio(killedFg, killedBg)).toBeGreaterThanOrEqual(4.5);
       if (override?.secondary) expect(killedBg).toBe(override.secondary);
 
-      const nextBorder = resolveColor(
-        ruleProperty(el.shadowRoot!, '.slot.next', 'border-color'),
-        vars,
-      );
-      const nextIndexFg = resolveColor(
-        ruleProperty(el.shadowRoot!, '.slot.next .index', 'color'),
-        vars,
-      );
-      const canvas = String(tokenValue(theme, 'color.surface.canvas'));
-      const nextSlotBg = mixHex(canvas, nextBorder, 0.14);
+      const nextBorder = resolveColor(ruleProperty(el, '.slot.next', 'border-color'), vars);
+      const nextSlotBg = resolveColor(ruleProperty(el, '.slot.next', 'background'), vars, canvas);
+      const nextIndexFg = resolveColor(ruleProperty(el, '.slot.next .index', 'color'), vars);
+      expect(contrastRatio(nextBorder, canvas)).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(nextIndexFg, nextSlotBg)).toBeGreaterThanOrEqual(4.5);
       if (override?.accent) expect(nextBorder).toBe(override.accent);
     },

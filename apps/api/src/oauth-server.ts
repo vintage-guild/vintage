@@ -7,7 +7,7 @@
 // sign-in. Unguarded, a crafted sign-in link sent a member's session to an attacker's client
 // (reproduced in tests/oauth-server.test.ts).
 import { oauthProvider } from '@better-auth/oauth-provider';
-import type { BetterAuthPlugin } from 'better-auth';
+import type { BetterAuthOptions, BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { allowedResource, hashToken, MCP_SCOPE } from './mcp-caller';
 
@@ -398,6 +398,36 @@ export function consentRevocation(): BetterAuthPlugin {
   };
 }
 
+/**
+ * Open dynamic client registration (`/oauth2/register`) rate limit (#175): 5 registrations per
+ * 60s window per client IP (or Better Auth's `no-trusted-ip` fallback bucket when no single
+ * trusted IP header is available). Distinct from the per-member `/mcp` call limit in
+ * `src/mcp-rate-limit.ts` (`mcpRateLimits`, 60 calls / 60s per authenticated guild member).
+ */
+export const OAUTH_REGISTER_RATE_LIMIT = {
+  window: 60,
+  max: 5,
+} as const;
+
+/**
+ * Better Auth rate-limit configuration shared by `convex/auth.ts` and the local OAuth tests
+ * (#175). Better Auth defaults to `enabled: NODE_ENV === 'production'` and `storage: 'memory'`,
+ * which leaves `/oauth2/register` unthrottled across Convex's stateless isolates (and whenever
+ * `NODE_ENV` is unset). Persisting counters in the Better Auth component's `rateLimit` table
+ * (using `@convex-dev/better-auth`'s atomic `incrementOne`) enforces the limit across isolates.
+ */
+export function authRateLimitOptions(): NonNullable<BetterAuthOptions['rateLimit']> {
+  return {
+    enabled: true,
+    storage: 'database',
+    customRules: {
+      // Convex itself fetches `/api/auth/convex/jwks` to verify member JWTs (`convex/auth.config.ts`);
+      // never throttle or pay database writes on JWKS reads.
+      '/convex/jwks': false,
+    },
+  };
+}
+
 /** The plugins, in order. They go before the cross-domain plugin in Better Auth's options. */
 export function oauthPlugins(o: OAuthServerOptions) {
   return [
@@ -419,6 +449,9 @@ export function oauthPlugins(o: OAuthServerOptions) {
       // Opaque tokens: the convex plugin owns JWT signing, and the provider can't share it.
       disableJwtPlugin: true,
       storeTokens: { hash: hashToken },
+      rateLimit: {
+        register: { ...OAUTH_REGISTER_RATE_LIMIT },
+      },
     }),
     legacyOAuthClientColumns(),
     consentRevocation(),

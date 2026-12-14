@@ -45,7 +45,10 @@ schedule wording uses them too.
   theme.
 - **Data changes are `@command`s.** A component action that changes data is a FAST-AF `@command`
   (`vintage.<server-command>`) that calls the server command through `getCommandClient()` and
-  returns its result. Reactive availability is a `<method>CanExecute` getter.
+  returns its result. Reactive availability is a `<method>CanExecute` getter. Elements repeated
+  per card (such as `vintage-armory-card` and `vintage-raid-setup`) expose plain methods and let
+  their page register one `@command` keyed by id instead, since FAST-AF's `CommandRegistry` is
+  global (#458).
 - **The client is a port.** `CommandClient` (`read` → `commands.read`, `watch` → live
   `commands.read` via Convex `onUpdate`, `run` → `commands.run`) is stubbed with
   `createStubClient()` (every call answers `NOT_CONNECTED`) until `@vintage/web-session` installs

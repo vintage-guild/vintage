@@ -1,6 +1,13 @@
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
+import { command, failure } from '@lushly-dev/fast-element/command.js';
 import type { Character } from '@vintage/identity/contract';
-import type { ArmoryCardEntry, BattleNetConnectLink } from '@vintage/ui-kit';
+import type {
+  ArmoryCardEntry,
+  BattleNetConnectLink,
+  ElementResult,
+  VintageArmoryCard,
+  VintageRaidSetup,
+} from '@vintage/ui-kit';
 import {
   ARMORY_POLL_MS,
   ARMORY_POLL_TRIES,
@@ -181,6 +188,15 @@ const styles = css`
   }
 `;
 
+function readCharacterId(input: unknown): string | null {
+  if (typeof input === 'string') return input.trim() || null;
+  if (input && typeof input === 'object' && 'characterId' in input) {
+    const id = (input as { characterId?: unknown }).characterId;
+    return typeof id === 'string' ? id.trim() || null : null;
+  }
+  return null;
+}
+
 /**
  * `/characters`, Battle.net first: connecting Battle.net and adding the characters it confirms
  * comes first; then a card per character (the armory, and its raid setup: main, raid spec,
@@ -235,6 +251,141 @@ export class Page extends FASTElement {
     return [...this.characters].sort(
       (a, b) => Number(b.isMain) - Number(a.isMain) || a.name.localeCompare(b.name),
     );
+  }
+
+  private armoryCardFor(characterId: string): VintageArmoryCard | null {
+    if (!this.characters.some((c) => c.id === characterId)) return null;
+    const cards = this.shadowRoot?.querySelectorAll<VintageArmoryCard>('vintage-armory-card');
+    if (!cards) return null;
+    for (const card of cards) {
+      if (card.character?.id === characterId) return card;
+    }
+    return null;
+  }
+
+  private raidSetupFor(characterId: string): VintageRaidSetup | null {
+    if (!this.characters.some((c) => c.id === characterId)) return null;
+    const setups = this.shadowRoot?.querySelectorAll<VintageRaidSetup>('vintage-raid-setup');
+    if (!setups) return null;
+    for (const setup of setups) {
+      if (setup.character?.id === characterId) return setup;
+    }
+    return null;
+  }
+
+  @command('vintage.armory-link', {
+    label: 'Find on the armory',
+    description: 'Link one of your characters to its armory entry.',
+    category: 'Characters',
+    parameters: {
+      type: 'object',
+      properties: {
+        characterId: { type: 'string' },
+        surname: { type: 'string', description: 'WoW: Forever, only when the name has none' },
+        realm: {
+          type: 'string',
+          description: 'Retail, only when the character has no realm (empty: the guild’s)',
+        },
+      },
+      required: ['characterId'],
+    },
+  })
+  async linkArmory(
+    input: unknown,
+    surname?: unknown,
+    realm?: unknown,
+  ): Promise<ElementResult<unknown>> {
+    const obj =
+      input && typeof input === 'object'
+        ? (input as { characterId?: unknown; surname?: unknown; realm?: unknown })
+        : null;
+    const characterId = readCharacterId(input);
+    if (!characterId) {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a character to link' });
+    }
+    const card = this.armoryCardFor(characterId);
+    if (!card) {
+      return failure({
+        code: 'CHARACTER_NOT_FOUND',
+        message: `No character card for ${characterId}`,
+      });
+    }
+    return card.link(obj ? obj.surname : surname, obj ? obj.realm : realm);
+  }
+
+  @command('vintage.armory-refresh', {
+    label: 'Refresh from the armory',
+    description: 'Fetch one of your characters from the armory again (once every 10 minutes).',
+    category: 'Characters',
+    parameters: {
+      type: 'object',
+      properties: { characterId: { type: 'string' } },
+      required: ['characterId'],
+    },
+  })
+  async refreshArmory(input: unknown): Promise<ElementResult<unknown>> {
+    const characterId = readCharacterId(input);
+    if (!characterId) {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a character to refresh' });
+    }
+    const card = this.armoryCardFor(characterId);
+    if (!card) {
+      return failure({
+        code: 'CHARACTER_NOT_FOUND',
+        message: `No character card for ${characterId}`,
+      });
+    }
+    return card.refresh();
+  }
+
+  @command('vintage.character-main-set', {
+    label: 'Make main',
+    description: 'Make one of your characters your main.',
+    category: 'Characters',
+    parameters: {
+      type: 'object',
+      properties: { characterId: { type: 'string' } },
+      required: ['characterId'],
+    },
+  })
+  async makeMain(input: unknown): Promise<ElementResult<unknown>> {
+    const characterId = readCharacterId(input);
+    if (!characterId) {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a character to make main' });
+    }
+    const setup = this.raidSetupFor(characterId);
+    if (!setup) {
+      return failure({
+        code: 'CHARACTER_NOT_FOUND',
+        message: `No character card for ${characterId}`,
+      });
+    }
+    return setup.makeMain();
+  }
+
+  @command('vintage.character-remove', {
+    label: 'Remove a character',
+    description: 'Preview removing one of your characters; the member confirms to remove it.',
+    category: 'Characters',
+    parameters: {
+      type: 'object',
+      properties: { characterId: { type: 'string' } },
+      required: ['characterId'],
+    },
+  })
+  async removeCharacter(input: unknown): Promise<ElementResult<unknown>> {
+    const characterId = readCharacterId(input);
+    if (!characterId) {
+      return failure({ code: 'INVALID_PARAMETERS', message: 'Give a character to remove' });
+    }
+    const setup = this.raidSetupFor(characterId);
+    if (!setup) {
+      return failure({
+        code: 'CHARACTER_NOT_FOUND',
+        message: `No character card for ${characterId}`,
+      });
+    }
+    return setup.remove();
   }
 
   /** A character added or linked from Battle.net: re-read characters, armory, and the sign-in. */

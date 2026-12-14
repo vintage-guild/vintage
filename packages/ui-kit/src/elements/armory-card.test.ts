@@ -1,3 +1,4 @@
+import { CommandRegistry } from '@lushly-dev/fast-element/command.js';
 import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
@@ -298,6 +299,21 @@ describe('vintage-armory-card', () => {
     );
     expect(changed).toHaveBeenCalledOnce();
     expect(shadowText(el)).toContain('Unlinked Bloodfen Il');
+  });
+
+  it('does not collide in the global CommandRegistry when two cards are mounted (#458)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const first = await card({ id: 'c1', name: 'Bloodfen Il', class: 'warrior' }, FOUND);
+      const second = await card({ id: 'c2', name: 'Pipwick', class: 'mage' }, null);
+      expect(warn).not.toHaveBeenCalled();
+      expect(CommandRegistry.get('vintage.armory-link')).toBeUndefined();
+      expect(CommandRegistry.get('vintage.armory-refresh')).toBeUndefined();
+      second.remove();
+      first.remove();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

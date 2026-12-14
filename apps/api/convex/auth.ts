@@ -21,7 +21,12 @@ import { type BetterAuthOptions, betterAuth } from 'better-auth';
 import { v } from 'convex/values';
 import { type AuthEnv, authEnv, authOrigins } from '../src/auth-env';
 import { fetchGuildMember } from '../src/discord-directory';
-import { oauthBeforeHook, oauthPlugins, oauthServerOptions } from '../src/oauth-server';
+import {
+  authRateLimitOptions,
+  oauthBeforeHook,
+  oauthPlugins,
+  oauthServerOptions,
+} from '../src/oauth-server';
 import { type SignInSync, syncOnSignIn } from '../src/sign-in';
 import { DISCORD_ID_CLAIM } from '../src/web-caller';
 import { components, internal } from './_generated/api';
@@ -102,6 +107,9 @@ const authOptions = (ctx: GenericCtx<DataModel>, env: AuthEnv) =>
     // Guards for the OAuth server (src/oauth-server.ts): sign-in never carries an authorization or
     // returns off the site, and only /mcp may be requested.
     hooks: { before: oauthBeforeHook(oauthOptions(env)) },
+    // Persist Better Auth rate-limit counters in the component's `rateLimit` table so
+    // `/oauth2/register` (and other auth endpoints) are enforced across Convex isolates (#175).
+    rateLimit: authRateLimitOptions(),
     trustedOrigins: env.origins,
     database: authComponent.adapter(ctx),
     socialProviders: {

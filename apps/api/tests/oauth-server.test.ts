@@ -22,6 +22,7 @@ import {
 } from '../src/mcp-caller';
 import {
   allowedCallbackLocation,
+  authRateLimitOptions,
   oauthBeforeHook,
   oauthPlugins,
   oauthServerOptions,
@@ -71,7 +72,9 @@ function makeAuth({
       oauthRefreshToken: [],
       oauthConsent: [],
       oauthClientAssertion: [],
+      rateLimit: [],
     }),
+    rateLimit: authRateLimitOptions(),
     socialProviders: {
       discord: {
         clientId: 'discord-client',

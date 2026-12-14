@@ -366,6 +366,17 @@ const SCHEDULE_GROUP = {
 export const classChoices = (flavor: GameFlavor) =>
   flavorData(flavor).classNames.map((c) => ({ name: classLabel(c), value: c }));
 
+/**
+ * Supported professions for a flavor's game: 12 for WoW: Forever, 14 for retail (Discord allows 25).
+ * Registered per deployment so the dropdown matches the game's professions (#491).
+ */
+export const professionChoices = (flavor: GameFlavor) => {
+  const { primary, secondary } = flavorData(flavor).professions;
+  return [...primary, ...secondary]
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => ({ name, value: name }));
+};
+
 /** One of the member's own characters, suggested as they type (autocomplete, #149). */
 const OWN_CHARACTER = {
   type: T.STRING,
@@ -589,6 +600,30 @@ const RECRUITING = {
   description: 'Show who Vintage is recruiting',
 };
 
+/** `/vintage recipe-finder`: public channel lookup of guild recipe makers by profession (#491). */
+const recipeFinder = (flavor: GameFlavor) => ({
+  type: T.SUB_COMMAND,
+  name: 'recipe-finder',
+  description: 'Find guild members who can craft one or more recipes for a profession',
+  options: [
+    {
+      type: T.STRING,
+      name: 'profession',
+      description: 'Choose a profession',
+      required: true,
+      choices: professionChoices(flavor),
+    },
+    {
+      type: T.STRING,
+      name: 'recipes',
+      description: 'One or more recipe names, separated by commas (autocomplete up to 100 chars)',
+      required: true,
+      max_length: 400,
+      autocomplete: true,
+    },
+  ],
+});
+
 /** `/vintage roster audit`: compare Discord roles against the synced in-game guild roster (#353). */
 const ROSTER_GROUP = {
   type: T.SUB_COMMAND_GROUP,
@@ -640,6 +675,7 @@ const HELP = {
         ...(POLLS_ON ? [{ name: 'Polls', value: 'polls' }] : []),
         { name: 'Ask Random', value: 'ask' },
         { name: 'Recruiting', value: 'recruiting' },
+        { name: 'Recipes', value: 'recipes' },
         { name: 'Roster', value: 'roster' },
       ],
     },
@@ -652,6 +688,7 @@ const HELP = {
  */
 const CHARACTER_GROUP = characterGroup(DEFAULT_GAME_FLAVOR);
 const APPLY = apply(DEFAULT_GAME_FLAVOR);
+const RECIPE_FINDER = recipeFinder(DEFAULT_GAME_FLAVOR);
 
 /** The names a member reads in the command definitions. */
 export type SlashBrand = Pick<GuildBrand, 'guildName' | 'botName' | 'slashCommand'>;
@@ -695,6 +732,7 @@ export function slashCommandFor(
       },
       { ...apply(flavor), description: `Apply to raid with ${guildName}` },
       { ...RECRUITING, description: `Show who ${guildName} is recruiting` },
+      recipeFinder(flavor),
     ],
   } satisfies ApplicationCommand;
 }
@@ -714,18 +752,20 @@ export const FORWARDED_GROUPS: ReadonlySet<string> = new Set([
   ASK.name,
   APPLY.name,
   RECRUITING.name,
+  RECIPE_FINDER.name,
 ]);
 
 /**
- * Groups whose autocomplete interactions the gateway forwards to Convex: `/vintage character`
- * (spec and name, #149), `/vintage event check-export` (the raid), `/vintage schedule` (schedules),
- * and `/vintage absence remove`.
+ * Groups and subcommands whose autocomplete interactions the gateway forwards to Convex:
+ * `/vintage character` (spec and name, #149), `/vintage event check-export` (the raid),
+ * `/vintage schedule` (schedules), `/vintage absence remove`, and `/vintage recipe-finder` (#491).
  */
 export const AUTOCOMPLETED_GROUPS: ReadonlySet<string> = new Set([
   CHARACTER_GROUP.name,
   EVENT_GROUP.name,
   SCHEDULE_GROUP.name,
   ABSENCE_GROUP.name,
+  RECIPE_FINDER.name,
 ]);
 
 /** Vintage's `/vintage` for a flavor's game: that game's classes in `character add` and `apply`. */

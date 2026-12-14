@@ -22,6 +22,10 @@ import { handleEventAutocomplete, handleEventInteraction } from '../src/discord-
 import { handleHelpInteraction } from '../src/discord-help';
 import { handleLeadsInteraction } from '../src/discord-leads';
 import { handlePollInteraction } from '../src/discord-polls';
+import {
+  handleRecipeFinderAutocomplete,
+  handleRecipeFinderInteraction,
+} from '../src/discord-recipes';
 import { handleRosterInteraction } from '../src/discord-roster';
 import { handleScheduleAutocomplete, handleScheduleInteraction } from '../src/discord-schedules';
 import { handleSignupInteraction } from '../src/discord-signups';
@@ -32,16 +36,18 @@ import { internalMutation, internalQuery, type MutationCtx } from './_generated/
 import { askAs, GUILD_ID, runCommandAs, runSystemCommand } from './commands';
 import { REFRESH_DELAY_MS } from './pollPosts';
 import {
+  catalogStore,
   coordinatorScheduler,
   coordinatorStore,
   identityStore,
   raidsStore,
+  rosterStore,
   scheduleCoalescedTick,
 } from './stores';
 
 /**
- * `/vintage roster audit`, then the week post's My signups button (`raid-list` as the clicker,
- * each raid's card linked from the coordinator's log). Both only read and reply privately.
+ * Read-only lookups: `/vintage roster audit` (private), `/vintage recipe-finder` (public), and
+ * the week post's My signups button (`raid-list` as the clicker, private).
  */
 async function lookupReply(
   ctx: MutationCtx,
@@ -56,8 +62,15 @@ async function lookupReply(
     memberByDiscordId,
     run,
   });
+  if (roster) return roster;
+  const recipes = await handleRecipeFinderInteraction(incoming, {
+    discordGuildId,
+    guildId: GUILD_ID,
+    memberByDiscordId,
+    run,
+  });
   return (
-    roster ??
+    recipes ??
     handleWeekInteraction(incoming, {
       discordGuildId,
       guildId: GUILD_ID,
@@ -270,6 +283,16 @@ export const autocomplete = internalQuery({
       characters: (memberId) => people.listCharacters(GUILD_ID, { memberId }),
     });
     if (character) return character;
+    const catalog = catalogStore(ctx);
+    const roster = rosterStore(ctx);
+    const recipes = await handleRecipeFinderAutocomplete(incoming, {
+      discordGuildId,
+      guildId: GUILD_ID,
+      memberByDiscordId,
+      catalog: () => catalog.listCatalog(GUILD_ID),
+      rosterRecipes: () => roster.listRecipes(GUILD_ID),
+    });
+    if (recipes) return recipes;
     const raids = raidsStore(ctx);
     const absence = await handleAbsenceAutocomplete(incoming, {
       discordGuildId,

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { COMMANDS, classChoices, commandsFor, RANDOM_COMMAND, randomCommandFor } from './commands';
+import {
+  COMMANDS,
+  classChoices,
+  commandsFor,
+  professionChoices,
+  RANDOM_COMMAND,
+  randomCommandFor,
+} from './commands';
 
 type Option = { name: string; options?: Option[]; choices?: { name: string; value: string }[] };
 
@@ -83,5 +90,34 @@ describe('event options by game flavor', () => {
       min_value: 2,
       max_value: 40,
     });
+  });
+});
+
+describe('recipe-finder profession choices', () => {
+  const recipeFinderOption = (command: { options: readonly unknown[] }, name: string) => {
+    const sub = (command.options as Option[]).find((o) => o.name === 'recipe-finder');
+    return sub?.options?.find((o) => o.name === name);
+  };
+
+  it('offer Forever’s twelve professions by default with an autocomplete recipes field', () => {
+    const forever = professionChoices('forever');
+    expect(forever).toHaveLength(12);
+    expect(forever.length).toBeLessThanOrEqual(25);
+    expect(forever).toContainEqual({ name: 'Leatherworking', value: 'Leatherworking' });
+    expect(forever).toContainEqual({ name: 'First Aid', value: 'First Aid' });
+    expect(recipeFinderOption(RANDOM_COMMAND, 'profession')?.choices).toEqual(forever);
+    expect(recipeFinderOption(RANDOM_COMMAND, 'recipes')).toMatchObject({
+      autocomplete: true,
+      required: true,
+    });
+  });
+
+  it('offer retail’s fourteen professions in a retail deployment within Discord’s 25-choice limit', () => {
+    const retail = professionChoices('retail');
+    expect(retail).toHaveLength(14);
+    expect(retail.length).toBeLessThanOrEqual(25);
+    expect(retail).toContainEqual({ name: 'Jewelcrafting', value: 'Jewelcrafting' });
+    expect(retail).toContainEqual({ name: 'Inscription', value: 'Inscription' });
+    expect(recipeFinderOption(randomCommandFor('retail'), 'profession')?.choices).toEqual(retail);
   });
 });

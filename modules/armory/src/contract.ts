@@ -298,6 +298,53 @@ export interface RecipeMatch extends RecipeItem {
 /** Recipes one search answers at most; a longer list means the query is too broad. */
 export const RECIPE_SEARCH_LIMIT = 50;
 
+/** Discord's hard limit for each autocomplete choice's name and value. */
+export const RECIPE_FINDER_AUTOCOMPLETE_MAX_LENGTH = 100;
+/** Discord's hard limit for choices returned by one autocomplete interaction. */
+export const RECIPE_FINDER_AUTOCOMPLETE_MAX_CHOICES = 25;
+/** Practical cap on distinct recipes accepted in a single `armory-recipe-find` query. */
+export const RECIPE_FINDER_MAX_RECIPES = 10;
+/** Maximum length of the raw comma-delimited `recipes` string on submit. */
+export const RECIPE_FINDER_MAX_INPUT_LENGTH = 400;
+
+/** One guild crafter able to make a recipe, with Discord member attribution when linked. */
+export interface RecipeMaker {
+  /** Identity member id when matched to an in-server Discord member, else null. */
+  memberId: string | null;
+  /** Discord user id for channel mentions when matched to an in-server member, else null. */
+  discordId: string | null;
+  /** Discord display name when matched to an in-server member, else null. */
+  displayName: string | null;
+  /** Canonical profession name recorded for this maker. */
+  profession: string;
+  /** Best profession skill across this maker's characters that know the recipe. */
+  skill: number;
+  maxSkill: number | null;
+  /** In-game roster character name(s) that know the recipe, highest skill first. */
+  characters: string[];
+}
+
+/** One resolved canonical recipe in `armory-recipe-find`, grouped with its guild makers. */
+export interface RecipeFinderMatch {
+  name: string;
+  recipeIds: number[];
+  profession: string;
+  makers: RecipeMaker[];
+}
+
+/** What `armory-recipe-find` answers (#491). */
+export interface RecipeFinderResult {
+  profession: string;
+  /** True when the guild has catalog or known roster recipes for this profession. */
+  hasCatalogData: boolean;
+  /** Resolved canonical recipes in requested order, deduplicated. */
+  recipes: RecipeFinderMatch[];
+  /** Requested recipe names not found in this profession, deduplicated. */
+  unknown: string[];
+  /** Number of duplicate recipe entries collapsed during normalization. */
+  duplicateCount: number;
+}
+
 /**
  * Every recipe one roster character knows, kept apart from its `RosterEntry` (hundreds per
  * character) and read only by `armory-recipe-search`.

@@ -22,6 +22,7 @@ import {
   armoryRecipeDetailRecord,
   armoryRecipeGet,
 } from './recipe-details';
+import { armoryRecipeFind } from './recipe-finder';
 import { armoryRecipeSearch } from './recipes';
 import {
   armoryGuildRoster,
@@ -52,6 +53,23 @@ export {
   type RecipeDetailFetch,
   toRecipeDetail,
 } from '../domain/recipe';
+export {
+  encodeRecipeToken,
+  type FindRecipeMakersOutcome,
+  findRecipeMakers,
+  normalizeRecipeText,
+  type ParsedRecipeSubmission,
+  parseRecipeSubmission,
+  professionRecipeNames,
+  type RecipeFinderData,
+  type RecipeSuggestion,
+  recipeKey,
+  resolveProfession,
+  sameProfession,
+  splitRecipeSegments,
+  suggestRecipes,
+  supportedProfessions,
+} from '../domain/recipe-finder';
 export {
   chunkBySize,
   fetchRosterEntry,
@@ -101,6 +119,7 @@ export const armoryCommands = [
   armoryGuildRosterRoleSet,
   rosterRankAudit,
   armoryRecipeSearch,
+  armoryRecipeFind,
   armoryCatalogSync,
   armoryCatalogRecord,
   armoryProfessionList,

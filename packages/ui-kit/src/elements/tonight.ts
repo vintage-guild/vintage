@@ -1845,13 +1845,14 @@ const styles = css`
 
   .lane.unassigned .dropzone,
   .lane.standby .dropzone {
-    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(11.5rem, 100%), 1fr));
   }
 
   .lane {
     display: grid;
     align-content: start;
     gap: var(--space-xs);
+    min-inline-size: 0;
     padding: var(--space-xs);
     border: var(--border-width-thin) solid var(--color-border-default);
     border-radius: 0.5rem;
@@ -1902,6 +1903,7 @@ const styles = css`
   .chip {
     display: grid;
     gap: 0.15rem;
+    min-inline-size: 0;
     min-block-size: 2rem;
     box-sizing: border-box;
     padding: 0.35rem 0.4rem 0.35rem 0.5rem;
@@ -1966,6 +1968,7 @@ const styles = css`
     justify-content: space-between;
     align-items: start;
     gap: var(--space-xs);
+    min-inline-size: 0;
   }
 
   .chip .who {
@@ -1976,6 +1979,16 @@ const styles = css`
   }
 
   .chip .who b {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chip .who small {
+    flex: 0 2 auto;
+    min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

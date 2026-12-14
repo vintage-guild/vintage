@@ -2,8 +2,27 @@
 // turn the winner into the raid. The poll itself is made by polls' poll-create, run as this leader.
 import { groupSizeSchema, roleTargetsSchema, totalRoleTargets } from '@vintage/comp-solver';
 import { error, success, TIERS, type Tier, tierAllows } from '@vintage/guild-kit';
-import { AKind, aKind, kindRules, RAID_ACCESS, sizeFits, sizesText } from '@vintage/raids/contract';
-import { DEFAULT_GAME_FLAVOR } from '@vintage/wow-data';
+import {
+  AKind,
+  aKind,
+  KEYSTONE_LEVEL_MAX,
+  KEYSTONE_LEVEL_MIN,
+  KIND_LABELS,
+  keystoneLevelSchema,
+  kindInFlavor,
+  kindRules,
+  kindsFor,
+  RAID_ACCESS,
+  sizeFits,
+  sizesText,
+} from '@vintage/raids/contract';
+import {
+  DEFAULT_GAME_FLAVOR,
+  DIFFICULTY_LABELS,
+  type GameFlavor,
+  type RaidDifficulty,
+  raidDifficultySchema,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 import { RAID_NIGHT_KINDS, RAID_NIGHT_TAG } from '../contract';
 import { candidateLines, startLabel } from '../domain/raid-night';
@@ -29,15 +48,110 @@ const timeZoneSchema = z.string().refine(
 const invalid = (message: string, suggestion: string) =>
   error('INVALID_TIME', message, { suggestion, retryable: false });
 
+function raidNightEventError(
+  flavor: GameFlavor,
+  input: {
+    kind: (typeof RAID_NIGHT_KINDS)[number];
+    size: number | null;
+    difficulty: RaidDifficulty | null;
+    keystoneLevel: number | null;
+    roleTargets: z.output<typeof roleTargetsSchema> | null;
+  },
+) {
+  if (!kindInFlavor(input.kind, flavor)) {
+    return error('KIND_NOT_IN_GAME', `${KIND_LABELS[input.kind]} isn't in this guild's game`, {
+      suggestion: `Use one of ${kindsFor(flavor).join(', ')}`,
+      retryable: false,
+    });
+  }
+  if (input.difficulty && (flavor !== 'retail' || input.kind !== 'raid')) {
+    return error(
+      'DIFFICULTY_NOT_ALLOWED',
+      flavor === 'retail'
+        ? `Only a raid has a difficulty, not ${aKind(input.kind)}`
+        : "This guild's raids have no difficulty",
+      { suggestion: 'Leave out difficulty', retryable: false },
+    );
+  }
+  if (input.keystoneLevel && input.kind !== 'mythic-plus') {
+    return error('KEYSTONE_NOT_ALLOWED', 'Only a Mythic+ run has a keystone level', {
+      suggestion: `Leave out keystoneLevel, or use kind "mythic-plus" (+${KEYSTONE_LEVEL_MIN} to +${KEYSTONE_LEVEL_MAX})`,
+      retryable: false,
+    });
+  }
+  if (!sizeFits(input.kind, input.size, flavor, input.difficulty)) {
+    const which = input.difficulty
+      ? `A ${DIFFICULTY_LABELS[input.difficulty]} raid`
+      : AKind(input.kind);
+    return error('SIZE_NOT_ALLOWED', `${which} can't be ${input.size} players`, {
+      suggestion: `Use a size of ${sizesText(input.kind, flavor, input.difficulty)} for ${input.difficulty ? `a ${DIFFICULTY_LABELS[input.difficulty]} raid` : aKind(input.kind)}, or pick kind "other"`,
+      retryable: false,
+    });
+  }
+  if (
+    input.roleTargets &&
+    input.size !== null &&
+    totalRoleTargets(input.roleTargets) > input.size
+  ) {
+    return error('ROLE_TARGETS_TOO_BIG', `Role targets add up to more than ${input.size}`, {
+      suggestion: 'Lower the role targets so they fit the size',
+      retryable: false,
+    });
+  }
+  return null;
+}
+
+function validateRaidNightTimes(
+  startTimes: number[],
+  closesAt: number,
+  timeZone: string,
+  now: number,
+) {
+  const unique = [...new Set(startTimes)].sort((a, b) => a - b);
+  if (unique.length < 2) {
+    return {
+      ok: false as const,
+      problem: invalid('The start times are all the same', 'Offer at least two different times'),
+    };
+  }
+  if (closesAt <= now) {
+    return {
+      ok: false as const,
+      problem: invalid('closesAt is in the past', 'Close the poll some time from now'),
+    };
+  }
+  if (unique[0]! <= closesAt) {
+    return {
+      ok: false as const,
+      problem: invalid(
+        'A start time is before the poll closes',
+        'Close the poll before the earliest raid time',
+      ),
+    };
+  }
+  const labels = unique.map((t) => startLabel(t, timeZone));
+  if (new Set(labels).size !== labels.length) {
+    return {
+      ok: false as const,
+      problem: invalid(
+        'Two start times fall in the same minute',
+        'Use times a minute or more apart',
+      ),
+    };
+  }
+  return { ok: true as const, startTimes: unique, labels };
+}
+
 export const raidNightPoll = command({
   name: 'raid-night-poll',
   description:
     'Ask the raid which night works: post a poll of 2–10 start times for a one-off raid (or ' +
-    'another kind: dungeon, battleground, other, with optional roleTargets; other may leave out ' +
-    'size for an open event and instance). When the poll closes, the coordinator creates the ' +
-    'event at the winning time; a tie, a missed quorum, or no votes goes to the ops channel ' +
-    "instead. Labels use timeZone (the guild's default zone when left out); the post shows each time in every " +
-    'reader’s own zone.',
+    'another kind: dungeon, mythic-plus on retail, battleground, other, with optional ' +
+    'roleTargets; other may leave out size for an open event and instance). On retail, raids ' +
+    'may set difficulty and mythic-plus runs may set keystoneLevel. When the poll closes, the ' +
+    'coordinator creates the event at the winning time; a tie, a missed quorum, or no votes goes ' +
+    "to the ops channel instead. Labels use timeZone (the guild's default zone when left out); " +
+    'the post shows each time in every reader’s own zone.',
   tier: 'leader',
   mutation: true,
   input: z
@@ -51,6 +165,8 @@ export const raidNightPoll = command({
         .nullable()
         .optional()
         .transform((v) => v ?? null),
+      difficulty: raidDifficultySchema.nullable().optional(),
+      keystoneLevel: keystoneLevelSchema.nullable().optional(),
       roleTargets: roleTargetsSchema.nullable().default(null),
       durationMinutes: z
         .number()
@@ -74,36 +190,20 @@ export const raidNightPoll = command({
     const input = { ...rawInput, timeZone: rawInput.timeZone ?? brand.defaultTimeZone };
     // The same checks raid-create makes, so the raid made from the winner can't be refused.
     const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
-    if (!sizeFits(input.kind, input.size, flavor)) {
-      return error('SIZE_NOT_ALLOWED', `${AKind(input.kind)} can't be ${input.size} players`, {
-        suggestion: `Use a size of ${sizesText(input.kind, flavor)} for ${aKind(input.kind)}, or pick kind "other"`,
-        retryable: false,
-      });
-    }
-    const targets = input.roleTargets;
-    if (targets && input.size !== null && totalRoleTargets(targets) > input.size) {
-      return error('ROLE_TARGETS_TOO_BIG', `Role targets add up to more than ${input.size}`, {
-        suggestion: 'Lower the role targets so they fit the size',
-        retryable: false,
-      });
-    }
-    const startTimes = [...new Set(input.startTimes)].sort((a, b) => a - b);
-    if (startTimes.length < 2) {
-      return invalid('The start times are all the same', 'Offer at least two different times');
-    }
-    if (input.closesAt <= now()) {
-      return invalid('closesAt is in the past', 'Close the poll some time from now');
-    }
-    if (startTimes[0]! <= input.closesAt) {
-      return invalid(
-        'A start time is before the poll closes',
-        'Close the poll before the earliest raid time',
-      );
-    }
-    const labels = startTimes.map((t) => startLabel(t, input.timeZone));
-    if (new Set(labels).size !== labels.length) {
-      return invalid('Two start times fall in the same minute', 'Use times a minute or more apart');
-    }
+    const difficulty = input.difficulty ?? null;
+    const keystoneLevel = input.keystoneLevel ?? null;
+    const eventProblem = raidNightEventError(flavor, {
+      kind: input.kind,
+      size: input.size,
+      difficulty,
+      keystoneLevel,
+      roleTargets: input.roleTargets,
+    });
+    if (eventProblem) return eventProblem;
+
+    const times = validateRaidNightTimes(input.startTimes, input.closesAt, input.timeZone, now());
+    if (!times.ok) return times.problem;
+    const { startTimes, labels } = times;
 
     const config = await deps.coordinator.getConfig(guildId);
     const created = await deps.coordinatorPolls.create(
@@ -131,6 +231,9 @@ export const raidNightPoll = command({
       kind: input.kind,
       access: input.access,
       size: input.size,
+      // Only written when set, so Forever rows keep their shape.
+      ...(difficulty ? { difficulty } : {}),
+      ...(keystoneLevel ? { keystoneLevel } : {}),
       roleTargets: input.roleTargets,
       durationMinutes: input.durationMinutes,
       createdBy: caller.memberId ?? caller.surface,

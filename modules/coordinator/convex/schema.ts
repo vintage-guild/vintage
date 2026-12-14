@@ -80,14 +80,32 @@ export const raidNightFields = {
   pollId: v.string(),
   name: v.string(),
   instance: v.string(),
-  // Optional so nights from before event kinds (#151) stay valid; read as 'raid' and null.
+  // Optional so nights from before event kinds (#151) stay valid; read as 'raid'. Widened with
+  // 'mythic-plus' (#514), so every existing row still validates with no migration.
   kind: v.optional(
-    v.union(v.literal('raid'), v.literal('dungeon'), v.literal('battleground'), v.literal('other')),
+    v.union(
+      v.literal('raid'),
+      v.literal('dungeon'),
+      v.literal('battleground'),
+      v.literal('other'),
+      v.literal('mythic-plus'),
+    ),
   ),
   // Optional so nights from before access existed stay valid; read as 'guild'.
   access: v.optional(v.union(v.literal('guild'), v.literal('open'))),
   // Any size from 1 to 40, checked per kind by raid-night-poll. Widened from 10/20/40.
   size: v.union(v.number(), v.null()),
+  // Retail's raid difficulty and Mythic+ keystone (#514); optional so Forever and older rows stay valid.
+  difficulty: v.optional(
+    v.union(
+      v.literal('lfr'),
+      v.literal('normal'),
+      v.literal('heroic'),
+      v.literal('mythic'),
+      v.null(),
+    ),
+  ),
+  keystoneLevel: v.optional(v.union(v.number(), v.null())),
   roleTargets: v.optional(
     v.union(
       v.object({ tank: v.number(), healer: v.number(), melee: v.number(), ranged: v.number() }),

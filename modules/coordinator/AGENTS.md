@@ -153,9 +153,11 @@ and posts the final roster and addon import string. Maturity: **core**.
   locked · 6", the digest's "6 confirmed"), say "open event" in the subtext, and solve the comp
   with everyone going (`compSize`), so there's no size gap. With no instance the title is just
   "Event · Westfall levelling" (`cardTitle`) and the server event reads "Open event."
-- **Raid nights carry the kind.** `raid-night-poll` takes `kind` and `roleTargets`, checks them
-  like `raid-create`, stores them on the night (optional fields; old nights read as `raid` and
-  null), and `createForRaidNight` passes them to `raid-create`.
+- **Raid nights carry the kind and retail fields (#151, #514).** `raid-night-poll` takes `kind`
+  (including `mythic-plus` on retail), `roleTargets`, and on retail optional `difficulty` (raids)
+  or `keystoneLevel` (Mythic+), checks them against `deps.gameFlavor` like `raid-create`, stores
+  them on the night (additive optional fields; Forever and older nights keep their shape and read
+  as `raid` / null), and `createForRaidNight` passes them to `raid-create`.
 - **The signup post** is the raiders' own answers, never the leaders' seating (2026-12-06): officer
   moves, Standby, group edits, and approval on the website don't change it. It shows four role columns (Tanks/Healers, Melee/Ranged), Standby, Tentative
   (names only; tentative reasons stay leader-only in the officer digest and Officers' quarters,

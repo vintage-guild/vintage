@@ -868,6 +868,8 @@ const DRAFT: Draft = {
   healers: '',
   melee: '',
   ranged: '',
+  difficulty: '',
+  keystone: '',
   step: 2,
 };
 const withFooter = (text: string): Message => ({ id: 'm1', embeds: [{ footer: { text } }] });
@@ -876,7 +878,7 @@ const encode = (value: unknown) =>
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
-const raw = (value: unknown) => `v3.${encode(value)}`;
+const raw = (value: unknown) => `v4.${encode(value)}`;
 
 describe('the draft', () => {
   it('round-trips through the footer, any characters included', () => {
@@ -894,18 +896,20 @@ describe('the draft', () => {
     expect(decodeDraft(raw({ ...DRAFT, date: 'next tuesday' }))).toBeNull();
     expect(decodeDraft(raw({ ...DRAFT, time: '24:00' }))).toBeNull();
     expect(decodeDraft(raw({ ...DRAFT, start: '2026-11-10 8pm' }))).toBeNull();
-    expect(decodeDraft('v3.not-base64!')).toBeNull();
-    expect(decodeDraft('v3.e30')).toBeNull();
+    expect(decodeDraft('v4.not-base64!')).toBeNull();
+    expect(decodeDraft('v4.e30')).toBeNull();
     expect(decodeDraft(undefined)).toBeNull();
   });
 
-  it('v1 and v2 drafts from earlier versions ask to start again, politely, and make nothing', async () => {
-    const { date: _d, time: _t, ...rest } = DRAFT;
+  it('v1, v2, and v3 drafts from earlier versions ask to start again, politely, and make nothing', async () => {
+    const { date: _d, time: _t, difficulty: _df, keystone: _k, ...rest } = DRAFT;
     const v1 = withFooter(
       `Only you can see this draft. v1.${encode({ ...rest, start: '2026-11-10 8pm' })}`,
     );
     const v2 = withFooter(`Only you can see this draft. v2.${encode({ ...DRAFT, dps: '' })}`);
-    for (const oldMsg of [v1, v2]) {
+    const { difficulty: _d3, keystone: _k3, ...v3Body } = DRAFT;
+    const v3 = withFooter(`Only you can see this draft. v3.${encode(v3Body)}`);
+    for (const oldMsg of [v1, v2, v3]) {
       for (const id of [FORM_IDS.post, FORM_IDS.next, FORM_IDS.edit, FORM_IDS.editKind]) {
         const r = await run(click('rook', id, oldMsg));
         expect(dataOf(r)).toMatchObject({ content: OLD_DRAFT(), embeds: [], components: [] });
@@ -923,7 +927,7 @@ describe('the draft', () => {
   it('a click on someone else’s draft is refused, and an unreadable one makes nothing', async () => {
     const theirs = await run(click('vex', FORM_IDS.post, withFooter(encodeDraft(DRAFT))));
     expect(dataOf(theirs).content).toContain('belongs to someone else');
-    const broken = await run(click('rook', FORM_IDS.post, withFooter('v3.garbage')));
+    const broken = await run(click('rook', FORM_IDS.post, withFooter('v4.garbage')));
     expect(dataOf(broken).content).toContain('Start again');
     expect(await deps.raids.listEvents(GUILD)).toEqual([]);
   });
@@ -959,5 +963,136 @@ describe('the draft', () => {
     expect(dataOf(opened).custom_id).toBe('evform:new:40:40:40:40:40:7.75:1');
     expect(dataOf(opened).custom_id!.length).toBeLessThanOrEqual(100);
     for (const id of Object.values(FORM_IDS)) expect(id.length).toBeLessThan(100);
+  });
+});
+
+describe('retail difficulty and keystone pickers', () => {
+  const withRetail = async (fn: () => Promise<void>) => {
+    const prev = process.env.VINTAGE_GAME_FLAVOR;
+    process.env.VINTAGE_GAME_FLAVOR = 'retail';
+    deps.gameFlavor = 'retail';
+    try {
+      await fn();
+    } finally {
+      if (prev === undefined) delete process.env.VINTAGE_GAME_FLAVOR;
+      else process.env.VINTAGE_GAME_FLAVOR = prev;
+      delete deps.gameFlavor;
+    }
+  };
+
+  it('offers no difficulty select on Forever', async () => {
+    const preview = await stageOne({ kind: radio('raid'), where: 'Molten Core' });
+    expect(selectMenu(preview, FORM_IDS.difficulty)).toBeUndefined();
+    expect(fieldValue(preview, 'Difficulty')).toBeUndefined();
+  });
+
+  it('picks retail raid difficulty on the preview, enforces Mythic 20, and passes it to raid-create', async () => {
+    await withRetail(async () => {
+      const p1 = await stageOne({
+        name: 'Friday Prog',
+        kind: radio('raid'),
+        where: 'The Voidspire',
+      });
+      const diffSelect = selectMenu(p1, FORM_IDS.difficulty);
+      expect(diffSelect?.options?.map((o) => o.value)).toEqual([
+        'none',
+        'lfr',
+        'normal',
+        'heroic',
+        'mythic',
+      ]);
+      expect(fieldValue(p1, 'Difficulty')).toBe('None');
+
+      // Pick Heroic, then choose 25 players in stage 2.
+      const pHeroic = await run(choose('rook', FORM_IDS.difficulty, ['heroic'], messageOf(p1)));
+      expect(fieldValue(pHeroic, 'Difficulty')).toBe('Heroic');
+      const s2Heroic = await run(click('rook', FORM_IDS.next, messageOf(pHeroic)));
+      expect(field(s2Heroic, 'size')?.component.type).toBe(3); // 21 flex sizes → string select
+      const p25 = await run(
+        submit(
+          'rook',
+          'evform:kind:raid',
+          { size: ['25'], tanks: '2', healers: '5', melee: '', ranged: '' },
+          messageOf(pHeroic),
+        ),
+      );
+      expect(problems(p25)).toBe('');
+
+      // Switching to Mythic with size 25 flags the size problem and disables Post event.
+      const pMythicBad = await run(choose('rook', FORM_IDS.difficulty, ['mythic'], messageOf(p25)));
+      expect(problems(pMythicBad)).toContain('A Mythic raid is 20 players.');
+      expect(buttons(pMythicBad).find((b) => b.custom_id === FORM_IDS.post)?.disabled).toBe(true);
+
+      // Edit size and comp on Mythic: single size (20 players), no size picker, 4 count fields.
+      const s2Mythic = await run(click('rook', FORM_IDS.editKind, messageOf(pMythicBad)));
+      expect(dataOf(s2Mythic).title).toBe('Raid details (20 players)');
+      expect(field(s2Mythic, 'size')).toBeUndefined();
+      const pMythic = await run(
+        submit(
+          'rook',
+          'evform:kind:raid',
+          { tanks: '2', healers: '4', melee: '', ranged: '' },
+          messageOf(pMythicBad),
+        ),
+      );
+      expect(problems(pMythic)).toBe('');
+      expect(fieldValue(pMythic, 'Size')).toBe('20-player raid');
+
+      const posted = await run(click('rook', FORM_IDS.post, messageOf(pMythic)));
+      expect(dataOf(posted).content).toContain('The Voidspire (Mythic)');
+      const [created] = await deps.raids.listEvents(GUILD);
+      expect(created).toMatchObject({ kind: 'raid', size: 20, difficulty: 'mythic' });
+    });
+  });
+
+  it('asks for keystone level in Mythic+ stage 2, validates 2–40, and passes it to raid-create', async () => {
+    await withRetail(async () => {
+      const opened = await run(slash('rook', { kind: 'mythic-plus', keystone: 12 }));
+      expect(dataOf(opened).custom_id).toBe('evform:new:::::::::12');
+
+      const p1 = await run(
+        submit('rook', dataOf(opened).custom_id!, {
+          name: 'Key night',
+          kind: radio('mythic-plus'),
+          where: 'Sample Halls',
+          date: ['2026-11-10'],
+          time: ['20:00'],
+        }),
+      );
+      expect(selectMenu(p1, FORM_IDS.difficulty)).toBeUndefined();
+      expect(fieldValue(p1, 'Keystone')).toBe('+12');
+
+      const s2 = await run(click('rook', FORM_IDS.next, messageOf(p1)));
+      expect(fields(s2)).toHaveLength(5);
+      expect(field(s2, 'keystone')?.component.value).toBe('12');
+
+      // Out-of-bounds keystone is caught on the preview before posting.
+      const pBad = await run(
+        submit(
+          'rook',
+          'evform:kind:mythic-plus',
+          { keystone: '1', tanks: '1', healers: '1', melee: '', ranged: '' },
+          messageOf(p1),
+        ),
+      );
+      expect(problems(pBad)).toContain('Keystone level is a whole number from 2 to 40.');
+      expect(buttons(pBad).find((b) => b.custom_id === FORM_IDS.post)?.disabled).toBe(true);
+
+      const pOk = await run(
+        submit(
+          'rook',
+          'evform:kind:mythic-plus',
+          { keystone: '14', tanks: '1', healers: '1', melee: '', ranged: '' },
+          messageOf(pBad),
+        ),
+      );
+      expect(problems(pOk)).toBe('');
+      expect(fieldValue(pOk, 'Keystone')).toBe('+14');
+
+      const posted = await run(click('rook', FORM_IDS.post, messageOf(pOk)));
+      expect(dataOf(posted).content).toContain('Sample Halls +14');
+      const [created] = await deps.raids.listEvents(GUILD);
+      expect(created).toMatchObject({ kind: 'mythic-plus', size: 5, keystoneLevel: 14 });
+    });
   });
 });

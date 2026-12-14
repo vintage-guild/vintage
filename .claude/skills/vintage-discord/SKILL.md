@@ -99,15 +99,18 @@ commands). Everything runs serverless: no always-on gateway process.
 - **New event form** (`src/discord-event-form.ts`, routed before `discord-events.ts`): a bare
   `/vintage event create` opens modal `evform:new` (name, kind as a radio group, where, a date
   select of the next 25 days and a half-hour time select, both in the guild's clock; options
-  typed so far prefill it, size, counts and length ride as `evform:new:<size>:<t>:<h>:<d>:<hours>`).
-  Its private preview has `evform:next` (**Set up event**), `evform:edit`, `evform:cancel`;
-  `evform:next` / `evform:edit-kind` open `evform:kind:<kind>` (sizes for that kind as radio,
-  none for a dungeon, counts, length), and after it **Post event** is `evform:post` (raid-create,
-  then a tick). A modal submit can't answer with another modal, so a button sits between the
-  stages. A modal holds at most 5 fields. No draft table: the draft is base64url JSON (`v2.…`)
-  in the preview's embed footer; treat it as untrusted, decode it with the strict schema, check
-  the owner, and re-run every check each step. Bump the tag when the draft's shape changes, and
-  answer the old tag with a "start again" line (`OLD_DRAFT`), not an error.
+  typed so far prefill it, size, counts, length, open, and optional retail difficulty/keystone ride
+  as `evform:new:<size>:<t>:<h>:<m>:<r>:<hours>:<open>[:<difficulty>:<keystone>]`).
+  Its private preview has `evform:next` (**Set up event**), `evform:edit`, `evform:cancel`,
+  `evform:hours`, and on retail raids `evform:difficulty`;
+  `evform:next` / `evform:edit-kind` open `evform:kind:<kind>` (sizes for that kind as radio/select,
+  none for a dungeon or Mythic raid, keystone level input for Mythic+, counts), and after it
+  **Post event** is `evform:post` (raid-create, then a tick). A modal submit can't answer with
+  another modal, so a button sits between the stages. A modal holds at most 5 fields. No draft
+  table: the draft is base64url JSON (`v4.…`) in the preview's embed footer; treat it as untrusted,
+  decode it with the strict schema, check the owner, and re-run every check each step. Bump the tag
+  when the draft's shape changes, and answer the old tag with a "start again" line (`OLD_DRAFT`),
+  not an error.
 - **Modal fields:** `label()` wraps a text input, `stringSelect` (up to 25 options), or
   `radioGroup` (2-10 options; Discord types 21-23 are modal-only, announced 2026-02-12 and
   documented with no preview mark). A modal

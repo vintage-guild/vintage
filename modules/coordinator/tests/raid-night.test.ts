@@ -120,6 +120,61 @@ describe('raid-night-poll', () => {
     expect(code(await ask({ timeZone: 'Mars/Olympus' }))).toBe('VALIDATION_ERROR');
     expect(deps.coordinator.raidNights.size).toBe(0);
   });
+
+  it('refuses Mythic+ and difficulty on Forever and leaves Forever rows unchanged', async () => {
+    expect(code(await ask({ kind: 'mythic-plus', size: 5, keystoneLevel: 12 }))).toBe(
+      'KIND_NOT_IN_GAME',
+    );
+    expect(code(await ask({ size: 20, difficulty: 'mythic' }))).toBe('DIFFICULTY_NOT_ALLOWED');
+    expect(code(await ask({ size: 40, keystoneLevel: 12 }))).toBe('KEYSTONE_NOT_ALLOWED');
+    expect(deps.coordinator.raidNights.size).toBe(0);
+
+    const ok = await ask();
+    expect(ok.success).toBe(true);
+    const stored = [...deps.coordinator.raidNights.values()][0]!;
+    expect(stored).not.toHaveProperty('difficulty');
+    expect(stored).not.toHaveProperty('keystoneLevel');
+  });
+
+  it('accepts Mythic+ with a keystone and retail raid difficulty on retail, refusing mismatches', async () => {
+    deps.gameFlavor = 'retail';
+    expect(code(await ask({ size: 25, difficulty: 'mythic' }))).toBe('SIZE_NOT_ALLOWED');
+    expect(code(await ask({ kind: 'mythic-plus', size: 5, difficulty: 'mythic' }))).toBe(
+      'DIFFICULTY_NOT_ALLOWED',
+    );
+    expect(code(await ask({ size: 20, keystoneLevel: 12 }))).toBe('KEYSTONE_NOT_ALLOWED');
+    expect(code(await ask({ kind: 'mythic-plus', size: 5, keystoneLevel: 1 }))).toBe(
+      'VALIDATION_ERROR',
+    );
+    expect(code(await ask({ kind: 'mythic-plus', size: 10 }))).toBe('SIZE_NOT_ALLOWED');
+
+    const key = await ask({
+      name: 'Key night',
+      instance: 'Sample Halls',
+      kind: 'mythic-plus',
+      size: 5,
+      keystoneLevel: 12,
+    });
+    expect(key.success).toBe(true);
+    expect([...deps.coordinator.raidNights.values()].at(-1)).toMatchObject({
+      kind: 'mythic-plus',
+      size: 5,
+      keystoneLevel: 12,
+    });
+
+    const mythic = await ask({
+      name: 'Voidspire Prog',
+      instance: 'The Voidspire',
+      size: 20,
+      difficulty: 'mythic',
+    });
+    expect(mythic.success).toBe(true);
+    expect([...deps.coordinator.raidNights.values()].at(-1)).toMatchObject({
+      kind: 'raid',
+      size: 20,
+      difficulty: 'mythic',
+    });
+  });
 });
 
 describe('the tick settles raid nights', () => {
@@ -212,6 +267,41 @@ describe('the tick settles raid nights', () => {
     close(poll, { winners: ['o2'] });
     await tick();
     expect(ports.raids.requests[0]).toMatchObject({ kind: 'raid', size: 40, roleTargets: null });
+    expect(ports.raids.requests[0]).not.toHaveProperty('difficulty');
+    expect(ports.raids.requests[0]).not.toHaveProperty('keystoneLevel');
+  });
+
+  it('carries Mythic+ keystoneLevel and retail raid difficulty to createForRaidNight', async () => {
+    deps.gameFlavor = 'retail';
+    const keyPoll = await pollFor({
+      name: 'Key night',
+      instance: 'Sample Halls',
+      kind: 'mythic-plus',
+      size: 5,
+      keystoneLevel: 12,
+    });
+    expect(keyPoll.description).toContain('The winning time becomes the Mythic+ run.');
+    close(keyPoll, { winners: ['o2'] });
+    await tick();
+    expect(ports.raids.requests[0]).toMatchObject({
+      kind: 'mythic-plus',
+      size: 5,
+      keystoneLevel: 12,
+    });
+
+    const raidPoll = await pollFor({
+      name: 'Voidspire Prog',
+      instance: 'The Voidspire',
+      size: 20,
+      difficulty: 'mythic',
+    });
+    close(raidPoll, { winners: ['o1'] });
+    await tick();
+    expect(ports.raids.requests[1]).toMatchObject({
+      kind: 'raid',
+      size: 20,
+      difficulty: 'mythic',
+    });
   });
 
   it.each([

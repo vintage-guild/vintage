@@ -1014,6 +1014,17 @@ export class VintageCalendarDesk extends FASTElement {
           maximum: 40,
           description: 'Required except for kind other, where null is open',
         },
+        difficulty: {
+          type: ['string', 'null'],
+          enum: ['lfr', 'normal', 'heroic', 'mythic', null],
+          description: 'Retail raid difficulty (lfr, normal, heroic, mythic)',
+        },
+        keystoneLevel: {
+          type: ['integer', 'null'],
+          minimum: 2,
+          maximum: 40,
+          description: 'Mythic+ keystone level (+2 to +40)',
+        },
         roleTargets: {
           type: ['object', 'null'],
           properties: {
@@ -1054,6 +1065,11 @@ export class VintageCalendarDesk extends FASTElement {
         instance: { type: 'string' },
         size: { type: ['integer', 'null'], minimum: 1, maximum: 40 },
         roleTargets: { type: ['object', 'null'] },
+        difficulty: {
+          type: ['string', 'null'],
+          enum: ['lfr', 'normal', 'heroic', 'mythic', null],
+        },
+        keystoneLevel: { type: ['integer', 'null'], minimum: 2, maximum: 40 },
       },
       required: ['eventId'],
     },

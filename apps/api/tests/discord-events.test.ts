@@ -338,6 +338,50 @@ describe('/vintage event create', () => {
     expect(reply.content).toContain("A dungeon can't be 7 players");
     expect(await deps.raids.listEvents(GUILD)).toEqual([]);
   });
+
+  it('passes retail difficulty and keystone options to raid-create', async () => {
+    const prev = process.env.VINTAGE_GAME_FLAVOR;
+    process.env.VINTAGE_GAME_FLAVOR = 'retail';
+    deps.gameFlavor = 'retail';
+    try {
+      const mythic = said(
+        await handleEventInteraction(
+          slash('rook', 'create', {
+            name: 'Prog',
+            instance: 'The Voidspire',
+            size: 20,
+            difficulty: 'mythic',
+            start: '2026-11-10 8pm',
+          }),
+          ports,
+        ),
+      );
+      expect(mythic.content).toContain('The Voidspire (Mythic)');
+      const key = said(
+        await handleEventInteraction(
+          slash('rook', 'create', {
+            name: 'Keys',
+            instance: 'Sample Halls',
+            kind: 'mythic-plus',
+            size: 5,
+            keystone: 12,
+            start: '2026-11-11 8pm',
+          }),
+          ports,
+        ),
+      );
+      expect(key.content).toContain('Sample Halls +12');
+      const events = await deps.raids.listEvents(GUILD);
+      expect(events).toEqual([
+        expect.objectContaining({ kind: 'raid', size: 20, difficulty: 'mythic' }),
+        expect.objectContaining({ kind: 'mythic-plus', size: 5, keystoneLevel: 12 }),
+      ]);
+    } finally {
+      if (prev === undefined) delete process.env.VINTAGE_GAME_FLAVOR;
+      else process.env.VINTAGE_GAME_FLAVOR = prev;
+      delete deps.gameFlavor;
+    }
+  });
 });
 
 describe('/vintage event pick-night', () => {
@@ -400,6 +444,51 @@ describe('/vintage event pick-night', () => {
     );
     expect(reply.content).toContain("couldn't read “friday”");
     expect(deps.coordinatorPolls.polls.size).toBe(0);
+  });
+
+  it('passes retail Mythic+, keystone, and raid difficulty to raid-night-poll', async () => {
+    const prev = process.env.VINTAGE_GAME_FLAVOR;
+    process.env.VINTAGE_GAME_FLAVOR = 'retail';
+    deps.gameFlavor = 'retail';
+    try {
+      const keyReply = said(
+        await handleEventInteraction(
+          slash('rook', 'pick-night', {
+            name: 'Key night',
+            instance: 'Sample Halls',
+            kind: 'mythic-plus',
+            size: 5,
+            keystone: 12,
+            times: '2026-11-12 20:00; 2026-11-10 8pm',
+          }),
+          ports,
+        ),
+      );
+      expect(keyReply.content).toContain('5-player Mythic+ run (Sample Halls +12)');
+
+      const raidReply = said(
+        await handleEventInteraction(
+          slash('rook', 'pick-night', {
+            name: 'Voidspire Prog',
+            instance: 'The Voidspire',
+            size: 20,
+            difficulty: 'mythic',
+            times: '2026-11-12 20:00; 2026-11-10 8pm',
+          }),
+          ports,
+        ),
+      );
+      expect(raidReply.content).toContain('20-player raid (The Voidspire (Mythic))');
+
+      expect([...deps.coordinator.raidNights.values()]).toEqual([
+        expect.objectContaining({ kind: 'mythic-plus', size: 5, keystoneLevel: 12 }),
+        expect.objectContaining({ kind: 'raid', size: 20, difficulty: 'mythic' }),
+      ]);
+    } finally {
+      if (prev === undefined) delete process.env.VINTAGE_GAME_FLAVOR;
+      else process.env.VINTAGE_GAME_FLAVOR = prev;
+      delete deps.gameFlavor;
+    }
   });
 });
 

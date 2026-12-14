@@ -836,6 +836,8 @@ async function settleRaidNight(
         kind: night.kind,
         access: night.access,
         size: night.size,
+        ...(night.difficulty ? { difficulty: night.difficulty } : {}),
+        ...(night.keystoneLevel ? { keystoneLevel: night.keystoneLevel } : {}),
         roleTargets: night.roleTargets,
         startsAt: decision.startsAt,
         durationMinutes: night.durationMinutes,

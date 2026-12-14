@@ -13,7 +13,7 @@ import type {
   Signup,
 } from '@vintage/raids/contract';
 import type { ClassNeed } from '@vintage/site/contract';
-import type { GameFlavor } from '@vintage/wow-data';
+import type { GameFlavor, RaidDifficulty } from '@vintage/wow-data';
 import type {
   ActionStatus,
   AnnouncedMemberState,
@@ -281,6 +281,8 @@ export interface CoordinatorRaids {
       kind: RaidNightKind;
       access?: RaidAccess;
       size: number | null;
+      difficulty?: RaidDifficulty | null;
+      keystoneLevel?: number | null;
       roleTargets: RoleTargets | null;
       startsAt: number;
       durationMinutes: number;

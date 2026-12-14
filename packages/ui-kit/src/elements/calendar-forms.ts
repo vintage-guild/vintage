@@ -661,7 +661,7 @@ export abstract class KindedForm extends FASTElement {
 
   setDifficulty(value: string): void {
     this.difficulty = isRaidDifficulty(value) ? value : null;
-    this.legacyDps = null;
+    if (!this.countsTouched) this.legacyDps = null;
     this.refillCounts();
     this.changed();
   }

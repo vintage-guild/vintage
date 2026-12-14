@@ -1003,7 +1003,7 @@ describe('retail difficulty and keystone pickers', () => {
       ]);
       expect(fieldValue(p1, 'Difficulty')).toBe('None');
 
-      // Pick Heroic, then choose 25 players in stage 2.
+      // Pick Heroic, then choose 25 players in stage 2 leaving the shown counts untouched.
       const pHeroic = await run(choose('rook', FORM_IDS.difficulty, ['heroic'], messageOf(p1)));
       expect(fieldValue(pHeroic, 'Difficulty')).toBe('Heroic');
       const s2Heroic = await run(click('rook', FORM_IDS.next, messageOf(pHeroic)));
@@ -1012,21 +1012,25 @@ describe('retail difficulty and keystone pickers', () => {
         submit(
           'rook',
           'evform:kind:raid',
-          { size: ['25'], tanks: '2', healers: '5', melee: '', ranged: '' },
+          { size: ['25'], tanks: '2', healers: '4', melee: '', ranged: '' },
           messageOf(pHeroic),
         ),
       );
       expect(problems(p25)).toBe('');
+      expect(fieldValue(p25, 'Roles')).toContain('2 tanks · 5 healers · 18 DPS');
 
       // Switching to Mythic with size 25 flags the size problem and disables Post event.
       const pMythicBad = await run(choose('rook', FORM_IDS.difficulty, ['mythic'], messageOf(p25)));
       expect(problems(pMythicBad)).toContain('A Mythic raid is 20 players.');
       expect(buttons(pMythicBad).find((b) => b.custom_id === FORM_IDS.post)?.disabled).toBe(true);
 
-      // Edit size and comp on Mythic: single size (20 players), no size picker, 4 count fields.
+      // Edit size and comp on Mythic: single size (20 players), no size picker, 4 count fields
+      // prefilled with Mythic's 20-player defaults (not 0/0 from the stale 25-player size).
       const s2Mythic = await run(click('rook', FORM_IDS.editKind, messageOf(pMythicBad)));
       expect(dataOf(s2Mythic).title).toBe('Raid details (20 players)');
       expect(field(s2Mythic, 'size')).toBeUndefined();
+      expect(field(s2Mythic, 'tanks')?.component.value).toBe('2');
+      expect(field(s2Mythic, 'healers')?.component.value).toBe('4');
       const pMythic = await run(
         submit(
           'rook',

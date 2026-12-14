@@ -279,6 +279,21 @@ describe('several raids in one night on the calendar forms', () => {
         input: { eventId: 'r2', difficulty: null },
       });
 
+      // Changing only difficulty preserves custom legacy combined-DPS roleTargets.
+      form.raid = {
+        ...heroicRaid,
+        id: 'r2-legacy',
+        size: 20,
+        roleTargets: { tank: 2, healer: 4, dps: 10 },
+      };
+      await settle();
+      form.setDifficulty('mythic');
+      await submit(form);
+      expect(submitted).toHaveBeenLastCalledWith({
+        command: 'raid-update',
+        input: { eventId: 'r2-legacy', difficulty: 'mythic' },
+      });
+
       // Edit a Mythic+ event: update and clear keystone level.
       form.raid = {
         id: 'r3',

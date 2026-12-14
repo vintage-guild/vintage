@@ -513,7 +513,7 @@ const onlySize = (kind: EventKind, difficulty: RaidDifficulty | null = null) =>
     : null;
 
 function shownCounts(draft: ScheduleDraft): Record<Count, string> {
-  const size = sizeOf(draft);
+  const size = onlySize(draft.kind, difficultyOf(draft)) ?? sizeOf(draft);
   const targets = targetsOfDraft(draft, Number.isInteger(size) ? size : null);
   const split = hasSplitDpsTargets(targets);
   return {

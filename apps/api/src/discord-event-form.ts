@@ -636,12 +636,20 @@ export function detailsForm(
 
 const HINT_STAGE_2 = 'Submit to preview, then Post event.';
 
+/** A kind with one size (dungeon, Mythic+, or a Mythic raid) asks for none: the title says it. */
+const onlySize = (kind: EventKind, difficulty: RaidDifficulty | null = null) =>
+  kind !== 'other' && kindSizes(kind, gameFlavor(), difficulty).length === 1
+    ? kindSizes(kind, gameFlavor(), difficulty)[0]!
+    : null;
+
 /**
  * The counts the stage 2 form shows: tanks and healers default to the usual comp, while melee and
- * ranged stay blank until set so legacy/default comps keep DPS combined (#323).
+ * ranged stay blank until set so legacy/default comps keep DPS combined (#323). A fixed-size
+ * kind (such as a Mythic raid locked to 20 players) uses that size even if the draft still holds
+ * an older flex size from before the difficulty changed.
  */
 function shownCounts(draft: Draft): Record<Count, string> {
-  const size = sizeOf(draft);
+  const size = onlySize(draft.kind, difficultyOf(draft)) ?? sizeOf(draft);
   const targets = targetsOfDraft(draft, Number.isInteger(size) ? size : null);
   const split = hasSplitDpsTargets(targets);
   return {
@@ -666,12 +674,6 @@ function countsHint(draft: Draft): string {
 /** Which counts the kind asks for: battlegrounds have no tanks. */
 const countsFor = (kind: EventKind): readonly Count[] =>
   kind === 'battleground' ? ['healers', 'melee', 'ranged'] : COUNTS;
-
-/** A kind with one size (dungeon, Mythic+, or a Mythic raid) asks for none: the title says it. */
-const onlySize = (kind: EventKind, difficulty: RaidDifficulty | null = null) =>
-  kind !== 'other' && kindSizes(kind, gameFlavor(), difficulty).length === 1
-    ? kindSizes(kind, gameFlavor(), difficulty)[0]!
-    : null;
 
 /** The size field for the kind: a box for Event, radio for 2-10 sizes, else a select. */
 function sizeField(draft: Draft): Label | null {

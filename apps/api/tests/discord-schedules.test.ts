@@ -606,6 +606,35 @@ describe('discord schedules (/vintage schedule)', () => {
       const kSched = [...deps.raids.schedules.values()].find((s) => s.kind === 'mythic-plus');
       expect(kSched).toMatchObject({ kind: 'mythic-plus', size: 5, keystoneLevel: 12 });
 
+      // Switching a 25-player Heroic draft (untouched counts) to Mythic and editing comp prefills Mythic's 2/4 defaults.
+      const p25 = await handleScheduleInteraction(
+        modalSubmit(
+          'rook',
+          `${SCHED_FORM_IDS.kind}:raid`,
+          { select: { size: ['25'] }, text: { tanks: '2', healers: '4', melee: '', ranged: '' } },
+          dataOf(p1),
+        ),
+        ports,
+      );
+      const p25Mythic = await handleScheduleInteraction(
+        {
+          ...base('rook'),
+          type: InteractionType.MESSAGE_COMPONENT,
+          data: { custom_id: SCHED_FORM_IDS.difficulty, component_type: 3, values: ['mythic'] },
+          message: { id: 'm3', embeds: dataOf(p25).embeds },
+        },
+        ports,
+      );
+      const s2Mythic = await handleScheduleInteraction(
+        click('rook', SCHED_FORM_IDS.editKind, dataOf(p25Mythic)),
+        ports,
+      );
+      const s2Fields = (dataOf(s2Mythic).components ?? []) as {
+        component: { custom_id: string; value?: string };
+      }[];
+      expect(s2Fields.find((f) => f.component.custom_id === 'tanks')?.component.value).toBe('2');
+      expect(s2Fields.find((f) => f.component.custom_id === 'healers')?.component.value).toBe('4');
+
       // Older s1. drafts ask to start again cleanly without saving.
       const oldDraft = await handleScheduleInteraction(
         click('rook', SCHED_FORM_IDS.save, {

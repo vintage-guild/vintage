@@ -247,8 +247,9 @@ local function byRole(rows)
 end
 
 ---@param rows table[] raid-status rows
+---@param bench table[]|nil raid-status bench rows (promoted ones paired with a vacancy carry `group`)
 ---@return table[] list items: a header per planned group, then its people (none without groups)
-local function byGroup(rows)
+local function byGroup(rows, bench)
 	local groups, unplaced = {}, {}
 	for _, row in ipairs(rows) do
 		if row.group then
@@ -256,6 +257,12 @@ local function byGroup(rows)
 			table.insert(groups[row.group], row)
 		else
 			unplaced[#unplaced + 1] = row
+		end
+	end
+	for _, row in ipairs(bench or {}) do
+		if row.group then
+			groups[row.group] = groups[row.group] or {}
+			table.insert(groups[row.group], row)
 		end
 	end
 	local items = {}
@@ -916,7 +923,7 @@ function RaidWindow:RefreshLists(status)
 	end
 	showList(self.pages.roster, self.rosterItems)
 
-	self.groupItems = byGroup(rows)
+	self.groupItems = byGroup(rows, bench)
 	showList(self.pages.groups, self.groupItems)
 	self.pages.groups.empty:SetSubtitle(
 		status and L["This raid's import plans no groups."]

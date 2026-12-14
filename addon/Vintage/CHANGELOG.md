@@ -3,6 +3,14 @@
 All notable changes to the Vintage addon. The version is the `## Version` line in
 `Vintage.toc`; releases are tagged `addon-vX.Y.Z` (a beta `addon-vX.Y.Z-beta.N`).
 
+## [Unreleased]
+
+### Changed
+
+- When a bench person is in the raid and a rostered person of the same role is missing, the Groups
+  tab lists the bench person in the first missing same-role person's planned group (in roster
+  order, taken once), and **Arrange groups** moves them there.
+
 ## [0.1.0-beta.2] - 2026-12-11
 
 ### Added

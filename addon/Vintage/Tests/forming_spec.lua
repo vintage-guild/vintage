@@ -2,6 +2,15 @@
 -- against a fake group that accepts invites a tick later and updates the roster like the game.
 local Host = dofile("Tests/support/wow.lua")
 local Load = dofile("Tests/support/load.lua")
+local fixtures = dofile("Tests/fixtures/bridge_fixtures.lua").fixtures
+
+local function lines(items)
+	local out = {}
+	for index, item in ipairs(items) do
+		out[index] = (item.isHeader and "# " or "") .. (item.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+	end
+	return out
+end
 
 local ROLES = { "tank", "healer", "healer", "melee", "ranged" }
 local CLASSES = { "warrior", "priest", "druid", "rogue", "mage" }
@@ -510,6 +519,118 @@ describe("Whispering from a row", function()
 		assert.is_true(ns.Executor:Execute("member-whisper", { name = "RaiderB" }).success)
 		assert.are.equal("RaiderB", told)
 		assert.are.equal("INVALID_PARAMS", ns.Executor:Execute("member-whisper", {}).error.code)
+	end)
+end)
+
+describe("Promoted standby in Groups and Arrange", function()
+	local BENCH_IMPORT = fixtures["raid-import-bench.v1"].encoded
+	local PLAIN_IMPORT = fixtures["raid-import.v1"].encoded
+
+	it("plans a promoted healer into the first missing healer's group once, and Arrange moves her there", function()
+		local host, ns, g = start()
+		g.raid = true
+		-- Both healers Brann (group 1) and Élowen (group 2) are absent; standby healer Fenna is in group 2.
+		g.members = {
+			{ name = "Aeryn", class = "WARRIOR", group = 1, online = true },
+			{ name = "Doran-Stonemaul", class = "ROGUE", group = 1, online = true },
+			{ name = "Cyra", class = "MAGE", group = 2, online = true },
+			{ name = "Fenna", class = "PALADIN", group = 2, online = true },
+		}
+		local window = ns.RaidWindow
+		window:Show()
+		window:SubmitImport(BENCH_IMPORT)
+
+		local groups = window.pages.groups
+		assert.are.equal("Arrange groups (1)", groups.actionButton:GetText())
+		assert.are.equal("primary", groups.actionButton.config.variant)
+		-- Groups shows Fenna in group 1 (Brann's group, first missing healer in roster order) once, not group 2.
+		assert.are.same({
+			"# Group 1  3 / 4 in group",
+			"Aeryn  ·  Warrior  ·  Tank  ·  In group",
+			"Brann  ·  Priest  ·  Healer  ·  Not in group",
+			"Doran-Stonemaul  ·  Rogue  ·  Melee  ·  In group",
+			"Fenna  ·  Paladin  ·  Healer  ·  In group 2",
+			"# Group 2  1 / 2 in group",
+			"Cyra  ·  Mage  ·  Ranged  ·  In group",
+			"Élowen  ·  Druid  ·  Healer  ·  Not in group",
+		}, lines(window.groupItems))
+
+		groups.actionButton.hooks.onClick()
+		host:RunTimers()
+
+		assert.are.equal(1, g.members[4].group)
+		assert.are.equal("Groups match the plan", window:GetStatusText())
+		assert.is_false(groups.actionButton.vintageEnabled)
+		assert.are.same({
+			"# Group 1  3 / 4 in group",
+			"Aeryn  ·  Warrior  ·  Tank  ·  In group",
+			"Brann  ·  Priest  ·  Healer  ·  Not in group",
+			"Doran-Stonemaul  ·  Rogue  ·  Melee  ·  In group",
+			"Fenna  ·  Paladin  ·  Healer  ·  In group",
+			"# Group 2  1 / 2 in group",
+			"Cyra  ·  Mage  ·  Ranged  ·  In group",
+			"Élowen  ·  Druid  ·  Healer  ·  Not in group",
+		}, lines(window.groupItems))
+		assert.are.equal("NOTHING_TO_DO", ns.Executor:Execute("raid-arrange").error.code)
+		assert.are.same({}, host.errors)
+	end)
+
+	it("leaves a promoted bench person of an unmatched role out of Groups and untouched by Arrange", function()
+		local host, ns, g = start()
+		g.raid = true
+		-- Only healers are absent; ranged Cyra is present, so promoted ranged Garrick has no same-role vacancy.
+		g.members = {
+			{ name = "Aeryn", class = "WARRIOR", group = 1, online = true },
+			{ name = "Doran-Stonemaul", class = "ROGUE", group = 1, online = true },
+			{ name = "Cyra", class = "MAGE", group = 2, online = true },
+			{ name = "Garrick", class = "HUNTER", group = 3, online = true },
+		}
+		local window = ns.RaidWindow
+		window:Show()
+		window:SubmitImport(BENCH_IMPORT)
+
+		assert.are.same({
+			"# Group 1  2 / 3 in group",
+			"Aeryn  ·  Warrior  ·  Tank  ·  In group",
+			"Brann  ·  Priest  ·  Healer  ·  Not in group",
+			"Doran-Stonemaul  ·  Rogue  ·  Melee  ·  In group",
+			"# Group 2  1 / 2 in group",
+			"Cyra  ·  Mage  ·  Ranged  ·  In group",
+			"Élowen  ·  Druid  ·  Healer  ·  Not in group",
+		}, lines(window.groupItems))
+		assert.is_false(window.pages.groups.actionButton.vintageEnabled)
+		assert.are.equal("NOTHING_TO_DO", ns.Executor:Execute("raid-arrange").error.code)
+		assert.are.equal(3, g.members[4].group)
+		assert.are.same({}, host.errors)
+	end)
+
+	it("behaves as before when the import has no bench", function()
+		local host, ns, g = start()
+		g.raid = true
+		-- Import has no bench; an extra healer in the raid is ignored by both Groups and Arrange.
+		g.members = {
+			{ name = "Aeryn", class = "WARRIOR", group = 1, online = true },
+			{ name = "Doran-Stonemaul", class = "ROGUE", group = 1, online = true },
+			{ name = "Cyra", class = "MAGE", group = 2, online = true },
+			{ name = "Fenna", class = "PALADIN", group = 2, online = true },
+		}
+		local window = ns.RaidWindow
+		window:Show()
+		window:SubmitImport(PLAIN_IMPORT)
+
+		assert.are.same({
+			"# Group 1  2 / 3 in group",
+			"Aeryn  ·  Warrior  ·  Tank  ·  In group",
+			"Brann  ·  Priest  ·  Healer  ·  Not in group",
+			"Doran-Stonemaul  ·  Rogue  ·  Melee  ·  In group",
+			"# Group 2  1 / 2 in group",
+			"Cyra  ·  Mage  ·  Ranged  ·  In group",
+			"Élowen  ·  Druid  ·  Healer  ·  Not in group",
+		}, lines(window.groupItems))
+		assert.is_false(window.pages.groups.actionButton.vintageEnabled)
+		assert.are.equal("NOTHING_TO_DO", ns.Executor:Execute("raid-arrange").error.code)
+		assert.are.equal(2, g.members[4].group)
+		assert.are.same({}, host.errors)
 	end)
 end)
 

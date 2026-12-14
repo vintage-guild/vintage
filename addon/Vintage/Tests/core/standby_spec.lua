@@ -82,6 +82,50 @@ describe("raid-status's bench", function()
 		}).data.session
 		assert.are.same({}, status({ "Aeryn" }, STARTS_AT).bench)
 	end)
+
+	it("plans a promoted bench healer into the first missing healer's group in roster order, once", function()
+		-- Both Brann (group 1) and Élowen (group 2) are missing; Fenna takes Brann's group (1).
+		local data = status({ "Aeryn", "Cyra", "Doran-Stonemaul", "Fenna" }, STARTS_AT)
+		local byName = {}
+		for _, row in ipairs(data.bench) do
+			byName[row.name] = row
+		end
+		assert.are.equal(1, byName.Fenna.group)
+		assert.is_nil(byName.Garrick.group)
+		assert.is_nil(byName["Hollis-Stonemaul"].group)
+
+		-- When Brann is present and only Élowen (group 2) is missing, Fenna takes group 2.
+		data = status({ "Aeryn", "Brann", "Cyra", "Doran-Stonemaul", "Fenna" }, STARTS_AT)
+		byName = {}
+		for _, row in ipairs(data.bench) do
+			byName[row.name] = row
+		end
+		assert.are.equal(2, byName.Fenna.group)
+	end)
+
+	it("leaves a promoted bench person unplanned when their role has no missing slot", function()
+		-- Cyra (ranged) is present; only healers are missing, so promoted ranged Garrick gets no group.
+		local data = status({ "Aeryn", "Cyra", "Doran-Stonemaul", "Garrick" }, STARTS_AT)
+		for _, row in ipairs(data.bench) do
+			assert.is_nil(row.group, row.name)
+		end
+	end)
+
+	it("counts a promoted bench person outside their paired group as misplaced in a raid", function()
+		local data = Raid.Status({
+			session = session,
+			members = {
+				{ index = 1, name = "Aeryn", group = 1, class = "warrior", online = true },
+				{ index = 2, name = "Doran-Stonemaul", group = 1, class = "rogue", online = true },
+				{ index = 3, name = "Cyra", group = 2, class = "mage", online = true },
+				{ index = 4, name = "Fenna", group = 2, class = "paladin", online = true },
+			},
+			invites = {},
+			inRaid = true,
+			now = STARTS_AT,
+		}).data
+		assert.are.equal(1, data.misplaced)
+	end)
 end)
 
 describe("Who stood by", function()

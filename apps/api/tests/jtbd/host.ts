@@ -71,6 +71,7 @@ import {
   handleEventInteraction,
 } from '../../src/discord-events';
 import { handleHelpInteraction } from '../../src/discord-help';
+import { handlePickNightFormInteraction } from '../../src/discord-pick-night-form';
 import { handlePollInteraction } from '../../src/discord-polls';
 import { handleScheduleAutocomplete, handleScheduleInteraction } from '../../src/discord-schedules';
 import { handleSignupInteraction } from '../../src/discord-signups';
@@ -852,8 +853,9 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
         eventPorts,
       ),
     /**
-     * A step of the New event form (a bare `/vintage event create`, a click, or a modal submit),
-     * routed as convex/discord.ts does: the form first, then the event flows.
+     * A step of the New event or Pick-night form (a bare `/vintage event create` or `pick-night`,
+     * a click, or a modal submit), routed as convex/discord.ts does: the forms first, then the
+     * event flows.
      */
     form: async (discordId: string, interaction: Partial<Interaction>) => {
       const full: Interaction = {
@@ -868,6 +870,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
       };
       return (
         (await handleEventFormInteraction(full, eventPorts)) ??
+        (await handlePickNightFormInteraction(full, eventPorts)) ??
         handleEventInteraction(full, eventPorts)
       );
     },

@@ -43,6 +43,7 @@ const ALL_TOPICS: readonly HelpTopic[] = [
       '/vintage event create',
       'The form picks a date in the next 25 days; type `start:` for any date, further ahead too.',
       '/vintage event create name:Molten Core instance:Molten Core size:40 start:2026-11-12 20:00 hours:4',
+      '/vintage event pick-night',
       '/vintage event pick-night name:Zul’Gurub instance:Zul’Gurub size:20 times:2026-11-10 20:00; 2026-11-12 20:00',
     ],
   },

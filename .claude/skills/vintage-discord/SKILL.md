@@ -37,7 +37,7 @@ commands). Everything runs serverless: no always-on gateway process.
   the registry; the endpoint never holds business rules. `/vintage ping` answers locally; buttons,
   modals, and the subcommand groups in `FORWARDED_GROUPS` (`/vintage poll`, `/vintage event`,
   `/vintage character`, `/vintage ask`, …) go to Convex, where `src/discord-signups.ts`,
-  `discord-polls.ts`, `discord-events.ts` (and `discord-event-form.ts`), `discord-characters.ts`, and `discord-agent.ts` run them
+  `discord-polls.ts`, `discord-events.ts` (plus `discord-event-form.ts` and `discord-pick-night-form.ts`), `discord-characters.ts`, and `discord-agent.ts` run them
   (shared helpers in `discord-common.ts`). Re-register after changing commands.
   A `/vintage` subcommand or click that the gateway or Convex doesn't know yet (registered before
   both deploys landed) gets a private "can't do that yet", never a timeout.
@@ -111,6 +111,18 @@ commands). Everything runs serverless: no always-on gateway process.
   decode it with the strict schema, check the owner, and re-run every check each step. Bump the tag
   when the draft's shape changes, and answer the old tag with a "start again" line (`OLD_DRAFT`),
   not an error.
+- **Pick-night form** (`src/discord-pick-night-form.ts`, routed after `discord-event-form.ts` and
+  before `discord-events.ts`): a bare (or missing `name`/`times`) `/vintage event pick-night`
+  opens modal `pnform:new` (Name, Kind as a radio group over `PICK_NIGHT_KINDS`, Where, Voting
+  stays open select 1h–7d, optional Quorum; partial slash options and readable `times:` ride in
+  its custom id). Its private preview has `pnform:next` (**Set up event**), `pnform:add-times`
+  (opens `pnform:times`, multi-select dates + half-hour time in the guild's clock, repeatable up
+  to 10 slots), `pnform:remove-time` (multi-select to drop slots), `pnform:edit`, `pnform:access`,
+  `pnform:hours`, `pnform:cancel`, and after Stage 2 (`pnform:kind:<kind>`) **Post vote**
+  (`pnform:post`, calling `raid-night-poll` with open-poll deduplication). Draft rides in the
+  embed footer as strict base64url JSON (`p1.…`), owner-checked, leader-checked, and gated behind
+  `featureOn('polls')` (`PICK_NIGHT_OFF` when off). Every step checks DST skips, past times,
+  before-close times, 2–10 distinct times, and `raid-night-poll`'s input schema.
 - **Modal fields:** `label()` wraps a text input, `stringSelect` (up to 25 options), or
   `radioGroup` (2-10 options; Discord types 21-23 are modal-only, announced 2026-02-12 and
   documented with no preview mark). A modal

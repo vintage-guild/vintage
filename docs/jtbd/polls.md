@@ -34,9 +34,14 @@ answer with one click, **so I can** see the answer without counting replies.
 ### J18 · Pick the raid night by vote
 **When** a one-off raid could go on a few nights, **I (raid leader) want** the raid to vote and
 the winner to become the raid, **so I can** skip counting replies and copying dates.
-- [ ] `raid-night-poll` (raid leader) posts a poll of the start times in the signup channel, each
-  labelled in Chicago time, with every reader's local time in the description. A raider can't
-  start one.
+- [ ] Bare `/vintage event pick-night` opens the **Pick a night** two-step form (Name, Kind,
+  Where, Voting stays open, Quorum), lets the leader add 2–10 start times in the guild's clock
+  with multi-select dates and a time picker (flagging past, DST-skipped, or before-close times
+  and letting them remove mistakes), sets size and comp in **Set up event**, previews the draft
+  privately (owner-bound, leader-only), and posts the vote on **Post vote**.
+- [ ] `raid-night-poll` (raid leader, or typed `/vintage event pick-night name:… times:…`) posts a
+  poll of the start times in the signup channel, each labelled in Chicago time, with every reader's
+  local time in the description. A raider can't start one.
 - [ ] Raiders vote from the post. Once the poll closes, the next tick creates the raid at the
   winning time and posts its signup message; another tick never makes a second raid.
 - [ ] A tie, a missed quorum, or no votes creates nothing and tells the ops channel why, with

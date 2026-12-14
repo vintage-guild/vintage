@@ -9,6 +9,7 @@ import { featureOn } from '@vintage/features';
 import { RANDOM_COMMAND } from '@vintage/gateway/commands';
 import { describe, expect, it } from 'vitest';
 import { handleEventInteraction, PICK_NIGHT_OFF } from '../src/discord-events';
+import { handlePickNightFormInteraction, PN_FORM_IDS } from '../src/discord-pick-night-form';
 import { handlePollInteraction, POLLS_OFF } from '../src/discord-polls';
 import { parseExample, renderHelp } from '../src/help';
 import { ALL_TOPIC_KEYS, HELP_TOPICS } from '../src/help-topics';
@@ -81,5 +82,17 @@ describe('with Polls off', () => {
       },
     } as unknown as Interaction;
     expect(said(await handleEventInteraction(slash, {} as never))).toBe(PICK_NIGHT_OFF);
+    expect(said(await handlePickNightFormInteraction(slash, {} as never))).toBe(PICK_NIGHT_OFF);
+  });
+
+  it('answers a pick-night form button with a note that polls are off', async () => {
+    const click = {
+      id: 'i',
+      application_id: 'app',
+      token: 'tok',
+      type: InteractionType.MESSAGE_COMPONENT,
+      data: { custom_id: PN_FORM_IDS.post, component_type: 2 },
+    } as unknown as Interaction;
+    expect(said(await handlePickNightFormInteraction(click, {} as never))).toBe(PICK_NIGHT_OFF);
   });
 });

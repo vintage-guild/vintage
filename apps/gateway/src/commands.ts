@@ -122,14 +122,10 @@ const EVENT_NAME = {
   max_length: 60,
 };
 
-/** The option pick-night requires; the start times follow it. create takes it optional. */
-const EVENT_BASICS = [{ ...EVENT_NAME, required: true }];
-
 const DIFFICULTY_CHOICES = RAID_DIFFICULTIES.map((d) => ({
   name: DIFFICULTY_LABELS[d],
   value: d,
 }));
-
 /**
  * The optional options both event subcommands share. Instance and size are optional here only
  * because kind `other` may leave them out (an open levelling group): raid-create and
@@ -241,15 +237,17 @@ function eventGroup(flavor: GameFlavor) {
           {
             type: T.SUB_COMMAND,
             name: 'pick-night',
-            description: 'Let people vote on a start time; the winner becomes the event',
+            // Every option is optional: without a name or times the Pick-night form opens
+            // (apps/api/src/discord-pick-night-form.ts), prefilled with whatever was typed.
+            description:
+              'Let people vote on a start time; the winner becomes the event (leave out name or times for a form)',
             options: [
-              ...EVENT_BASICS,
+              EVENT_NAME,
               {
                 type: T.STRING,
                 name: 'times',
                 description:
                   '2–10 start times, separated by ; (2026-11-10 20:00; 2026-11-12 20:00)',
-                required: true,
                 max_length: 400,
               },
               ...extras,

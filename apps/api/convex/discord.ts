@@ -21,6 +21,7 @@ import { handleEventFormInteraction } from '../src/discord-event-form';
 import { handleEventAutocomplete, handleEventInteraction } from '../src/discord-events';
 import { handleHelpInteraction } from '../src/discord-help';
 import { handleLeadsInteraction } from '../src/discord-leads';
+import { handlePickNightFormInteraction } from '../src/discord-pick-night-form';
 import { handlePollInteraction } from '../src/discord-polls';
 import {
   handleRecipeFinderAutocomplete,
@@ -238,9 +239,12 @@ export const interaction = internalMutation({
       afterChange: () => coordinatorScheduler(ctx).runTickNow(GUILD_ID),
       now: () => Date.now(),
     };
-    // The New event form first: it takes a bare `/vintage event create` and its own clicks.
+    // The New event and Pick-night forms first: they take bare `/vintage event create` and
+    // `/vintage event pick-night` and their own clicks.
     const form = await handleEventFormInteraction(incoming, eventPorts);
     if (form) return form;
+    const pickNightForm = await handlePickNightFormInteraction(incoming, eventPorts);
+    if (pickNightForm) return pickNightForm;
     const event = await handleEventInteraction(incoming, eventPorts);
     if (event) return event;
     const schedule = await handleScheduleInteraction(incoming, eventPorts);

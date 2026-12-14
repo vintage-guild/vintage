@@ -102,3 +102,4 @@ than no check.
 | 2026-12-07 | Loot council runs in the Vintage addon, behind a setting that is off until verified in a live raid; RCLootCouncil is a reference (LGPL-3.0), and Vintage imports its history for good ([loot-council](docs/features/active/loot-council/loot-council.plan.md)). |
 | 2026-12-09 | Guild identity is env, not code: name, bot, slash command, zone, app emoji (`VINTAGE_*`, `VITE_*`; Vintage's when unset). Handlers read `ctx.brand`; manifest descriptions say "the guild" ([SETUP.md](SETUP.md#guild-identity)). |
 | 2026-12-09 | Class ids have no hyphens (`deathknight`, `demonhunter`); `classSchema` is the union of both flavors; the deployment's flavor comes from `VINTAGE_GAME_FLAVOR`. |
+| 2026-12-14 | Module events aren't stored until the bus has a subscriber (#261): `apps/api`'s sink drops them, while the sink ports and publishers stay. The `events` table and its rows stay until #261 decides their fate. |

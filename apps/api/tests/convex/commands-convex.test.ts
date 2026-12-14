@@ -1,5 +1,5 @@
 // End-to-end command execution over convex-test (#260): verifies cross-module Convex adapter
-// wiring (identity, raids, loot, progress, events table) and strict guildId isolation through
+// wiring (identity, raids, loot, progress; no stored events, #261) and strict guildId isolation through
 // the real guild-kit registry.
 import { type Caller, createGuildRegistry } from '@vintage/guild-kit';
 import type { Character, Member } from '@vintage/identity/contract';
@@ -26,45 +26,50 @@ import { createConvexBackend, GUILD_A, GUILD_B } from './harness';
 
 const NOW = RAIDS_OPEN_AT + 7 * 86_400_000;
 
-function makeRegistry() {
+function makeRegistry(now: () => number = () => NOW) {
   return createGuildRegistry<VintageDeps>({
     commands,
     confirmSecret: 'convex-test-secret',
-    now: () => NOW,
+    now,
   });
 }
 
-describe('commands over convex-test adapters', () => {
-  it('wires identity, raids, loot, progress, and app events with strict guildId isolation', async () => {
-    const t = await createConvexBackend();
-    const registry = makeRegistry();
+type Backend = Awaited<ReturnType<typeof createConvexBackend>>;
 
-    const exec = async <T>(caller: Caller, name: string, input: unknown, confirmToken?: string) =>
-      t.run(async (ctx) => {
-        const runNested: RunCommand = (c, n, i) =>
-          registry.execute({ name: n, input: i, caller: c }, deps);
-        const deps: VintageDeps = {
-          ...identityDeps(ctx),
-          ...raidsDeps(ctx, runNested),
-          ...coordinatorDeps(ctx, runNested),
-          ...pollsDeps(ctx),
-          ...progressDeps(ctx),
-          ...siteDeps(ctx),
-          ...agentDeps(ctx, (c, n, i, tok) =>
-            registry.execute({ name: n, input: i, caller: c, confirmToken: tok }, deps),
-          ),
-          ...applicationsDeps(ctx),
-          ...insightsDeps(ctx),
-          ...lootDeps(ctx),
-          ...armoryDeps(ctx, runNested),
-          ...wishlistDeps(ctx),
-        };
-        return (await registry.execute({ name, input, caller, confirmToken }, deps)) as {
-          success: boolean;
-          data?: T;
-          error?: { code: string; message: string };
-        };
-      });
+/** Runs a command through the registry over the real Convex adapters. */
+function makeExec(t: Backend, registry: ReturnType<typeof makeRegistry>) {
+  return async <T>(caller: Caller, name: string, input: unknown, confirmToken?: string) =>
+    t.run(async (ctx) => {
+      const runNested: RunCommand = (c, n, i) =>
+        registry.execute({ name: n, input: i, caller: c }, deps);
+      const deps: VintageDeps = {
+        ...identityDeps(ctx),
+        ...raidsDeps(ctx, runNested),
+        ...coordinatorDeps(ctx, runNested),
+        ...pollsDeps(ctx),
+        ...progressDeps(ctx),
+        ...siteDeps(ctx),
+        ...agentDeps(ctx, (c, n, i, tok) =>
+          registry.execute({ name: n, input: i, caller: c, confirmToken: tok }, deps),
+        ),
+        ...applicationsDeps(ctx),
+        ...insightsDeps(ctx),
+        ...lootDeps(ctx),
+        ...armoryDeps(ctx, runNested),
+        ...wishlistDeps(ctx),
+      };
+      return (await registry.execute({ name, input, caller, confirmToken }, deps)) as {
+        success: boolean;
+        data?: T;
+        error?: { code: string; message: string };
+      };
+    });
+}
+
+describe('commands over convex-test adapters', () => {
+  it('wires identity, raids, loot, and progress with strict guildId isolation', async () => {
+    const t = await createConvexBackend();
+    const exec = makeExec(t, makeRegistry());
 
     // Sync an officer in GUILD_A and an officer in GUILD_B.
     const OFFICER_ROLE = '100000000000000099';
@@ -142,9 +147,8 @@ describe('commands over convex-test adapters', () => {
       reason: 'your signup for this raid',
     });
 
-    // Event bus table in apps/api recorded the signup-changed event scoped to GUILD_A.
-    const emitted = await t.run((ctx) => ctx.db.query('events').collect());
-    expect(emitted.some((e) => e.guildId === GUILD_A && e.type === 'signup-changed')).toBe(true);
+    // The signup published signup-changed, but nothing is stored until the bus has a reader (#261).
+    expect(await t.run((ctx) => ctx.db.query('events').collect())).toEqual([]);
 
     // Cross-guild isolation: GUILD_B cannot read GUILD_A's raid by id or shortCode,
     // nor sign up using GUILD_A's event or character, nor see GUILD_A's kills.
@@ -211,5 +215,105 @@ describe('commands over convex-test adapters', () => {
     });
     const addedB = await exec(officerB, 'armory-battlenet-add', { slug: 'mendfen-il' });
     expect(addedB).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_NOT_CONFIRMED' } });
+  });
+
+  it('runs every publishing command without storing events, keeping existing rows (#261)', async () => {
+    const t = await createConvexBackend();
+    let clock = NOW;
+    const exec = makeExec(
+      t,
+      makeRegistry(() => clock),
+    );
+    // A row from before #261 stays: this change stops writes, it doesn't drop data.
+    const kept = await t.run((ctx) =>
+      ctx.db.insert('events', {
+        guildId: GUILD_A,
+        type: 'signup-changed',
+        payload: { legacy: true },
+        emittedAt: NOW - 86_400_000,
+      }),
+    );
+
+    const OFFICER_ROLE = '100000000000000099';
+    const sys: Caller = { surface: 'system', guildId: GUILD_A, tier: 'officer' };
+    const roles = { roles: { [OFFICER_ROLE]: 'officer' } };
+    const preview = await exec<{ confirmToken: string }>(sys, 'guild-roles-set', roles);
+    expect((await exec(sys, 'guild-roles-set', roles, preview.data!.confirmToken)).success).toBe(
+      true,
+    );
+    const synced = await exec<{ member: Member }>(sys, 'member-sync', {
+      discordId: '100000000000000001',
+      displayName: 'Ana',
+      roleIds: [OFFICER_ROLE],
+      inServer: true,
+    });
+    const officer: Caller = {
+      surface: 'web',
+      guildId: GUILD_A,
+      tier: 'officer',
+      memberId: synced.data!.member.id,
+      discordId: synced.data!.member.discordId,
+    };
+    const char = await exec<Character>(officer, 'character-add', {
+      name: 'Anarra',
+      class: 'paladin',
+      spec: 'holy',
+      isMain: true,
+    });
+    expect(char.success).toBe(true);
+
+    // raids: signup-changed, absence-changed, raid-completed.
+    const raid = await exec<RaidEvent>(officer, 'raid-create', {
+      name: 'Barrow Deeps',
+      instance: 'Barrow Deeps',
+      size: 10,
+      startsAt: NOW + 3_600_000,
+    });
+    expect(raid.success).toBe(true);
+    const signup = await exec<Signup>(officer, 'signup-set', {
+      eventId: raid.data!.id,
+      characterId: char.data!.id,
+      status: 'accepted',
+    });
+    expect(signup).toMatchObject({ success: true, data: { status: 'accepted' } });
+    const changed = await exec<Signup>(officer, 'signup-set', {
+      eventId: raid.data!.id,
+      characterId: char.data!.id,
+      status: 'tentative',
+    });
+    expect(changed).toMatchObject({ success: true, data: { status: 'tentative' } });
+    const absence = await exec(officer, 'absence-add', { from: '2027-01-04' });
+    expect(absence.success).toBe(true);
+    clock = NOW + 2 * 3_600_000;
+    const done = await exec<{ completed: RaidEvent }>(officer, 'raid-complete', {
+      eventId: raid.data!.id,
+    });
+    expect(done).toMatchObject({ success: true, data: { completed: { status: 'completed' } } });
+
+    // polls: poll-opened, vote-cast, poll-closed.
+    const poll = await exec<{ id: string; options: { id: string }[] }>(officer, 'poll-create', {
+      question: 'Off-night?',
+      options: ['Fri', 'Sat'],
+      eligibleTier: 'member',
+    });
+    expect(poll.success).toBe(true);
+    const vote = await exec(officer, 'vote-cast', {
+      pollId: poll.data!.id,
+      choices: [poll.data!.options[0]!.id],
+    });
+    expect(vote.success).toBe(true);
+    const closePreview = await exec<{ confirmToken: string }>(officer, 'poll-close', {
+      pollId: poll.data!.id,
+    });
+    const closed = await exec(
+      officer,
+      'poll-close',
+      { pollId: poll.data!.id },
+      closePreview.data!.confirmToken,
+    );
+    expect(closed.success).toBe(true);
+
+    const rows = await t.run((ctx) => ctx.db.query('events').collect());
+    expect(rows.map((r) => r._id)).toEqual([kept]);
   });
 });

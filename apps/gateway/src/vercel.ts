@@ -20,7 +20,15 @@ function handler(): ((request: Request) => Promise<Response>) | undefined {
   const siteUrl = process.env.VINTAGE_CONVEX_SITE_URL;
   const secret = process.env.VINTAGE_GATEWAY_SECRET;
   const convex = siteUrl && secret ? { siteUrl, secret } : undefined;
-  const key = `${publicKey}|${siteUrl ?? ''}|${secret ? 'set' : ''}`;
+  const key = JSON.stringify([
+    publicKey,
+    siteUrl ?? '',
+    Boolean(secret),
+    process.env.VINTAGE_GUILD_NAME ?? '',
+    process.env.VINTAGE_BOT_NAME ?? '',
+    process.env.VINTAGE_SLASH_COMMAND ?? '',
+    process.env.VINTAGE_DEFAULT_TIME_ZONE ?? '',
+  ]);
   if (cached?.key !== key)
     cached = {
       key,

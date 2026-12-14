@@ -9,7 +9,8 @@
 // just means the member types the value themselves (the command still checks it).
 // `/vintage ping` answers locally. A `/vintage` command or click that this gateway or Convex doesn't
 // know yet (say, registered before a deploy reached both) gets a private "can't do that yet"
-// instead of a timeout.
+// instead of a timeout. A slash command whose name doesn't match this deployment's
+// VINTAGE_SLASH_COMMAND gets a private configuration error instead of a 400 timeout (#504).
 import {
   autocompleteResult,
   discordTimestamp,
@@ -53,6 +54,9 @@ export const AUTOCOMPLETE_TIMEOUT_MS = 2000;
 
 const NO_SUGGESTIONS = autocompleteResult([]);
 
+/** Strip characters that could break backtick formatting in an ephemeral config reply. */
+const safeCommandName = (name: string) => name.replace(/[`\r\n]/g, '').slice(0, 32) || '?';
+
 /** The replies that name the bot, for one deployment. */
 function repliesFor(botName: string) {
   return {
@@ -66,6 +70,11 @@ function repliesFor(botName: string) {
       },
     ),
     notSetUp: reply(`This part of ${botName} is not set up in Discord yet.`, { ephemeral: true }),
+    wrongCommand: (received: string, expected: string) =>
+      reply(
+        `${botName} is misconfigured: the gateway expects \`/${expected}\`, not \`/${safeCommandName(received)}\`. Check \`VINTAGE_SLASH_COMMAND\` in Vercel and Convex, and re-register slash commands if you change it.`,
+        { ephemeral: true },
+      ),
   };
 }
 
@@ -153,6 +162,46 @@ function parse(body: string): Interaction | undefined {
   }
 }
 
+/** The slash command name on a CHAT_INPUT interaction (data.type 1 or omitted), or undefined. */
+function slashCommandName(interaction: Interaction): string | undefined {
+  if (interaction.data?.type !== undefined && interaction.data.type !== 1) return undefined;
+  const name = interaction.data?.name;
+  return typeof name === 'string' && name.trim() ? name : undefined;
+}
+
+function routeAutocomplete(
+  interaction: Interaction,
+  raw: SignedRawInteraction,
+  convex: ConvexForward | undefined,
+  autocompleteTimeoutMs: number,
+  slashCommand: string,
+): Promise<InteractionResponse> | InteractionResponse | undefined {
+  const name = slashCommandName(interaction);
+  if (!name) return undefined;
+  if (name !== slashCommand) return NO_SUGGESTIONS;
+  const [group] = subcommandPath(interaction);
+  return group && AUTOCOMPLETED_GROUPS.has(group)
+    ? forwardAutocomplete(convex, raw, autocompleteTimeoutMs)
+    : NO_SUGGESTIONS;
+}
+
+function routeCommand(
+  interaction: Interaction,
+  raw: SignedRawInteraction,
+  now: Date,
+  convex: ConvexForward | undefined,
+  slashCommand: string,
+  replies: Replies,
+): Promise<InteractionResponse> | InteractionResponse | undefined {
+  const name = slashCommandName(interaction);
+  if (!name) return undefined;
+  if (name !== slashCommand) return replies.wrongCommand(name, slashCommand);
+  const [sub] = subcommandPath(interaction);
+  if (sub === 'ping') return reply(`pong · ${discordTimestamp(now)}`, { ephemeral: true });
+  if (sub && FORWARDED_GROUPS.has(sub)) return forward(convex, raw, replies);
+  return replies.notYet;
+}
+
 async function route(
   interaction: Interaction,
   raw: SignedRawInteraction,
@@ -163,14 +212,8 @@ async function route(
   replies: Replies,
 ): Promise<InteractionResponse | undefined> {
   if (interaction.type === InteractionType.PING) return pong();
-  if (
-    interaction.type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE &&
-    interaction.data?.name === slashCommand
-  ) {
-    const [group] = subcommandPath(interaction);
-    return group && AUTOCOMPLETED_GROUPS.has(group)
-      ? forwardAutocomplete(convex, raw, autocompleteTimeoutMs)
-      : NO_SUGGESTIONS;
+  if (interaction.type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE) {
+    return routeAutocomplete(interaction, raw, convex, autocompleteTimeoutMs, slashCommand);
   }
   if (
     interaction.type === InteractionType.MESSAGE_COMPONENT ||
@@ -178,14 +221,8 @@ async function route(
   ) {
     return forward(convex, raw, replies);
   }
-  if (
-    interaction.type === InteractionType.APPLICATION_COMMAND &&
-    interaction.data?.name === slashCommand
-  ) {
-    const [sub] = subcommandPath(interaction);
-    if (sub === 'ping') return reply(`pong · ${discordTimestamp(now)}`, { ephemeral: true });
-    if (sub && FORWARDED_GROUPS.has(sub)) return forward(convex, raw, replies);
-    return replies.notYet;
+  if (interaction.type === InteractionType.APPLICATION_COMMAND) {
+    return routeCommand(interaction, raw, now, convex, slashCommand, replies);
   }
   return undefined;
 }

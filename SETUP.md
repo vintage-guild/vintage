@@ -175,7 +175,9 @@ like Mistakes Were Made) changes env and assets, not code. Unset, each is Vintag
 | `VINTAGE_APP_EMOJI` | Convex | Vintage's committed map | The app's own emoji as JSON (`{"class_druid":"<id>",…}`), printed by `node --env-file=apps/api/.env.local scripts/discord-emojis.mjs --json` with that bot's token. It replaces Vintage's map whole |
 
 An invalid slash command, zone, or emoji JSON fails every command and endpoint, with an error
-naming the variable. The website's own names (`VITE_GUILD_NAME`, `VITE_BOT_NAME`,
+naming the variable. If the gateway and Convex disagree on `VINTAGE_SLASH_COMMAND` (or Discord
+still has a different command registered), the bot answers privately with a configuration error
+naming both. The website's own names (`VITE_GUILD_NAME`, `VITE_BOT_NAME`,
 `VITE_SLASH_COMMAND`, `VITE_SITE_URL`, `VITE_BRAND_LOGO`, …) are build env in its Vercel project;
 the web README lists them. Command descriptions (`commands.manifest.json`) say "the guild" and "the
 bot", so they stay the same in every deployment.

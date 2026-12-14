@@ -383,6 +383,11 @@ describe('signup characterRealm (#513)', () => {
       withoutRealm: false,
     });
 
+    // With only the visitor signed up, the local namesake must stay unmatched.
+    const visitorOnly = signupMatcher([first], ['Thrall', 'Thrall-Area52']);
+    expect(visitorOnly('Thrall')).toBeNull();
+    expect(visitorOnly('Thrall-Area52')?.signup.characterId).toBe('c-thrall-a');
+
     // Switching to a character without a realm clears the stale characterRealm.
     const switched = (
       await run(

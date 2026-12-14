@@ -216,6 +216,31 @@ describe('retail multi-realm insights', () => {
     expect(sent).toEqual([imported.runId]);
   });
 
+  it('keeps private findings for an unlinked namesake out of the visitor?s view', async () => {
+    const visitor = characters.slice(0, 1);
+    deps.characterOwners = {
+      ownersOf: async (_g, players) => ownersByName(players, visitor, { guildRealm: 'terenas' }),
+    };
+    const mixed = retailSummary();
+    mixed.roster[1]!.name = 'Thrall';
+    mixed.deaths[2]!.player = 'Thrall';
+    mixed.kicks[1]!.player = 'Thrall';
+    const { runId } = ok<{ runId: string }>(
+      await run('run-import', { upload: upload(mixed) }, area52Raider),
+    );
+    const { findings } = ok<{ findings: InsightFinding[] }>(
+      await run('insights-get', { runId }, area52Raider),
+    );
+    expect(new Set(findings.map((f) => f.character))).toEqual(new Set(['Thrall-Area52']));
+    expect(ownersByName(['Thrall', 'Thrall-Area52-US'], visitor, {}).has('Thrall')).toBe(false);
+  });
+
+  it('leaves a bare name unlinked when multiple non-home candidates remain', () => {
+    const candidates = [characters[0]!, { name: 'Thrall', memberId: 'm-other', realm: 'other' }];
+    expect(ownersByName(['Thrall'], candidates, { guildRealm: 'terenas' }).size).toBe(0);
+    expect(ownersByName(['Thrall'], candidates, {}).size).toBe(0);
+  });
+
   it('falls back cleanly on a single-realm log without realm suffixes', async () => {
     const singleRealm = retailSummary({
       run_key: 'single-realm:1',

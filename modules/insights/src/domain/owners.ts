@@ -24,11 +24,30 @@ export function logRealm(player: string): string | null {
   return realm ? realmKey(realm) || null : null;
 }
 
+function retailOwner(
+  candidates: OwnedCharacter[],
+  realm: string | null,
+  home: string | null,
+  roster: ReadonlySet<string>,
+): OwnedCharacter | undefined {
+  const registeredRealm = (c: OwnedCharacter) => (c.realm ? realmKey(c.realm) : home);
+  if (realm) return candidates.find((c) => registeredRealm(c) === realm);
+
+  // Reserve all explicit matches even when the bare name appeared first in the log.
+  const remaining = candidates.filter((c) => {
+    const own = registeredRealm(c);
+    return !own || !roster.has(`${c.name.toLowerCase()}|${own}`);
+  });
+  const local = home ? remaining.filter((c) => registeredRealm(c) === home) : [];
+  const eligible = local.length ? local : remaining;
+  return eligible.length === 1 ? eligible[0] : undefined;
+}
+
 /**
  * Each roster player's owner, keyed by `characterLabel(player, realms !== null)` (the same
  * character key findings and rosters use: `shortName` on WoW: Forever, `Name-Realm` on retail,
- * or `shortName` on retail when the log omitted the realm). The first matching character wins;
- * when a retail log omits the realm, a character on the guild's home realm wins over other realms.
+ * or `shortName` on retail when the log omitted the realm). When a retail log omits the realm,
+ * prefer a unique home character and leave ambiguous owners unlinked.
  */
 export function ownersByName(
   players: readonly string[],
@@ -38,6 +57,7 @@ export function ownersByName(
   const withRealm = realms !== null;
   const homeKey = realms?.guildRealm ? realmKey(realms.guildRealm) : null;
   const owners = new Map<string, string>();
+  const roster = new Set(players.map((player) => playerKey(player, withRealm)));
   const seen = new Set<string>();
   for (const player of players) {
     const key = playerKey(player, withRealm);
@@ -46,21 +66,7 @@ export function ownersByName(
     const name = shortName(player);
     const realm = withRealm ? logRealm(player) : null;
     const sameName = characters.filter((c) => c.name.toLowerCase() === name.toLowerCase());
-    let owner: OwnedCharacter | undefined;
-    if (realm) {
-      owner = sameName.find((c) => {
-        const own = c.realm ?? realms?.guildRealm;
-        return !own || realmKey(own) === realm;
-      });
-    } else if (homeKey) {
-      owner =
-        sameName.find((c) => {
-          const own = c.realm ?? realms?.guildRealm;
-          return !own || realmKey(own) === homeKey;
-        }) ?? sameName[0];
-    } else {
-      owner = sameName[0];
-    }
+    const owner = withRealm ? retailOwner(sameName, realm, homeKey, roster) : sameName[0];
     if (owner) owners.set(characterLabel(player, withRealm), owner.memberId);
   }
   return owners;

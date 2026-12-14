@@ -50,7 +50,6 @@ function matchPlainName(
   matchedByExplicitRealm: ReadonlySet<string>,
 ): Match | null {
   if (!exactList || exactList.length === 0) return null;
-  if (exactList.length === 1) return { signup: exactList[0]!, withoutRealm: false };
   const remaining = exactList.filter((s) => !matchedByExplicitRealm.has(s.characterId));
   return remaining.length === 1 ? { signup: remaining[0]!, withoutRealm: false } : null;
 }

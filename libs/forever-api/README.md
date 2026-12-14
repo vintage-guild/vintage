@@ -42,9 +42,11 @@ surname, retail ones by their realm.
 
 ## What's known about the Forever API (Nov 2026)
 
-The retail paths follow Blizzard's documented retail API and haven't been checked live here yet
-(December 2026). The probe below is Forever-only; check a retail character live before a retail
-guild relies on them.
+The retail paths follow Blizzard's documented retail API. `apps/api/scripts/armory-probe.ts`
+supports both Forever (the default) and retail (`--retail`), plus an `--offline` fixture mode
+that checks namespaces, realm paths, guild rosters, and retail profession tier selection without
+credentials or external API calls. Live retail runs of the probe still wait on a retail guild's
+Battle.net client credentials.
 
 Blizzard hasn't documented it. These come from community probes in the first days after launch;
 treat each as unverified until a live call here confirms it.
@@ -85,9 +87,15 @@ so a shape change would parse as "no professions" or level 0 rather than failing
 **professions shape** check reads the raw keys and **profession levels** checks the mapped
 result, so run the probe after Blizzard changes anything.
 
-Run it again with `BLIZZARD_CLIENT_ID=… BLIZZARD_CLIENT_SECRET=… pnpm --filter @vintage/api exec
-tsx scripts/armory-probe.ts <Name> <Surname> [region] [--raw]`. Any develop.battle.net client
-works (client credentials: no sign-in, no redirect URL). It ends with a PASS/FAIL line per
-check (profile, professions shape and schema, profession levels, the roster entry from `fetchRosterEntry`, and the
-guild roster through `toRosterMembers`; the guild is `BLIZZARD_GUILD_SLUG`, else the
-character's) and exits 1 if any fails.
+Run it again with:
+
+- Forever (live): `BLIZZARD_CLIENT_ID=… BLIZZARD_CLIENT_SECRET=… pnpm --filter @vintage/api exec tsx scripts/armory-probe.ts <Name> <Surname> [region] [--raw]`
+- Retail (live): `BLIZZARD_CLIENT_ID=… BLIZZARD_CLIENT_SECRET=… pnpm --filter @vintage/api exec tsx scripts/armory-probe.ts --retail <Name> <Realm> [region] [--raw]`
+- Offline fixtures (no credentials or network calls): `pnpm --filter @vintage/api exec tsx scripts/armory-probe.ts --retail --offline` (or `--offline` for Forever)
+
+Any develop.battle.net client works for live runs (client credentials: no sign-in, no redirect URL).
+It ends with a PASS/FAIL line per check (profile, professions shape and schema, profession levels,
+the roster entry from `fetchRosterEntry`, and the guild roster through `toRosterMembers` — plus
+character and `static-{region}` profession tier selection in retail mode; the guild is
+`BLIZZARD_GUILD_SLUG`, else the character's, and on retail the guild realm is `BLIZZARD_GUILD_REALM`,
+else the guild's or character's realm) and exits 1 if any fails.

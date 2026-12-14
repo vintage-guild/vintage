@@ -1,5 +1,5 @@
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
-import { command, failure } from '@lushly-dev/fast-element/command.js';
+import { failure } from '@lushly-dev/fast-element/command.js';
 import { getCommandClient } from '../client';
 import { characterLabel, hasRealms } from '../flavor';
 import { titleCase } from '../labels';
@@ -632,21 +632,11 @@ export class VintageArmoryCard extends FASTElement {
     return asked ? `${checked}; looking again…` : `${checked}.`;
   }
 
-  @command('vintage.armory-link', {
-    label: 'Find on the armory',
-    description: 'Link this character to its armory entry.',
-    category: 'Characters',
-    parameters: {
-      type: 'object',
-      properties: {
-        surname: { type: 'string', description: 'WoW: Forever, only when the name has none' },
-        realm: {
-          type: 'string',
-          description: 'Retail, only when the character has no realm (empty: the guild’s)',
-        },
-      },
-    },
-  })
+  /**
+   * Link this character to its armory entry. Invoked by the card's UI or by the page's
+   * `vintage.armory-link` command (registered once per page, not per card, so multiple cards
+   * never collide in FAST-AF's global CommandRegistry).
+   */
   async link(surname?: unknown, realm?: unknown): Promise<ElementResult<unknown>> {
     const character = this.character;
     if (!character) return failure({ code: 'NO_CHARACTER', message: 'No character on this card' });
@@ -664,11 +654,10 @@ export class VintageArmoryCard extends FASTElement {
     return this.run('armory-link', input, `Linked ${character.name}`);
   }
 
-  @command('vintage.armory-refresh', {
-    label: 'Refresh from the armory',
-    description: 'Fetch this character from the armory again (once every 10 minutes).',
-    category: 'Characters',
-  })
+  /**
+   * Fetch this character from the armory again (once every 10 minutes). Invoked by the card's
+   * Refresh button or the page's `vintage.armory-refresh` command.
+   */
   async refresh(): Promise<ElementResult<unknown>> {
     const character = this.character;
     if (!character) return failure({ code: 'NO_CHARACTER', message: 'No character on this card' });

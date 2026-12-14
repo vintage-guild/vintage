@@ -8,7 +8,7 @@ import {
   volatile,
   when,
 } from '@lushly-dev/fast-element';
-import { command, failure } from '@lushly-dev/fast-element/command.js';
+import { failure } from '@lushly-dev/fast-element/command.js';
 import { classRoles, classSpecs, ROLES, type Role, roleFor } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
 import { gameFlavor } from '../flavor';
@@ -299,11 +299,11 @@ export class VintageRaidSetup extends FASTElement {
     return 'Signups start from this spec.';
   }
 
-  @command('vintage.character-main-set', {
-    label: 'Make main',
-    description: 'Make this character your main.',
-    category: 'Characters',
-  })
+  /**
+   * Make this character the member's main. Invoked by the page's `vintage.character-main-set`
+   * command (registered once per page, not per card, so multiple cards never collide in FAST-AF's
+   * global CommandRegistry).
+   */
   async makeMain(): Promise<ElementResult<unknown>> {
     return this.setMain(true);
   }
@@ -340,12 +340,10 @@ export class VintageRaidSetup extends FASTElement {
     if (this.character) this.$emit('character-edit', this.character);
   }
 
-  /** Remove the character: the server's preview first; `confirmRemove` finishes it. */
-  @command('vintage.character-remove', {
-    label: 'Remove a character',
-    description: 'Preview removing this character; the member confirms to remove it.',
-    category: 'Characters',
-  })
+  /**
+   * Remove the character: the server's preview first; `confirmRemove` finishes it. Invoked by
+   * the card's Remove button or the page's `vintage.character-remove` command.
+   */
   async remove(): Promise<ElementResult<unknown>> {
     const c = this.character;
     if (!c) return failure({ code: 'NO_CHARACTER', message: 'No character' });

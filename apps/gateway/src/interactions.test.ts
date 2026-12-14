@@ -551,5 +551,70 @@ describe('interactions endpoint', () => {
       expect(await res.json()).toEqual({ type: 8, data: { choices: [] } });
       expect(calls).toEqual([]);
     });
+
+    it('forwards /vintage recipe-finder commands and autocomplete to Convex (#491)', async () => {
+      const calls: unknown[] = [];
+      const recipeChoices = {
+        type: 8,
+        data: { choices: [{ name: 'Rugged Leather Pack', value: 'Rugged Leather Pack' }] },
+      };
+      const fakeFetch = (async (_url: string, init: RequestInit) => {
+        const parsed = JSON.parse(init.body as string) as { type: number };
+        calls.push(parsed);
+        return new Response(
+          JSON.stringify(
+            parsed.type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE
+              ? recipeChoices
+              : { type: 4, data: { content: 'Recipe makers · Leatherworking' } },
+          ),
+        );
+      }) as typeof fetch;
+
+      const ac = {
+        ...base,
+        type: InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE,
+        guild_id: 'g1',
+        data: {
+          name: 'vintage',
+          options: [
+            {
+              name: 'recipe-finder',
+              type: 1,
+              options: [
+                { name: 'profession', type: 3, value: 'Leatherworking' },
+                { name: 'recipes', type: 3, value: 'rug', focused: true },
+              ],
+            },
+          ],
+        },
+      };
+      const submit = {
+        ...base,
+        type: InteractionType.APPLICATION_COMMAND,
+        guild_id: 'g1',
+        data: {
+          name: 'vintage',
+          options: [
+            {
+              name: 'recipe-finder',
+              type: 1,
+              options: [
+                { name: 'profession', type: 3, value: 'Leatherworking' },
+                { name: 'recipes', type: 3, value: 'Rugged Leather Pack' },
+              ],
+            },
+          ],
+        },
+      };
+
+      const acRes = await withFetch(fakeFetch)(await signedRequest(ac));
+      expect(await acRes.json()).toEqual(recipeChoices);
+      const submitRes = await withFetch(fakeFetch)(await signedRequest(submit));
+      expect(await submitRes.json()).toEqual({
+        type: 4,
+        data: { content: 'Recipe makers · Leatherworking' },
+      });
+      expect(calls).toEqual([ac, submit]);
+    });
   });
 });

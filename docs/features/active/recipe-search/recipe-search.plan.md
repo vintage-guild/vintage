@@ -38,6 +38,23 @@ and the guild roster sync already fetches that endpoint.
 - **A character's crafting**: `armory-character-recipes` answers, per crafting profession, what a
   roster character knows and which catalog recipes it's missing. The website's
   `/professions/character/<slug>`, reached from the Character search on `/professions`.
+- **Discord recipe finder (`/<slash> recipe-finder`, #491)**: `armory-recipe-find` (member tier,
+  read-only) and `apps/api/src/discord-recipes.ts` let guild members choose a profession from the
+  deployment's flavor dropdown (12 professions on Forever, 14 on retail) and enter one or more
+  comma-separated recipe names in one autocomplete-enabled `recipes` field.
+  - Autocomplete (`suggestRecipes`) is scoped to the selected profession and guild, completes the
+    current comma-delimited segment with canonical names, preserves prior selections in
+    `choice.value`, omits already-selected recipes, escapes commas inside recipe names as `\,`,
+    caps at Discord's 25 choices, and omits any candidate whose combined value would exceed
+    Discord's 100-character choice limit rather than truncating mid-recipe.
+  - Submissions accept up to 10 distinct recipes (`RECIPE_FINDER_MAX_RECIPES`) and 400 characters
+    (`RECIPE_FINDER_MAX_INPUT_LENGTH`), normalize whitespace, deduplicate repeated recipes and
+    multi-alt makers, validate against the guild's stored catalog and known roster recipes, and
+    post a public channel reply grouped by recipe with member mentions (`allowed_mentions` scoped
+    strictly to verified maker Discord IDs), requester attribution, explicit no-maker/unknown
+    handling, and an inline usage hint within Discord's 2,000-character limit.
+  - Built and tested offline with fixtures; live Discord slash-command registration and channel
+    posting remain out of scope until deployment.
 
 Checked live 2026-11-19: 113 characters synced with recipes; "sharpening" found 5 Blacksmithing
 recipes, "bandage" 10 First Aid recipes. Forever has recipes Classic doesn't (healing potions under

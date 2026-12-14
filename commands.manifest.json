@@ -1635,6 +1635,32 @@
       }
     },
     {
+      "name": "armory-recipe-find",
+      "description": "Find guild members who can craft one or more comma-separated recipes in a chosen profession. Normalizes whitespace, deduplicates repeated recipes, validates names against the guild’s synced profession catalog and roster recipes, and groups makers under each recipe with Discord member attribution (deduplicated across a member’s alts). Accepts at most 10 distinct recipes per lookup. Errors: PROFESSION_NOT_FOUND, NO_RECIPES, TOO_MANY_RECIPES.",
+      "tier": "member",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "profession": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "recipes": {
+            "type": "string",
+            "maxLength": 400
+          }
+        },
+        "required": [
+          "profession",
+          "recipes"
+        ]
+      }
+    },
+    {
       "name": "armory-recipe-get",
       "description": "One recipe’s details for a tooltip: the item it makes (name, quality, how many), the item’s lines in Blizzard’s words (binding, slot, armor, stats, use effects, required level), and the reagents. `detail` is null until the daily catalog sync has fetched it. Blizzard doesn’t say where a recipe is learned.",
       "tier": "public",
@@ -2846,6 +2872,7 @@
               "polls",
               "ask",
               "recruiting",
+              "recipes",
               "roster"
             ]
           }

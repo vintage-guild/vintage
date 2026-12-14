@@ -13,9 +13,9 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
 | `src/domain/fetch.ts` | `fetchArmory`: one character's profile, equipment, and media through `@vintage/forever-api`, mapped to a result; never throws |
 | `src/domain/roster.ts` | `fetchRosterEntry`: one guild-roster character's class, race, spec, professions, known recipes, portrait, and armory page; never throws |
 | `src/store.ts` | `ArmoryStore` and `RosterStore` ports, `ArmoryCharacters` and `ArmoryMembers` (identity's characters and members, adapted by apps/api), `ArmoryEffects` (the fetch) and `RosterEffects` (the roster sync), both scheduled by apps/api, `command` |
-| `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`, `armory-guild-roster`, `roster-rank-audit` (officer, read-only), `armory-recipe-search`, `armory-profession-list`, `armory-profession-get`, `armory-recipe-get`, `armory-character-recipes`, `armory-battlenet-connect-start`, `armory-battlenet-get`, `armory-battlenet-add`, `armory-battlenet-claim`, `armory-battlenet-disconnect` (destructive), `armory-battlenet-release` (officer, destructive); system only: `armory-sweep`, `armory-record`, `armory-guild-roster-sync`, `armory-guild-roster-record`, `armory-catalog-sync`, `armory-catalog-record`, `armory-recipe-detail-record`, `armory-battlenet-hold`, `armory-battlenet-record` |
+| `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`, `armory-guild-roster`, `roster-rank-audit` (officer, read-only), `armory-recipe-search`, `armory-recipe-find` (member, read-only), `armory-profession-list`, `armory-profession-get`, `armory-recipe-get`, `armory-character-recipes`, `armory-battlenet-connect-start`, `armory-battlenet-get`, `armory-battlenet-add`, `armory-battlenet-claim`, `armory-battlenet-disconnect` (destructive), `armory-battlenet-release` (officer, destructive); system only: `armory-sweep`, `armory-record`, `armory-guild-roster-sync`, `armory-guild-roster-record`, `armory-catalog-sync`, `armory-catalog-record`, `armory-recipe-detail-record`, `armory-battlenet-hold`, `armory-battlenet-record` |
 | `src/testing.ts` | Memory stores and deps; deps record the fetches and roster syncs asked for |
-| `src/domain/catalog.ts`, `src/domain/recipe.ts` | `fetchCatalog` (one profession's categories and recipes); `fetchRecipeDetail` (a recipe and its crafted item, as tooltip lines and reagents; throws when a request fails) |
+| `src/domain/catalog.ts`, `src/domain/recipe.ts`, `src/domain/recipe-finder.ts` | `fetchCatalog` (one profession's categories and recipes); `fetchRecipeDetail` (a recipe and its crafted item, as tooltip lines and reagents; throws when a request fails); `findRecipeMakers` & `suggestRecipes` (profession-filtered multi-recipe lookup, comma escaping, and 100-char autocomplete) |
 | `convex/` | The `armory` Convex component: the `links`, `rosterEntries`, `rosterRecipes`, `professionCatalog`, `recipeDetails`, and `battleNetLinks` tables |
 
 ## Rules
@@ -179,6 +179,16 @@ Every character in the Forever guild's in-game roster, independent of links
   catalog lacks, each with every roster character who knows it and their skill, best first, or
   none. At most `RECIPE_SEARCH_LIMIT` (50) recipes, with `truncated` when more matched. It scans
   `rosterRecipes` and the catalog, fine at guild size.
+- `armory-recipe-find` (member, read-only, #491) backs Discord's `/vintage recipe-finder`: takes a
+  supported profession and a comma-separated `recipes` string (up to `RECIPE_FINDER_MAX_RECIPES`
+  = 10 distinct recipes and `RECIPE_FINDER_MAX_INPUT_LENGTH` = 400 characters), normalizes
+  whitespace, deduplicates repeated recipes, escapes literal commas in recipe names as `\,` (and
+  coalesces unescaped comma names against the catalog), validates against the guild's catalog and
+  known recipes, and groups makers under each recipe with Discord member attribution (deduplicated
+  across a member's alts; departed members are not mentioned). Autocomplete (`suggestRecipes`)
+  preserves prior selections in `choice.value`, omits already-selected recipes, and skips
+  candidates whose combined value would exceed Discord's 100-character choice limit rather than
+  truncating mid-recipe. Errors: `PROFESSION_NOT_FOUND`, `NO_RECIPES`, `TOO_MANY_RECIPES`.
 
 ## Recipe catalog
 

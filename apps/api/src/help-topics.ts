@@ -172,6 +172,17 @@ const ALL_TOPICS: readonly HelpTopic[] = [
     sitePath: '/apply',
   },
   {
+    key: 'recipes',
+    title: 'Recipes',
+    summary: 'Find guild members who can craft one or more recipes for a profession.',
+    runs: { 'recipe-finder': 'armory-recipe-find' },
+    examples: [
+      '/vintage recipe-finder profession:Leatherworking recipes:Rugged Leather Pack, Reinforced Leather Gloves',
+      '/vintage recipe-finder profession:Alchemy recipes:Flask of the Titans',
+    ],
+    sitePath: '/professions',
+  },
+  {
     key: 'roster',
     title: 'Roster',
     summary: 'Compare Discord roles against the synced in-game guild roster (officers).',

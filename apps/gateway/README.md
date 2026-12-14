@@ -106,8 +106,9 @@ DISCORD_GUILD_ID=<server id> node --env-file=../api/.env.local --import tsx scri
 ### Autocomplete
 
 Options with `autocomplete: true` make Discord send `APPLICATION_COMMAND_AUTOCOMPLETE` (type 4)
-while the member types. For groups in `AUTOCOMPLETED_GROUPS` (`/vintage character`, #149) the
-endpoint forwards it to Convex's `/gateway/interaction` like any other interaction (Convex runs it
+while the member types. For groups and subcommands in `AUTOCOMPLETED_GROUPS` (`/vintage character`,
+`/vintage event check-export`, `/vintage schedule`, `/vintage absence remove`, `/vintage recipe-finder`)
+the endpoint forwards it to Convex's `/gateway/interaction` like any other interaction (Convex runs it
 as a query) and returns its type 8 answer. It waits at most `AUTOCOMPLETE_TIMEOUT_MS` (2 seconds);
 when Convex is slow, down, not deployed yet, or answers anything but type 8, it answers with no
 suggestions, and the member types the value themselves. Autocomplete for any other `/vintage`

@@ -60,6 +60,7 @@ async function addImplicit(
     memberId,
     characterId: character.id,
     characterName: character.name,
+    ...(character.realm ? { characterRealm: character.realm } : {}),
     class: character.class,
     spec: character.spec,
     role: character.role,

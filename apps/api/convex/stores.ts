@@ -1035,6 +1035,7 @@ const sendInsights = makeFunctionReference<'action', { runId: string }>('insight
 export function insightsDeps(ctx: Ctx): InsightsDeps {
   return {
     insights: insightsStore(ctx),
+    gameFlavor: gameFlavor(),
     characterOwners: {
       ownersOf: async (guildId, players) =>
         ownersByName(

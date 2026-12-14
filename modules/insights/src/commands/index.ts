@@ -1,12 +1,21 @@
 import { error, success, tierAllows } from '@vintage/guild-kit';
 import { z } from 'zod';
-import { clean, findingsFor, shortName } from '../domain/findings';
+import { characterLabel, clean, findingsFor, playerKey } from '../domain/findings';
 import { pickFindings, plainDm } from '../domain/gate';
 import type { RunUploadV1 } from '../farsight/run-summary';
 import { runUploadSchema } from '../farsight/run-summary';
 import { command } from '../store';
 
-export { clean, type Finding, type FindingKind, findingsFor, shortName } from '../domain/findings';
+export {
+  characterLabel,
+  clean,
+  type Finding,
+  type FindingKind,
+  findingsFor,
+  logRealmLabel,
+  playerKey,
+  shortName,
+} from '../domain/findings';
 export {
   DM_INSTRUCTIONS,
   DROP_THRESHOLD,
@@ -86,7 +95,15 @@ export const runImport = command({
         retryable: false,
       });
     }
-    const roster = [...new Set(run.roster.map((r) => shortName(r.name)))];
+    const withRealm = deps.gameFlavor === 'retail';
+    const seenRoster = new Set<string>();
+    const roster: string[] = [];
+    for (const r of run.roster) {
+      const key = playerKey(r.name, withRealm);
+      if (seenRoster.has(key)) continue;
+      seenRoster.add(key);
+      roster.push(characterLabel(r.name, withRealm));
+    }
     // Full names, so a retail log's realm can tell two same-named characters apart.
     const owners = await deps.characterOwners.ownersOf(
       guildId,
@@ -118,7 +135,7 @@ export const runImport = command({
       createdAt: now(),
       sentAt: null,
     });
-    const findings = findingsFor(run).map((f) => ({
+    const findings = findingsFor(run, { withRealm }).map((f) => ({
       ...f,
       guildId,
       runId: saved.id,

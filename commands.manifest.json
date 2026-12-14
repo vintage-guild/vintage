@@ -1750,6 +1750,10 @@
                         "type": "string",
                         "maxLength": 48
                       },
+                      "realm": {
+                        "type": "string",
+                        "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N}'’ -]{0,47}$"
+                      },
                       "level": {
                         "type": "integer",
                         "minimum": 0,

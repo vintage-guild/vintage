@@ -30,7 +30,10 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
   `area-52`); the slug is `characterRefSlug` in forever-api. A registered character's realm is
   identity's `realm`, else the guild's (`registeredSlug` in `src/domain/names.ts`), and labels
   read "Name-Realm" (`characterLabel`). Forever rows have no `realm` and never get one: every
-  realm field is optional, and a missing realm means Forever, so no backfill is needed.
+  realm field is optional, and a missing realm means Forever, so no backfill is needed. On retail,
+  `toProfile` records the profile's reported `realm` (falling back to the link's realm when
+  omitted), `armory-record` updates a retail link's `realm` and `slug` to match when no other
+  link holds that slug, and `fetchRosterEntry`'s `profileUrl` follows the profile's realm.
 - **Retail professions keep the current expansion only.** Retail lists one skill tier per
   expansion; `currentTiers` / `currentProfessionTiers` keep the highest tier id (the newest).
   Forever keeps every tier. The newest-id rule hasn't been checked live.

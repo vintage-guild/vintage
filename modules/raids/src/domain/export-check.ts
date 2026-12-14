@@ -42,35 +42,74 @@ interface Match {
   withoutRealm: boolean;
 }
 
+/** Realms compared across slugs (`area-52`) and WoW export text (`Area52`): letters and digits only. */
+const normRealm = (realm: string) => realm.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+function matchPlainName(
+  exactList: Signup[] | undefined,
+  matchedByExplicitRealm: ReadonlySet<string>,
+): Match | null {
+  if (!exactList || exactList.length === 0) return null;
+  if (exactList.length === 1) return { signup: exactList[0]!, withoutRealm: false };
+  const remaining = exactList.filter((s) => !matchedByExplicitRealm.has(s.characterId));
+  return remaining.length === 1 ? { signup: remaining[0]!, withoutRealm: false } : null;
+}
+
+function matchRealmName(
+  name: string,
+  byName: Map<string, Signup[]>,
+  byNameRealm: Map<string, Signup>,
+  plain: ReadonlySet<string>,
+  realms: Map<string, Set<string>>,
+): Match | null {
+  const realm = realmKey(name);
+  if (realm === null) return null;
+  const base = baseKey(name);
+  const byRealm = byNameRealm.get(`${base}|${normRealm(realm)}`);
+  if (byRealm) return { signup: byRealm, withoutRealm: false };
+  if (plain.has(base) || (realms.get(base)?.size ?? 0) > 1) return null;
+  const looseList = byName.get(base) ?? [];
+  const loose = looseList.length === 1 && !looseList[0]!.characterRealm ? looseList[0] : null;
+  return loose ? { signup: loose, withoutRealm: true } : null;
+}
+
 /**
- * Finds a signup by the name the game showed. A `Name-Realm` falls back to a signup for `Name`
- * only when the export has no plain `Name` and no other realm's `Name`, since those would be
- * the guild's own player or a second stranger; such matches are flagged.
+ * Finds a signup by the name the game showed. When signups carry `characterRealm`, `Name-Realm`
+ * matches `(name, realm)` directly so two same-named characters on different realms never
+ * collide. A `Name-Realm` falls back to a realm-less signup for `Name` only when the export has
+ * no plain `Name` and no other realm's `Name`, since those would be the guild's own player or a
+ * second stranger; such matches are flagged.
  */
 export function signupMatcher(
   signups: Signup[],
   exportedNames: string[],
 ): (name: string) => Match | null {
-  const byName = new Map<string, Signup>();
+  const byName = new Map<string, Signup[]>();
+  const byNameRealm = new Map<string, Signup>();
   for (const s of signups) {
-    if (!byName.has(key(s.characterName))) byName.set(key(s.characterName), s);
+    const k = key(s.characterName);
+    byName.set(k, [...(byName.get(k) ?? []), s]);
+    if (s.characterRealm) {
+      const rk = `${k}|${normRealm(s.characterRealm)}`;
+      if (!byNameRealm.has(rk)) byNameRealm.set(rk, s);
+    }
   }
   const plain = new Set(exportedNames.filter((n) => !n.includes('-')).map(key));
   const realms = new Map<string, Set<string>>();
+  const matchedByExplicitRealm = new Set<string>();
   for (const n of exportedNames) {
-    if (!n.includes('-')) continue;
-    const seen = realms.get(baseKey(n)) ?? new Set<string>();
+    const realm = realmKey(n);
+    if (realm === null) continue;
+    const base = baseKey(n);
+    const seen = realms.get(base) ?? new Set<string>();
     seen.add(key(n));
-    realms.set(baseKey(n), seen);
+    realms.set(base, seen);
+    const found = byNameRealm.get(`${base}|${normRealm(realm)}`);
+    if (found) matchedByExplicitRealm.add(found.characterId);
   }
-  return (name) => {
-    const exact = byName.get(key(name));
-    if (exact) return { signup: exact, withoutRealm: false };
-    const base = baseKey(name);
-    if (!name.includes('-') || plain.has(base) || (realms.get(base)?.size ?? 0) > 1) return null;
-    const loose = byName.get(base);
-    return loose ? { signup: loose, withoutRealm: true } : null;
-  };
+  return (name) =>
+    matchPlainName(byName.get(key(name)), matchedByExplicitRealm) ??
+    matchRealmName(name, byName, byNameRealm, plain, realms);
 }
 
 /** The realm of `Name-Realm`, lower-cased, or null for a bare name. */

@@ -13,7 +13,7 @@ export interface InsightRun {
   /** Epoch ms of the run's first event. */
   startedAt: number;
   durationSeconds: number;
-  /** Character names in the run, realm stripped. */
+  /** Character names in the run (`Name` on Forever or single-realm logs, `Name-Realm` on retail). */
   roster: string[];
   importedBy: string;
   createdAt: number;

@@ -181,6 +181,20 @@ describe('help pages', () => {
   it('knows every topic by key', () => {
     for (const topic of HELP_TOPICS) expect(topicByKey(topic.key)).toBe(topic);
   });
+
+  it('lists retail realm options on the characters help page within Discord’s embed limits', () => {
+    const prev = process.env.VINTAGE_GAME_FLAVOR;
+    process.env.VINTAGE_GAME_FLAVOR = 'retail';
+    try {
+      const page = renderHelp('characters', ctx('raider', 'https://vintage.test'));
+      expect(page.text).toContain('• `realm` · Its realm, e.g. Area 52');
+      expect(page.text.length).toBeLessThanOrEqual(4096);
+      expect(page.text.split('\n').length).toBeLessThanOrEqual(36);
+    } finally {
+      if (prev === undefined) delete process.env.VINTAGE_GAME_FLAVOR;
+      else process.env.VINTAGE_GAME_FLAVOR = prev;
+    }
+  });
 });
 
 describe('help-get', () => {

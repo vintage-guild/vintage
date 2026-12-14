@@ -36,13 +36,61 @@ export const clean = (text: string, max = 64) =>
     .trim()
     .slice(0, max) || '?';
 
-/** Short names: Farsight strips the realm; Vintage matches characters by name. */
+/** Short names: Farsight strips the realm; WoW: Forever matches characters by name. */
 export const shortName = (name: string) => clean(name.split('-')[0] ?? name, 32);
 
-type Member = RunSummaryV1['roster'][number];
+const LOG_REGIONS = /^(?:us|eu|kr|tw)$/i;
 
-function deathFindings(run: RunSummaryV1, name: string): Finding[] {
-  const deaths = run.deaths.filter((d) => shortName(d.player) === name && !d.environment);
+/**
+ * The realm text after the first `-` in a combat-log player name, with a trailing region suffix
+ * (`-US`, `-EU`, `-KR`, `-TW`) dropped and cleaned to safe characters; null when absent.
+ */
+export function logRealmLabel(player: string): string | null {
+  const parts = player.split('-');
+  if (parts.length < 2) return null;
+  const rest = parts.slice(1);
+  if (rest.length >= 2 && LOG_REGIONS.test(rest[rest.length - 1] ?? '')) rest.pop();
+  const joined = rest.join('-');
+  const stripped = joined
+    .replace(/[^\p{L}\p{N} '’:,.()-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return stripped ? stripped.slice(0, 32) : null;
+}
+
+/**
+ * The character label findings and rosters store: `shortName` on WoW: Forever (and on retail
+ * when the log omitted the realm), or `Name-Realm` on retail (`Thrall-Area52-US` → `Thrall-Area52`).
+ */
+export function characterLabel(player: string, withRealm = false): string {
+  const name = shortName(player);
+  if (!withRealm) return name;
+  const realm = logRealmLabel(player);
+  return realm ? `${name}-${realm}` : name;
+}
+
+/**
+ * Canonical match key for a combat-log player name: `shortName` lowercased on WoW: Forever, or
+ * `name|realmKey` on retail so `Thrall-Area52-US` and `Thrall-Area-52` match each other without
+ * ever colliding with `Thrall-Terenas-US`.
+ */
+export function playerKey(player: string, withRealm = false): string {
+  const name = shortName(player).toLowerCase();
+  if (!withRealm) return name;
+  const realm = logRealmLabel(player);
+  const norm = realm ? realm.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') : '';
+  return `${name}|${norm}`;
+}
+
+type Member = RunSummaryV1['roster'][number] & { key: string };
+
+function deathFindings(
+  run: RunSummaryV1,
+  name: string,
+  key: string,
+  withRealm: boolean,
+): Finding[] {
+  const deaths = run.deaths.filter((d) => playerKey(d.player, withRealm) === key && !d.environment);
   if (!deaths.length) return [];
   const out: Finding[] = [
     {
@@ -56,8 +104,8 @@ function deathFindings(run: RunSummaryV1, name: string): Finding[] {
   const killers = new Map<string, number>();
   for (const d of deaths) {
     if (!d.killing_blow) continue;
-    const key = `${clean(d.killing_blow.spell)} (${clean(d.killing_blow.source)})`;
-    killers.set(key, (killers.get(key) ?? 0) + 1);
+    const killerKey = `${clean(d.killing_blow.spell)} (${clean(d.killing_blow.source)})`;
+    killers.set(killerKey, (killers.get(killerKey) ?? 0) + 1);
   }
   const [top] = [...killers.entries()].sort((a, b) => b[1] - a[1]);
   if (top && top[1] >= 2) {
@@ -72,8 +120,8 @@ function deathFindings(run: RunSummaryV1, name: string): Finding[] {
   return out;
 }
 
-function kickFinding(run: RunSummaryV1, name: string): Finding[] {
-  const kicks = run.kicks.find((k) => shortName(k.player) === name);
+function kickFinding(run: RunSummaryV1, name: string, key: string, withRealm: boolean): Finding[] {
+  const kicks = run.kicks.find((k) => playerKey(k.player, withRealm) === key);
   if (!kicks || kicks.attempts < 3 || kicks.landed / kicks.attempts >= 0.6) return [];
   return [
     {
@@ -87,9 +135,9 @@ function kickFinding(run: RunSummaryV1, name: string): Finding[] {
 }
 
 /** Damage taken: only for non-tanks, and only when it stands well above an even share. */
-function damageFinding(member: Member, roster: Member[], tank: string | null): Finding[] {
+function damageFinding(member: Member, roster: Member[], tankKey: string | null): Finding[] {
   const groupTaken = roster.reduce((sum, r) => sum + r.taken, 0);
-  if (member.name === tank || groupTaken <= 0 || roster.length < 3) return [];
+  if (member.key === tankKey || groupTaken <= 0 || roster.length < 3) return [];
   const share = member.taken / groupTaken;
   if (share <= 2 / roster.length || share <= 0.2) return [];
   return [
@@ -103,20 +151,21 @@ function damageFinding(member: Member, roster: Member[], tank: string | null): F
   ];
 }
 
-export function findingsFor(run: RunSummaryV1): Finding[] {
-  // One entry per short name: two realms' "Bob" are one character to Vintage.
-  const byName = new Map<string, Member>();
+export function findingsFor(run: RunSummaryV1, options: { withRealm?: boolean } = {}): Finding[] {
+  const withRealm = options.withRealm ?? false;
+  // On WoW: Forever one entry per short name; on retail one entry per (name, realm).
+  const byKey = new Map<string, Member>();
   for (const r of run.roster) {
-    const name = shortName(r.name);
-    if (!byName.has(name)) byName.set(name, { ...r, name });
+    const key = playerKey(r.name, withRealm);
+    if (!byKey.has(key)) byKey.set(key, { ...r, name: characterLabel(r.name, withRealm), key });
   }
-  const roster = [...byName.values()];
-  const tank = run.tank ? shortName(run.tank) : null;
+  const roster = [...byKey.values()];
+  const tankKey = run.tank ? playerKey(run.tank, withRealm) : null;
   return roster
     .flatMap((member) => [
-      ...deathFindings(run, member.name),
-      ...kickFinding(run, member.name),
-      ...damageFinding(member, roster, tank),
+      ...deathFindings(run, member.name, member.key, withRealm),
+      ...kickFinding(run, member.name, member.key, withRealm),
+      ...damageFinding(member, roster, tankKey),
     ])
     .sort((a, b) => b.weight - a.weight);
 }

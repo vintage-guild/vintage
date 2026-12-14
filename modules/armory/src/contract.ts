@@ -17,6 +17,8 @@ export interface ArmoryProfile {
   blizzardId: number;
   name: string;
   surname: string;
+  /** Retail's realm slug reported by the profile (`area-52`); absent on Forever. */
+  realm?: string;
   level: number;
   className: string | null;
   raceName: string | null;

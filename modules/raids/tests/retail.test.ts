@@ -2,13 +2,21 @@
 // runs with a keystone, schedules that copy both, and the retail catalog as raid types. A
 // Forever guild refuses all of it and keeps working as before.
 import type { Caller } from '@vintage/guild-kit';
+import { systemCaller } from '@vintage/guild-kit';
 import { fixedClock, makeCaller, TEST_GUILD_ID, testRegistry } from '@vintage/testing';
 import { type GameFlavor, RETAIL_RAID_CATALOG } from '@vintage/wow-data';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { raidsCommands } from '../src/commands';
-import { instanceLabel, type RaidEvent, type RaidType, type Schedule } from '../src/contract';
+import {
+  instanceLabel,
+  type RaidEvent,
+  type RaidType,
+  type Schedule,
+  type Signup,
+} from '../src/contract';
+import { signupMatcher } from '../src/domain/export-check';
 import type { RaidsDeps } from '../src/store';
-import { createMemoryRaidsDeps } from '../src/testing';
+import { createMemoryRaidsDeps, createMemoryRaidsMembers } from '../src/testing';
 
 const NOW = Date.UTC(2027, 1, 1, 12);
 const DAY = 24 * 60 * 60 * 1000;
@@ -278,5 +286,151 @@ describe('a retail guild’s comp (B5)', () => {
     expect(comp.gaps.find((g) => g.role === 'tank')?.target).toBe(3);
     expect(comp.gaps.map((g) => g.reason)).toContain('no Mark of the Wild');
     expect(comp.gaps.map((g) => g.reason)).not.toContain('no Skyfury');
+  });
+});
+
+describe('signup characterRealm (#513)', () => {
+  const raiderA = makeCaller('raider', { memberId: 'm-a' });
+  const raiderB = makeCaller('raider', { memberId: 'm-b' });
+
+  it('copies character.realm onto explicit and implicit signups, and clears it on switch to a realm-less character', async () => {
+    setup('retail');
+    deps = {
+      ...deps,
+      members: createMemoryRaidsMembers(
+        [],
+        [
+          {
+            id: 'c-thrall-a',
+            guildId: TEST_GUILD_ID,
+            memberId: 'm-a',
+            name: 'Thrall',
+            realm: 'area-52',
+            class: 'shaman',
+            spec: 'enhancement',
+            role: 'melee',
+            alsoRoles: [],
+            isMain: true,
+          },
+          {
+            id: 'c-thrall-b',
+            guildId: TEST_GUILD_ID,
+            memberId: 'm-b',
+            name: 'Thrall',
+            realm: 'terenas',
+            class: 'shaman',
+            spec: 'restoration',
+            role: 'healer',
+            alsoRoles: [],
+            isMain: true,
+          },
+          {
+            id: 'c-legacy',
+            guildId: TEST_GUILD_ID,
+            memberId: 'm-a',
+            name: 'Jaina',
+            class: 'mage',
+            spec: 'frost',
+            role: 'ranged',
+            alsoRoles: [],
+            isMain: false,
+          },
+        ],
+      ),
+    };
+
+    const made = (await run('raid-create', raid({ size: 20, difficulty: 'mythic' })))
+      .data as RaidEvent;
+
+    const first = (
+      await run(
+        'signup-set',
+        { eventId: made.id, characterId: 'c-thrall-a', status: 'accepted' },
+        raiderA,
+      )
+    ).data as Signup;
+    expect(first).toMatchObject({ characterName: 'Thrall', characterRealm: 'area-52' });
+
+    // Implicit opt-out signup also carries the character's realm.
+    await run(
+      'signup-implicit-sync',
+      { eventId: made.id, memberIds: ['m-a', 'm-b'] },
+      systemCaller(TEST_GUILD_ID),
+    );
+    const implicit = (await run('signup-get', { eventId: made.id }, raiderB)).data as Signup;
+    expect(implicit).toMatchObject({
+      characterName: 'Thrall',
+      characterRealm: 'terenas',
+      implicit: true,
+    });
+
+    // Export matching keeps both same-named characters on different realms distinct.
+    const signups = [first, implicit];
+    const matchBoth = signupMatcher(signups, ['Thrall-Area52', 'Thrall-Terenas']);
+    expect(matchBoth('Thrall-Area52')).toMatchObject({
+      signup: { characterId: 'c-thrall-a' },
+      withoutRealm: false,
+    });
+    expect(matchBoth('Thrall-Terenas')).toMatchObject({
+      signup: { characterId: 'c-thrall-b' },
+      withoutRealm: false,
+    });
+    expect(matchBoth('Thrall-Stormrage')).toBeNull();
+    // Exporter on Terenas omits its own realm suffix: plain "Thrall" resolves to Terenas.
+    const matchPlainHome = signupMatcher(signups, ['Thrall', 'Thrall-Area52']);
+    expect(matchPlainHome('Thrall')).toMatchObject({
+      signup: { characterId: 'c-thrall-b' },
+      withoutRealm: false,
+    });
+
+    // Switching to a character without a realm clears the stale characterRealm.
+    const switched = (
+      await run(
+        'signup-set',
+        { eventId: made.id, characterId: 'c-legacy', status: 'accepted' },
+        raiderA,
+      )
+    ).data as Signup;
+    expect(switched.characterName).toBe('Jaina');
+    expect(switched.characterRealm).toBeNull();
+  });
+
+  it('omits characterRealm when the character has no realm (Forever / single-realm fallback)', async () => {
+    setup();
+    deps = {
+      ...deps,
+      members: createMemoryRaidsMembers(
+        [],
+        [
+          {
+            id: 'c-aeryn',
+            guildId: TEST_GUILD_ID,
+            memberId: 'm-a',
+            name: 'Aeryn',
+            class: 'priest',
+            spec: 'holy',
+            role: 'healer',
+            alsoRoles: [],
+            isMain: true,
+          },
+        ],
+      ),
+    };
+    const made = (await run('raid-create', raid({ instance: 'Molten Core', size: 40 })))
+      .data as RaidEvent;
+    const signed = (
+      await run(
+        'signup-set',
+        { eventId: made.id, characterId: 'c-aeryn', status: 'accepted' },
+        raiderA,
+      )
+    ).data as Signup;
+    expect(signed).not.toHaveProperty('characterRealm');
+    // Single-realm export fallback still matches a realm-less signup loosely.
+    const match = signupMatcher([signed], ['Aeryn-Stonemaul']);
+    expect(match('Aeryn-Stonemaul')).toMatchObject({
+      signup: { characterId: 'c-aeryn' },
+      withoutRealm: true,
+    });
   });
 });

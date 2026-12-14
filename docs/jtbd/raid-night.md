@@ -45,7 +45,10 @@ keep notifications for things that need me.
 **I (officer) want** a digest, **so I can** fix gaps before the night.
 - [ ] At T-24h, non-responders get a DM unless they turned DMs off (`member-prefs-set`). The DM
   links straight to the signup post, so one click opens the buttons.
-- [ ] At T-12h, `#vintage-ops` gets "N/40 confirmed · gaps · Not answered: …".
+- [ ] At T-12h per night, `#leads` (or `#vintage-ops` fallback) gets the confirmed count and role
+  counters (`N/40 confirmed · Tanks … · Healers … · DPS …`), the going-only comp-gap line (missing
+  roles and raid buffs for that night's accepted roster), and non-responders (`Not answered (N): …`
+  or `Everyone expected has answered.`).
 
 ### J05 · Change my answer without losing my place
 **When** my plans change, **I (raider) want** to update my answer, **so I can** keep my spot.

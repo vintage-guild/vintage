@@ -250,7 +250,7 @@ const DAY_WITH_YEAR = new Intl.DateTimeFormat('en-US', {
 const utcDay = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 /** "Tue, Nov 4" (with the year when it isn't `year`). */
-const dayText = (iso: string, year?: number) => {
+export const dayText = (iso: string, year?: number) => {
   const at = utcDay(iso);
   return (year === undefined || at.getUTCFullYear() === year ? DAY : DAY_WITH_YEAR).format(at);
 };

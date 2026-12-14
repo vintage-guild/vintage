@@ -266,11 +266,35 @@ export const madeText = (raid: RaidEvent) =>
   'Its signup card goes up in the signup channel in a moment.';
 
 /** "a; b | c" or one per line → the parts, trimmed. */
-const splitTimes = (text: string) =>
+export const splitTimes = (text: string) =>
   text
     .split(/[;|\n]/)
     .map((s) => s.trim())
     .filter(Boolean);
+
+/** What a raid leader sees once raid-night-poll posted the vote, from the options or the form. */
+export function pickNightPostedText(
+  name: string,
+  startTimes: readonly number[],
+  poll: { closesAt: number | null },
+  raidNight: Pick<
+    RaidEvent,
+    'instance' | 'kind' | 'size' | 'roleTargets' | 'difficulty' | 'keystoneLevel'
+  >,
+): string {
+  const sorted = [...startTimes].sort((a, b) => a - b);
+  const closes = poll.closesAt
+    ? ` Voting closes ${discordTimestamp(poll.closesAt, TimestampStyle.RELATIVE)}.`
+    : '';
+  const detail =
+    raidNight.difficulty || raidNight.keystoneLevel ? ` (${instanceLabel(raidNight)})` : '';
+  return (
+    `The vote on **${name}**’s night is up in the signup channel.${closes}\n` +
+    `${sorted.map((t) => `• ${when(t)}`).join('\n')}\n` +
+    `The winning time becomes the ${sizeLabel(raidNight.kind, raidNight.size)}${detail}, looking for ` +
+    `${rolesText(targetsOf(raidNight, gameFlavor()))}; a tie or too few votes goes to the officers instead.`
+  );
+}
 
 async function pickNight(ports: EventPorts, caller: Caller, values: OptionValues) {
   const zone = await guildTimeZone(ports, caller);
@@ -302,18 +326,7 @@ async function pickNight(ports: EventPorts, caller: Caller, values: OptionValues
       'instance' | 'kind' | 'size' | 'roleTargets' | 'difficulty' | 'keystoneLevel'
     >;
   };
-  const sorted = [...startTimes].sort((a, b) => a - b);
-  const closes = poll.closesAt
-    ? ` Voting closes ${discordTimestamp(poll.closesAt, TimestampStyle.RELATIVE)}.`
-    : '';
-  const detail =
-    raidNight.difficulty || raidNight.keystoneLevel ? ` (${instanceLabel(raidNight)})` : '';
-  return ephemeral(
-    `The vote on **${String(values.name)}**’s night is up in the signup channel.${closes}\n` +
-      `${sorted.map((t) => `• ${when(t)}`).join('\n')}\n` +
-      `The winning time becomes the ${sizeLabel(raidNight.kind, raidNight.size)}${detail}, looking for ` +
-      `${rolesText(targetsOf(raidNight, gameFlavor()))}; a tie or too few votes goes to the officers instead.`,
-  );
+  return ephemeral(pickNightPostedText(String(values.name), startTimes, poll, raidNight));
 }
 
 // ── /vintage event check-export ────────────────────────────────────────────────────────────────

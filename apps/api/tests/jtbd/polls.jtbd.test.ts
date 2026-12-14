@@ -334,6 +334,173 @@ describe('JTBD: polls', () => {
       });
       expect(tried).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
     });
+
+    it('J18 · a raid leader builds the vote with the two-step /vintage event pick-night form', async () => {
+      await g.host.configureCoordinator();
+      const vex = await g.host.discordMember('500000000000000008', 'Vex', [ROLES.raidLeader]);
+      const rook = g.rook.discordId!;
+      const ev = g.host.eventUi;
+
+      type Seen = {
+        type: number;
+        data: {
+          content?: string;
+          title?: string;
+          embeds?: { fields?: { name: string; value: string }[]; footer?: { text: string } }[];
+          components?: {
+            label?: string;
+            component?: {
+              custom_id: string;
+              type: number;
+              options?: { label: string; value: string; default?: boolean }[];
+            };
+            components?: {
+              type?: number;
+              custom_id: string;
+              label?: string;
+              disabled?: boolean;
+            }[];
+          }[];
+        };
+      };
+      const seen = (r: unknown) => r as Seen;
+      const msgOf = (r: unknown) => ({ id: 'm', embeds: seen(r).data.embeds });
+      const field = (r: unknown, name: string) =>
+        seen(r).data.embeds?.[0]?.fields?.find(
+          (f) => f.name === name || f.name.startsWith(`${name} (`),
+        )?.value;
+      const rowButtons = (r: unknown) =>
+        (seen(r).data.components ?? [])
+          .flatMap((row) => row.components ?? [])
+          .filter((c) => c.type === 2);
+      const submitForm = (
+        customId: string,
+        fields: Record<string, string | string[] | { radio: string }>,
+        prev?: unknown,
+        who = rook,
+      ) =>
+        ev.form(who, {
+          type: 5,
+          data: {
+            custom_id: customId,
+            components: Object.entries(fields).map(([id, v]) => ({
+              type: 18,
+              component: Array.isArray(v)
+                ? { type: 3, custom_id: id, values: v }
+                : typeof v === 'object'
+                  ? { type: 21, custom_id: id, value: v.radio }
+                  : { type: 4, custom_id: id, value: v },
+            })),
+          },
+          ...(prev ? { message: msgOf(prev) } : {}),
+        });
+      const clickBtn = (customId: string, prev: unknown, who = rook) =>
+        ev.form(who, {
+          type: 3,
+          data: { custom_id: customId, component_type: 2 },
+          message: msgOf(prev),
+        });
+      const chooseMenu = (customId: string, values: string[], prev: unknown, who = rook) =>
+        ev.form(who, {
+          type: 3,
+          data: { custom_id: customId, component_type: 3, values },
+          message: msgOf(prev),
+        });
+
+      // Bare `/vintage event pick-night` opens Stage 1 ("Pick a night") with the 4 poll kinds.
+      const opened = await ev.form(rook, {
+        type: 2,
+        data: {
+          name: 'vintage',
+          options: [
+            { name: 'event', type: 2, options: [{ name: 'pick-night', type: 1, options: [] }] },
+          ],
+        },
+      });
+      expect(seen(opened).data.title).toBe('Pick a night');
+      expect(seen(opened).data.components?.map((c) => c.label)).toEqual([
+        'Name',
+        'Kind',
+        'Where',
+        'Voting stays open',
+        'Quorum',
+      ]);
+
+      // Submit Stage 1: Onyxia run, raid, 48h voting. Preview asks for 2–10 times first.
+      const stage1 = await submitForm('pnform:new', {
+        name: 'Onyxia',
+        kind: { radio: 'raid' },
+        where: "Onyxia's Lair",
+        vote_hours: ['48'],
+        quorum: '',
+      });
+      expect(field(stage1, 'Fix before posting')).toContain('Add 2 to 10 start times');
+
+      // Add a too-soon time (Tue Oct 27 8pm, before the 48h vote closes on Wed Oct 28 11am) plus
+      // a valid time (Tue Nov 3 8pm): preview flags the invalid time before posting.
+      const badTimes = await submitForm(
+        'pnform:times',
+        { dates: ['2026-10-27', '2026-11-03'], time: ['20:00'] },
+        stage1,
+      );
+      expect(field(badTimes, 'Fix before posting')).toContain('before voting closes');
+
+      // Remove the too-soon time and add Thu Nov 5 8pm instead: no problems left.
+      const removed = await chooseMenu('pnform:remove-time', ['2026-10-27 20:00'], badTimes);
+      expect(field(removed, 'Fix before posting')).toContain('Add at least one more start time');
+      const goodTimes = await submitForm(
+        'pnform:times',
+        { dates: ['2026-11-05'], time: ['20:00'] },
+        removed,
+      );
+      expect(field(goodTimes, 'Fix before posting')).toBeUndefined();
+
+      // Stage 2 ("Set up event"): choose 20-player raid, keep usual comp, set 2 hours, open to pugs.
+      const setupModal = await clickBtn('pnform:next', goodTimes);
+      expect(seen(setupModal).data.title).toBe('Raid details');
+      const step2 = await submitForm(
+        'pnform:kind:raid',
+        { size: { radio: '20' }, tanks: '4', healers: '10', melee: '', ranged: '' },
+        goodTimes,
+      );
+      const sized = await chooseMenu('pnform:hours', ['2'], step2);
+      const preview = await clickBtn('pnform:access', sized);
+      expect(field(preview, 'Size')).toBe('20-player raid');
+      expect(field(preview, 'Length')).toBe('2 hours');
+      expect(field(preview, 'Access')).toBe('Open to pugs');
+      expect(rowButtons(preview)[0]).toMatchObject({ label: 'Post vote', disabled: false });
+
+      // Another raid leader cannot post or touch Rook's draft.
+      const hijacked = await clickBtn('pnform:post', preview, vex.discordId!);
+      expect(content(hijacked)).toContain('belongs to someone else');
+
+      // Rook posts the vote; raiders vote Thursday 2-1; closing + tick makes the raid.
+      const posted = await clickBtn('pnform:post', preview);
+      expect(content(posted)).toContain('vote on **Onyxia**’s night is up in the signup channel');
+      const [poll] = await g.host.ok<Poll[]>(g.aeryn, 'poll-list', { tag: 'raid-night' });
+      expect(poll).toBeDefined();
+      expect(ui.pollPosts.get(poll!.id)?.channelId).toBe(SIGNUP_CHANNEL);
+      expect(ui.postText(poll!.id)).toContain('Thu 5 Nov, 8:00 PM CST');
+
+      await ui.click(g.aeryn.discordId!, `poll:v:${poll!.id}:o2`);
+      await ui.click(g.bram.discordId!, `poll:v:${poll!.id}:o2`);
+      await ui.click(g.rook.discordId!, `poll:v:${poll!.id}:o1`);
+
+      await closeAndTick();
+      const [raid] = await raids();
+      expect(raid).toMatchObject({
+        name: 'Onyxia',
+        instance: "Onyxia's Lair",
+        kind: 'raid',
+        access: 'open',
+        size: 20,
+        durationMinutes: 120,
+        startsAt: THU,
+      });
+      expect(
+        g.host.sentTo(SIGNUP_CHANNEL).some((m) => messageText(m.message).includes('Onyxia')),
+      ).toBe(true);
+    });
   });
 
   it('J71 · leader and officer polls stay out of public channels and post only in configured ones', async () => {

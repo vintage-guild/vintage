@@ -333,7 +333,7 @@ const styles = css`
   .bar i {
     display: block;
     block-size: 100%;
-    background: var(--color-verdigris-200);
+    background: var(--color-accent-secondary);
   }
 
   .winner .bar i {
@@ -367,7 +367,7 @@ const styles = css`
   .btn.primary {
     background: var(--color-accent-secondary);
     border-color: transparent;
-    color: var(--color-surface-canvas);
+    color: var(--color-accent-on-secondary);
   }
 
   .btn.danger {

@@ -39,7 +39,7 @@ const styles = css`
   }
 
   :host([tone='good']) .value {
-    color: var(--color-verdigris-200);
+    color: var(--color-accent-secondary);
   }
 
   :host([tone='accent']) .value {
@@ -116,7 +116,7 @@ export class VintageFigure extends FASTElement {
   @attr unit = '';
   /** What the number is. */
   @attr caption = '';
-  /** `good` tints the number verdigris; `accent` tints it rose. */
+  /** `good` tints the number with the secondary accent; `accent` tints it with the text accent. */
   @attr tone: 'default' | 'good' | 'accent' = 'default';
   /** Where the figure leads, such as the list a count is of. Empty: not a link. */
   @attr href = '';

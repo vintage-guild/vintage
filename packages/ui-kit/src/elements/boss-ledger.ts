@@ -248,10 +248,10 @@ const styles = css`
     padding: var(--space-md);
     border-radius: 0.4rem;
     border: var(--border-width-thin) solid var(--color-border-strong);
-    border-inline-start: var(--border-width-thick) solid var(--color-gold-500);
+    border-inline-start: var(--border-width-thick) solid var(--color-accent-secondary);
     background: linear-gradient(
       135deg,
-      color-mix(in srgb, var(--color-gold-500) 14%, var(--color-surface-raised)),
+      color-mix(in srgb, var(--color-accent-secondary) 14%, var(--color-surface-raised)),
       var(--color-surface-raised) 55%
     );
     box-shadow: var(--shadow-raised);
@@ -263,9 +263,9 @@ const styles = css`
     inline-size: 2.4rem;
     block-size: 2.4rem;
     border-radius: 50%;
-    background: var(--color-gold-500);
-    color: var(--color-accent-contrast);
-    box-shadow: 0 6px 18px color-mix(in srgb, var(--color-gold-500) 40%, transparent);
+    background: var(--color-accent-secondary);
+    color: var(--color-accent-on-secondary);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--color-accent-secondary) 40%, transparent);
   }
 
   .badge svg {
@@ -453,23 +453,23 @@ const styles = css`
   }
 
   .slot.next .index {
-    color: var(--color-verdigris-200);
+    color: var(--color-text-primary);
     opacity: 1;
   }
 
   .slot.next {
     border-style: dashed;
-    border-color: var(--color-verdigris-400);
-    background: color-mix(in srgb, var(--color-verdigris-500) 14%, transparent);
+    border-color: var(--color-accent-primary);
+    background: color-mix(in srgb, var(--color-accent-primary) 14%, var(--color-surface-canvas));
   }
 
   .slot.killed {
-    border-color: var(--color-gold-500);
-    background: var(--color-gold-500);
-    color: var(--color-accent-contrast);
+    border-color: var(--color-accent-secondary);
+    background: var(--color-accent-secondary);
+    color: var(--color-accent-on-secondary);
     box-shadow:
       inset 0 1px 0 var(--color-highlight-gloss),
-      0 6px 16px color-mix(in srgb, var(--color-gold-500) 35%, transparent);
+      0 6px 16px color-mix(in srgb, var(--color-accent-secondary) 35%, transparent);
   }
 
   .mark {

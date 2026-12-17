@@ -3,6 +3,15 @@
 All notable changes to the Vintage addon. The version is the `## Version` line in
 `Vintage.toc`; releases are tagged `addon-vX.Y.Z` (a beta `addon-vX.Y.Z-beta.N`).
 
+## [Unreleased]
+
+### Fixed
+
+- The export and import boxes have space between their text and the border.
+- Another addon that bundles the same FenUI library, or a newer one, no longer resets Vintage's
+  window theme when it loads. One that bundles a FenUI older than 3.1.0 still can, so Vintage
+  keeps registering its theme again before it opens a window.
+
 ## [0.1.0-beta.3] - 2026-12-16
 
 ### Changed

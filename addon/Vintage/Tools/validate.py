@@ -53,7 +53,7 @@ PINNED_LIBRARIES = {
     "Libs/LibDeflate/LibDeflate.lua": "local _MINOR = 3",
     "Libs/LibSerialize/LibSerialize.lua": '"LibSerialize", 7',
     "Libs/FenCore/Core/FenCore.lua": '"FenCore", 1',
-    "Libs/FenUI/Core/FenUI.lua": 'FenUI.VERSION = "3.0.0"',
+    "Libs/FenUI/Core/FenUI.lua": 'local VERSION = "3.1.0"',
 }
 
 

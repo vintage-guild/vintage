@@ -67,8 +67,8 @@ function Vintage:OnEnable()
 	if not ns.Context:IsForever() then
 		self:Print(L["Vintage is built for WoW: Forever. Some features may not work on this client."])
 	end
-	-- At login, not ADDON_LOADED: every embedded FenUI copy resets its theme tables when it
-	-- loads, and other addons that embed FenUI may load after Vintage.
+	-- At login, not ADDON_LOADED: a FenUI copy older than 3.1.0 resets the theme tables when it
+	-- loads, and other addons that embed one may load after Vintage.
 	ns.Theme:Register()
 	ns.MinimapButton:Initialize()
 	-- Invite answers (declined, in another group) arrive as system messages.

@@ -147,7 +147,7 @@ describe('the home page’s public Progress section (#340)', () => {
       // Every launch boss has a portrait, Umbrinoth included.
       const icons = ledger?.raids.flatMap((raid) => raid.bosses.map((boss) => boss.icon)) ?? [];
       expect(icons).toHaveLength(LAUNCH_BOSS_COUNT);
-      expect(icons).toContain('/art/bosses/umbrinoth.webp');
+      expect(icons).toContain('/art/bosses/umbrinoth.webp?v=2');
       expect(icons.every((icon) => icon?.startsWith('/art/bosses/'))).toBe(true);
       // The visitor hero shows each raid's progress in place of the countdowns.
       const figures = [

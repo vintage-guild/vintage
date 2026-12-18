@@ -349,11 +349,10 @@ describe('component contrast across themes and guild color overrides', () => {
             {
               id: 'a',
               name: 'Chillhowl',
-              datamined: false,
               firstKillAt: Date.UTC(2026, 11, 10, 12),
               loot: [],
             },
-            { id: 'b', name: 'Khalith', datamined: false, firstKillAt: null, loot: [] },
+            { id: 'b', name: 'Khalith', firstKillAt: null, loot: [] },
           ],
         },
       ];

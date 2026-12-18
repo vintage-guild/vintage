@@ -171,10 +171,6 @@ const template = html<VintageProgressDesk>`
                         >`<option value="${(b) => b.id}" ?selected="${(b, c) => b.id === c.parent.bossId}">${(b) => b.label}</option>`,
                       )}
                     </select>
-                    ${when(
-                      (x) => x.boss?.datamined,
-                      html`<small>This name is from the beta client; Blizzard hasn’t published it yet.</small>`,
-                    )}
                   </div>
                   ${when(
                     (x) => x.difficultyChoices.length > 0,

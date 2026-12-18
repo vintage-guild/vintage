@@ -17,8 +17,6 @@ export interface LedgerLoot {
 export interface LedgerBoss {
   id: string;
   name: string;
-  /** The name is datamined from the beta client; the ledger says so on hover. */
-  datamined: boolean;
   firstKillAt: number | null;
   loot: LedgerLoot[];
   /** A retail boss's first kill per difficulty; missing or empty on Forever. */
@@ -115,9 +113,7 @@ function slotView(
     .reverse()
     .filter((d) => boss.firstKills?.[d] !== undefined)
     .map((d) => `${DIFFICULTY_SHORT[d]} ${monthDay(boss.firstKills![d]!)}`);
-  const tip = [boss.name, status, ...byDifficulty, ...(boss.datamined ? ['datamined name'] : [])]
-    .filter(Boolean)
-    .join(' · ');
+  const tip = [boss.name, status, ...byDifficulty].filter(Boolean).join(' · ');
   return { boss, state, tip, date, initials: initialsOf(boss.name) };
 }
 
@@ -217,10 +213,6 @@ const template = html<VintageBossLedger>`
         `,
       )}
     </ol>
-    ${when(
-      (x) => x.hasDatamined,
-      html`<p class="note" part="note">Hover or focus a slot for the boss. Barrow Deeps and Hyjal Summit names are datamined from the beta client, not published by Blizzard.</p>`,
-    )}
   </div>
 `;
 
@@ -587,7 +579,7 @@ const styles = css`
     outline-offset: 2px;
   }
 
-  /* the tooltip: boss name, state, and the datamined note */
+  /* the tooltip: boss name and state */
   .tip {
     position: absolute;
     inset-block-end: calc(100% + 0.45rem);
@@ -629,12 +621,6 @@ const styles = css`
     inset-inline-end: 0;
     translate: 0;
     text-align: end;
-  }
-
-  .note {
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
-    max-inline-size: 60ch;
   }
 
   @media (max-width: 40rem) {
@@ -679,7 +665,7 @@ const styles = css`
  * The progression ledger: one row per raid with one slot per boss. Each slot has the boss's name
  * over its portrait (`icon`, or its initials without one). A killed boss gets a gold frame, a
  * check in the corner, and its first-kill date underneath; the next target has a dashed verdigris
- * frame. Hover or focus adds the state, and a note when the name is datamined. A "latest
+ * frame. Hover or focus adds the state. A "latest
  * progression" card above the rows names the latest kill with its loot in quality colors. Feed it
  * `progress-get`.
  *
@@ -690,7 +676,6 @@ const styles = css`
  * @csspart loot - One item in the loot line.
  * @csspart raids - The rows. A row with scene art (`art`) draws it behind the name and slots.
  * @csspart tally - A row's "k / n" or "unlocks" label.
- * @csspart note - The datamined note.
  */
 export class VintageBossLedger extends FASTElement {
   /** Raids and their bosses, from `progress-get`. */
@@ -707,10 +692,6 @@ export class VintageBossLedger extends FASTElement {
   get opensLabel(): string {
     const day = calendarDay(this.opensOn);
     return day ? `unlocks ${day}` : 'not open yet';
-  }
-
-  get hasDatamined(): boolean {
-    return this.raids.some((r) => r.bosses.some((b) => b.datamined));
   }
 
   get rows(): RaidView[] {

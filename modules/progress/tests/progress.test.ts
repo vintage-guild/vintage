@@ -44,20 +44,17 @@ const progress = async (caller: Caller = member) => {
 };
 
 describe('the launch raids', () => {
-  it('are three raids with twenty-three bosses, the datamined ones flagged', () => {
+  it('are three raids with twenty-three bosses, Umbrinoth last in Barrow Deeps', () => {
     expect(LAUNCH_RAIDS.map((r) => [r.name, r.size, r.bosses.length])).toEqual([
       ['Barrow Deeps', 10, 9],
       ['Hyjal Summit', 20, 13],
       ["Onyxia's Lair", 40, 1],
     ]);
     expect(LAUNCH_BOSS_COUNT).toBe(23);
-    const datamined = LAUNCH_RAIDS.flatMap((r) => r.bosses.filter((b) => b.datamined));
-    expect(datamined).toHaveLength(21);
-    expect(LAUNCH_RAIDS[2]!.bosses[0]).toMatchObject({ name: 'Onyxia', datamined: false });
+    expect(LAUNCH_RAIDS[2]!.bosses[0]).toMatchObject({ name: 'Onyxia' });
     expect(LAUNCH_RAIDS[0]!.bosses[8]).toMatchObject({
       name: 'Umbrinoth',
       order: 9,
-      datamined: false,
     });
     const ids = LAUNCH_RAIDS.flatMap((r) => r.bosses.map((b) => `${r.id}/${b.id}`));
     expect(new Set(ids).size).toBe(ids.length);

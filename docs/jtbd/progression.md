@@ -24,7 +24,7 @@ dropped, **so I can** have the guild's progression on the site without a screens
   `open` true after Dec 9 (false before, when the home page says "unlocks Dec 9"), and no latest kill.
 - [ ] `kill-record` (Barrow Deeps, Chillhowl, two drops) as the raid leader answers `first: true`.
   `progress-get` as a member now shows Chillhowl's first-kill time and loot, Elder Tangleclaw as
-  the next target, 1 of 22 down, and Chillhowl as the latest kill. The home page's ledger shows a
+  the next target, 1 of 23 down, and Chillhowl as the latest kill. The home page's ledger shows a
   gold slot with the date and the "first kill" card with the loot in quality colors.
 - [ ] A raider's `kill-record` is refused (`COMMAND_NOT_FOUND`); anyone — including signed-out
   visitors (`public`) — can read `progress-get` and see the ledger on the home page, with no

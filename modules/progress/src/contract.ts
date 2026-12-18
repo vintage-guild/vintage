@@ -80,7 +80,8 @@ const boss = (
 /**
  * The three launch raids. Barrow Deeps and Hyjal Summit bosses are datamined from beta client
  * build 1.60.1.70532 (wowforeverbuilds.com, read 2026-10-25), listed in their Legacy
- * achievement's order; Blizzard has confirmed neither the names nor the order. Onyxia is
+ * achievement's order; Blizzard has confirmed neither the names nor the order. Umbrinoth,
+ * Barrow Deeps' hidden ninth boss, comes from the live game. Onyxia is
  * Onyxia.
  */
 export const LAUNCH_RAIDS: readonly Raid[] = [
@@ -97,6 +98,9 @@ export const LAUNCH_RAIDS: readonly Raid[] = [
       boss('dellynar', "Del'lynar Songwood", 6),
       boss('ravus-and-darlissa', 'Ravus and Darlissa', 7),
       boss('sonya-darkhallow', 'Sonya Darkhallow', 8),
+      // Hidden ninth boss, found in the live game on 2026-12-15 and summoned by resurrecting
+      // Sonya. He isn't in the raid's achievement, and he wasn't in the beta datamine.
+      boss('umbrinoth', 'Umbrinoth', 9, false),
     ],
   },
   {
@@ -127,7 +131,7 @@ export const LAUNCH_RAIDS: readonly Raid[] = [
   },
 ];
 
-/** Bosses across the launch raids (8 + 13 + 1). */
+/** Bosses across the launch raids (9 + 13 + 1). */
 export const LAUNCH_BOSS_COUNT = LAUNCH_RAIDS.reduce((n, r) => n + r.bosses.length, 0);
 
 /**

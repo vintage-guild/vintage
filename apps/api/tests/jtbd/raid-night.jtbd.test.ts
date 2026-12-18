@@ -599,7 +599,7 @@ describe('JTBD: raid night', () => {
     // Every member's ledger fills, through progress's own kill-record.
     const ledger = await g.host.ok<Progress>(g.pip, 'progress-get');
     const barrow = ledger.raids.find((r) => r.id === 'barrow-deeps')!;
-    expect([barrow.killed, barrow.total, barrow.nextBossId]).toEqual([2, 8, 'khalith']);
+    expect([barrow.killed, barrow.total, barrow.nextBossId]).toEqual([2, 9, 'khalith']);
     expect(barrow.bosses[0]).toMatchObject({ id: 'chillhowl', firstKillAt: (S + 25 * 60) * 1000 });
 
     // The next tick posts the summary under the card, once.
@@ -610,7 +610,7 @@ describe('JTBD: raid night', () => {
     expect(summaries).toHaveLength(1);
     const text = messageText(summaries[0]!.message);
     expect(text).toContain('Raid summary · Barrow Deeps · Barrow Deeps');
-    expect(text).toContain('**Bosses: 2/8, 3 wipes, 1h 24m**');
+    expect(text).toContain('**Bosses: 2/9, 3 wipes, 1h 24m**');
     expect(text).toContain('Came · 2\nAeryn, Bramble');
     expect(text).toContain('Loot · 1\nArcanist Boots → Bramble');
     expect(posts.indexOf(summaries[0]!)).toBeGreaterThan(0); // after the card

@@ -367,7 +367,8 @@ describe('component contrast across themes and guild color overrides', () => {
       expect(el.shadowRoot!.querySelector('.callout')).toBeTruthy();
       expect(el.shadowRoot!.querySelector('.badge')).toBeTruthy();
       expect(el.shadowRoot!.querySelector('.slot.killed')).toBeTruthy();
-      expect(el.shadowRoot!.querySelector('.slot.next .index')).toBeTruthy();
+      expect(el.shadowRoot!.querySelector('.slot.killed .mark')).toBeTruthy();
+      expect(el.shadowRoot!.querySelector('.slot.next .initials')).toBeTruthy();
       expect(globalColorReads(el)).toEqual([]);
 
       const canvas = String(tokenValue(theme, 'color.surface.canvas'));
@@ -394,16 +395,31 @@ describe('component contrast across themes and guild color overrides', () => {
       expect(contrastRatio(badgeFg, badgeBg)).toBeGreaterThanOrEqual(4.5);
       if (override?.secondary) expect(badgeBg).toBe(override.secondary);
 
-      const killedBg = resolveColor(ruleProperty(el, '.slot.killed', 'background'), vars);
-      const killedFg = resolveColor(ruleProperty(el, '.slot.killed', 'color'), vars);
-      expect(contrastRatio(killedFg, killedBg)).toBeGreaterThanOrEqual(4.5);
-      if (override?.secondary) expect(killedBg).toBe(override.secondary);
+      const markBg = resolveColor(ruleProperty(el, '.mark', 'background'), vars);
+      const markFg = resolveColor(ruleProperty(el, '.mark', 'color'), vars);
+      expect(contrastRatio(markFg, markBg)).toBeGreaterThanOrEqual(4.5);
+      if (override?.secondary) expect(markBg).toBe(override.secondary);
 
-      const nextBorder = resolveColor(ruleProperty(el, '.slot.next', 'border-color'), vars);
-      const nextSlotBg = resolveColor(ruleProperty(el, '.slot.next', 'background'), vars, canvas);
-      const nextIndexFg = resolveColor(ruleProperty(el, '.slot.next .index', 'color'), vars);
+      const killedFaceBg = resolveColor(
+        ruleProperty(el, '.slot.killed .face', 'background'),
+        vars,
+        canvas,
+      );
+      const killedInitials = resolveColor(
+        ruleProperty(el, '.slot.killed .initials', 'color'),
+        vars,
+      );
+      expect(contrastRatio(killedInitials, killedFaceBg)).toBeGreaterThanOrEqual(3);
+
+      const nextBorder = resolveColor(ruleProperty(el, '.slot.next .face', 'border-color'), vars);
+      const nextFaceBg = resolveColor(
+        ruleProperty(el, '.slot.next .face', 'background'),
+        vars,
+        canvas,
+      );
+      const nextInitials = resolveColor(ruleProperty(el, '.slot.next .initials', 'color'), vars);
       expect(contrastRatio(nextBorder, canvas)).toBeGreaterThanOrEqual(3);
-      expect(contrastRatio(nextIndexFg, nextSlotBg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(nextInitials, nextFaceBg)).toBeGreaterThanOrEqual(4.5);
       if (override?.accent) expect(nextBorder).toBe(override.accent);
     },
   );

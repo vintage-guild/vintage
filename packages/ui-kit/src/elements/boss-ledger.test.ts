@@ -43,9 +43,13 @@ describe('vintage-boss-ledger', () => {
     el.raids = raids();
     await settle();
     const text = shadowText(el);
-    // Closed rows keep the plain tally; the page says the unlock date once. Slots are numbered.
-    expect(text).toContain('Barrow Deeps 10 players · 3 bosses 0 / 3 1');
-    expect(text).toContain("Onyxia's Lair 40 players · 1 boss 0 / 1 1");
+    // Closed rows keep the plain tally; the page says the unlock date once. Each slot shows the
+    // boss's name over its initials (no portrait yet) and no date.
+    expect(text).toContain('Barrow Deeps 10 players · 3 bosses 0 / 3 Chillhowl C');
+    expect(text).toContain("Onyxia's Lair 40 players · 1 boss 0 / 1 Onyxia O");
+    expect(slots(el)[1]?.querySelector('.initials')?.textContent).toBe('ET');
+    expect(slots(el).every((s) => s.querySelector('.date')?.textContent === '')).toBe(true);
+    expect(el.shadowRoot!.querySelector('.mark')).toBeNull();
     expect(slots(el).map((s) => s.className)).toEqual([
       'slot locked',
       'slot locked',
@@ -80,7 +84,7 @@ describe('vintage-boss-ledger', () => {
     };
     await settle();
     const text = shadowText(el);
-    expect(text).toContain('First kill Elder Tangleclaw Barrow Deeps · Dec 17');
+    expect(text).toContain('Latest progression Elder Tangleclaw Barrow Deeps · Dec 17');
     expect(text).toContain('[Tangleclaw Mantle][Rootbound Band]');
     expect([...el.shadowRoot!.querySelectorAll('.item')].map((i) => i.className)).toEqual([
       'item q-epic',
@@ -97,6 +101,10 @@ describe('vintage-boss-ledger', () => {
       'Chillhowl · first kill Dec 10 · datamined name',
     );
     expect(slots(el)[0]?.querySelector('.date')?.textContent).toBe('Dec 10');
+    expect(slots(el)[0]?.querySelector('.boss')?.textContent).toBe('Chillhowl');
+    expect(slots(el)[0]?.querySelector('.face .mark')).toBeTruthy();
+    expect(slots(el)[2]?.querySelector('.date')?.textContent).toBe('Next');
+    expect(slots(el)[2]?.querySelector('.mark')).toBeNull();
     expect(slots(el)[2]?.getAttribute('aria-label')).toBe('Khalith · next target · datamined name');
     expect(slots(el)[3]?.getAttribute('aria-label')).toBe('Onyxia · next target');
   });
@@ -178,5 +186,25 @@ describe('vintage-boss-ledger', () => {
     expect(text).toContain('Mythic');
     expect(slots(el)[0]?.getAttribute('aria-label')).toContain('M Dec 17');
     expect(slots(el)[0]?.getAttribute('aria-label')).toContain('H Dec 10');
+  });
+
+  it('a boss with a portrait shows it in the slot instead of its initials', async () => {
+    const el = await mount<VintageBossLedger>(
+      `<vintage-boss-ledger open opens-on="${OPENS_ON}"></vintage-boss-ledger>`,
+    );
+    const [first] = raids();
+    el.raids = [
+      {
+        ...first!,
+        bosses: [{ ...boss('a', 'Chillhowl', DEC_10), icon: '/art/bosses/chillhowl.webp' }],
+      },
+    ];
+    await settle();
+    const slot = slots(el)[0]!;
+    expect(slot.querySelector<HTMLImageElement>('.face img')?.getAttribute('src')).toBe(
+      '/art/bosses/chillhowl.webp',
+    );
+    expect(slot.querySelector('.initials')).toBeNull();
+    expect(slot.querySelector('.face .mark')).toBeTruthy();
   });
 });

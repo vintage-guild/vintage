@@ -352,7 +352,7 @@ can** see how the night went without anyone typing it up.
   two Khalith wipes, and a kill of a boss the ledger doesn't know (Gloomfang).
 - [ ] Ana's preview lists Chillhowl and Elder Tangleclaw for the ledger and Gloomfang as matched to
   no boss. Confirming says "2 first kills on the ledger; 1 kill matched no boss (Gloomfang)".
-- [ ] `progress-get` (any member) has Barrow Deeps at 2/8 with Chillhowl's first kill at the time
+- [ ] `progress-get` (any member) has Barrow Deeps at 2/9 with Chillhowl's first kill at the time
   it died, and Khalith as the next boss.
 - [ ] The next tick posts **Raid summary · …** to the signup channel: "Bosses: 2/8, 3 wipes,
   1h 24m", then who came and what dropped. Ticking again posts nothing more.

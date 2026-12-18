@@ -23,6 +23,8 @@ export interface LedgerBoss {
   loot: LedgerLoot[];
   /** A retail boss's first kill per difficulty; missing or empty on Forever. */
   firstKills?: Partial<Record<RaidDifficulty, number>>;
+  /** The boss's portrait for its slot. Without one, the slot shows the boss's initials. */
+  icon?: string;
 }
 
 export interface LedgerRaid {
@@ -51,8 +53,10 @@ interface SlotView {
   state: SlotState;
   /** The hover and focus tooltip, also the accessible name. */
   tip: string;
-  /** First-kill date, short, for the slot face. */
+  /** First-kill date, short, under the portrait. */
   date: string;
+  /** Up to two initials, the portrait's stand-in until the boss has art. */
+  initials: string;
 }
 
 /** Scene art for a raid row: the image and, optionally, where its subject is (`object-position`). */
@@ -114,7 +118,17 @@ function slotView(
   const tip = [boss.name, status, ...byDifficulty, ...(boss.datamined ? ['datamined name'] : [])]
     .filter(Boolean)
     .join(' · ');
-  return { boss, state, tip, date };
+  return { boss, state, tip, date, initials: initialsOf(boss.name) };
+}
+
+/** "Elder Tangleclaw" → "ET", "Amethrax" → "A"; skips "the", "and", "of". */
+function initialsOf(name: string): string {
+  return name
+    .split(/[\s-]+/)
+    .filter((w) => w && !/^(the|and|of)$/i.test(w))
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');
 }
 
 /**
@@ -140,7 +154,7 @@ const template = html<VintageBossLedger>`
         <article class="callout" part="callout">
           <span class="badge">${check}</span>
           <div class="text">
-            <span class="eyebrow">First kill</span>
+            <span class="eyebrow">Latest progression</span>
             <h3 class="kill">${(x) => x.latest?.bossName}</h3>
             <p class="meta">
               ${(x) => x.latest?.raidName} ·
@@ -183,14 +197,16 @@ const template = html<VintageBossLedger>`
                 (r) => r.slots,
                 html<SlotView>`
                   <li class="slot ${(s) => s.state}" tabindex="0" aria-label="${(s) => s.tip}">
-                    ${when(
-                      (s) => s.state === 'killed',
-                      html<SlotView>`<span class="mark">${check}</span><span class="date">${(s) => s.date}</span>`,
-                    )}
-                    ${when(
-                      (s) => s.state !== 'killed',
-                      html<SlotView>`<span class="index" aria-hidden="true">${(_, c) => c.index + 1}</span>`,
-                    )}
+                    <span class="boss" aria-hidden="true">${(s) => s.boss.name}</span>
+                    <span class="face" aria-hidden="true">
+                      ${when(
+                        (s) => s.boss.icon,
+                        html<SlotView>`<img class="icon" src="${(s) => s.boss.icon}" alt="" loading="lazy" decoding="async" />`,
+                      )}
+                      ${when((s) => !s.boss.icon, html<SlotView>`<span class="initials">${(s) => s.initials}</span>`)}
+                      ${when((s) => s.state === 'killed', html<SlotView>`<span class="mark">${check}</span>`)}
+                    </span>
+                    <span class="date" aria-hidden="true">${(s) => (s.state === 'killed' ? s.date : s.state === 'next' ? 'Next' : '')}</span>
                     <span class="tip" role="tooltip" aria-hidden="true">${(s) => s.tip}</span>
                   </li>
                 `,
@@ -239,7 +255,7 @@ const styles = css`
     color: var(--color-text-secondary);
   }
 
-  /* the first-kill callout */
+  /* the latest progression callout */
   .callout {
     display: grid;
     grid-template-columns: auto 1fr;
@@ -423,71 +439,150 @@ const styles = css`
   .slots {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-xs);
+    gap: var(--space-sm) var(--space-xs);
   }
 
+  /* One boss: its name, its portrait (a check in the corner once it's down), the kill date. */
   .slot {
     position: relative;
     display: grid;
-    place-content: center;
-    gap: 0.1rem;
-    inline-size: 2.75rem;
-    block-size: 2.75rem;
-    border-radius: 0.3rem;
-    border: var(--border-width-thin) solid var(--color-border-strong);
-    background: color-mix(in srgb, var(--color-surface-canvas) 60%, transparent);
-    box-shadow: var(--shadow-edge);
+    grid-template-rows: 2lh auto 1lh;
+    justify-items: center;
+    gap: 0.3rem;
+    inline-size: 4.5rem;
+    font-size: 0.65rem;
+    line-height: 1.15;
     cursor: default;
   }
 
-  .slot.locked {
+  .boss {
+    align-self: end;
+    max-inline-size: 100%;
+    font-weight: var(--font-weight-medium);
+    text-align: center;
+    color: var(--color-text-primary);
+    text-shadow: 0 1px 3px var(--color-shadow-strong);
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .face {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: 3.25rem;
+    block-size: 3.25rem;
+    border-radius: 0.35rem;
+    border: var(--border-width-thin) solid var(--color-border-strong);
+    background: color-mix(in srgb, var(--color-surface-canvas) 70%, transparent);
+    box-shadow: var(--shadow-edge);
+  }
+
+  .icon {
+    inline-size: 100%;
+    block-size: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+  }
+
+  .initials {
+    font-family: var(--font-family-display);
+    font-weight: var(--font-weight-bold);
+    font-size: var(--font-size-md);
+    letter-spacing: var(--font-tracking-tight);
+    color: var(--color-text-secondary);
+  }
+
+  .slot.open .face,
+  .slot.locked .face {
+    opacity: 0.6;
+  }
+
+  .slot.open .icon,
+  .slot.locked .icon {
+    filter: grayscale(1);
+  }
+
+  .slot.open .boss,
+  .slot.locked .boss {
+    color: var(--color-text-secondary);
+  }
+
+  .slot.locked .face {
     border-color: var(--color-border-default);
     border-style: dotted;
   }
 
-  .index {
-    font-family: var(--font-family-mono);
-    font-size: var(--font-size-xs);
-    color: var(--color-text-secondary);
-    opacity: 0.7;
-  }
-
-  .slot.next .index {
-    color: var(--color-text-primary);
-    opacity: 1;
-  }
-
-  .slot.next {
+  .slot.next .face {
     border-style: dashed;
     border-color: var(--color-accent-primary);
     background: color-mix(in srgb, var(--color-accent-primary) 14%, var(--color-surface-canvas));
   }
 
-  .slot.killed {
-    border-color: var(--color-accent-secondary);
-    background: var(--color-accent-secondary);
-    color: var(--color-accent-on-secondary);
+  .slot.next .initials {
+    color: var(--color-text-primary);
+  }
+
+  .slot.killed .face {
+    border: var(--border-width-thick) solid var(--color-accent-secondary);
+    background: color-mix(in srgb, var(--color-accent-secondary) 28%, var(--color-surface-canvas));
     box-shadow:
       inset 0 1px 0 var(--color-highlight-gloss),
       0 6px 16px color-mix(in srgb, var(--color-accent-secondary) 35%, transparent);
   }
 
+  .slot.killed .initials {
+    color: var(--color-accent-secondary);
+  }
+
   .mark {
-    display: block;
+    position: absolute;
+    inset-block-start: -0.5rem;
+    inset-inline-end: -0.5rem;
+    display: grid;
+    place-items: center;
+    inline-size: 1.2rem;
+    block-size: 1.2rem;
+    border-radius: 50%;
+    background: var(--color-accent-secondary);
+    color: var(--color-accent-on-secondary);
+    box-shadow: 0 2px 6px var(--color-shadow-strong);
     line-height: 0;
-    text-align: center;
+  }
+
+  .mark svg {
+    inline-size: 0.75rem;
+    block-size: 0.75rem;
   }
 
   .date {
     font-family: var(--font-family-mono);
     font-size: 0.6rem;
     line-height: 1;
-    letter-spacing: 0;
+    letter-spacing: var(--font-tracking-wide);
     text-transform: uppercase;
     white-space: nowrap;
+    color: var(--color-text-secondary);
+    text-shadow: 0 1px 3px var(--color-shadow-strong);
+  }
+
+  .slot.killed .date {
+    color: var(--color-accent-secondary);
+  }
+
+  .slot.next .date {
+    color: var(--color-accent-primary);
   }
 
   .slot:focus-visible {
+    outline: none;
+  }
+
+  .slot:focus-visible .face {
     outline: var(--border-width-thin) solid var(--color-focus-ring);
     outline-offset: 2px;
   }
@@ -570,23 +665,28 @@ const styles = css`
     }
 
     .slot {
-      inline-size: 2.4rem;
-      block-size: 2.4rem;
+      inline-size: 3.9rem;
+    }
+
+    .face {
+      inline-size: 2.75rem;
+      block-size: 2.75rem;
     }
   }
 `;
 
 /**
- * The progression ledger: one row per raid with one slot per boss. A killed boss is a filled
- * gold slot with a check and its first-kill date, the next target is a dashed verdigris slot,
- * and before the raids unlock every row says when they do. Boss names show on hover or focus,
- * with a note when the name is datamined. A "first kill" card above the rows names the latest
- * kill with its loot in quality colors. Feed it `progress-get`.
+ * The progression ledger: one row per raid with one slot per boss. Each slot has the boss's name
+ * over its portrait (`icon`, or its initials without one). A killed boss gets a gold frame, a
+ * check in the corner, and its first-kill date underneath; the next target has a dashed verdigris
+ * frame. Hover or focus adds the state, and a note when the name is datamined. A "latest
+ * progression" card above the rows names the latest kill with its loot in quality colors. Feed it
+ * `progress-get`.
  *
  * @tagname vintage-boss-ledger
  * @summary Per-raid boss slots with first-kill dates and the latest kill's loot.
  * @csspart ledger - The whole block.
- * @csspart callout - The first-kill card.
+ * @csspart callout - The latest progression card.
  * @csspart loot - One item in the loot line.
  * @csspart raids - The rows. A row with scene art (`art`) draws it behind the name and slots.
  * @csspart tally - A row's "k / n" or "unlocks" label.

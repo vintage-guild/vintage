@@ -47,7 +47,7 @@ import {
 } from '@vintage/ui-kit';
 import { brand } from '@vintage/ui-kit/brand';
 import { characterLabel } from '../characters';
-import { ART } from '../content/art';
+import { ART, bossPortrait } from '../content/art';
 import { countdown, formatMonthDay, formatTime, formatWeekday, preferredTimeZone } from '../dates';
 import { GAME_FLAVOR } from '../game-flavor';
 import { paragraphs, readGuildProfile } from '../guild-profile';
@@ -1006,12 +1006,23 @@ export class Page extends FASTElement {
     return this.main ? characterLabel(this.main) : '';
   }
 
-  /** The ledger rows: `progress-get`, or this game's raids with every slot empty. */
+  /** The ledger rows: `progress-get`, or this game's raids with every slot empty, with portraits. */
   get ledgerRaids(): LedgerRaid[] {
-    if (this.progress) return this.progress.raids;
+    if (this.progress) {
+      return this.progress.raids.map((raid) => ({
+        ...raid,
+        bosses: raid.bosses.map((boss) => ({ ...boss, icon: bossPortrait(raid.id, boss.id) })),
+      }));
+    }
     return raidsFor(GAME_FLAVOR).map((raid) => ({
       ...raid,
-      bosses: raid.bosses.map((boss) => ({ ...boss, firstKillAt: null, firstKills: {}, loot: [] })),
+      bosses: raid.bosses.map((boss) => ({
+        ...boss,
+        icon: bossPortrait(raid.id, boss.id),
+        firstKillAt: null,
+        firstKills: {},
+        loot: [],
+      })),
       difficulties: (raid.difficulties ?? []).map((difficulty) => ({
         difficulty,
         killed: 0,

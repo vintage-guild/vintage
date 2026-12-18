@@ -422,6 +422,41 @@ describe('vintage-tonight', () => {
     expect(el.importNote).toContain('Raid 2 · ');
   });
 
+  it('shows all four groups of a split 20 as Raid 1 and Raid 2, each numbered 1–2 (#418)', async () => {
+    useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    el.raid = { ...el.raid!, subRaidCount: 2 };
+    el.signups = [
+      signup('first', { group: 1, roster: 'rostered' }),
+      signup('second', { group: 3, roster: 'rostered' }),
+    ];
+    await settle();
+    const lanes = () =>
+      [...el.shadowRoot!.querySelectorAll<HTMLElement>('.board .lane')].map((lane) => ({
+        name: lane
+          .querySelector('h3')!
+          .textContent!.replace(/\s+/g, ' ')
+          .trim()
+          .replace(/ \S+$/, ''),
+        text: lane.textContent!,
+      }));
+    const names = () => lanes().map((l) => l.name);
+
+    expect(el.shadowRoot!.querySelector('.subraid-tabs')).toBeNull();
+    expect(names()).toEqual([
+      'Unassigned',
+      'Raid 1 · Group 1',
+      'Raid 1 · Group 2',
+      'Raid 2 · Group 1',
+      'Raid 2 · Group 2',
+      'Standby',
+    ]);
+    expect(lanes().find((l) => l.name === 'Raid 1 · Group 1')!.text).toContain('first');
+    expect(lanes().find((l) => l.name === 'Raid 2 · Group 1')!.text).toContain('second');
+    expect(lanes().find((l) => l.name === 'Raid 2 · Group 1')!.text).not.toContain('first');
+    expect(el.seated).toHaveLength(2);
+  });
+
   it('shows a tank, healer, or DPS icon per chip, one icon for melee and ranged', async () => {
     useClient(() => ({ success: true, data: {} }));
     const el = await tonight();

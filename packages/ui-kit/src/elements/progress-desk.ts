@@ -616,14 +616,8 @@ export class VintageProgressDesk extends FASTElement {
   get bossChoices(): { id: string; label: string }[] {
     const raid = this.raid;
     if (!raid) return [];
-    const next = this.open ? nextBoss(raid)?.id : undefined;
     return raid.bosses.map((b, i) => {
-      const state =
-        b.firstKillAt !== null
-          ? ` · down ${shortDay(b.firstKillAt, this.zone)}`
-          : b.id === next
-            ? ' · next'
-            : '';
+      const state = b.firstKillAt !== null ? ` · down ${shortDay(b.firstKillAt, this.zone)}` : '';
       return { id: b.id, label: `${i + 1}. ${b.name}${state}` };
     });
   }

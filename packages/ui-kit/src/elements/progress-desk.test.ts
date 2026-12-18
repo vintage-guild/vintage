@@ -95,14 +95,14 @@ describe('vintage-progress-desk', () => {
     expect(client.run).not.toHaveBeenCalled();
   });
 
-  it('counts bosses down and starts on the next target', async () => {
+  it('counts bosses down and starts on the first boss not yet down', async () => {
     const el = await desk();
     expect(text($(el, '#h-progress'))).toBe('1 of 4 bosses down');
     expect(text($(el, '.head .meta'))).toBe("Barrow Deeps 1/3 · Onyxia's Lair 0/1");
     expect($<HTMLSelectElement>(el, '#boss').value).toBe('elder-tangleclaw');
     const options = $$(el, '#boss option').map(text);
     expect(options[0]).toBe('1. Chillhowl · down Dec 12');
-    expect(options[1]).toBe('2. Elder Tangleclaw · next');
+    expect(options[1]).toBe('2. Elder Tangleclaw');
     choose($<HTMLSelectElement>(el, '#raid'), 'onyxias-lair');
     await settle();
     expect(el.bossId).toBe('onyxia');

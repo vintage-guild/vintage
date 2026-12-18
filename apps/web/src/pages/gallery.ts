@@ -600,7 +600,7 @@ const template = html<Page>`
     </section>
     <section>
       <h2>Boss ledger · raiding</h2>
-      <p>What <code>progress-get</code> answers once kills exist: gold slots with the first-kill date, the next target dashed, and the latest kill's loot in quality colors.</p>
+      <p>What <code>progress-get</code> answers once kills exist: gold slots with the first-kill date and the latest kill's loot in quality colors.</p>
       <vintage-boss-ledger open :raids="${() => LEDGER_RAIDING.raids}" :latest="${() => LEDGER_RAIDING.latest}" :art="${() => ART.raids}" opens-on="${RAIDS_OPEN_ON}"></vintage-boss-ledger>
     </section>
     <section><h2>Sign-in card</h2><vintage-sign-in-card></vintage-sign-in-card></section>

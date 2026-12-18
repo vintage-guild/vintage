@@ -62,7 +62,7 @@ describe('vintage-boss-ledger', () => {
     expect(text).not.toContain('datamined');
   });
 
-  it('once raiding: killed slots carry the date, the next target is marked, and the latest kill gets a callout', async () => {
+  it('once raiding: killed slots carry the date and a check, and the latest kill gets a callout', async () => {
     const el = await mount<VintageBossLedger>(
       `<vintage-boss-ledger open opens-on="${OPENS_ON}"></vintage-boss-ledger>`,
     );
@@ -91,17 +91,17 @@ describe('vintage-boss-ledger', () => {
     expect(slots(el).map((s) => s.className)).toEqual([
       'slot killed',
       'slot killed',
-      'slot next',
-      'slot next',
+      'slot open',
+      'slot open',
     ]);
     expect(slots(el)[0]?.getAttribute('aria-label')).toBe('Chillhowl · first kill Dec 10');
     expect(slots(el)[0]?.querySelector('.date')?.textContent).toBe('Dec 10');
     expect(slots(el)[0]?.querySelector('.boss')?.textContent).toBe('Chillhowl');
     expect(slots(el)[0]?.querySelector('.face .mark')).toBeTruthy();
-    expect(slots(el)[2]?.querySelector('.date')?.textContent).toBe('Next');
+    expect(slots(el)[2]?.querySelector('.date')?.textContent).toBe('');
     expect(slots(el)[2]?.querySelector('.mark')).toBeNull();
-    expect(slots(el)[2]?.getAttribute('aria-label')).toBe('Khalith · next target');
-    expect(slots(el)[3]?.getAttribute('aria-label')).toBe('Onyxia · next target');
+    expect(slots(el)[2]?.getAttribute('aria-label')).toBe('Khalith · not yet');
+    expect(slots(el)[3]?.getAttribute('aria-label')).toBe('Onyxia · not yet');
   });
 
   it('says cleared when every boss in a raid is down', async () => {

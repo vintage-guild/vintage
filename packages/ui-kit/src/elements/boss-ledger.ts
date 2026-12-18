@@ -44,7 +44,7 @@ export interface LedgerKill {
   loot: LedgerLoot[];
 }
 
-type SlotState = 'killed' | 'next' | 'open' | 'locked';
+type SlotState = 'killed' | 'open' | 'locked';
 
 interface SlotView {
   boss: LedgerBoss;
@@ -86,26 +86,19 @@ function calendarDay(date: string): string | null {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 'es'}`;
 
-function slotState(boss: LedgerBoss, open: boolean, nextId: string | null): SlotState {
+function slotState(boss: LedgerBoss, open: boolean): SlotState {
   if (boss.firstKillAt !== null) return 'killed';
-  if (!open) return 'locked';
-  return boss.id === nextId ? 'next' : 'open';
+  return open ? 'open' : 'locked';
 }
 
 const STATUS: Record<Exclude<SlotState, 'killed'>, string | null> = {
-  next: 'next target',
   open: 'not yet',
   locked: null, // the unlock label
 };
 
 /** One slot: its state, its face date, and the tooltip that doubles as its accessible name. */
-function slotView(
-  boss: LedgerBoss,
-  open: boolean,
-  nextId: string | null,
-  opensLabel: string,
-): SlotView {
-  const state = slotState(boss, open, nextId);
+function slotView(boss: LedgerBoss, open: boolean, opensLabel: string): SlotView {
+  const state = slotState(boss, open);
   const date = boss.firstKillAt === null ? '' : monthDay(boss.firstKillAt);
   const status = state === 'killed' ? `first kill ${date}` : (STATUS[state] ?? opensLabel);
   // A retail boss also says when it first died on each difficulty: "M Dec 20 · H Dec 11".
@@ -202,7 +195,7 @@ const template = html<VintageBossLedger>`
                       ${when((s) => !s.boss.icon, html<SlotView>`<span class="initials">${(s) => s.initials}</span>`)}
                       ${when((s) => s.state === 'killed', html<SlotView>`<span class="mark">${check}</span>`)}
                     </span>
-                    <span class="date" aria-hidden="true">${(s) => (s.state === 'killed' ? s.date : s.state === 'next' ? 'Next' : '')}</span>
+                    <span class="date" aria-hidden="true">${(s) => (s.state === 'killed' ? s.date : '')}</span>
                     <span class="tip" role="tooltip" aria-hidden="true">${(s) => s.tip}</span>
                   </li>
                 `,
@@ -472,7 +465,8 @@ const styles = css`
     inline-size: min(3.25rem, 100%);
     aspect-ratio: 1;
     border-radius: 0.35rem;
-    border: var(--border-width-thick) solid var(--color-text-secondary);
+    border: var(--border-width-thick) solid;
+    border-color: var(--color-text-secondary);
     background: color-mix(in srgb, var(--color-surface-canvas) 70%, transparent);
     /* A dark ring outside the frame keeps it clear of the scene art behind. */
     box-shadow:
@@ -502,17 +496,6 @@ const styles = css`
 
   .slot.locked .face {
     border-style: dotted;
-  }
-
-  .slot.next .face {
-    border-style: dashed;
-    border-width: var(--border-width-thick);
-    border-color: var(--color-accent-primary);
-    background: color-mix(in srgb, var(--color-accent-primary) 14%, var(--color-surface-canvas));
-  }
-
-  .slot.next .initials {
-    color: var(--color-text-primary);
   }
 
   .slot.killed .face {
@@ -561,10 +544,6 @@ const styles = css`
 
   .slot.killed .date {
     color: var(--color-accent-secondary);
-  }
-
-  .slot.next .date {
-    color: var(--color-accent-primary);
   }
 
   .slot:focus-visible {
@@ -673,9 +652,8 @@ const styles = css`
 /**
  * The progression ledger: one row per raid with one slot per boss. Each slot has the boss's name
  * over its portrait (`icon`, or its initials without one). A killed boss gets a gold frame, a
- * check in the corner, and its first-kill date underneath; the next target has a dashed verdigris
- * frame. Hover or focus adds the state. A "latest
- * progression" card above the rows names the latest kill with its loot in quality colors. Feed it
+ * check in the corner, and its first-kill date underneath. Hover or focus adds the state. A
+ * "latest progression" card above the rows names the latest kill with its loot in quality colors. Feed it
  * `progress-get`.
  *
  * @tagname vintage-boss-ledger
@@ -693,7 +671,7 @@ export class VintageBossLedger extends FASTElement {
   @observable latest: LedgerKill | null = null;
   /** Scene art by raid id (a URL, or `{ src, position }`), behind that row; others stay plain. */
   @observable art: Record<string, string | LedgerArt> = {};
-  /** Whether the raids have unlocked. Closed rows show `unlocks <date>` and no next target. */
+  /** Whether the raids have unlocked. Closed rows show `unlocks <date>`. */
   @attr({ mode: 'boolean' }) open = false;
   /** The unlock day as a calendar date (`2026-12-09`), so the label reads the same in every zone. */
   @attr({ attribute: 'opens-on' }) opensOn = '';
@@ -709,13 +687,12 @@ export class VintageBossLedger extends FASTElement {
     const art = this.art;
     return this.raids.map((raid) => {
       const killed = raid.bosses.filter((b) => b.firstKillAt !== null).length;
-      const nextId = open ? (raid.bosses.find((b) => b.firstKillAt === null)?.id ?? null) : null;
       return {
         raid,
         art: sceneArt(art[raid.id]),
         killed,
         tally: tallyOf(killed, raid.bosses.length, raid),
-        slots: raid.bosses.map((boss) => slotView(boss, open, nextId, opensLabel)),
+        slots: raid.bosses.map((boss) => slotView(boss, open, opensLabel)),
       };
     });
   }

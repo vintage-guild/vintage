@@ -367,7 +367,7 @@ describe('component contrast across themes and guild color overrides', () => {
       expect(el.shadowRoot!.querySelector('.badge')).toBeTruthy();
       expect(el.shadowRoot!.querySelector('.slot.killed')).toBeTruthy();
       expect(el.shadowRoot!.querySelector('.slot.killed .mark')).toBeTruthy();
-      expect(el.shadowRoot!.querySelector('.slot.next .initials')).toBeTruthy();
+      expect(el.shadowRoot!.querySelector('.slot.open .initials')).toBeTruthy();
       expect(globalColorReads(el)).toEqual([]);
 
       const canvas = String(tokenValue(theme, 'color.surface.canvas'));
@@ -410,16 +410,11 @@ describe('component contrast across themes and guild color overrides', () => {
       );
       expect(contrastRatio(killedInitials, killedFaceBg)).toBeGreaterThanOrEqual(3);
 
-      const nextBorder = resolveColor(ruleProperty(el, '.slot.next .face', 'border-color'), vars);
-      const nextFaceBg = resolveColor(
-        ruleProperty(el, '.slot.next .face', 'background'),
-        vars,
-        canvas,
-      );
-      const nextInitials = resolveColor(ruleProperty(el, '.slot.next .initials', 'color'), vars);
-      expect(contrastRatio(nextBorder, canvas)).toBeGreaterThanOrEqual(3);
-      expect(contrastRatio(nextInitials, nextFaceBg)).toBeGreaterThanOrEqual(4.5);
-      if (override?.accent) expect(nextBorder).toBe(override.accent);
+      // A boss not yet down: its frame stands out from the canvas, and so do its initials.
+      const openBorder = resolveColor(ruleProperty(el, '.face', 'border-color'), vars);
+      const openInitials = resolveColor(ruleProperty(el, '.initials', 'color'), vars);
+      expect(contrastRatio(openBorder, canvas)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(openInitials, canvas)).toBeGreaterThanOrEqual(4.5);
     },
   );
 });

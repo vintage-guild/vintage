@@ -326,14 +326,18 @@ const styles = css`
   }
 
   /* the rows */
+  /* The name column is as wide as the widest raid's name and size, shared by every row (subgrid),
+     so the slots start right after it and line up from row to row. */
   .raids {
     display: grid;
+    grid-template-columns: max-content 1fr;
   }
 
   .raid {
     display: grid;
-    grid-template-columns: minmax(11rem, 15rem) 1fr;
-    gap: var(--space-sm) var(--space-md);
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    gap: var(--space-sm);
     align-items: center;
     padding-block: var(--space-sm);
     border-block-start: var(--border-width-thin) solid var(--color-border-default);

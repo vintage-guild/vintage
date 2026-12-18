@@ -472,9 +472,12 @@ const styles = css`
     inline-size: min(3.25rem, 100%);
     aspect-ratio: 1;
     border-radius: 0.35rem;
-    border: var(--border-width-thin) solid var(--color-border-strong);
+    border: var(--border-width-thick) solid var(--color-text-secondary);
     background: color-mix(in srgb, var(--color-surface-canvas) 70%, transparent);
-    box-shadow: var(--shadow-edge);
+    /* A dark ring outside the frame keeps it clear of the scene art behind. */
+    box-shadow:
+      0 0 0 1px var(--color-shadow-strong),
+      var(--shadow-edge);
   }
 
   .icon {
@@ -498,12 +501,12 @@ const styles = css`
   }
 
   .slot.locked .face {
-    border-color: var(--color-border-default);
     border-style: dotted;
   }
 
   .slot.next .face {
     border-style: dashed;
+    border-width: var(--border-width-thick);
     border-color: var(--color-accent-primary);
     background: color-mix(in srgb, var(--color-accent-primary) 14%, var(--color-surface-canvas));
   }
@@ -516,6 +519,7 @@ const styles = css`
     border: var(--border-width-thick) solid var(--color-accent-secondary);
     background: color-mix(in srgb, var(--color-accent-secondary) 28%, var(--color-surface-canvas));
     box-shadow:
+      0 0 0 1px var(--color-shadow-strong),
       inset 0 1px 0 var(--color-highlight-gloss),
       0 6px 16px color-mix(in srgb, var(--color-accent-secondary) 35%, transparent);
   }

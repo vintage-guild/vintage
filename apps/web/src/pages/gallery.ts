@@ -608,9 +608,9 @@ const template = html<Page>`
       <h2>Figures</h2>
       <div class="figures">
         <vintage-figure value="10" unit="days" caption="to launch"></vintage-figure>
-        <vintage-figure value="0" unit="/ 22" caption="bosses down"></vintage-figure>
+        <vintage-figure value="0" unit="/ 23" caption="bosses down"></vintage-figure>
         <vintage-figure value="3" unit="roles" caption="we need most · recruiting" tone="good"></vintage-figure>
-        <vintage-figure value="7" unit="/ 22" caption="accent tone" tone="accent"></vintage-figure>
+        <vintage-figure value="7" unit="/ 23" caption="accent tone" tone="accent"></vintage-figure>
       </div>
     </section>
     <section>

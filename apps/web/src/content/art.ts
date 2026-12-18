@@ -39,3 +39,44 @@ export const ART = {
   /** A dusk sky over black ridges, behind the footer. */
   dusk: '/art/dusk-ridge.webp',
 };
+
+/**
+ * Boss portraits for the ledger's slots, 128 px squares in `public/art/bosses`, named for the
+ * progress module's boss id. They're head crops of Wowhead's model thumbnails, except Nythus,
+ * cut from Mobalytics' guide banner with its background removed. Not Bloodfen's art, and not
+ * covered by the code license either. Time-Lost Battalion shows Vaelorian and Council of Thorns
+ * shows Elder Sendariel, one of each group.
+ */
+const BOSS_PORTRAITS: Record<string, readonly string[]> = {
+  'barrow-deeps': [
+    'chillhowl',
+    'elder-tangleclaw',
+    'khalith',
+    'well-of-sorrow',
+    'amethrax',
+    'dellynar',
+    'ravus-and-darlissa',
+    'sonya-darkhallow',
+    'umbrinoth',
+  ],
+  'hyjal-summit': [
+    'bandalar',
+    'ancient-of-decay',
+    'time-lost-battalion',
+    'sylvestris-dusksong',
+    'old-gloomlurker',
+    'gharalis',
+    'kathris',
+    'anara-chillwind',
+    'elder-minderel',
+    'tracker-stillwind',
+    'council-of-thorns',
+    'nythus',
+    'the-wild-king',
+  ],
+  'onyxias-lair': ['onyxia'],
+};
+
+/** A boss's portrait, or undefined when there isn't one (the slot shows initials). */
+export const bossPortrait = (raidId: string, bossId: string): string | undefined =>
+  BOSS_PORTRAITS[raidId]?.includes(bossId) ? `/art/bosses/${bossId}.webp` : undefined;

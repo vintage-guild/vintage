@@ -326,14 +326,18 @@ const styles = css`
   }
 
   /* the rows */
+  /* The name column is as wide as the widest raid's name and size, shared by every row (subgrid),
+     so the slots start right after it and line up from row to row. */
   .raids {
     display: grid;
+    grid-template-columns: max-content 1fr;
   }
 
   .raid {
     display: grid;
-    grid-template-columns: minmax(11rem, 15rem) 1fr;
-    gap: var(--space-sm) var(--space-md);
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    gap: var(--space-sm);
     align-items: center;
     padding-block: var(--space-sm);
     border-block-start: var(--border-width-thin) solid var(--color-border-default);
@@ -384,8 +388,8 @@ const styles = css`
       color-mix(in srgb, var(--color-surface-canvas) 94%, transparent) 0%,
       color-mix(in srgb, var(--color-surface-canvas) 88%, transparent) 24%,
       color-mix(in srgb, var(--color-surface-canvas) 62%, transparent) 46%,
-      color-mix(in srgb, var(--color-surface-canvas) 28%, transparent) 68%,
-      color-mix(in srgb, var(--color-surface-canvas) 8%, transparent) 100%
+      color-mix(in srgb, var(--color-surface-canvas) 45%, transparent) 68%,
+      color-mix(in srgb, var(--color-surface-canvas) 30%, transparent) 100%
     );
   }
 
@@ -449,7 +453,11 @@ const styles = css`
     font-weight: var(--font-weight-medium);
     text-align: center;
     color: var(--color-text-primary);
-    text-shadow: 0 1px 3px var(--color-shadow-strong);
+    /* A halo in the canvas color keeps the text legible over bright scene art. */
+    text-shadow:
+      0 0 2px var(--color-surface-canvas),
+      0 0 4px var(--color-surface-canvas),
+      0 1px 6px var(--color-shadow-strong);
     overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -486,11 +494,6 @@ const styles = css`
     font-weight: var(--font-weight-bold);
     font-size: var(--font-size-md);
     letter-spacing: var(--font-tracking-tight);
-    color: var(--color-text-secondary);
-  }
-
-  .slot.open .boss,
-  .slot.locked .boss {
     color: var(--color-text-secondary);
   }
 
@@ -539,7 +542,11 @@ const styles = css`
     text-transform: uppercase;
     white-space: nowrap;
     color: var(--color-text-secondary);
-    text-shadow: 0 1px 3px var(--color-shadow-strong);
+    /* A halo in the canvas color keeps the text legible over bright scene art. */
+    text-shadow:
+      0 0 2px var(--color-surface-canvas),
+      0 0 4px var(--color-surface-canvas),
+      0 1px 6px var(--color-shadow-strong);
   }
 
   .slot.killed .date {

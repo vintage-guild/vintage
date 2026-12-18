@@ -10,10 +10,9 @@ const OPENS_ON = '2026-12-09';
 const DEC_10 = Date.UTC(2026, 11, 10, 12);
 const DEC_17 = Date.UTC(2026, 11, 17, 12);
 
-const boss = (id: string, name: string, firstKillAt: number | null = null, datamined = true) => ({
+const boss = (id: string, name: string, firstKillAt: number | null = null) => ({
   id,
   name,
-  datamined,
   firstKillAt,
   loot: [],
 });
@@ -29,7 +28,7 @@ const raids = (): LedgerRaid[] => [
     id: 'onyxias-lair',
     name: "Onyxia's Lair",
     size: 40,
-    bosses: [boss('ony', 'Onyxia', null, false)],
+    bosses: [boss('ony', 'Onyxia', null)],
   },
 ];
 
@@ -56,16 +55,14 @@ describe('vintage-boss-ledger', () => {
       'slot locked',
       'slot locked',
     ]);
-    expect(slots(el)[0]?.getAttribute('aria-label')).toBe(
-      'Chillhowl · unlocks Dec 9 · datamined name',
-    );
+    expect(slots(el)[0]?.getAttribute('aria-label')).toBe('Chillhowl · unlocks Dec 9');
     expect(slots(el)[3]?.getAttribute('aria-label')).toBe('Onyxia · unlocks Dec 9');
     expect(slots(el).every((s) => s.getAttribute('tabindex') === '0')).toBe(true);
     expect(el.shadowRoot!.querySelector('.callout')).toBeNull();
-    expect(text).toContain('datamined from the beta client');
+    expect(text).not.toContain('datamined');
   });
 
-  it('once raiding: killed slots carry the date, the next target is marked, and the latest kill gets a callout', async () => {
+  it('once raiding: killed slots carry the date and a check, and the latest kill gets a callout', async () => {
     const el = await mount<VintageBossLedger>(
       `<vintage-boss-ledger open opens-on="${OPENS_ON}"></vintage-boss-ledger>`,
     );
@@ -94,22 +91,20 @@ describe('vintage-boss-ledger', () => {
     expect(slots(el).map((s) => s.className)).toEqual([
       'slot killed',
       'slot killed',
-      'slot next',
-      'slot next',
+      'slot open',
+      'slot open',
     ]);
-    expect(slots(el)[0]?.getAttribute('aria-label')).toBe(
-      'Chillhowl · first kill Dec 10 · datamined name',
-    );
+    expect(slots(el)[0]?.getAttribute('aria-label')).toBe('Chillhowl · first kill Dec 10');
     expect(slots(el)[0]?.querySelector('.date')?.textContent).toBe('Dec 10');
     expect(slots(el)[0]?.querySelector('.boss')?.textContent).toBe('Chillhowl');
     expect(slots(el)[0]?.querySelector('.face .mark')).toBeTruthy();
-    expect(slots(el)[2]?.querySelector('.date')?.textContent).toBe('Next');
+    expect(slots(el)[2]?.querySelector('.date')?.textContent).toBe('');
     expect(slots(el)[2]?.querySelector('.mark')).toBeNull();
-    expect(slots(el)[2]?.getAttribute('aria-label')).toBe('Khalith · next target · datamined name');
-    expect(slots(el)[3]?.getAttribute('aria-label')).toBe('Onyxia · next target');
+    expect(slots(el)[2]?.getAttribute('aria-label')).toBe('Khalith · not yet');
+    expect(slots(el)[3]?.getAttribute('aria-label')).toBe('Onyxia · not yet');
   });
 
-  it('says cleared when every boss in a raid is down, and skips the note without datamined names', async () => {
+  it('says cleared when every boss in a raid is down', async () => {
     const el = await mount<VintageBossLedger>(
       `<vintage-boss-ledger open opens-on="${OPENS_ON}"></vintage-boss-ledger>`,
     );
@@ -117,7 +112,6 @@ describe('vintage-boss-ledger', () => {
     el.raids[0]!.bosses[0]!.firstKillAt = DEC_10;
     await settle();
     expect(shadowText(el)).toContain('1 / 1 · cleared');
-    expect(el.shadowRoot!.querySelector('.note')).toBeNull();
   });
 
   it('draws scene art behind the rows that have it, decorative, and leaves the rest plain', async () => {
@@ -160,10 +154,10 @@ describe('vintage-boss-ledger', () => {
         size: 20,
         bosses: [
           {
-            ...boss('a', 'First Boss', DEC_10, false),
+            ...boss('a', 'First Boss', DEC_10),
             firstKills: { heroic: DEC_10, mythic: DEC_17 },
           },
-          { ...boss('b', 'Second Boss', DEC_10, false), firstKills: { heroic: DEC_10 } },
+          { ...boss('b', 'Second Boss', DEC_10), firstKills: { heroic: DEC_10 } },
         ],
         difficulties: [
           { difficulty: 'heroic', killed: 2, total: 2 },

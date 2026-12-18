@@ -4040,7 +4040,7 @@
     },
     {
       "name": "progress-get",
-      "description": "The progression ledger: the guild’s raids (Forever’s three launch raids, or retail’s current expansion), every boss with the guild’s first-kill time (null until it dies) and, on retail, its first kill per difficulty, the next target per raid and difficulty, the totals, and the latest first kill with its loot. Before the raids unlock, `open` is false and every slot is empty. Boss names flagged `datamined` come from the beta client, not from Blizzard. Public: omits recorder ids and kill notes.",
+      "description": "The progression ledger: the guild’s raids (Forever’s three launch raids, or retail’s current expansion), every boss with the guild’s first-kill time (null until it dies) and, on retail, its first kill per difficulty, the next target per raid and difficulty, the totals, and the latest first kill with its loot. Before the raids unlock, `open` is false and every slot is empty. Public: omits recorder ids and kill notes.",
       "tier": "public",
       "mutation": false,
       "destructive": false,

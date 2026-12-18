@@ -31,10 +31,9 @@ function useClient(
 const ZONE = 'America/New_York';
 const DEC_12 = Date.UTC(2026, 11, 13, 2, 40); // Sat Dec 12, 9:40 pm Eastern
 
-const boss = (id: string, name: string, firstKillAt: number | null = null, datamined = true) => ({
+const boss = (id: string, name: string, firstKillAt: number | null = null) => ({
   id,
   name,
-  datamined,
   firstKillAt,
   loot: [],
 });
@@ -54,7 +53,7 @@ const RAIDS: LedgerRaid[] = [
     id: 'onyxias-lair',
     name: "Onyxia's Lair",
     size: 40,
-    bosses: [boss('onyxia', 'Onyxia', null, false)],
+    bosses: [boss('onyxia', 'Onyxia', null)],
   },
 ];
 
@@ -96,18 +95,17 @@ describe('vintage-progress-desk', () => {
     expect(client.run).not.toHaveBeenCalled();
   });
 
-  it('counts bosses down and starts on the next target', async () => {
+  it('counts bosses down and starts on the first boss not yet down', async () => {
     const el = await desk();
     expect(text($(el, '#h-progress'))).toBe('1 of 4 bosses down');
     expect(text($(el, '.head .meta'))).toBe("Barrow Deeps 1/3 · Onyxia's Lair 0/1");
     expect($<HTMLSelectElement>(el, '#boss').value).toBe('elder-tangleclaw');
     const options = $$(el, '#boss option').map(text);
     expect(options[0]).toBe('1. Chillhowl · down Dec 12');
-    expect(options[1]).toBe('2. Elder Tangleclaw · next');
+    expect(options[1]).toBe('2. Elder Tangleclaw');
     choose($<HTMLSelectElement>(el, '#raid'), 'onyxias-lair');
     await settle();
     expect(el.bossId).toBe('onyxia');
-    expect(shadowText(el)).not.toContain('beta client;');
   });
 
   it('keeps a boss the officer picked when the ledger reads again', async () => {
@@ -161,7 +159,7 @@ describe('vintage-progress-desk', () => {
         id: 'sample-spire',
         name: 'Sample Spire',
         size: 20,
-        bosses: [boss('first', 'First Boss', null, false)],
+        bosses: [boss('first', 'First Boss', null)],
         difficulties: (['normal', 'heroic', 'mythic'] as const).map((difficulty) => ({
           difficulty,
           killed: 0,

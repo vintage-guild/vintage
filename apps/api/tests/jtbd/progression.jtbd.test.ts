@@ -76,7 +76,6 @@ describe('JTBD: progression', () => {
     expect(barrow).toMatchObject({ killed: 1, nextBossId: 'elder-tangleclaw' });
     expect(barrow.bosses[0]).toMatchObject({
       name: 'Chillhowl',
-      datamined: true,
       firstKillAt: FIRST_KILL,
       loot: [{ name: 'Frostfang Greaves', quality: 'epic' }, { quality: 'rare' }],
     });

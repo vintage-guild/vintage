@@ -77,6 +77,14 @@ const BOSS_PORTRAITS: Record<string, readonly string[]> = {
   'onyxias-lair': ['onyxia'],
 };
 
+/**
+ * Raise this when portrait files change: browsers keep `/art` files for a week (vercel.json),
+ * and the new query string makes them fetch the new crops.
+ */
+const PORTRAITS_VERSION = 2;
+
 /** A boss's portrait, or undefined when there isn't one (the slot shows initials). */
 export const bossPortrait = (raidId: string, bossId: string): string | undefined =>
-  BOSS_PORTRAITS[raidId]?.includes(bossId) ? `/art/bosses/${bossId}.webp` : undefined;
+  BOSS_PORTRAITS[raidId]?.includes(bossId)
+    ? `/art/bosses/${bossId}.webp?v=${PORTRAITS_VERSION}`
+    : undefined;

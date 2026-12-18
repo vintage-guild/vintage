@@ -428,9 +428,12 @@ const styles = css`
     font-variant-numeric: tabular-nums;
   }
 
+  /* Every boss on one row: slots shrink to fit a long raid instead of wrapping. */
   .slots {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 4.5rem);
+    justify-content: start;
     gap: var(--space-sm) var(--space-xs);
   }
 
@@ -441,7 +444,7 @@ const styles = css`
     grid-template-rows: 2lh auto 1lh;
     justify-items: center;
     gap: 0.3rem;
-    inline-size: 4.5rem;
+    min-inline-size: 0;
     font-size: 0.65rem;
     line-height: 1.15;
     cursor: default;
@@ -466,8 +469,8 @@ const styles = css`
     position: relative;
     display: grid;
     place-items: center;
-    inline-size: 3.25rem;
-    block-size: 3.25rem;
+    inline-size: min(3.25rem, 100%);
+    aspect-ratio: 1;
     border-radius: 0.35rem;
     border: var(--border-width-thin) solid var(--color-border-strong);
     background: color-mix(in srgb, var(--color-surface-canvas) 70%, transparent);
@@ -487,16 +490,6 @@ const styles = css`
     font-size: var(--font-size-md);
     letter-spacing: var(--font-tracking-tight);
     color: var(--color-text-secondary);
-  }
-
-  .slot.open .face,
-  .slot.locked .face {
-    opacity: 0.6;
-  }
-
-  .slot.open .icon,
-  .slot.locked .icon {
-    filter: grayscale(1);
   }
 
   .slot.open .boss,
@@ -623,6 +616,13 @@ const styles = css`
     text-align: end;
   }
 
+  /* Below desktop width the slots take the row's full width, under the raid's name. */
+  @media (max-width: 64rem) {
+    .raid {
+      grid-template-columns: 1fr;
+    }
+  }
+
   @media (max-width: 40rem) {
     .raid {
       grid-template-columns: 1fr;
@@ -650,13 +650,18 @@ const styles = css`
       text-align: end;
     }
 
+    /* Too narrow for a long raid on one row: wrap instead. */
+    .slots {
+      display: flex;
+      flex-wrap: wrap;
+    }
+
     .slot {
       inline-size: 3.9rem;
     }
 
     .face {
       inline-size: 2.75rem;
-      block-size: 2.75rem;
     }
   }
 `;

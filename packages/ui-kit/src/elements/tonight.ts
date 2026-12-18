@@ -582,6 +582,14 @@ function removalSummary(s: Partial<TonightSignup> | undefined): string {
 /** Signups that count toward tonight: everyone who hasn't declined. */
 const playing = (s: TonightSignup) => s.status !== 'declined';
 
+/**
+ * Party groups one sub-raid holds once `size` splits `subRaidCount` ways (5 to a group). Same math
+ * as raids' `groupsPerSubRaid` (domain/sub-raids.ts); copied here because ui-kit doesn't depend on
+ * the raids module.
+ */
+const groupsPerSubRaid = (size: number, subRaidCount: number) =>
+  Math.ceil(size / PARTY_SEATS / subRaidCount);
+
 const rosterLabel = (s: TonightSignup, maxGroup: number) =>
   s.roster === 'benched'
     ? 'Standby'
@@ -1197,11 +1205,11 @@ const template = html<VintageTonight>`
                           >
                             <option value="" ?selected="${(s) => s.group === null}">Unassigned</option>
                             ${repeat(
-                              (_, c) => host(c).groupNumbers,
+                              (_, c) => host(c).groupOptions,
                               html<
-                                number,
+                                { n: number; label: string },
                                 TonightSignup
-                              >`<option value="${(n) => n}" ?selected="${(n, c) => c.parent.group === n}">${(n) => n}</option>`,
+                              >`<option value="${(o) => o.n}" ?selected="${(o, c) => c.parent.group === o.n}">${(o) => o.label}</option>`,
                             )}
                           </select>
                           <button
@@ -2495,7 +2503,7 @@ export class VintageTonight extends FASTElement {
       return {
         kind: 'group',
         group: n,
-        label: `Group ${n}`,
+        label: this.groupLabel(n),
         rows: inGroup,
         open: Array.from({ length: Math.max(0, PARTY_SEATS - inGroup.length) }, (_, i) => i),
         over: inGroup.length > PARTY_SEATS,
@@ -2514,9 +2522,16 @@ export class VintageTonight extends FASTElement {
     return [unassigned, ...groups, standby];
   }
 
-  /** Everyone seated in Group 1..N. */
+  /** Everyone seated in Group 1..N, whichever sub-raid the board is showing. */
   get seated(): TonightSignup[] {
-    return this.boardLanes.filter((l) => l.kind === 'group').flatMap((l) => l.rows);
+    return this.signups.filter(
+      (s) =>
+        playing(s) &&
+        s.roster !== 'benched' &&
+        s.group !== null &&
+        s.group >= 1 &&
+        s.group <= this.maxGroup,
+    );
   }
 
   /** Each raid-wide buff, covered only when enough providers are seated in Group 1..N. */
@@ -2895,9 +2910,26 @@ export class VintageTonight extends FASTElement {
     return Math.max(1, Math.ceil(size / 5));
   }
 
-  /** 1–2 for tens, 1–4 for twenties, 1–8 for forties: five to a group. */
+  /** The board's group numbers, 1..maxGroup, all shown; a split raid's groups sit side by side. */
   get groupNumbers(): number[] {
     return Array.from({ length: this.maxGroup }, (_, i) => i + 1);
+  }
+
+  /** The move menu's choices: each board group's number with its lane name. */
+  get groupOptions(): { n: number; label: string }[] {
+    return this.groupNumbers.map((n) => ({ n, label: this.groupLabel(n) }));
+  }
+
+  /**
+   * A lane's name. Split (#418): "Raid 1 · Group 1" and "Raid 2 · Group 1" for the two halves of
+   * a 20 split in two, each numbered 1–2 within its own raid. Unsplit: "Group 3".
+   */
+  groupLabel(group: number): string {
+    const count = this.raid?.subRaidCount;
+    if (!count) return `Group ${group}`;
+    const perSub = groupsPerSubRaid(this.raid?.size ?? 40, count);
+    const subRaid = Math.ceil(group / perSub);
+    return `Raid ${subRaid} · Group ${group - (subRaid - 1) * perSub}`;
   }
 
   /**

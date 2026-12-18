@@ -388,8 +388,8 @@ const styles = css`
       color-mix(in srgb, var(--color-surface-canvas) 94%, transparent) 0%,
       color-mix(in srgb, var(--color-surface-canvas) 88%, transparent) 24%,
       color-mix(in srgb, var(--color-surface-canvas) 62%, transparent) 46%,
-      color-mix(in srgb, var(--color-surface-canvas) 28%, transparent) 68%,
-      color-mix(in srgb, var(--color-surface-canvas) 8%, transparent) 100%
+      color-mix(in srgb, var(--color-surface-canvas) 45%, transparent) 68%,
+      color-mix(in srgb, var(--color-surface-canvas) 30%, transparent) 100%
     );
   }
 
@@ -453,7 +453,11 @@ const styles = css`
     font-weight: var(--font-weight-medium);
     text-align: center;
     color: var(--color-text-primary);
-    text-shadow: 0 1px 3px var(--color-shadow-strong);
+    /* A halo in the canvas color keeps the text legible over bright scene art. */
+    text-shadow:
+      0 0 2px var(--color-surface-canvas),
+      0 0 4px var(--color-surface-canvas),
+      0 1px 6px var(--color-shadow-strong);
     overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -490,11 +494,6 @@ const styles = css`
     font-weight: var(--font-weight-bold);
     font-size: var(--font-size-md);
     letter-spacing: var(--font-tracking-tight);
-    color: var(--color-text-secondary);
-  }
-
-  .slot.open .boss,
-  .slot.locked .boss {
     color: var(--color-text-secondary);
   }
 
@@ -543,7 +542,11 @@ const styles = css`
     text-transform: uppercase;
     white-space: nowrap;
     color: var(--color-text-secondary);
-    text-shadow: 0 1px 3px var(--color-shadow-strong);
+    /* A halo in the canvas color keeps the text legible over bright scene art. */
+    text-shadow:
+      0 0 2px var(--color-surface-canvas),
+      0 0 4px var(--color-surface-canvas),
+      0 1px 6px var(--color-shadow-strong);
   }
 
   .slot.killed .date {

@@ -47,7 +47,7 @@ describe('vintage-boss-ledger', () => {
     expect(text).toContain('Barrow Deeps 10 players · 3 bosses 0 / 3 Chillhowl C');
     expect(text).toContain("Onyxia's Lair 40 players · 1 boss 0 / 1 Onyxia O");
     expect(slots(el)[1]?.querySelector('.initials')?.textContent).toBe('ET');
-    expect(slots(el).every((s) => s.querySelector('.date')?.textContent === '')).toBe(true);
+    expect(slots(el).every((s) => s.querySelector('.date') === null)).toBe(true);
     expect(el.shadowRoot!.querySelector('.mark')).toBeNull();
     expect(slots(el).map((s) => s.className)).toEqual([
       'slot locked',
@@ -95,10 +95,10 @@ describe('vintage-boss-ledger', () => {
       'slot open',
     ]);
     expect(slots(el)[0]?.getAttribute('aria-label')).toBe('Chillhowl · first kill Dec 10');
-    expect(slots(el)[0]?.querySelector('.date')?.textContent).toBe('Dec 10');
+    // The date is in the hover text only, not under the portrait.
+    expect(slots(el)[0]?.querySelector('.date')).toBeNull();
     expect(slots(el)[0]?.querySelector('.boss')?.textContent).toBe('Chillhowl');
     expect(slots(el)[0]?.querySelector('.face .mark')).toBeTruthy();
-    expect(slots(el)[2]?.querySelector('.date')?.textContent).toBe('');
     expect(slots(el)[2]?.querySelector('.mark')).toBeNull();
     expect(slots(el)[2]?.getAttribute('aria-label')).toBe('Khalith · not yet');
     expect(slots(el)[3]?.getAttribute('aria-label')).toBe('Onyxia · not yet');

@@ -51,8 +51,6 @@ interface SlotView {
   state: SlotState;
   /** The hover and focus tooltip, also the accessible name. */
   tip: string;
-  /** First-kill date, short, under the portrait. */
-  date: string;
   /** Up to two initials, the portrait's stand-in until the boss has art. */
   initials: string;
 }
@@ -96,7 +94,7 @@ const STATUS: Record<Exclude<SlotState, 'killed'>, string | null> = {
   locked: null, // the unlock label
 };
 
-/** One slot: its state, its face date, and the tooltip that doubles as its accessible name. */
+/** One slot: its state and the tooltip that doubles as its accessible name. */
 function slotView(boss: LedgerBoss, open: boolean, opensLabel: string): SlotView {
   const state = slotState(boss, open);
   const date = boss.firstKillAt === null ? '' : monthDay(boss.firstKillAt);
@@ -107,7 +105,7 @@ function slotView(boss: LedgerBoss, open: boolean, opensLabel: string): SlotView
     .filter((d) => boss.firstKills?.[d] !== undefined)
     .map((d) => `${DIFFICULTY_SHORT[d]} ${monthDay(boss.firstKills![d]!)}`);
   const tip = [boss.name, status, ...byDifficulty].filter(Boolean).join(' · ');
-  return { boss, state, tip, date, initials: initialsOf(boss.name) };
+  return { boss, state, tip, initials: initialsOf(boss.name) };
 }
 
 /** "Elder Tangleclaw" → "ET", "Amethrax" → "A"; skips "the", "and", "of". */
@@ -195,7 +193,6 @@ const template = html<VintageBossLedger>`
                       ${when((s) => !s.boss.icon, html<SlotView>`<span class="initials">${(s) => s.initials}</span>`)}
                       ${when((s) => s.state === 'killed', html<SlotView>`<span class="mark">${check}</span>`)}
                     </span>
-                    <span class="date" aria-hidden="true">${(s) => (s.state === 'killed' ? s.date : '')}</span>
                     <span class="tip" role="tooltip" aria-hidden="true">${(s) => s.tip}</span>
                   </li>
                 `,
@@ -434,11 +431,12 @@ const styles = css`
     gap: var(--space-sm) var(--space-xs);
   }
 
-  /* One boss: its name, its portrait (a check in the corner once it's down), the kill date. */
+  /* One boss: its name and its portrait, with a check in the corner once it's down. The kill
+     date is in the hover text. */
   .slot {
     position: relative;
     display: grid;
-    grid-template-rows: 2lh auto 1lh;
+    grid-template-rows: 2lh auto;
     justify-items: center;
     gap: 0.3rem;
     min-inline-size: 0;
@@ -532,25 +530,6 @@ const styles = css`
   .mark svg {
     inline-size: 0.75rem;
     block-size: 0.75rem;
-  }
-
-  .date {
-    font-family: var(--font-family-mono);
-    font-size: 0.6rem;
-    line-height: 1;
-    letter-spacing: var(--font-tracking-wide);
-    text-transform: uppercase;
-    white-space: nowrap;
-    color: var(--color-text-secondary);
-    /* A halo in the canvas color keeps the text legible over bright scene art. */
-    text-shadow:
-      0 0 2px var(--color-surface-canvas),
-      0 0 4px var(--color-surface-canvas),
-      0 1px 6px var(--color-shadow-strong);
-  }
-
-  .slot.killed .date {
-    color: var(--color-accent-secondary);
   }
 
   .slot:focus-visible {
@@ -659,7 +638,7 @@ const styles = css`
 /**
  * The progression ledger: one row per raid with one slot per boss. Each slot has the boss's name
  * over its portrait (`icon`, or its initials without one). A killed boss gets a gold frame, a
- * check in the corner, and its first-kill date underneath. Hover or focus adds the state. A
+ * check in the corner. Hover or focus adds the state and the first-kill date. A
  * "latest progression" card above the rows names the latest kill with its loot in quality colors. Feed it
  * `progress-get`.
  *

@@ -12,6 +12,7 @@ import {
   type BattleNetCharacterView,
   type BattleNetLink,
   BNET_CLAIM_TTL_MS,
+  BNET_REFUSAL_TTL_MS,
 } from '../contract';
 import { classFromArmory, matchBattleNetCharacters, specFromArmory } from '../domain/battlenet';
 import { characterLabel } from '../domain/names';
@@ -288,16 +289,22 @@ const battleNetCharacterSchema = z.object({
   activeSpec: z.string().max(48).nullable().optional(),
 });
 
+const REFUSAL_HOURS = BNET_REFUSAL_TTL_MS / (60 * 60 * 1000);
+
 const accountTaken = () =>
   error('ARMORY_BNET_ACCOUNT_TAKEN', 'This Battle.net account is connected to another member', {
     suggestion:
-      'One Battle.net account verifies one member: ask an officer to release it from the other member (armory-battlenet-release), then connect again',
+      `One Battle.net account verifies one member: within ${REFUSAL_HOURS} hours, ask an officer to ` +
+      'find who holds it (armory-battlenet-holder-get) and release it from them ' +
+      '(armory-battlenet-release), then connect again',
     retryable: false,
   });
 
 /**
  * Save a member's sign-in, replacing theirs. One Battle.net account per member: one already on
  * someone else is refused (never moved), so a shared or second account can't verify two people.
+ * `keepRefusal` (the member's own claim, #461) keeps a refusal's account id on the member for
+ * `BNET_REFUSAL_TTL_MS`, so an officer can find who holds it; a saved sign-in forgets it.
  */
 async function saveSignIn(
   deps: ArmoryDeps,
@@ -305,9 +312,25 @@ async function saveSignIn(
   memberId: string,
   found: { bnetAccountId: number; characters: BattleNetCharacter[] },
   linkedAt: number,
+  { keepRefusal = false }: { keepRefusal?: boolean } = {},
 ) {
   const holders = await deps.armoryBattleNet.listLinksByAccount(guildId, found.bnetAccountId);
-  if (holders.some((h) => h.memberId !== memberId)) return accountTaken();
+  if (holders.some((h) => h.memberId !== memberId)) {
+    if (keepRefusal) {
+      await deps.armoryBattleNet.putRefusal(
+        {
+          guildId,
+          memberId,
+          bnetAccountId: found.bnetAccountId,
+          refusedAt: linkedAt,
+          expiresAt: linkedAt + BNET_REFUSAL_TTL_MS,
+        },
+        linkedAt,
+      );
+    }
+    return accountTaken();
+  }
+  await deps.armoryBattleNet.deleteRefusal(guildId, memberId);
   const link = await deps.armoryBattleNet.putLink({
     guildId,
     memberId,
@@ -413,7 +436,57 @@ export const armoryBattleNetClaim = command({
         },
       );
     }
-    return saveSignIn(deps, guildId, caller.memberId, held, now());
+    return saveSignIn(deps, guildId, caller.memberId, held, now(), { keepRefusal: true });
+  },
+});
+
+/** What an officer sees of a refusal: who holds the account now, never the account itself. */
+interface HolderLookup {
+  refusal: {
+    memberId: string;
+    refusedAt: number;
+    expiresAt: number;
+    holderMemberIds: string[];
+  } | null;
+}
+
+export const armoryBattleNetHolderGet = command({
+  name: 'armory-battlenet-holder-get',
+  description:
+    'Who holds the Battle.net account a member was last refused with (officer, read-only): ' +
+    `their member id, for armory-battlenet-release. A refusal is kept ${REFUSAL_HOURS} hours, ` +
+    'then deleted; null when there is none. holderMemberIds is empty once the account is free.',
+  tier: 'officer',
+  input: z.object({ memberId: z.string().min(1) }),
+  handler: async ({ memberId }, { guildId, deps, now }) => {
+    const refusal = await deps.armoryBattleNet.getRefusal(guildId, memberId, now());
+    if (!refusal) {
+      return success<HolderLookup>(
+        { refusal: null },
+        {
+          reasoning: `No refused Battle.net sign-in for that member in the last ${REFUSAL_HOURS} hours`,
+        },
+      );
+    }
+    // The holder is read now, not stored: a release since the refusal shows as free.
+    const holders = await deps.armoryBattleNet.listLinksByAccount(guildId, refusal.bnetAccountId);
+    const holderMemberIds = holders.map((h) => h.memberId).filter((id) => id !== memberId);
+    return success<HolderLookup>(
+      {
+        refusal: {
+          memberId,
+          refusedAt: refusal.refusedAt,
+          expiresAt: refusal.expiresAt,
+          holderMemberIds,
+        },
+      },
+      {
+        reasoning:
+          holderMemberIds.length === 0
+            ? 'Nobody holds that account now: the member can connect again'
+            : 'Release it from the holder with armory-battlenet-release, after confirming with them',
+      },
+    );
   },
 });
 

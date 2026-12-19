@@ -425,6 +425,14 @@ export function battleNetStore(ctx: Ctx): BattleNetStore {
     },
     takePending: (guildId, claimId) =>
       writable(ctx).runMutation(armory.battlenet.take, { guildId, claimId }),
+    putRefusal: async (refusal, now) => {
+      await writable(ctx).runMutation(armory.battlenet.refuse, { refusal, now });
+    },
+    getRefusal: (guildId, memberId, now) =>
+      ctx.runQuery(armory.battlenet.refusal, { guildId, memberId, now }),
+    deleteRefusal: async (guildId, memberId) => {
+      await writable(ctx).runMutation(armory.battlenet.forgetRefusal, { guildId, memberId });
+    },
   };
 }
 

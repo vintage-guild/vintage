@@ -2,6 +2,7 @@ import type {
   ArmoryLink,
   BattleNetLink,
   BattleNetPending,
+  BattleNetRefusal,
   ProfessionCatalog,
   RecipeDetail,
   RosterEntry,
@@ -169,14 +170,17 @@ export function createMemoryCatalogStore(): CatalogStore & {
 export function createMemoryBattleNetStore(): BattleNetStore & {
   links: Map<string, BattleNetLink>;
   pending: Map<string, BattleNetPending>;
+  refusals: Map<string, BattleNetRefusal>;
 } {
   const links = new Map<string, BattleNetLink>();
   const pending = new Map<string, BattleNetPending>();
+  const refusals = new Map<string, BattleNetRefusal>();
   let seq = 0;
   const key = (guildId: string, memberId: string) => `${guildId}:${memberId}`;
   return {
     links,
     pending,
+    refusals,
     async getLink(guildId, memberId) {
       return links.get(key(guildId, memberId)) ?? null;
     },
@@ -204,6 +208,25 @@ export function createMemoryBattleNetStore(): BattleNetStore & {
     },
     async deleteLink(guildId, memberId) {
       links.delete(key(guildId, memberId));
+    },
+    // The component also deletes each refusal when it expires (a scheduled purge); here the
+    // sweep on write and the expiry check on read stand in for it.
+    async putRefusal(input, now) {
+      for (const [k, r] of refusals) {
+        if (r.guildId === input.guildId && r.expiresAt <= now) refusals.delete(k);
+      }
+      const existing = refusals.get(key(input.guildId, input.memberId));
+      refusals.set(key(input.guildId, input.memberId), {
+        ...input,
+        id: existing?.id ?? `refusal_${++seq}`,
+      });
+    },
+    async getRefusal(guildId, memberId, now) {
+      const refusal = refusals.get(key(guildId, memberId));
+      return refusal && refusal.expiresAt > now ? refusal : null;
+    },
+    async deleteRefusal(guildId, memberId) {
+      refusals.delete(key(guildId, memberId));
     },
   };
 }

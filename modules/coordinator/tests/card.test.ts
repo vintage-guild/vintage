@@ -398,10 +398,17 @@ describe('raid cards', () => {
       signups: [isk],
     };
     const marker = '🔄 Restoration healer (signed up Enhancement)';
+    // The approved, posted roster shows the roster spec and no "signed up" note.
     const post = messageText(renderPartyPost(tick, []));
-    expect(post).toContain(`Isk · ${marker}`);
+    expect(post).toContain('Isk');
+    expect(post).not.toContain('signed up');
     expect(post).toContain(emoji('spec_shaman_restoration') || emoji('square_shaman'));
-    expect(messageText(renderFinalRoster(tick, []))).toContain(marker);
+    expect(messageText(renderFinalRoster(tick, []))).not.toContain('signed up');
+    expect(messageText(renderFinalRoster(tick, []))).toContain(
+      emoji('spec_shaman_restoration') || emoji('square_shaman'),
+    );
+    // The leads-only draft, before approval, keeps the note so leaders can see the change.
+    expect(messageText(renderPartyDraft(tick, []))).toContain(`Isk · ${marker}`);
     // The signup card keeps what Isk chose: no marker, and Isk stays with the melee.
     const card = renderSignupPost(tick, []);
     expect(messageText(card)).not.toContain('🔄');

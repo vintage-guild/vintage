@@ -178,7 +178,10 @@ are enforced by `pnpm check:boundaries`; the full table is in PLAN.md §4.1.
 - **Each module owns its tables** in its own Convex component (`modules/<m>/convex/schema.ts`).
   `apps/api/convex/convex.config.ts` composes the components. ✅ (every module)
 - **App-level tables** in `apps/api/convex/schema.ts`: `events` (the cross-module bus).
-  ✅ schema · 📋 bus. The Discord role → rank map belongs to identity (`roleRanks`). ✅
+  ✅ schema · 📋 bus, deferred (#261): modules still publish through their sink ports, but
+  `apps/api`'s sink stores nothing until a subscriber needs it. Reactions run through the
+  scheduler instead. The table and its existing rows stay until #261 decides what happens to
+  them. The Discord role → rank map belongs to identity (`roleRanks`). ✅
 - **Crons** in `apps/api/convex/crons.ts`: role sync every 15 minutes keeps ranks and tiers in
   step with Discord roles. ✅ (runs in production). The poll sweep
   every 5 minutes opens due drafts and closes due polls. ✅ The agent sweep every hour deletes

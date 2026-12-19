@@ -348,7 +348,7 @@ The agent is a member-facing assistant, not an autonomous actor. It runs where t
 | agent | `AgentRun` (kind: ask, decision, wording; memberId, surface, prompt, tool calls, progress); sessions; confirmations; config (caps, model, paused) |
 | applications | `Application` (discordId, characterName, spec, role, answers, labels, status, review post); config (channel, onboarding text, rolling limit) |
 | insights | `Run` (imported Farsight summary); per-raider findings; opt-ins |
-| core (`apps/api`) | `Event` (type, payload, emittedAt, processedAt) — the cross-module bus |
+| core (`apps/api`) | `Event` (type, payload, emittedAt, processedAt): the cross-module bus, deferred; nothing is written to it (#261) |
 
 Every record carries `guildId`.
 
@@ -454,7 +454,7 @@ modules/raids/
 1. **Dependencies point down:** `apps → modules → packages → libs`. No upward imports, no cycles.
 2. **Modules interact via contracts:** call another module's commands, or subscribe to its events. Never import its internals or read its tables.
 3. **Convex components isolate data.** Each module's tables live in its component. Components don't see auth; `apps/api` authenticates and authorizes, then calls components with an explicit member/guild context. *Fallback if local components prove awkward (Q8):* namespaced folders under `apps/api/convex/modules/` plus lint enforcement.
-4. **Events for cross-module reactions.** `raids` emits `raid.completed`; `loot` and `wishlist` subscribe. `apps/api` owns the `Event` table and the scheduler fan-out.
+4. **Events for cross-module reactions.** `raids` emits `raid.completed`; `loot` and `wishlist` subscribe. `apps/api` owns the `Event` table and the scheduler fan-out. *Deferred (#261, 2026-12-14):* no subscriber exists yet, so `apps/api` drops published events instead of storing them; the ports and publishers stay, and the bus is built with its first subscriber.
 5. **`guildId` on every record** from day one.
 6. **pnpm strict mode:** no phantom dependencies.
 

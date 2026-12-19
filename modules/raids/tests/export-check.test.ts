@@ -1122,7 +1122,7 @@ describe('raid-export-record: boss kills (#221)', () => {
       success: true,
       reasoning:
         'Recorded Spike night: 1 attended, 0 drops; completes Spike night; ' +
-        '1 kill not recorded (Chillhowl: Raids open December 9, 2026)',
+        '1 kill not recorded (Chillhowl: Forever’s raids opened December 9, 2026)',
       data: { event: { status: 'completed' }, ledger: [{ outcome: 'refused' }] },
     });
   });

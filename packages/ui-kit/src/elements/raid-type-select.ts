@@ -140,7 +140,7 @@ const template = html<VintageRaidTypeSelect>`
           ${when(
             (x) => x.builtIns.length > 0,
             html<VintageRaidTypeSelect>`
-              <optgroup label="Launch raids">
+              <optgroup label="Built-in raids">
                 ${repeat(
                   (x) => x.builtIns,
                   html<RaidTypeOption>`<option value="${(t) => t.id}">${(t) => t.name} (${(t) => t.size})</option>`,

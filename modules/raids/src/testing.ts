@@ -306,7 +306,9 @@ export function createMemoryRaidsProgress(): RaidsProgress & {
     kills,
     async recordKill(caller, kill) {
       if (kill.killedAt < RAIDS_OPEN_AT) {
-        return error('INVALID_TIME', 'Raids open December 9, 2026', { retryable: false });
+        return error('INVALID_TIME', 'Forever’s raids opened December 9, 2026', {
+          retryable: false,
+        });
       }
       const same = (k: (typeof kills)[number]) =>
         k.raidId === kill.raidId && k.bossId === kill.bossId;

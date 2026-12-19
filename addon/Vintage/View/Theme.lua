@@ -8,9 +8,10 @@
 -- name the Vintage theme for their border; Vintage colors on Vintage windows alone
 -- need a per-frame token hook in FenUI (PLAN Q13).
 --
--- FenUI is a plain global, and every addon's embedded copy resets FenUI.Themes and
--- FenUI.Tokens when it loads. Vintage registers at login (after every addon has
--- loaded) and again before building a window if a late copy wiped the themes.
+-- FenUI is one global shared by every addon that embeds it. From 3.1.0 a later copy keeps
+-- registered themes, but an older copy in another addon still resets FenUI.Themes and
+-- FenUI.Tokens when it loads. So Vintage registers at login (after every addon has
+-- loaded) and again before building a window if an old copy wiped the themes.
 --------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -41,7 +42,7 @@ function Theme:Register()
 	return true
 end
 
---- Registers again when a FenUI copy that loaded later reset the themes.
+--- Registers again when another addon's FenUI older than 3.1.0 loaded later and reset the themes.
 function Theme:Ensure()
 	if not self:Exists(self.DEFAULT) then
 		self:Register()

@@ -86,9 +86,8 @@ and the addon says it isn't on Forever at login.
 Everything a raid leader does is a button in the raid window, never only a slash command.
 Under the tabs, a header every tab shares holds the raid's name, a line about it (or the last
 button's result, in red on an error), and **Import**, which opens a paste area over any tab.
-Before a raid the header is empty, since each tab's empty state says what to do. FenUI's panel
-subtitle overlaps the tab bar, so the window leaves it empty. Roster lists people by role and
-Groups by the import's planned group (a promoted bench person takes the first missing same-role
+Before a raid the header is empty, since each tab's empty state says what to do. Roster lists
+people by role and Groups by the import's planned group (a promoted bench person takes the first missing same-role
 rostered person's planned group in roster order, once, and Arrange moves them there too), in columns (class icon, name in class color, class,
 group or role, and a check for who is in your group), then the import's bench under Standby
 (the Export tab ticks each as having stood by, a click unticks, `standby-set`; the export's
@@ -131,8 +130,6 @@ popup** tool shows it with `loot-preview`'s sample rows: the import's items with
 its roster as candidates (your group first), so Give shows even alone. Give and Confirm behave
 as usual, but a preview never calls `loot-give`, and a real loot window ends the preview. The
 popup can be dragged; it opens where it was left (Settings → Reset loot popup position).
-FenUI's list sizes rows from its own width, which is 0 while hidden: fill a list after its
-frame shows.
 
 Layout rules (`View/RaidWindow.lua` constants): 16px margins and one left edge for tabs,
 header, and content; 8px between related things, 12px between bands; section captions in

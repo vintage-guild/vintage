@@ -719,7 +719,7 @@ function RaidWindow:BuildHeader(F, parent, tabBar)
 	})
 	self.importButton:SetPoint("RIGHT")
 
-	-- The panel's own subtitle overlaps FenUI's tab bar, so the raid's name lives here.
+	-- Not the panel's subtitle: this line sits under the tabs, beside Import.
 	self.title = label(bar, "fontHeading", "textHeading")
 	self.title:SetPoint("TOPLEFT")
 	self.title:SetPoint("RIGHT", self.importButton, "LEFT", -BAND, 0)

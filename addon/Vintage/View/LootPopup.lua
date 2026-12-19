@@ -248,14 +248,7 @@ function LootPopup:Refresh()
 		self:Place()
 		self.frame:Show()
 	end
-	-- After Show: FenUI's list sizes its rows from its own width, which is 0 while the popup is
-	-- hidden. Once more next frame, when the new height has laid out.
 	self.list:SetItems(self.items)
-	C_Timer.After(0, function()
-		if self:IsShown() then
-			self.list:Refresh()
-		end
-	end)
 end
 
 --- Shows the popup with sample rows, for trying it without a master-loot corpse (Mechanic's

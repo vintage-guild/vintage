@@ -65,8 +65,9 @@ Maturity: **official**.
   checks live in `@vintage/design-tokens` (`accentOverrides`, `accentChecks`), so the command, the
   site, and the Theme tab's preview agree.
 - **`guild-theme-set` replaces the whole theme.** A color left out goes back to Vintage's, so `{}`
-  resets. Every pair the colors make must pass (text 4.5:1, the accent 3:1 against the page) or
-  it answers `LOW_CONTRAST` and saves nothing. Unknown roles or themes are `VALIDATION_ERROR`
+  resets. Every pair the colors make must pass (text 4.5:1, the accent 3:1 against the page and cards) or
+  it answers `LOW_CONTRAST` and saves nothing. Saved themes remain readable until replaced.
+  Unknown roles or themes are `VALIDATION_ERROR`
   (the input is strict), so a misspelling can't save silently.
 - **`guild-theme-get` answers `css`,** the custom properties the site sets per `data-theme`; the
   site applies them as given and never derives colors itself.

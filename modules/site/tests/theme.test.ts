@@ -1,6 +1,7 @@
+import { contrastRatio, tokens } from '@vintage/design-tokens';
 import type { Caller } from '@vintage/guild-kit';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { siteCommands } from '../src/commands';
 import { type GuildTheme, STARTER_THEME } from '../src/contract';
 import type { SiteDeps } from '../src/store';
@@ -78,6 +79,47 @@ describe('guild-theme-set', () => {
     const theme = await read();
     expect(theme.css).toEqual(STARTER_THEME.css);
     expect(theme.updatedAt).toBe(NOW);
+  });
+
+  it('rejects blue only on dark cards without overwriting the saved palette', async () => {
+    const accent = '#1048f8';
+    const dark = tokens['vintage-dark'];
+    expect(contrastRatio(accent, dark['color.surface.canvas'])).toBeCloseTo(3.001, 3);
+    expect(contrastRatio(accent, dark['color.surface.raised'])).toBeCloseTo(2.472, 3);
+
+    expect(code(await run('guild-theme-set', TAN, officer))).toBe('OK');
+    const before = await read();
+    const put = vi.spyOn(deps.site, 'putTheme');
+    const result = await run('guild-theme-set', { dark: { accent } }, officer);
+    expect(code(result)).toBe('LOW_CONTRAST');
+    expect(result.error?.message).toContain('dark: Buttons and focus ring against a card');
+    expect(result.error?.message).not.toContain('against the page');
+    expect(put).not.toHaveBeenCalled();
+    expect(await read()).toEqual(before);
+  });
+
+  it('reads a previously saved blue accent without rewriting it', async () => {
+    const dark = { accent: '#1048f8' };
+    await deps.site.putTheme({
+      guildId: officer.guildId,
+      dark,
+      light: {},
+      updatedAt: NOW,
+      updatedBy: 'officer',
+    });
+    const put = vi.spyOn(deps.site, 'putTheme');
+    const theme = await read();
+    expect(theme.dark).toEqual(dark);
+    expect(theme.css['vintage-dark']['--color-focus-ring']).toBe(dark.accent);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('rejects insufficient parchment contrast on both surfaces', async () => {
+    const result = await run('guild-theme-set', { light: { accent: '#e0ae6e' } }, officer);
+    expect(code(result)).toBe('LOW_CONTRAST');
+    expect(result.error?.message).toContain('light: Buttons and focus ring against the page');
+    expect(result.error?.message).toContain('light: Buttons and focus ring against a card');
+    expect(deps.site.themes.size).toBe(0);
   });
 
   it('refuses button text that would not read on the button', async () => {

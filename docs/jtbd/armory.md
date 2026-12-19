@@ -66,8 +66,9 @@ names, classes, or surnames.
   finish it signed in as myself, nothing is saved for either of us
   (`ARMORY_BNET_CLAIM_NOT_YOURS`), and the claim can't be used again.
 - [ ] Connecting with a Battle.net account already on another member answers
-  `ARMORY_BNET_ACCOUNT_TAKEN` without naming them; after an officer's `armory-battlenet-release`
-  on that member, connecting again works.
+  `ARMORY_BNET_ACCOUNT_TAKEN` without naming them. For 72 hours an officer's
+  `armory-battlenet-holder-get` on me names the member who holds it (and nothing else about the
+  account); after an officer's `armory-battlenet-release` on that member, connecting again works.
 - [ ] On the site, `/characters`: "Not registered yet" shows Link for Pipsy and Add for the rest.
   Add opens a small form with the class from Battle.net and the raid spec picked from talents
   ("From your talents. Change it if you raid as another spec."). One with no class from Blizzard

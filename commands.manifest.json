@@ -944,6 +944,26 @@
       }
     },
     {
+      "name": "armory-battlenet-holder-get",
+      "description": "Who holds the Battle.net account a member was last refused with (officer, read-only): their member id, for armory-battlenet-release. A refusal is kept 72 hours, then deleted; null when there is none. holderMemberIds is empty once the account is free.",
+      "tier": "officer",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "memberId"
+        ]
+      }
+    },
+    {
       "name": "armory-battlenet-record",
       "description": "Record a member’s Battle.net sign-in directly (system only: seeding and repair; the OAuth callback holds its result for the member to claim instead). linked replaces the member’s whole character list, unless the account is already another member’s; error leaves any existing sign-in alone.",
       "tier": "officer",

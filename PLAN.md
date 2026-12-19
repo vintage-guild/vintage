@@ -1,6 +1,6 @@
 # Vintage — Guild Platform Plan
 
-> Status: **v3, re-baselined 2026-12-05 for the first raid** (§8) · Created 2026-10-25 · Owner: Bloodfen · Stakeholder: Stridulent (GM)
+> Status: **v3, re-baselined 2026-12-05 for the first raid; status updated 2026-12-16** (§8) · Created 2026-10-25 · Owner: Bloodfen · Stakeholder: Stridulent (GM)
 >
 > A guild platform for **Vintage** on WoW: Forever: an autonomous raid coordinator, guild website, loot system, and in-game addon — all on one typed command surface that people, Discord, and AI agents share.
 
@@ -693,13 +693,19 @@ AFD, botcore, Mechanic, FenCore, FenUI, MechanicLib, Violet, FAST-AF, and the AF
 
 > **Re-baselined 2026-12-05.** Live tracking is on GitHub: epic vintage-guild/vintage#2, phases #3, #4, #5, and the [project board](https://github.com/orgs/vintage-guild/projects/1).
 
-### Where things stand (2026-12-05)
+### Where things stand (2026-12-16)
 
-The code for all three phases has shipped. Since the plan was written, about 300 PRs landed: the foundation, the coordinator, the website, the addon, loot, and a good deal the plan didn't name (raid types and split raids, recurring events with a calendar, the drag-and-drop roster board, Battle.net-first characters, recruitment and applications, polls, the officers' agent). Of the 26 task issues under the three phases, 20 are closed.
+The raids opened on 2026-12-09, and the guild has been raiding them. Production's progress ledger has 14 boss kills: Barrow Deeps 5 of 5, Hyjal Summit 8, and Onyxia. None of them has loot attached, and every kill time is the same minute of the evening, so at least some were entered by hand in the kill log rather than recorded from an addon export. Whether any raid went through the full loop (the coordinator's signups and lock, the addon, the export with RCLootCouncil's awards (#496), the summary) isn't known yet: the owner wasn't in the raids, and the answers are with the GM. The open items below are now **confirm, then close**, not build.
 
-What is left is almost entirely **human-only**: production settings, live checks in Discord and the game client, and the first real raid. Production has never recorded a raid, a drop, or a kill. The deadline is unchanged: **2026-12-09**, when Barrow Deeps, Hyjal Summit, and Onyxia's Lair unlock.
+Since 2026-12-05, about 50 more PRs landed. For this epic: RCLootCouncil awards carried in the export and recorded by the loot module (#492, #493, #496), the read-only raid calendar for members (#498), the weekly plan post and opt-out attendance (#503, #517, #521), and addon 0.1.0-beta.2 (#531). Beyond it, the codebase now also serves a second, retail guild behind settings ([second guild plan](docs/features/proposed/second-guild/second-guild.plan.md), #500).
 
-### Raid-ready by 2026-12-09
+**Questions for the GM** (each closes an issue once answered):
+
+- Was any raid recorded from the addon's export, with attendance and RCLootCouncil's awards, and did the summary post? That is Phase 2's done-when.
+- Did the coordinator run the raid nights: the week post, signups, the 24h reminder, a leader's approval and the lock (#241, #22)? That is Phase 1's done-when.
+- In the live client, did the addon's invites, group arranging, and boss start/end events work (#21, #251)?
+
+### Raid-ready by 2026-12-09 (as of 2026-12-16)
 
 The minimum path to running the first raid through Vintage. Anything not on this list waits until after it.
 

@@ -213,7 +213,7 @@ describe('JTBD: armory', () => {
   });
 
   it('J86 · a member adds the characters Battle.net confirmed, with a click each', async () => {
-    const { host, pip, aeryn } = g;
+    const { host, pip, aeryn, ana } = g;
     const blizzard = fakeBlizzard();
     // Pip registered a first-name-only alt from Discord before connecting.
     const pipsy = await host.ok<Character>(pip, 'character-add', {
@@ -313,5 +313,42 @@ describe('JTBD: armory', () => {
       success: false,
       error: { code: 'ARMORY_BNET_NOT_CONFIRMED' },
     });
+
+    // Aeryn connects with the same Battle.net account (a shared family one): refused, and Pip
+    // isn't named to her. An officer looks up who holds it (#461) and releases it after asking.
+    const aerynClaim = 'aea4aea4aea4aea4aea4aea4aea4aea4';
+    const aerynConnects = async () => {
+      await host.ok(host.system, 'armory-battlenet-hold', {
+        memberId: aeryn.memberId,
+        claimId: aerynClaim,
+        bnetAccountId: 77,
+        characters,
+      });
+      return host.run(aeryn, 'armory-battlenet-claim', { claimId: aerynClaim });
+    };
+    const taken = await aerynConnects();
+    expect(taken).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_ACCOUNT_TAKEN' } });
+    expect(JSON.stringify(taken)).not.toContain(String(pip.memberId));
+    expect(
+      await host.run(aeryn, 'armory-battlenet-holder-get', { memberId: aeryn.memberId }),
+    ).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
+    const lookup = await host.ok<{ refusal: { holderMemberIds: string[] } }>(
+      ana,
+      'armory-battlenet-holder-get',
+      { memberId: aeryn.memberId },
+    );
+    expect(lookup.refusal.holderMemberIds).toEqual([pip.memberId]);
+    // Only the holder and the refusal's times: never the account id or its characters.
+    expect(Object.keys(lookup.refusal).sort()).toEqual([
+      'expiresAt',
+      'holderMemberIds',
+      'memberId',
+      'refusedAt',
+    ]);
+    await host.ok(ana, 'armory-battlenet-release', { memberId: pip.memberId });
+    expect(await aerynConnects()).toMatchObject({ success: true });
+    expect(await host.ok(ana, 'armory-battlenet-holder-get', { memberId: aeryn.memberId })).toEqual(
+      { refusal: null },
+    );
   });
 });

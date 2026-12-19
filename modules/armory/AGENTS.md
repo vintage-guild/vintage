@@ -13,10 +13,10 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
 | `src/domain/fetch.ts` | `fetchArmory`: one character's profile, equipment, and media through `@vintage/forever-api`, mapped to a result; never throws |
 | `src/domain/roster.ts` | `fetchRosterEntry`: one guild-roster character's class, race, spec, professions, known recipes, portrait, and armory page; never throws |
 | `src/store.ts` | `ArmoryStore` and `RosterStore` ports, `ArmoryCharacters` and `ArmoryMembers` (identity's characters and members, adapted by apps/api), `ArmoryEffects` (the fetch) and `RosterEffects` (the roster sync), both scheduled by apps/api, `command` |
-| `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`, `armory-guild-roster`, `roster-rank-audit` (officer, read-only), `armory-recipe-search`, `armory-recipe-find` (member, read-only), `armory-profession-list`, `armory-profession-get`, `armory-recipe-get`, `armory-character-recipes`, `armory-battlenet-connect-start`, `armory-battlenet-get`, `armory-battlenet-add`, `armory-battlenet-claim`, `armory-battlenet-disconnect` (destructive), `armory-battlenet-release` (officer, destructive); system only: `armory-sweep`, `armory-record`, `armory-guild-roster-sync`, `armory-guild-roster-record`, `armory-catalog-sync`, `armory-catalog-record`, `armory-recipe-detail-record`, `armory-battlenet-hold`, `armory-battlenet-record` |
+| `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`, `armory-guild-roster`, `roster-rank-audit` (officer, read-only), `armory-recipe-search`, `armory-recipe-find` (member, read-only), `armory-profession-list`, `armory-profession-get`, `armory-recipe-get`, `armory-character-recipes`, `armory-battlenet-connect-start`, `armory-battlenet-get`, `armory-battlenet-add`, `armory-battlenet-claim`, `armory-battlenet-disconnect` (destructive), `armory-battlenet-release` (officer, destructive), `armory-battlenet-holder-get` (officer, read-only); system only: `armory-sweep`, `armory-record`, `armory-guild-roster-sync`, `armory-guild-roster-record`, `armory-catalog-sync`, `armory-catalog-record`, `armory-recipe-detail-record`, `armory-battlenet-hold`, `armory-battlenet-record` |
 | `src/testing.ts` | Memory stores and deps; deps record the fetches and roster syncs asked for |
 | `src/domain/catalog.ts`, `src/domain/recipe.ts`, `src/domain/recipe-finder.ts` | `fetchCatalog` (one profession's categories and recipes); `fetchRecipeDetail` (a recipe and its crafted item, as tooltip lines and reagents; throws when a request fails); `findRecipeMakers` & `suggestRecipes` (profession-filtered multi-recipe lookup, comma escaping, and 100-char autocomplete) |
-| `convex/` | The `armory` Convex component: the `links`, `rosterEntries`, `rosterRecipes`, `professionCatalog`, `recipeDetails`, and `battleNetLinks` tables |
+| `convex/` | The `armory` Convex component: the `links`, `rosterEntries`, `rosterRecipes`, `professionCatalog`, `recipeDetails`, `battleNetLinks`, `battleNetPending`, and `battleNetRefusals` tables |
 
 ## Rules
 
@@ -99,6 +99,16 @@ surname ([feature doc](../../docs/features/active/armory/armory.plan.md)).
   member's is refused (`ARMORY_BNET_ACCOUNT_TAKEN`, without naming them), never moved: a shared
   or second account can't verify two people. An officer frees it with
   `armory-battlenet-release` (destructive); the member's characters stay linked, just unverified.
+- **Officers can find who holds a refused account (#461).** A refused `armory-battlenet-claim`
+  keeps the account id on the claimant (`battleNetRefusals`: account id and times only, never the
+  characters or the holder) for `BNET_REFUSAL_TTL_MS` (72 h); a later refusal replaces it and a
+  saved sign-in forgets it. `armory-battlenet-holder-get { memberId }` (officer, read-only)
+  answers `{ refusal: { memberId, refusedAt, expiresAt, holderMemberIds } }` or `{ refusal: null }`:
+  the holder is read at lookup time (empty once released), and the account id is never answered.
+  It moves nothing: freeing the account is still `armory-battlenet-release`'s preview and confirm.
+  Expiry is enforced three ways: reads ignore an expired row, each refusal drops the guild's
+  expired rows, and the component purges each row on schedule at its expiry.
+  `armory-battlenet-record` (system) keeps no refusal.
 - **No command talks to Blizzard.** `armory-battlenet-connect-start` only returns the auth port's
   URL. The OAuth exchange and `/profile/user/wow` read happen in `apps/api`'s callback
   (`convex/battlenet.ts`), which then holds what it found for the claim.

@@ -158,6 +158,18 @@ export const battleNetPendingFields = {
   expiresAt: v.number(),
 };
 
+/**
+ * A claim refused because its account is another member's (#461): the account id only, never
+ * the characters or the holder. Deleted when it expires (`BNET_REFUSAL_TTL_MS`).
+ */
+export const battleNetRefusalFields = {
+  guildId: v.string(),
+  memberId: v.string(),
+  bnetAccountId: v.number(),
+  refusedAt: v.number(),
+  expiresAt: v.number(),
+};
+
 export const recipeDetailFields = {
   guildId: v.string(),
   recipeId: v.number(),
@@ -204,5 +216,9 @@ export default defineSchema({
   /** Sign-ins waiting for the member who started them to claim them; single-use, short-lived. */
   battleNetPending: defineTable(battleNetPendingFields)
     .index('by_guild_claim', ['guildId', 'claimId'])
+    .index('by_guild_expires', ['guildId', 'expiresAt']),
+  /** Refused claims officers can look up (#461); one per member, deleted when they expire. */
+  battleNetRefusals: defineTable(battleNetRefusalFields)
+    .index('by_guild_member', ['guildId', 'memberId'])
     .index('by_guild_expires', ['guildId', 'expiresAt']),
 });

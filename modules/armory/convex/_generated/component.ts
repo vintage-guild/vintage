@@ -31,6 +31,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         any,
         Name
       >;
+      forgetRefusal: FunctionReference<
+        "mutation",
+        "internal",
+        { guildId: string; memberId: string },
+        any,
+        Name
+      >;
       get: FunctionReference<
         "query",
         "internal",
@@ -80,6 +87,29 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           guildId: string;
           linkedAt: number;
           memberId: string;
+        },
+        any,
+        Name
+      >;
+      refusal: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string; memberId: string; now: number },
+        any,
+        Name
+      >;
+      refuse: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          now: number;
+          refusal: {
+            bnetAccountId: number;
+            expiresAt: number;
+            guildId: string;
+            memberId: string;
+            refusedAt: number;
+          };
         },
         any,
         Name

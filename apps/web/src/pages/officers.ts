@@ -670,6 +670,39 @@ const styles = css`
     max-inline-size: 100%;
   }
 
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--desk-space-sm);
+    margin: 0;
+  }
+
+  .actions button {
+    box-sizing: border-box;
+    min-block-size: var(--desk-control-height);
+    font: var(--font-weight-medium) var(--desk-font-size) var(--font-family-sans);
+    padding: 0 var(--desk-space-sm);
+    border-radius: var(--desk-control-radius);
+    border: var(--border-width-thin) solid var(--color-border-strong);
+    background: var(--color-surface-raised);
+    color: var(--color-text-primary);
+    cursor: pointer;
+  }
+
+  .actions button.danger-outline {
+    color: var(--color-feedback-danger);
+  }
+
+  .actions button:focus-visible {
+    outline: var(--border-width-thin) solid var(--color-focus-ring);
+    outline-offset: var(--border-width-thin);
+  }
+
+  .actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
   .error {
     color: var(--color-text-accent);
   }

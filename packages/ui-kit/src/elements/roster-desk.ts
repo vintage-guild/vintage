@@ -412,7 +412,20 @@ const styles = css`
 
   @media (max-width: 30rem) {
     .role {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) max-content;
+    }
+
+    .role input {
+      grid-column: 1 / -1;
+    }
+
+    .role:not(:has(button)) select {
+      grid-column: 1 / -1;
+    }
+
+    .role + .role {
+      padding-block-start: var(--space-xs);
+      border-block-start: var(--border-width-thin) solid var(--color-border-default);
     }
   }
 

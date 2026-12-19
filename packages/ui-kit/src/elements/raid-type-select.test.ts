@@ -46,7 +46,7 @@ describe('vintage-raid-type-select', () => {
       [...el.shadowRoot!.querySelectorAll(`optgroup[label="${group}"] option`)].map(
         (o) => o.textContent,
       );
-    expect(names('Launch raids')).toEqual(["Zul'Gurub (20)", "Onyxia's Lair (40)"]);
+    expect(names('Built-in raids')).toEqual(["Zul'Gurub (20)", "Onyxia's Lair (40)"]);
     expect(names('Guild raids')).toEqual(['Alt Night MC (40)']);
   });
 

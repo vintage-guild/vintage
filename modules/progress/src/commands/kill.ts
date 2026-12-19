@@ -94,8 +94,8 @@ export const killRecord = command({
     }
     if (when < raidsOpenFor(flavor).opensAt) {
       return invalidTime(
-        'Raids open December 9, 2026',
-        'Check the kill time; nothing can die before the raids unlock',
+        'Forever’s raids opened December 9, 2026',
+        'Check the kill time; nothing could die before the raids opened',
       );
     }
     const kills = await deps.progress.listKills(guildId, { raidId });

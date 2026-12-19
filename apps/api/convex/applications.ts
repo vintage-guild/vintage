@@ -10,6 +10,7 @@ import {
   labelApplication,
   renderApplicantDm,
   renderApplicationPost,
+  renderOfficerNotice,
   renderOnboardingDm,
 } from '@vintage/applications/commands';
 import type { Application, ApplicationLabels } from '@vintage/applications/contract';
@@ -23,7 +24,7 @@ import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery } from './_generated/server';
 import { GUILD_ID, runSystemCommand } from './commands';
 import { decisionsFor } from './decisions';
-import { applicationsStore, identityStore, siteStore } from './stores';
+import { applicationsStore, coordinatorStore, identityStore, siteStore } from './stores';
 
 function rest() {
   const token = process.env.DISCORD_BOT_TOKEN;
@@ -63,14 +64,16 @@ export const load = internalQuery({
     const store = applicationsStore(ctx);
     const application = await store.get(GUILD_ID, applicationId);
     if (!application) return null;
-    const [config, recruiting] = await Promise.all([
+    const [config, recruiting, coordinator] = await Promise.all([
       store.getConfig(GUILD_ID),
       siteStore(ctx).getRecruiting(GUILD_ID),
+      coordinatorStore(ctx).getConfig(GUILD_ID),
     ]);
     // Until an officer saves the band, the site shows the starter needs; label against the same.
     return {
       application,
       config,
+      opsChannelId: coordinator.opsChannelId ?? null,
       needs: recruiting?.needs ?? starterRecruiting(gameFlavor()).needs,
     };
   },
@@ -98,7 +101,11 @@ export const savePost = internalMutation({
     }),
 });
 
-/** Label, then post for officers. Safe to repeat: an application already posted is edited. */
+/**
+ * Label, then post for officers, then tell the officers' ops channel (the coordinator's). Safe to
+ * repeat: an application already posted is edited, and the ops heads-up goes out only with the
+ * first post.
+ */
 export const afterSubmit = internalAction({
   args: { applicationId: v.string() },
   handler: async (ctx, { applicationId }): Promise<string> => {
@@ -120,20 +127,44 @@ export const afterSubmit = internalAction({
       }
     }
     const discord = rest();
+    if (!discord) return application.labels ? 'labeled' : 'saved';
     const channelId = loaded.config.channelId;
-    if (!discord || !channelId) return application.labels ? 'labeled' : 'saved';
-    if (application.postMessageId) return editPost(application);
-    const sent = (await discord.createMessage(channelId, renderApplicationPost(application))) as {
-      id: string;
-    };
-    await ctx.runMutation(internal.applications.savePost, {
-      applicationId,
-      channelId,
-      messageId: sent.id,
-    });
-    return 'posted';
+    const firstPost = application.postMessageId === null;
+    let outcome: string;
+    if (!firstPost) outcome = await editPost(application);
+    else if (channelId) {
+      const sent = (await discord.createMessage(channelId, renderApplicationPost(application))) as {
+        id: string;
+      };
+      await ctx.runMutation(internal.applications.savePost, {
+        applicationId,
+        channelId,
+        messageId: sent.id,
+      });
+      outcome = 'posted';
+    } else outcome = application.labels ? 'labeled' : 'saved';
+    if (firstPost && loaded.opsChannelId) {
+      await notifyOps(discord, loaded.opsChannelId, application, channelId);
+    }
+    return outcome;
   },
 });
+
+/** The officers' heads-up. A failure is logged and never fails the application's own post. */
+async function notifyOps(
+  discord: ReturnType<typeof createDiscordRest>,
+  opsChannelId: string,
+  application: Application,
+  recruitChannelId: string | null,
+) {
+  try {
+    await discord.createMessage(opsChannelId, renderOfficerNotice(application, recruitChannelId));
+  } catch (err) {
+    console.log(
+      `application ${application.id}: could not notify the ops channel: ${describe(err)}`,
+    );
+  }
+}
 
 /** Edit an application's review post to show it as it is now. */
 async function editPost(app: Application): Promise<string> {

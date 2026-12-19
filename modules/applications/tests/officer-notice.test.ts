@@ -32,4 +32,9 @@ describe('renderOfficerNotice', () => {
     expect(message.content).toContain('application-list');
     expect(message.content).not.toContain('<#');
   });
+  it('links the review on the site when the site URL is known', () => {
+    const message = renderOfficerNotice(application, 'ch-recruit', 'https://vintage.example/');
+    expect(message.content).toContain('https://vintage.example/officers?tab=applications');
+    expect(message.content).not.toContain('<#');
+  });
 });

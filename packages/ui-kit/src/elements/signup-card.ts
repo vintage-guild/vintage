@@ -437,6 +437,7 @@ const styles = css`
     border: var(--border-width-thin) solid var(--color-border-default);
     background: var(--color-surface-canvas);
     box-shadow: var(--shadow-edge);
+    container-type: inline-size;
   }
 
   .opt-out {
@@ -524,6 +525,32 @@ const styles = css`
   .seg button.declined[aria-pressed='true'] {
     background: var(--color-feedback-danger);
     color: var(--color-accent-contrast);
+  }
+
+  @container (max-width: 24rem) {
+    .seg {
+      display: flex;
+      gap: var(--space-xs);
+      inline-size: 100%;
+      border: 0;
+      border-radius: 0;
+      overflow: visible;
+    }
+
+    .seg button {
+      flex: 1 1 auto;
+      padding: 0.45rem 0.65rem;
+      border: var(--border-width-thin) solid var(--color-border-strong);
+      border-radius: 0.25rem;
+    }
+
+    .seg button:last-child {
+      border-inline-end: var(--border-width-thin) solid var(--color-border-strong);
+    }
+
+    .seg button[aria-pressed='true'] {
+      border-color: transparent;
+    }
   }
 
   .seg button:focus-visible,

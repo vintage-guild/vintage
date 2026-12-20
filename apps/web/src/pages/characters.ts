@@ -86,6 +86,8 @@ const template = html<Page>`
                   html<Character, Page>`<vintage-armory-card
                     :character="${(c) => c}"
                     :entry="${(c, ctx) => ctx.parent.armory[c.id] ?? null}"
+                    ?armory-unavailable="${(_, ctx) =>
+                      !ctx.parent.armoryLoaded || Boolean(ctx.parent.armoryError)}"
                     :now="${(_, ctx) => ctx.parent.now}"
                     @armory-changed="${(_, ctx) => ctx.parent.armoryEdited()}"
                   >
@@ -216,6 +218,7 @@ export class Page extends FASTElement {
   @observable notice = '';
   /** Your armory links by character id (`armory-list`). */
   @observable armory: Record<string, ArmoryCardEntry> = {};
+  @observable armoryLoaded = false;
   @observable armoryError = '';
   /** When the armory was last read, for the cards' "checked 5 minutes ago". */
   @observable now = Date.now();
@@ -415,6 +418,7 @@ export class Page extends FASTElement {
       return;
     }
     this.armory = read.byCharacter;
+    this.armoryLoaded = true;
     this.armoryError = '';
     if (this.pollsLeft > 0 && Object.values(read.byCharacter).some(inFlight)) {
       this.pollsLeft--;

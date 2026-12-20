@@ -325,6 +325,130 @@ describe('reading the armory', () => {
     await new Promise((done) => setTimeout(done, 20));
     expect(reads).toBe(1);
   });
+
+  it('shows no verification badge or connection hint when armory-list fails, and recovers (#457)', async () => {
+    sessionStorage.clear();
+    const host = createFixtureHost();
+    await seedFixtures(host);
+    const member = await host.member('Bloodfen');
+    if (!member) throw new Error('no Bloodfen');
+    const caller = host.callerFor(member);
+
+    // Verify Bloodfen Il locally without contacting Battle.net, and add a known unverified alt.
+    const started = await host.execute<{ authorizeUrl: string }>(
+      caller,
+      'armory-battlenet-connect-start',
+      {},
+    );
+    if (!started.success || !started.data) throw new Error('connect-start failed');
+    const claimId = new URL(started.data.authorizeUrl, 'https://vintage.test').searchParams.get(
+      'bnet',
+    );
+    if (!claimId) throw new Error('no claimId');
+    const claimed = await host.execute(caller, 'armory-battlenet-claim', { claimId });
+    expect(claimed.success).toBe(true);
+    const added = await host.execute(caller, 'character-add', {
+      name: 'Handfen',
+      class: 'mage',
+      spec: 'fire',
+    });
+    expect(added.success).toBe(true);
+
+    const inner = createHostClient(host, caller);
+    let failArmory: false | 'error' | 'reject' = 'error';
+    restore = setCommandClient({
+      ...inner,
+      read: (async (name: string, input?: unknown) => {
+        if (name === 'armory-list') {
+          if (failArmory === 'error') {
+            return {
+              success: false,
+              error: { code: 'ARMORY_UNAVAILABLE', message: 'Armory is temporarily unavailable' },
+            };
+          }
+          if (failArmory === 'reject') {
+            throw new Error('Armory request failed');
+          }
+        }
+        return inner.read(name, input);
+      }) as CommandClient['read'],
+    });
+
+    const page = document.createElement('vintage-characters-page') as Page;
+    open = page;
+    setSession({ memberId: member.id, tier: member.tier, rank: member.rank } as never);
+    document.body.append(page);
+
+    const cardsByName = () => {
+      const cards = [
+        ...(page.shadowRoot?.querySelectorAll('vintage-armory-card') ?? []),
+      ] as (HTMLElement & { character: Character | null })[];
+      return new Map(cards.map((c) => [c.character?.name ?? '', c]));
+    };
+    const badgeOf = (card: Element) =>
+      card.shadowRoot
+        ?.querySelector('[part="verified"], [part="unverified"]')
+        ?.textContent?.trim() ?? null;
+    const hasConnectHint = (card: Element) =>
+      [...(card.shadowRoot?.querySelectorAll('[title]') ?? [])].some((node) =>
+        (node.getAttribute('title') ?? '').includes('Connect Battle.net to verify it'),
+      ) || (card.shadowRoot?.textContent ?? '').includes('Connect Battle.net to verify it');
+
+    try {
+      await page.load();
+      await new Promise((r) => setTimeout(r, 50));
+
+      // Initial armory-list failure: previously verified character must NOT show Unverified or hint.
+      expect(page.armoryError).toBe('Armory is temporarily unavailable');
+      expect(page.shadowRoot?.querySelector('p.error[role="alert"]')?.textContent).toContain(
+        'Armory is temporarily unavailable',
+      );
+      let cards = cardsByName();
+      const verifiedCard = cards.get('Bloodfen Il')!;
+      const unverifiedCard = cards.get('Handfen')!;
+      expect(verifiedCard).toBeTruthy();
+      expect(unverifiedCard).toBeTruthy();
+      expect(badgeOf(verifiedCard)).toBeNull();
+      expect(hasConnectHint(verifiedCard)).toBe(false);
+      expect(badgeOf(unverifiedCard)).toBeNull();
+      expect(hasConnectHint(unverifiedCard)).toBe(false);
+
+      // Recovery: next armory-list succeeds -> Verified for Bloodfen Il, Unverified + hint for Handfen.
+      failArmory = false;
+      await page.loadArmory();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.armoryError).toBe('');
+      cards = cardsByName();
+      expect(badgeOf(cards.get('Bloodfen Il')!)).toBe('Verified');
+      expect(hasConnectHint(cards.get('Bloodfen Il')!)).toBe(false);
+      expect(badgeOf(cards.get('Handfen')!)).toBe('Unverified');
+      expect(hasConnectHint(cards.get('Handfen')!)).toBe(true);
+
+      // Subsequent armory-list failure (rejected promise) hides badges again while state is unknown.
+      failArmory = 'reject';
+      await page.loadArmory();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.armoryError).toBe('Armory request failed');
+      cards = cardsByName();
+      expect(badgeOf(cards.get('Bloodfen Il')!)).toBeNull();
+      expect(hasConnectHint(cards.get('Bloodfen Il')!)).toBe(false);
+      expect(badgeOf(cards.get('Handfen')!)).toBeNull();
+      expect(hasConnectHint(cards.get('Handfen')!)).toBe(false);
+
+      // Recovery again restores both Verified and Unverified badges.
+      failArmory = false;
+      await page.loadArmory();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.armoryError).toBe('');
+      cards = cardsByName();
+      expect(badgeOf(cards.get('Bloodfen Il')!)).toBe('Verified');
+      expect(badgeOf(cards.get('Handfen')!)).toBe('Unverified');
+    } finally {
+      page.remove();
+      setSession(null);
+      sessionStorage.clear();
+    }
+  });
 });
 
 describe('overlapping reads', () => {

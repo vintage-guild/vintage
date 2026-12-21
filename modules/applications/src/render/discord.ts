@@ -271,10 +271,13 @@ export function renderApplicationPost(application: Application): MessageData {
 export function renderOfficerNotice(
   application: Application,
   recruitChannelId: string | null,
+  siteUrl: string | null = null,
 ): MessageData {
-  const where = recruitChannelId
-    ? `Review it in <#${recruitChannelId}>.`
-    : 'Review it with `application-list`.';
+  const where = siteUrl
+    ? `Review it on the site: ${withoutTrailingSlashes(siteUrl)}/officers?tab=applications`
+    : recruitChannelId
+      ? `Review it in <#${recruitChannelId}>.`
+      : 'Review it with `application-list`.';
   const who = `${application.characterName}, ${title(application.spec)} ${classLabel(application.wowClass)}`;
   return {
     content: `New ${title(application.role.replace('-', ' '))} application: ${who} from <@${application.discordId}>. ${where}`,

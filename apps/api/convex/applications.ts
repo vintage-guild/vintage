@@ -158,7 +158,11 @@ async function notifyOps(
   recruitChannelId: string | null,
 ) {
   try {
-    await discord.createMessage(opsChannelId, renderOfficerNotice(application, recruitChannelId));
+    const siteUrl = process.env.VINTAGE_SITE_URL ?? null;
+    await discord.createMessage(
+      opsChannelId,
+      renderOfficerNotice(application, recruitChannelId, siteUrl),
+    );
   } catch (err) {
     console.log(
       `application ${application.id}: could not notify the ops channel: ${describe(err)}`,

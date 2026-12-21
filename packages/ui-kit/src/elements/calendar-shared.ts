@@ -89,8 +89,8 @@ export interface CalendarSchedule {
   notes: string | null;
 }
 
-/** The nights a new schedule starts with: Monday and Wednesday. */
-export const GUILD_RAID_NIGHTS: readonly WallWeekday[] = ['mon', 'wed'];
+/** The nights a new schedule starts with: Tuesday and Wednesday. */
+export const GUILD_RAID_NIGHTS: readonly WallWeekday[] = ['tue', 'wed'];
 
 /** Sunday first, as the guild's calendar reads in the US. */
 export const WEEK: readonly { day: WallWeekday; short: string; long: string }[] = [

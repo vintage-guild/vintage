@@ -43,7 +43,7 @@ export interface SiteBrand {
 }
 
 export const VINTAGE_DESCRIPTION =
-  'A WoW: Forever raiding guild. We go back to Vanilla, raid Monday and Wednesday nights, and clear everything without making the game another job.';
+  'A WoW: Forever raiding guild. We go back to Vanilla, raid Tuesday and Wednesday nights, and clear everything without making the game another job.';
 
 const set = (value: string | undefined): string | undefined => value?.trim() || undefined;
 

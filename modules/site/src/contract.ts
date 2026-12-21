@@ -223,7 +223,7 @@ export interface GuildProfile {
  */
 export const STARTER_PROFILE: GuildProfile = {
   headline: { lead: 'Forming for', accent: 'Forever.' },
-  pills: ['Normal ruleset', 'Mon + Wed · 8–11 pm CT', 'Semi-hardcore', 'Raiding since Vanilla'],
+  pills: ['Normal ruleset', 'Tue + Wed · 8–11 pm CT', 'Semi-hardcore', 'Raiding since Vanilla'],
   intro:
     'We raid two nights a week, clear all the content on a good timeline, and keep the game ' +
     'from becoming another job.',
@@ -243,7 +243,7 @@ export const STARTER_PROFILE: GuildProfile = {
     },
     {
       heading: 'Raid Schedule',
-      body: 'Monday and Wednesday, 8 to 11 pm Central.',
+      body: 'Tuesday and Wednesday, 8 to 11 pm Central.',
     },
     {
       heading: 'Loot',

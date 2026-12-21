@@ -22,7 +22,7 @@ Leader), Aeryn (Raider), Bram (Flex Raider), Cade (Raider, DMs off), Dara (Recru
 ### J01 · Set up raid nights once
 **When** the guild agrees on raid nights, **I (officer) want** to set them up once, **so I can**
 stop posting signups by hand.
-- [ ] `schedule-create` (Mon/Wed 20:00 America/Chicago), then a tick.
+- [ ] `schedule-create` (Tue/Wed 20:00 America/Chicago), then a tick.
 - [ ] `#raid-signups` shows one post per raid in the next 7 days, each with the start time in my
   local time and Accept / Tentative / Bench / Decline buttons.
 - [ ] A second tick posts nothing new.

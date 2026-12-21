@@ -1359,7 +1359,7 @@ export class Page extends FASTElement {
     this.schedulesLoaded = true;
   }
 
-  /** "Raid nights are Monday and Wednesday at 8:00 PM CST.", or how one-off raids appear. */
+  /** "Raid nights are Tuesday and Wednesday at 8:00 PM CST.", or how one-off raids appear. */
   @volatile
   get nightsText(): string {
     return (

@@ -763,9 +763,9 @@ describe('vintage-schedule-form', () => {
   }
   const submit = (f: VintageScheduleForm) => f.shadowRoot?.querySelector('form')?.requestSubmit();
 
-  it('starts a new schedule on Monday and Wednesday at 20:00 for three hours', async () => {
+  it('starts a new schedule on Tuesday and Wednesday at 20:00 for three hours', async () => {
     const { f } = await form(null);
-    expect(f.weekdays).toEqual(['mon', 'wed']);
+    expect(f.weekdays).toEqual(['tue', 'wed']);
     expect(f.time).toBe('20:00');
     expect(f.durationMinutes).toBe(180);
   });
@@ -774,7 +774,7 @@ describe('vintage-schedule-form', () => {
     const { f, submitted } = await form(null);
     f.name = 'Raid night';
     f.instance = 'Molten Core';
-    f.toggleDay('mon', false);
+    f.toggleDay('tue', false);
     f.toggleDay('wed', false);
     submit(f);
     await settle();
@@ -802,7 +802,7 @@ describe('vintage-schedule-form', () => {
         access: 'guild',
         size: 40,
         roleTargets: null,
-        weekdays: ['mon', 'thu'],
+        weekdays: ['tue', 'thu'],
         time: '20:00',
         timeZone: 'America/New_York',
         startDate: '2026-10-26',

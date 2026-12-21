@@ -213,17 +213,22 @@ directly. Maturity: **core**.
   The card, the queue and the "needed" hints read the signup's `role`; comp reads the roster's.
 - **A spec for the roster only** (#411): the signup is what the player chose, and roster
   commands never rewrite its `spec`, `role`, or `alsoRoles`. `roster-spec` (leader) sets
-  `rosterSpec` and `rosterRole` on the row: a spec of their class whose role is their signed-up
-  role or one of `alsoRoles` (`INVALID_SPEC`, `ROLE_NOT_OFFERED`); null or their own spec clears
-  both. `rosterSpecOf`, `rosterRoleOf`, `rosterChanged`, and `asRostered` (contract) are what
+  `rosterSpec` and `rosterRole` on the row: a spec of their class, playing the role that spec
+  plays, which must be their signed-up role, their signed-up spec's role, one of the signup's
+  `alsoRoles`, or one their character's roster entry lists now (its role and `alsoRoles`, read
+  through `getCharacter`) (`INVALID_SPEC`, `ROLE_NOT_OFFERED`). Null, or their own spec in its
+  own role, clears both; their own spec signed up in a role it doesn't play (Restoration as DPS)
+  sets it to the spec's role. `rosterSpecOf`, `rosterRoleOf`, `rosterChanged`, and `asRostered` (contract) are what
   roster surfaces read: `solveEventComp`, `groupDraft` inputs, the party draft and post, the final
   roster, and the addon import. The signup card, Roster reply, and digest keep the signup's own.
   In `signup-set`, a seated player changing their own spec is taken off the roster (`pending`,
   no group), like swapping characters or declining; a spec or character change, or any dropped
   seat, also clears `rosterSpec` and `rosterRole`. That spec-change unseat also writes
   `specUnseat` (`at`, `from`, `to`, the group left), which the coordinator turns into one
-  ops-channel notice per `at` (#412). The Tonight board's chip ▾ lists their own
-  spec and the specs for their other also-plays roles, and calls `roster-spec`; its ⋯ **Remove
+  ops-channel notice per `at` (#412). The Tonight board's chip ▾ lists every spec
+  of their class whose role `roster-spec` accepts (the officers page passes each character's
+  roster roles in as `rosterRoles`), shows whenever one differs from what they play, and calls
+  `roster-spec`; its ⋯ **Remove
   from roster** is `roster-move` with no group, and `roster-remove` (deleting the signup) is left
   to the assistant.
 - **`signup-suggest`** (friend, read-only) guesses the character in `domain/guess.ts`: this

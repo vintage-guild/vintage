@@ -1,6 +1,12 @@
 import { type Caller, error, success } from '@vintage/guild-kit';
 import type { GuildRank } from '@vintage/identity/contract';
-import { classSpecs, DEFAULT_GAME_FLAVOR, roleFor } from '@vintage/wow-data';
+import {
+  classSpecs,
+  DEFAULT_GAME_FLAVOR,
+  type GameFlavor,
+  type Role,
+  roleFor,
+} from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   describeOverSizeGroups,
@@ -388,13 +394,36 @@ async function asSignedUp(
   });
 }
 
+/**
+ * The roles a leader can play a signup as (#411): the role they signed up as, the role their
+ * signed-up spec plays, the roles they added to the signup, and the roles their character's
+ * roster entry lists now (its role and also plays), so a roster edit after signing up counts.
+ */
+async function playableRoles(
+  deps: RaidsDeps,
+  guildId: string,
+  signup: Signup,
+  flavor: GameFlavor,
+): Promise<Role[]> {
+  const character = await deps.members.getCharacter(guildId, signup.characterId);
+  const roles = [
+    signup.role,
+    roleFor(signup.class, signup.spec, flavor),
+    ...signup.alsoRoles,
+    ...(character ? [character.role, ...character.alsoRoles] : []),
+  ];
+  return [...new Set(roles.filter((r): r is Role => r !== undefined))];
+}
+
 export const rosterSpec = command({
   name: 'roster-spec',
   description:
     "Play a signed-up character as another spec for this raid's roster only (Enhancement → " +
-    'Restoration plays them as a healer). The spec must be one of their class whose role they ' +
-    'signed up for or said they also play. Their signup keeps what they chose; the party post ' +
-    'marks the change. spec null (or their own spec) puts them back as signed up.',
+    'Restoration plays them as a healer). The spec plays its own role, which must be their ' +
+    "signed-up role, their signed-up spec's role, or one their signup or roster entry lists. " +
+    "Their own spec with a role it doesn't play (Restoration signed up as DPS) plays them in " +
+    "the spec's role. Their signup keeps what they chose; the party post marks the change. " +
+    'spec null (or their own spec in its own role) puts them back as signed up.',
   tier: 'leader',
   mutation: true,
   input: z.object({ signupId: z.string().min(1), spec: z.string().min(1).nullable() }),
@@ -404,10 +433,12 @@ export const rosterSpec = command({
     const { signup } = found;
     if (signup.status === 'declined') return declined(signup);
     const by = caller.memberId ?? caller.discordId ?? null;
-    // Their own spec is the same as no roster spec: back as signed up.
-    const target = spec === null || spec === signup.spec ? null : spec;
-    if (target === null) return asSignedUp(deps, guildId, signup, by, now());
     const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
+    // Their own spec in the role it plays is no roster spec: back as signed up. Their own spec
+    // with a role it doesn't play (a Restoration Shaman signed up as DPS) is a change.
+    const ownRole = roleFor(signup.class, signup.spec, flavor) ?? signup.role;
+    const target = spec === null || (spec === signup.spec && ownRole === signup.role) ? null : spec;
+    if (target === null) return asSignedUp(deps, guildId, signup, by, now());
     const role = roleFor(signup.class, target, flavor);
     if (role === undefined) {
       const specs = Object.keys(classSpecs(signup.class, flavor)).map(specWords).join(', ');
@@ -416,10 +447,10 @@ export const rosterSpec = command({
         retryable: false,
       });
     }
-    const playable = [signup.role, ...signup.alsoRoles.filter((r) => r !== signup.role)];
+    const playable = await playableRoles(deps, guildId, signup, flavor);
     if (!playable.includes(role)) {
       return error('ROLE_NOT_OFFERED', `${signup.characterName} didn't sign up to play ${role}`, {
-        suggestion: `Pick a spec for ${playable.join(' or ')}; they can add roles they play to their signup`,
+        suggestion: `Pick a spec for ${playable.join(' or ')}; or add the role to their roster entry or signup`,
         retryable: false,
       });
     }
@@ -438,7 +469,7 @@ export const rosterSpec = command({
     return success(updated, {
       reasoning:
         `${signup.characterName} plays ${specWords(target)} (${role}) for this raid; ` +
-        `signed up ${specWords(signup.spec)}`,
+        `signed up ${specWords(signup.spec)}${target === signup.spec ? ` as ${signup.role}` : ''}`,
     });
   },
 });

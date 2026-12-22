@@ -14,6 +14,7 @@ import {
   ROLE_IDS,
 } from './data';
 import type { FixtureHost } from './host';
+import { GEAR_LISTS, gargulExport } from './loot';
 import { fixtureCatalog, fixtureRosterSync, fixtureSurname } from './roster';
 
 const discordIdOf = (m: FixtureMember) =>
@@ -134,6 +135,7 @@ export async function seedFixtures(host: FixtureHost): Promise<void> {
   }
 
   await seedMorePolls(host, memberNamed);
+  await seedLoot(host, memberNamed, characters);
 
   // Open applications for the quarters' desk, each from the applicant's own Discord account.
   for (const { discordId, ...application } of APPLICANTS) {
@@ -186,6 +188,24 @@ async function seedArmory(
   // The recipe catalog, as the daily catalog sync would record it from Blizzard's game data.
   for (const profession of fixtureCatalog()) {
     await must(host.run(host.system, 'armory-catalog-record', profession));
+  }
+}
+
+/** Two raids of Gargul loot, as an officer would import them, and two BIS lists. */
+async function seedLoot(
+  host: FixtureHost,
+  memberNamed: (name: string) => Member,
+  characters: ReadonlyMap<string, string>,
+): Promise<void> {
+  const officer = host.callerFor(memberNamed('Stridulent'));
+  await must(host.run(officer, 'gargul-import', { exportString: gargulExport() }));
+  for (const [name, picks] of Object.entries(GEAR_LISTS)) {
+    await must(
+      host.run(host.callerFor(memberNamed(name)), 'gear-set', {
+        characterId: characters.get(name),
+        picks,
+      }),
+    );
   }
 }
 

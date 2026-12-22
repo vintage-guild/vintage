@@ -8,7 +8,7 @@
 ## X-License: GPL-3.0
 ## X-Curse-Project-ID: 1790620
 ## SavedVariables: VintageDB
-## OptionalDeps: !Mechanic, WTFix, RCLootCouncil
+## OptionalDeps: !Mechanic, WTFix, RCLootCouncil, Gargul
 ## X-WTFix-Managed: 1
 
 embeds.xml
@@ -30,6 +30,7 @@ Core\Share.lua
 Core\Sync.lua
 Core\Tokens.lua
 Core\Awards.lua
+Core\BisSlots.lua
 
 # Bridge: the only layer that calls WoW APIs
 Bridge\Secrets.lua
@@ -43,6 +44,7 @@ Bridge\Items.lua
 Bridge\Recorder.lua
 Bridge\LootWindow.lua
 Bridge\RCLootCouncil.lua
+Bridge\Gargul.lua
 Bridge\Executor.lua
 
 # Theme generated from libs/design-tokens (pnpm tokens:build)
@@ -57,6 +59,7 @@ Settings.lua
 View\Theme.lua
 View\RaidWindow.lua
 View\LootPopup.lua
+View\BisAlert.lua
 View\MinimapButton.lua
 
 # Mechanic integration (optional)

@@ -2066,6 +2066,27 @@
       }
     },
     {
+      "name": "bis-slots-get",
+      "description": "Which gear slots each raider has used by winning an item with a BIS roll in one raid tier: the item and when it was won. One win per slot, two rings, two trinkets, and a two-hander takes both hands. Defaults to the tier running now; pass characterId for one character.",
+      "tier": "raider",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "tierId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "characterId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
       "name": "character-add",
       "description": "Register one of your characters (main or alt). role is optional: leave it out to guess it from the spec, or pick one (a Fury warrior who tanks). alsoRoles lists other roles it can play (only roles its class can play; the main role is left out). realm is for retail guilds only (the guild’s home realm when left out); WoW: Forever has no realms.",
       "tier": "friend",
@@ -2652,6 +2673,354 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {}
+      }
+    },
+    {
+      "name": "gargul-award-add",
+      "description": "Add an award that Gargul’s export is missing, on a raid night, with a reason. Refused when it would give a raider a second BIS win for a gear slot.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "night": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "itemName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 48
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rollType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "bis",
+                  "ms",
+                  "os"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 240
+          }
+        },
+        "required": [
+          "night",
+          "itemId",
+          "winner",
+          "rollType",
+          "reason"
+        ]
+      }
+    },
+    {
+      "name": "gargul-award-edit",
+      "description": "Correct a Gargul award: the item, who won it (null for disenchanted), or what they won with, with a reason. The correction stays when the raid is imported again. Refused when it would give a raider a second BIS win for a gear slot.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "itemId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "itemName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 48
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rollType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "bis",
+                  "ms",
+                  "os"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 240
+          }
+        },
+        "required": [
+          "ref",
+          "itemId",
+          "winner",
+          "rollType",
+          "reason"
+        ]
+      }
+    },
+    {
+      "name": "gargul-award-remove",
+      "description": "Take a Gargul award out of the count, with a reason. It stays listed as removed, a new import doesn’t bring it back, and gargul-award-restore undoes it.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 240
+          }
+        },
+        "required": [
+          "ref",
+          "reason"
+        ]
+      }
+    },
+    {
+      "name": "gargul-award-restore",
+      "description": "Undo corrections to a Gargul award: a removed one comes back as it was, and an edited one goes back to what the export says. The history stays.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "ref"
+        ]
+      }
+    },
+    {
+      "name": "gargul-import",
+      "description": "Record the awards in a Gargul loot export, with every roll. Takes Gargul’s \"Detailed (JSON)\" format only: the others leave out who rolled what. Pasting an export again updates the same awards instead of adding them twice, and an award an officer corrected or removed stays as they left it.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "exportString": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000000
+          }
+        },
+        "required": [
+          "exportString"
+        ]
+      }
+    },
+    {
+      "name": "gargul-list",
+      "description": "One raid tier’s awards from Gargul, with every roll, who won, what they won with, each officer’s corrections, and what needs a look: a BIS win for a slot the raider had already used (it isn’t counted), or a winner with no roll recorded. Defaults to the tier running now.",
+      "tier": "officer",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "tierId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "gear-get",
+      "description": "Read a character’s best-in-slot list, slot by slot.",
+      "tier": "member",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "characterId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "characterId"
+        ]
+      }
+    },
+    {
+      "name": "gear-link-read",
+      "description": "Read a Wowhead WoW: Forever gear planner link into picks for a character, without saving them: pass the picks to gear-set to replace the list. The set is in the link itself, so nothing is fetched. Refuses a set made for another class.",
+      "tier": "recruit",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "characterId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "link": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "characterId",
+          "link"
+        ]
+      }
+    },
+    {
+      "name": "gear-set",
+      "description": "Save a character’s whole best-in-slot list: one item per slot (an empty array clears it). Slots left out end up empty. Recruits and up may edit their own characters; officers any. An item the item table doesn’t know is kept, with no known drop location.",
+      "tier": "recruit",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "characterId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "picks": {
+            "maxItems": 17,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "string",
+                  "enum": [
+                    "head",
+                    "neck",
+                    "shoulder",
+                    "back",
+                    "chest",
+                    "wrist",
+                    "hands",
+                    "waist",
+                    "legs",
+                    "feet",
+                    "finger-1",
+                    "finger-2",
+                    "trinket-1",
+                    "trinket-2",
+                    "main-hand",
+                    "off-hand",
+                    "ranged"
+                  ]
+                },
+                "itemId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "itemName": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "slot",
+                "itemId"
+              ]
+            }
+          }
+        },
+        "required": [
+          "characterId",
+          "picks"
+        ]
       }
     },
     {
@@ -3447,6 +3816,64 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {}
+      }
+    },
+    {
+      "name": "loot-tier-start",
+      "description": "Start a new raid tier from its first raid night. Everyone’s BIS slots start empty from that night on. The tier before it is archived with its awards, never cleared, and stays readable.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "startsOn": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "startsOn"
+        ]
+      }
+    },
+    {
+      "name": "loot-tier-update",
+      "description": "Rename a raid tier or correct its first raid night. Awards move to the tier their night now falls in. The first tier has no start date, only a name.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "tierId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "startsOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "tierId",
+          "name",
+          "startsOn"
+        ]
       }
     },
     {

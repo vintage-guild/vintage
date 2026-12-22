@@ -76,6 +76,12 @@ export const state = internalQuery({
   handler: (ctx, { guildId, now }) => tickSource(ctx).load(guildId, now),
 });
 
+/** BIS wins in the raid tier running at `at`, for the addon import. */
+export const bisSlots = internalQuery({
+  args: { guildId: v.string(), at: v.number() },
+  handler: async (ctx, { guildId, at }) => (await tickSource(ctx).bisSlots?.(guildId, at)) ?? null,
+});
+
 /** The recruiting band's needs, for the weekly assessment (#130). */
 export const recruitingNeeds = internalQuery({
   args: {},
@@ -393,6 +399,7 @@ function tickPorts(ctx: ActionCtx, token: string): TickPorts {
     },
     source: {
       load: (guildId, at) => ctx.runQuery(internal.coordinator.state, { guildId, now: at }),
+      bisSlots: (guildId, at) => ctx.runQuery(internal.coordinator.bisSlots, { guildId, at }),
     },
     raids: {
       materialize: async () => {

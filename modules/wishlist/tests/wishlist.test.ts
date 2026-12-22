@@ -7,11 +7,11 @@ function setup() {
   const wishlist = createMemoryWishlistStore();
   const characters: Record<string, WishlistCharacterInfo[]> = {
     'guild-1': [
-      { id: 'c-aeryn', memberId: 'm-aeryn', name: 'Aeryn' },
-      { id: 'c-kael', memberId: 'm-aeryn', name: 'Kael' },
-      { id: 'c-vex', memberId: 'm-vex', name: 'Vex' },
+      { id: 'c-aeryn', memberId: 'm-aeryn', name: 'Aeryn', class: 'hunter' },
+      { id: 'c-kael', memberId: 'm-aeryn', name: 'Kael', class: 'mage' },
+      { id: 'c-vex', memberId: 'm-vex', name: 'Vex', class: 'warrior' },
     ],
-    'guild-2': [{ id: 'c-other', memberId: 'm-other', name: 'Other' }],
+    'guild-2': [{ id: 'c-other', memberId: 'm-other', name: 'Other', class: 'priest' }],
   };
   const deps: WishlistDeps = {
     wishlist,

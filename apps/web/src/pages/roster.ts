@@ -25,6 +25,7 @@ import {
 import { classIcon, professionIcon } from '../class-icons';
 import { GAME_FLAVOR } from '../game-flavor';
 import { currentSession } from '../session';
+import { currentView } from '../view';
 import { pageStyles } from './page-styles';
 
 /**
@@ -304,6 +305,15 @@ const row = html<RosterListing, Page>`
           html<RosterListing>`<span class="name">${(e) => inGameName(e)}</span>`,
         )}
         ${when((e) => e.raceName, html<RosterListing>`<small>${(e) => e.raceName}</small>`)}
+        ${when(
+          (e) => e.characterId && currentView() !== 'visitor',
+          html<RosterListing>`<a
+            class="gear-link"
+            href="${(e) => `/gear/${encodeURIComponent(e.characterId ?? '')}`}"
+            aria-label="${(e) => `Gear for ${inGameName(e)}`}"
+            >Gear</a
+          >`,
+        )}
       </span>
     </div></td>
     <td data-label="Discord">
@@ -1485,6 +1495,11 @@ const styles = css`
 
   .names {
     display: grid;
+  }
+
+  .gear-link {
+    justify-self: start;
+    font-size: var(--font-size-xs);
   }
 
   .name {

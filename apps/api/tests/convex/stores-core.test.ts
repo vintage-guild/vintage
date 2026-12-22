@@ -624,3 +624,59 @@ describe('siteStore (convex) with lines saved before roles existed', () => {
     expect(needs).toEqual([{ wowClass: 'priest', role: 'any', specs: 'holy', need: 'high' }]);
   });
 });
+
+parity('lootStore Gargul awards and tiers', createMemoryLootStore, lootStore, (setup) => {
+  const award = (ref: string, awardedAt: number, guildId = GUILD_A) => ({
+    guildId,
+    ref,
+    awardedAt,
+    awardedBy: 'Lead Er',
+    itemId: 279036,
+    itemName: 'Gloves',
+    winner: 'Bram Ble' as string | null,
+    rollType: 'bis' as const,
+    exported: null,
+    rolls: [],
+    removed: false,
+    changes: [],
+    recordedAt: 1,
+  });
+
+  it('lists awards in order within a range, replaces by ref, and keeps guilds apart', async () => {
+    const { run } = await setup();
+    await run(async (s) => {
+      await s.saveGargulAwards(GUILD_A, [award('b', 200), award('a', 200), award('c', 100)]);
+      await s.saveGargulAwards(GUILD_B, [award('a', 150, GUILD_B)]);
+      const refs = async (range?: { from?: number; to?: number }) =>
+        (await s.listGargulAwards(GUILD_A, range)).map((a) => a.ref);
+      expect(await refs()).toEqual(['c', 'a', 'b']);
+      expect(await refs({ from: 200 })).toEqual(['a', 'b']);
+      expect(await refs({ from: 100, to: 200 })).toEqual(['c']);
+
+      await s.saveGargulAwards(GUILD_A, [{ ...award('a', 200), winner: null }]);
+      expect(await refs()).toHaveLength(3);
+      expect((await s.getGargulAwards(GUILD_A, ['a', 'nope'])).map((a) => a.winner)).toEqual([
+        null,
+      ]);
+      expect((await s.getGargulAwards(GUILD_B, ['a']))[0]?.winner).toBe('Bram Ble');
+      expect(await s.getGargulAwards(GUILD_B, ['c'])).toEqual([]);
+    });
+  });
+
+  it('lists tiers oldest first and updates only the guild’s own', async () => {
+    const { run } = await setup();
+    await run(async (s) => {
+      const second = await s.insertTier(GUILD_A, {
+        name: 'T2',
+        startsOn: '2027-01-04',
+        startsAt: 9,
+      });
+      await s.insertTier(GUILD_A, { name: 'T1', startsOn: null, startsAt: 0 });
+      expect((await s.listTiers(GUILD_A)).map((t) => t.name)).toEqual(['T1', 'T2']);
+      expect(await s.listTiers(GUILD_B)).toEqual([]);
+      await s.updateTier(GUILD_A, { ...second, name: 'Hyjal' });
+      expect((await s.listTiers(GUILD_A)).map((t) => t.name)).toEqual(['T1', 'Hyjal']);
+      await expect(s.updateTier(GUILD_B, second)).rejects.toThrow();
+    });
+  });
+});

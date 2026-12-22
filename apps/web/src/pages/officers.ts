@@ -51,6 +51,7 @@ import { brand } from '@vintage/ui-kit/brand';
 import { calendarRaid, type RaidListRow } from '../calendar';
 import { formatDateTime, formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
 import { GAME_FLAVOR } from '../game-flavor';
+import type { LootDesk } from '../gear/loot-desk';
 import { applyGuildTheme } from '../guild-theme';
 import { markCurrentLink } from '../nav';
 import {
@@ -59,6 +60,7 @@ import {
   officerEventFromUrl,
   officerEventHref,
   officerTabHref,
+  sectionForTier,
   sectionFromUrl,
   tabFromUrl as sectionTab,
 } from '../officer-sections';
@@ -99,6 +101,7 @@ const TABS = [
   { id: 'applications', label: 'Applications', ready: true, hint: '' },
   { id: 'polls', label: 'Polls', ready: true, hint: '' },
   { id: 'progress', label: 'Progress', ready: true, hint: '' },
+  { id: 'loot', label: 'Loot', ready: true, hint: '' },
 ] as const;
 
 type Tab = (typeof TABS)[number];
@@ -366,6 +369,8 @@ const template = html<Page>`
             ></vintage-roster-desk>
           `,
         )}
+
+        ${when((x) => x.tab === 'loot', html`<vintage-loot-desk></vintage-loot-desk>`)}
 
         ${when(
           (x) => x.tab === 'progress',
@@ -753,8 +758,11 @@ export class Page extends FASTElement {
   @observable loaded = false;
   @observable applications: ApplicationsDeskRow[] = [];
   @observable applicationsError = '';
-  /** Event Management, Guild, or Bot, from the address (src/officer-sections.ts). */
-  readonly section: OfficerSection = sectionFromUrl(location.pathname, location.search);
+  /** Events, Guild, or Bot, from the address (src/officer-sections.ts). */
+  readonly section: OfficerSection = sectionForTier(
+    sectionFromUrl(location.pathname, location.search),
+    currentSession()?.tier,
+  );
   /** The section's tabs, in its order. */
   readonly sectionTabs: readonly Tab[] = this.section.tabs.flatMap((id) =>
     TABS.filter((t) => t.id === id),
@@ -970,14 +978,8 @@ export class Page extends FASTElement {
   /** After Random ran a confirmed change: read the open tab again so it shows the change. */
   reloadTab(): void {
     void this.load();
-    if (this.tab === 'polls') void this.loadPolls();
-    if (this.tab === 'recruiting') void this.loadRecruiting();
-    if (this.tab === 'applications') void this.loadApplications();
-    if (this.tab === 'guild') void this.loadProfile();
-    if (this.tab === 'theme') void this.loadTheme();
-    if (this.tab === 'calendar') void this.loadCalendar();
-    if (this.tab === 'coordinator') void this.loadCoordinator();
-    if (this.tab === 'progress') void this.loadProgress();
+    this.loadTab(this.tab);
+    this.shadowRoot?.querySelector<LootDesk>('vintage-loot-desk')?.load?.();
   }
 
   disconnectedCallback(): void {
@@ -995,15 +997,7 @@ export class Page extends FASTElement {
     document.documentElement.toggleAttribute('data-assistant-open', this.assistantOpen);
     if (this.tab === 'tonight') this.watchTonight();
     else void this.load();
-    if (this.tab === 'polls') void this.loadPolls();
-    if (this.tab === 'recruiting') void this.loadRecruiting();
-    if (this.tab === 'applications') void this.loadApplications();
-    if (this.tab === 'guild') void this.loadProfile();
-    if (this.tab === 'theme') void this.loadTheme();
-    if (this.tab === 'calendar') void this.loadCalendar();
-    if (this.tab === 'coordinator') void this.loadCoordinator();
-    if (this.tab === 'progress') void this.loadProgress();
-    if (this.tab === 'roles') void this.loadRoster();
+    this.loadTab(this.tab);
     // An older `/officers?tab=…` link: show the section's own address, so its header link is marked.
     const href =
       this.eventUrlId && this.section.id === 'events' && this.tab === 'tonight'
@@ -1015,14 +1009,8 @@ export class Page extends FASTElement {
     }
   }
 
-  /** Switch tabs and keep the choice in the address, so `/officers/guild?tab=recruiting` links work. */
-  select(id: TabId): void {
-    if (!this.sectionTabs.some((t) => t.id === id && t.ready) || id === this.tab) return;
-    const leavingTonight = this.tab === 'tonight';
-    this.tab = id;
-    history.replaceState(history.state, '', officerTabHref(this.section, id));
-    if (leavingTonight) this.stopWatchingTonight();
-    if (id === 'tonight') this.watchTonight();
+  /** What a tab reads when it opens. Tonight watches its raid instead. */
+  private loadTab(id: TabId): void {
     if (id === 'polls') void this.loadPolls();
     if (id === 'recruiting') void this.loadRecruiting();
     if (id === 'applications') void this.loadApplications();
@@ -1032,6 +1020,23 @@ export class Page extends FASTElement {
     if (id === 'coordinator') void this.loadCoordinator();
     if (id === 'progress') void this.loadProgress();
     if (id === 'roles') void this.loadRoster();
+    if (id === 'loot') void this.loadLootDesk();
+  }
+
+  /** The desk brings the item table with it, so it loads when the tab first opens. */
+  private async loadLootDesk(): Promise<void> {
+    await import('../gear/loot-desk');
+  }
+
+  /** Switch tabs and keep the choice in the address, so `/officers/guild?tab=recruiting` links work. */
+  select(id: TabId): void {
+    if (!this.sectionTabs.some((t) => t.id === id && t.ready) || id === this.tab) return;
+    const leavingTonight = this.tab === 'tonight';
+    this.tab = id;
+    history.replaceState(history.state, '', officerTabHref(this.section, id));
+    if (leavingTonight) this.stopWatchingTonight();
+    if (id === 'tonight') this.watchTonight();
+    this.loadTab(id);
   }
 
   /**

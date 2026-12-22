@@ -278,6 +278,12 @@ importers:
       '@vintage/loot':
         specifier: workspace:*
         version: link:../../modules/loot
+      '@vintage/loot-core':
+        specifier: workspace:*
+        version: link:../../libs/loot-core
+      '@vintage/loot-table':
+        specifier: workspace:*
+        version: link:../../libs/loot-table
       '@vintage/polls':
         specifier: workspace:*
         version: link:../../modules/polls
@@ -399,6 +405,9 @@ importers:
 
   libs/loot-core:
     dependencies:
+      '@vintage/loot-table':
+        specifier: workspace:*
+        version: link:../loot-table
       '@vintage/wow-data':
         specifier: workspace:*
         version: link:../wow-data
@@ -645,6 +654,9 @@ importers:
       '@vintage/loot-core':
         specifier: workspace:*
         version: link:../../libs/loot-core
+      '@vintage/loot-table':
+        specifier: workspace:*
+        version: link:../../libs/loot-table
       '@vintage/wishlist':
         specifier: workspace:*
         version: link:../wishlist
@@ -797,6 +809,9 @@ importers:
       '@vintage/guild-kit':
         specifier: workspace:*
         version: link:../../packages/guild-kit
+      '@vintage/loot-table':
+        specifier: workspace:*
+        version: link:../../libs/loot-table
       convex:
         specifier: 'catalog:'
         version: 1.51.1(react@19.3.1)

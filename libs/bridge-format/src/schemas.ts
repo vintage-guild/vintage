@@ -73,6 +73,32 @@ export const raidInfoSchema = z.object({
   startsAt: unixSeconds,
 });
 
+/** The most raiders, wins each, and corrections the BIS part of an import carries. */
+export const BIS_RAIDERS_MAX = 160;
+export const BIS_WINS_MAX = 20;
+export const BIS_CORRECTED_MAX = 500;
+
+/**
+ * Who has used which gear slots with a BIS win this raid tier, as the website has it. The addon
+ * adds what Gargul has recorded since `tierStartsAt`. An award is told apart by item and time.
+ */
+export const bisSlotsSchema = z.object({
+  tierStartsAt: unixSeconds,
+  used: z
+    .array(
+      z.object({
+        name: unitName,
+        /** `slot` is one of libs/loot-table's worn slots (`hands`, `finger`, `two-hand`). */
+        wins: z
+          .array(z.object({ slot: z.string().min(1).max(16), itemId, at: unixSeconds }))
+          .max(BIS_WINS_MAX),
+      }),
+    )
+    .max(BIS_RAIDERS_MAX),
+  /** Awards an officer corrected on the website, as Gargul has them: the addon skips those. */
+  corrected: z.array(z.object({ itemId, at: unixSeconds })).max(BIS_CORRECTED_MAX),
+});
+
 const raidImportV1Object = z.object({
   v: z.literal(1),
   kind: z.literal('raid-import'),
@@ -85,6 +111,8 @@ const raidImportV1Object = z.object({
   groups: z.array(raidGroupSchema).max(8),
   loot: lootSettingsSchema,
   candidates: z.array(itemCandidatesSchema).max(1000),
+  /** Optional, so imports from before BIS slots still decode. Left out of the members' share. */
+  bis: bisSlotsSchema.optional(),
 });
 
 /** What the reference checks read: an import, or a share (whose bench has no reasons). */

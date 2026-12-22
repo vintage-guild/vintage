@@ -72,4 +72,38 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         Name
       >;
     };
+    gearLists: {
+      get: FunctionReference<
+        "query",
+        "internal",
+        { characterId: string; guildId: string },
+        any,
+        Name
+      >;
+      listWith: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string; itemIds: Array<number> },
+        any,
+        Name
+      >;
+      put: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          characterId: string;
+          guildId: string;
+          memberId: string;
+          picks: Array<{
+            itemId: number;
+            itemName: string | null;
+            slot: string;
+          }>;
+          updatedAt: number;
+          updatedBy: string;
+        },
+        any,
+        Name
+      >;
+    };
   };

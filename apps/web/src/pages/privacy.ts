@@ -29,6 +29,7 @@ const template = html<Page>`
         <li><b>Your Discord identity:</b> your Discord user id, display name, and avatar, and your
           rank in our server (which decides what you can see and do here).</li>
         <li><b>Your characters:</b> names, classes, specs, and which one is your main.</li>
+        <li><b>Gear lists:</b> the items you pick for a character.</li>
         <li><b>Raid signups:</b> your answer for each raid, any note you add, and the roster
           decisions officers make (group, bench, queue).</li>
         <li><b>Poll votes:</b> your ballot in guild polls.</li>
@@ -43,6 +44,8 @@ const template = html<Page>`
         WoW: Forever armory: each character in the in-game guild with its guild rank, level,
         class, race, spec, professions, known recipes, and portrait. A character leaves it when it leaves the
         guild.</p>
+      <p>We keep the loot from our raids too: who won each item, everyone's rolls on it, and any
+        correction an officer made and why. That includes people who aren't in the guild.</p>
     </section>
 
     <section aria-labelledby="browser">

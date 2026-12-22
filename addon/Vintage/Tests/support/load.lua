@@ -22,6 +22,7 @@ Load.CORE = {
 	"Core/Sync.lua",
 	"Core/Tokens.lua",
 	"Core/Awards.lua",
+	"Core/BisSlots.lua",
 }
 
 -- The bridge string libraries, as embeds.xml loads them (LibStub first).
@@ -56,6 +57,7 @@ Load.BRIDGE = {
 	"Bridge/Recorder.lua",
 	"Bridge/LootWindow.lua",
 	"Bridge/RCLootCouncil.lua",
+	"Bridge/Gargul.lua",
 	"Bridge/Executor.lua",
 }
 

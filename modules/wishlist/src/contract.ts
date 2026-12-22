@@ -1,4 +1,5 @@
 // Public surface of the wishlist module (PLAN §3.11, #27). Other modules import only this file.
+import type { GearSlot } from '@vintage/loot-table';
 
 /** One ranked item on a character's wishlist. */
 export interface WishlistEntry {
@@ -41,7 +42,36 @@ export interface WishlistReader {
   listForCharacter(guildId: string, characterId: string): Promise<WishlistEntry[]>;
 }
 
-export const WISHLIST_COMMANDS = ['wishlist-set', 'wishlist-get', 'wishlist-list'] as const;
+/** One slot of a character's gear list: the item wanted there. */
+export interface GearPick {
+  slot: GearSlot;
+  itemId: number;
+  /** Null for an item that isn't in the item table and came without a name. */
+  itemName: string | null;
+}
+
+/**
+ * A character's best-in-slot list (#420 decision 17): one item per slot, two rings, two trinkets,
+ * and a main hand and off hand, or a two-hander in the main hand alone.
+ */
+export interface GearList {
+  guildId: string;
+  characterId: string;
+  memberId: string;
+  /** In `GEAR_SLOTS` order; a slot with nothing picked is left out. */
+  picks: GearPick[];
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export const WISHLIST_COMMANDS = [
+  'wishlist-set',
+  'wishlist-get',
+  'wishlist-list',
+  'gear-set',
+  'gear-get',
+  'gear-link-read',
+] as const;
 export type WishlistCommandName = (typeof WISHLIST_COMMANDS)[number];
 
 /** Events wishlist emits on the core event bus (PLAN §4.3). None yet. */

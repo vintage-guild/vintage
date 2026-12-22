@@ -1,3 +1,4 @@
+export { type BisWin, bisConflict, placeBisWins } from './bis-slots';
 export {
   type CouncilCharTally,
   type CouncilConfig,

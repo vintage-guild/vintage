@@ -74,6 +74,19 @@ function Options:Build()
 							ns.LootPopup:ResetPosition()
 						end,
 					},
+					bisAlert = {
+						type = "toggle",
+						name = L["BIS alert"],
+						desc = L["When loot is rolled in Gargul, say when someone rolls BIS for a slot they already won with BIS."],
+						order = 3.7,
+						width = "full",
+						get = function()
+							return ns.db.profile.bisAlert
+						end,
+						set = function(_, value)
+							ns.db.profile.bisAlert = value
+						end,
+					},
 					debug = {
 						type = "toggle",
 						name = L["Debug logging"],
@@ -121,6 +134,7 @@ local ABOUT = {
 			L["Loot tab: the drops at or above the loot threshold, who got each one, and from which boss."],
 			L["Set loot method (Loot tab): master loot to you, with the import's threshold, after a confirm."],
 			L["Loot popup: beside the loot window, who the guild's priority list says gets each item, and why. Give always asks first."],
+			L["BIS alert: when loot is rolled in Gargul, whoever awards it, the raid leader and assistants, and the roller hear when a BIS roll (/roll 101) is for a slot already won with BIS. Two rings and two trinkets are allowed."],
 		},
 	},
 	{

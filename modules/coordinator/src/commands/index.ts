@@ -21,7 +21,7 @@ import { runsWhole } from '../domain/kind-words';
 import { nonResponders, planTick } from '../domain/plan';
 import { buildImportString, hashMessage } from '../domain/render';
 import { command } from '../store';
-import { loadTickState } from '../tick';
+import { importBisSlots, loadTickState } from '../tick';
 import { coordinatorPlanPreview, coordinatorPlanSet } from './plan-post';
 import { raidNightPoll } from './raid-night';
 
@@ -453,6 +453,7 @@ export const addonImportGet = command({
     }
     const { characters, encoded } = buildImportString(tick, state.members, guildId, at, {
       subRaid: subRaid ?? null,
+      bis: await importBisSlots(deps.tickSource, guildId, tick.event.startsAt),
     });
     if (!encoded.ok) {
       return error('IMPORT_BUILD_FAILED', `Could not build the import: ${encoded.error.message}`, {

@@ -18,6 +18,8 @@
       "!PLAN.md",
       "!vendor",
       "!commands.manifest.json",
+      "!libs/loot-table/src/data.ts",
+      "!apps/web/src/gear/item-details.json",
       "!libs/bridge-format/fixtures"
     ]
   },

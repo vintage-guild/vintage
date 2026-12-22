@@ -1,0 +1,129 @@
+{
+  "description": "An import with the gear slots raiders have used with a BIS win this tier",
+  "payload": {
+    "v": 1,
+    "kind": "raid-import",
+    "guildId": "g_vintage",
+    "generatedAt": 1793000000,
+    "raid": {
+      "eventId": "evt_mc_0001",
+      "title": "Molten Core — week 1",
+      "startsAt": 1793052000
+    },
+    "roster": [
+      {
+        "characterId": "c_aeryn",
+        "name": "Aeryn",
+        "class": "warrior",
+        "spec": "protection",
+        "role": "tank"
+      },
+      {
+        "characterId": "c_brann",
+        "name": "Brann",
+        "class": "priest",
+        "spec": "holy",
+        "role": "healer"
+      },
+      {
+        "characterId": "c_cyra",
+        "name": "Cyra",
+        "class": "mage",
+        "role": "ranged"
+      },
+      {
+        "characterId": "c_doran",
+        "name": "Doran-Stonemaul",
+        "class": "rogue",
+        "role": "melee"
+      },
+      {
+        "characterId": "c_elowen",
+        "name": "Élowen",
+        "class": "druid",
+        "spec": "restoration",
+        "role": "healer"
+      }
+    ],
+    "groups": [
+      {
+        "group": 1,
+        "characterIds": [
+          "c_aeryn",
+          "c_brann",
+          "c_doran"
+        ]
+      },
+      {
+        "group": 2,
+        "characterIds": [
+          "c_cyra",
+          "c_elowen"
+        ]
+      }
+    ],
+    "loot": {
+      "methodId": "softres",
+      "methodVersion": 1,
+      "configVersion": 3,
+      "mode": "master",
+      "threshold": 4
+    },
+    "candidates": [
+      {
+        "itemId": 16800,
+        "ranked": [
+          {
+            "characterId": "c_doran",
+            "reason": "Soft-reserved (1 of 2)"
+          },
+          {
+            "characterId": "c_aeryn",
+            "reason": "Soft-reserved (2 of 2)"
+          }
+        ]
+      },
+      {
+        "itemId": 17076,
+        "ranked": []
+      }
+    ],
+    "bis": {
+      "tierStartsAt": 1792000000,
+      "used": [
+        {
+          "name": "Aeryn",
+          "wins": [
+            {
+              "slot": "hands",
+              "itemId": 279036,
+              "at": 1792400000
+            },
+            {
+              "slot": "finger",
+              "itemId": 18821,
+              "at": 1792400300
+            }
+          ]
+        },
+        {
+          "name": "Brann",
+          "wins": [
+            {
+              "slot": "two-hand",
+              "itemId": 18803,
+              "at": 1792400600
+            }
+          ]
+        }
+      ],
+      "corrected": [
+        {
+          "itemId": 17011,
+          "at": 1792400900
+        }
+      ]
+    }
+  },
+  "encoded": "!VIN:1!LjzWRnrquyC1uttfbBlLsT6HfpeQbcKgkvWtMPIqo4LTqp4L4S78YMXS7mlVzsc5wjGh8AW)aKEWtEk4Fas9S4JccIkwW)e8Sh8TMOi0l7H977BE)MV3C5x3ms72FASfri2dQTREhPFNN9PVVuK2dzTvveUt9Aap0lrVRfR9X3DjXahOQvvyKzqylahBeJ0gxT9Nh(lhtL2APw)s4sT(WEsJYTq5RVHkvP9ZPvI6QnjawLkhkqPXqv2EHLV95cloALj(r26fHpjM)Ovsp4QvLfB9Qios)ccMf3tIsgCSTcJ7OSSqecsN1KV5H2U(6i4aCiOc2z3aB3GM3TkTk7uwanT(fm18VMkvr8w6gxBwcyaKhTQ4QF(vEqucAhKZGC6)nA39Pn4dTaldTw4FSuQkTvTO4oXJr5K4oqQDeyOTVkMmqNQARMM0zO24LjGOV2OMHsTQUol3IErQ16p6SyRPRo5iaDARz5jzGVNLdIogzM4ZM)Jf6LezwfeLjDmrt99yd9SPQv42vR2hHHGX3wndg67Kf3PrJg7oX9Vv65F4PHETpfY38X2upycoWIqWpo(LbJaOFWUrOT4CFYr0Q0gHXPsNdhjruBrQmTSaTPGWZlfHlhIpjhTE(5eJvrGBsnIYrn48S3RtnJ6bYuaP9emHJFe74wudrg3euzXbCDXw4MmbufARrncrBYaw8NpSy)w)qV1azYbPuZWmifGIHCB2MchOvuz89VyEz3KUhT3mUj8CUcAwFyPFda"
+}

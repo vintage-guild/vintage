@@ -15,7 +15,7 @@ import {
   WEEK_POST_EVENT_ID,
 } from '@vintage/coordinator/contract';
 import type { IdentityStore } from '@vintage/identity/commands';
-import type { LootStore } from '@vintage/loot/commands';
+import { bisWinsAt, type LootStore } from '@vintage/loot/commands';
 import type { RaidsStore } from '@vintage/raids/commands';
 import {
   type Absence,
@@ -116,7 +116,7 @@ export function createTickSource(stores: {
   raids: RaidsStore;
   identity: IdentityStore;
   coordinator: CoordinatorStore;
-  loot: Pick<LootStore, 'listDrops'>;
+  loot: Pick<LootStore, 'listDrops' | 'listTiers' | 'listGargulAwards'>;
 }): TickSource {
   const { raids, identity, coordinator, loot } = stores;
   /** Recently completed raids in the summary window, plus those with recorded exports (#221, #65). */
@@ -152,6 +152,7 @@ export function createTickSource(stores: {
     return { completed: done, recorded: out };
   };
   return {
+    bisSlots: (guildId, at) => bisWinsAt({ loot }, guildId, at),
     load: async (guildId, now) => {
       const config = await coordinator.getConfig(guildId);
       const window = { from: now, to: now + LOOKAHEAD_MS };

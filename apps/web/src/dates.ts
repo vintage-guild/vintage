@@ -87,3 +87,11 @@ export function formatMonthDay(ms: number, timeZone = preferredTimeZone()): stri
     withZone({ month: 'short', day: 'numeric' }, timeZone),
   );
 }
+
+/** "December 16, 2026". */
+export function formatLongDate(ms: number, timeZone = preferredTimeZone()): string {
+  return new Date(ms).toLocaleDateString(
+    undefined,
+    withZone({ year: 'numeric', month: 'long', day: 'numeric' }, timeZone),
+  );
+}

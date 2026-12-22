@@ -13,6 +13,7 @@ import './brand-init';
 import '@vintage/ui-kit';
 import { fastRouterRegistration } from '@microsoft/fast-router';
 import { featureOn } from '@vintage/features';
+import { type Tier, tierAllows } from '@vintage/guild-kit';
 import { setGameFlavor } from '@vintage/ui-kit';
 import { GAME_FLAVOR } from './game-flavor';
 import { loadGuildTheme } from './guild-theme';
@@ -85,10 +86,10 @@ if (menu && session) {
   menu.avatarSrc = session.avatarUrl ?? '';
   menu.hidden = false;
   if (currentView() !== 'visitor') {
-    const wishlistLink = document.createElement('a');
-    wishlistLink.href = '/wishlist';
-    wishlistLink.textContent = 'Wishlist';
-    menu.append(wishlistLink);
+    const gear = document.createElement('a');
+    gear.href = '/gear';
+    gear.textContent = 'Gear';
+    menu.append(gear);
   }
   if (canSignIn()) {
     const out = document.createElement('button');
@@ -104,6 +105,14 @@ const signInButton = document.getElementById('sign-in') as HTMLButtonElement | n
 if (signInButton && !session && canSignIn()) {
   signInButton.hidden = false;
   signInButton.addEventListener('click', () => startSignIn());
+}
+
+// Raiders and up get Loot, which only they can read.
+if (tierAllows((currentSession()?.tier ?? 'public') as Tier, 'raider')) {
+  const link = document.createElement('a');
+  link.href = '/loot';
+  link.textContent = 'Loot';
+  document.getElementById('member-menu')?.before(link);
 }
 
 // Members and up get Polls in the header; visitors would only find a sign-in card there. Polls

@@ -27,6 +27,8 @@
     "@vintage/identity": "workspace:*",
     "@vintage/insights": "workspace:*",
     "@vintage/loot": "workspace:*",
+    "@vintage/loot-core": "workspace:*",
+    "@vintage/loot-table": "workspace:*",
     "@vintage/polls": "workspace:*",
     "@vintage/progress": "workspace:*",
     "@vintage/raids": "workspace:*",

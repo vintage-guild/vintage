@@ -57,6 +57,24 @@ const raidImport: RaidImport = {
  * The same raid with a bench: one per reason. Kept apart from `raidImport`, whose committed
  * strings carry no bench and so keep proving that older imports decode.
  */
+const raidImportWithBis: RaidImport = {
+  ...raidImport,
+  bis: {
+    tierStartsAt: 1_792_000_000,
+    used: [
+      {
+        name: 'Aeryn',
+        wins: [
+          { slot: 'hands', itemId: 279_036, at: 1_792_400_000 },
+          { slot: 'finger', itemId: 18_821, at: 1_792_400_300 },
+        ],
+      },
+      { name: 'Brann', wins: [{ slot: 'two-hand', itemId: 18_803, at: 1_792_400_600 }] },
+    ],
+    corrected: [{ itemId: 17_011, at: 1_792_400_900 }],
+  },
+};
+
 const raidImportWithBench: RaidImport = {
   ...raidImport,
   bench: [
@@ -295,6 +313,10 @@ export const FIXTURES: Record<string, Fixture> = {
   'raid-import.v1': {
     description: 'Web → game import: roster, groups, loot settings, ranked candidates',
     payload: raidImport,
+  },
+  'raid-import-bis.v1': {
+    description: 'An import with the gear slots raiders have used with a BIS win this tier',
+    payload: raidImportWithBis,
   },
   'raid-import-bench.v1': {
     description: 'An import with a bench: standby, queued, and benched characters off the roster',

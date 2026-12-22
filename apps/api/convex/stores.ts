@@ -39,8 +39,12 @@ import type { KillRecorded } from '@vintage/progress/contract';
 import type { RaidsDeps, RaidsEventSink, RaidsStore } from '@vintage/raids/commands';
 import { professionsByCharacterFrom, type Signup } from '@vintage/raids/contract';
 import type { SiteDeps, SiteStore } from '@vintage/site/commands';
-import type { WishlistDeps, WishlistStore } from '@vintage/wishlist/commands';
-import type { WishlistReader } from '@vintage/wishlist/contract';
+import {
+  createWishlistReader,
+  type WishlistDeps,
+  type WishlistStore,
+} from '@vintage/wishlist/commands';
+import type { GearList } from '@vintage/wishlist/contract';
 import type { WowClass } from '@vintage/wow-data';
 import {
   type GenericMutationCtx,
@@ -49,7 +53,7 @@ import {
 } from 'convex/server';
 import { battleNetAuthEnv, buildAuthorizeUrl } from '../src/battlenet-oauth';
 import { gameFlavor, guildRealm } from '../src/game-flavor';
-import { createLootRaidReader } from '../src/loot-raids';
+import { createLootPeople, createLootRaidReader } from '../src/loot-raids';
 import { createTickSource } from '../src/tick-source';
 import { components } from './_generated/api';
 import type { DataModel } from './_generated/dataModel';
@@ -294,6 +298,22 @@ export function lootStore(ctx: Ctx): LootStore {
     upsertMethodConfig: (record) => writable(ctx).runMutation(loot.configs.upsert, record),
     listAwards: (guildId, filter = {}) => ctx.runQuery(loot.awards.list, { guildId, ...filter }),
     insertAward: (award) => writable(ctx).runMutation(loot.awards.insert, award),
+    listGargulAwards: (guildId, { from, to } = {}) =>
+      ctx.runQuery(loot.gargulAwards.list, {
+        guildId,
+        ...(from === undefined ? {} : { from }),
+        ...(to === undefined ? {} : { to }),
+      }),
+    getGargulAwards: (guildId, refs) =>
+      ctx.runQuery(loot.gargulAwards.get, { guildId, refs: [...refs] }),
+    saveGargulAwards: async (guildId, awards) => {
+      await writable(ctx).runMutation(loot.gargulAwards.save, { guildId, awards });
+    },
+    listTiers: (guildId) => ctx.runQuery(loot.tiers.list, { guildId }),
+    insertTier: (guildId, tier) =>
+      writable(ctx).runMutation(loot.tiers.insert, { guildId, ...tier }),
+    updateTier: (guildId, tier) =>
+      writable(ctx).runMutation(loot.tiers.update, { guildId, ...tier }),
     listImportedAwards: (guildId, filter = {}) =>
       ctx.runQuery(loot.importedAwards.list, { guildId, ...filter }),
     replaceImportedAwards: (guildId, eventId, awards, subRaid = null) =>
@@ -316,24 +336,16 @@ export function wishlistStore(ctx: Ctx): WishlistStore {
         characterId,
         entries,
       }),
-  };
-}
-
-export function wishlistReader(ctx: Ctx): WishlistReader {
-  const store = wishlistStore(ctx);
-  return {
-    listForItem: async (guildId, itemId) =>
-      (await store.listByItem(guildId, itemId)).map(
-        ({ characterId, memberId, itemId: id, itemName, rank, note }) => ({
-          characterId,
-          memberId,
-          itemId: id,
-          itemName,
-          rank,
-          note,
-        }),
-      ),
-    listForCharacter: (guildId, characterId) => store.listByCharacter(guildId, characterId),
+    // The component keeps slot names as plain text; gear-set only ever writes GEAR_SLOTS ones.
+    getGearList: async (guildId, characterId) =>
+      (await ctx.runQuery(wishlist.gearLists.get, { guildId, characterId })) as GearList | null,
+    listGearListsWith: async (guildId, itemIds) =>
+      (await ctx.runQuery(wishlist.gearLists.listWith, {
+        guildId,
+        itemIds: [...itemIds],
+      })) as GearList[],
+    putGearList: async (list) =>
+      (await writable(ctx).runMutation(wishlist.gearLists.put, list)) as GearList,
   };
 }
 
@@ -344,13 +356,14 @@ export function wishlistDeps(ctx: Ctx): WishlistDeps {
     wishlistCharacters: {
       getCharacter: async (guildId, characterId) => {
         const c = await people.getCharacter(guildId, characterId);
-        return c && { id: c.id, memberId: c.memberId, name: c.name };
+        return c && { id: c.id, memberId: c.memberId, name: c.name, class: c.class };
       },
       listCharacters: async (guildId, filter) =>
-        (await people.listCharacters(guildId, filter)).map(({ id, memberId, name }) => ({
-          id,
-          memberId,
-          name,
+        (await people.listCharacters(guildId, filter)).map((c) => ({
+          id: c.id,
+          memberId: c.memberId,
+          name: c.name,
+          class: c.class,
         })),
     },
   };
@@ -363,7 +376,8 @@ export function lootDeps(ctx: Ctx): LootDeps {
       raids: raidsStore(ctx),
       identity: identityStore(ctx),
     }),
-    lootWishlist: wishlistReader(ctx),
+    lootPeople: createLootPeople(identityStore(ctx)),
+    lootWishlist: createWishlistReader(wishlistStore(ctx)),
   };
 }
 

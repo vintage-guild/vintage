@@ -1,4 +1,4 @@
-import type { WishlistCandidateInterest, WishlistEntry, WishlistReader } from './contract';
+import type { GearList, WishlistEntry } from './contract';
 import type { WishlistCharacterInfo, WishlistDeps, WishlistStore } from './store';
 
 const byRankThenUpdated = (a: WishlistEntry, b: WishlistEntry) =>
@@ -7,6 +7,8 @@ const byRankThenUpdated = (a: WishlistEntry, b: WishlistEntry) =>
 /** In-memory WishlistStore with the same ordering and guild-scoping behavior as the Convex component. */
 export function createMemoryWishlistStore(): WishlistStore {
   const entries = new Map<string, WishlistEntry>();
+  const gear = new Map<string, GearList>();
+  const gearKey = (guildId: string, characterId: string) => `${guildId}::${characterId}`;
   let seq = 1;
 
   return {
@@ -47,26 +49,25 @@ export function createMemoryWishlistStore(): WishlistStore {
       });
       return saved.sort(byRankThenUpdated);
     },
+
+    async getGearList(guildId, characterId) {
+      return gear.get(gearKey(guildId, characterId)) ?? null;
+    },
+
+    async listGearListsWith(guildId, itemIds) {
+      return [...gear.values()]
+        .filter((l) => l.guildId === guildId && l.picks.some((p) => itemIds.includes(p.itemId)))
+        .sort((a, b) => a.updatedAt - b.updatedAt || (a.characterId < b.characterId ? -1 : 1));
+    },
+
+    async putGearList(list) {
+      gear.set(gearKey(list.guildId, list.characterId), list);
+      return list;
+    },
   };
 }
 
-/** Adapts any WishlistStore into the cross-module WishlistReader contract. */
-export function createWishlistReader(store: WishlistStore): WishlistReader {
-  return {
-    async listForItem(guildId, itemId): Promise<WishlistCandidateInterest[]> {
-      const list = await store.listByItem(guildId, itemId);
-      return list.map(({ characterId, memberId, itemId: id, itemName, rank, note }) => ({
-        characterId,
-        memberId,
-        itemId: id,
-        itemName,
-        rank,
-        note,
-      }));
-    },
-    listForCharacter: (guildId, characterId) => store.listByCharacter(guildId, characterId),
-  };
-}
+export { createWishlistReader } from './reader';
 
 /** In-memory WishlistDeps for tests that only need wishlist commands wired into a registry. */
 export function createMemoryWishlistDeps(

@@ -77,7 +77,7 @@ import { handleScheduleAutocomplete, handleScheduleInteraction } from '../../src
 import { handleSignupInteraction } from '../../src/discord-signups';
 import { handleTentativeInteraction } from '../../src/discord-tentative';
 import { handleWeekInteraction } from '../../src/discord-week';
-import { createLootRaidReader } from '../../src/loot-raids';
+import { createLootPeople, createLootRaidReader } from '../../src/loot-raids';
 import { callFor, toolsFor } from '../../src/mcp-gateway';
 import { onboardAfterSync, onboardIfPromoted } from '../../src/onboarding';
 import { commands, type VintageDeps } from '../../src/registry';
@@ -174,18 +174,20 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     },
     loot,
     lootRaids: createLootRaidReader({ raids, identity }),
+    lootPeople: createLootPeople(identity),
     lootWishlist: createWishlistReader(wishlist),
     wishlist,
     wishlistCharacters: {
       getCharacter: async (g, id) => {
         const c = await identity.getCharacter(g, id);
-        return c && { id: c.id, memberId: c.memberId, name: c.name };
+        return c && { id: c.id, memberId: c.memberId, name: c.name, class: c.class };
       },
       listCharacters: async (g, filter) =>
-        (await identity.listCharacters(g, filter)).map(({ id, memberId, name }) => ({
-          id,
-          memberId,
-          name,
+        (await identity.listCharacters(g, filter)).map((c) => ({
+          id: c.id,
+          memberId: c.memberId,
+          name: c.name,
+          class: c.class,
         })),
     },
     coordinator,

@@ -124,6 +124,74 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         Name
       >;
     };
+    gargulAwards: {
+      get: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string; refs: Array<string> },
+        any,
+        Name
+      >;
+      list: FunctionReference<
+        "query",
+        "internal",
+        { from?: number; guildId: string; to?: number },
+        any,
+        Name
+      >;
+      save: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          awards: Array<{
+            awardedAt: number;
+            awardedBy: string | null;
+            changes: Array<{
+              action: "added" | "edited" | "removed" | "restored";
+              after: {
+                itemId: number;
+                itemName: string | null;
+                rollType: "bis" | "ms" | "os" | null;
+                winner: string | null;
+              } | null;
+              at: number;
+              before: {
+                itemId: number;
+                itemName: string | null;
+                rollType: "bis" | "ms" | "os" | null;
+                winner: string | null;
+              } | null;
+              by: string;
+              reason: string;
+            }>;
+            exported: {
+              itemId: number;
+              itemName: string | null;
+              rollType: "bis" | "ms" | "os" | null;
+              winner: string | null;
+            } | null;
+            guildId: string;
+            itemId: number;
+            itemName: string | null;
+            recordedAt: number;
+            ref: string;
+            removed: boolean;
+            rollType: "bis" | "ms" | "os" | null;
+            rolls: Array<{
+              amount: number;
+              at: number | null;
+              class: string | null;
+              player: string;
+              type: "bis" | "ms" | "os" | null;
+            }>;
+            winner: string | null;
+          }>;
+          guildId: string;
+        },
+        null,
+        Name
+      >;
+    };
     importedAwards: {
       list: FunctionReference<
         "query",
@@ -162,6 +230,40 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           eventId: string;
           guildId: string;
           subRaid?: number | null;
+        },
+        any,
+        Name
+      >;
+    };
+    tiers: {
+      insert: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          guildId: string;
+          name: string;
+          startsAt: number;
+          startsOn: string | null;
+        },
+        any,
+        Name
+      >;
+      list: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string },
+        any,
+        Name
+      >;
+      update: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          guildId: string;
+          id: string;
+          name: string;
+          startsAt: number;
+          startsOn: string | null;
         },
         any,
         Name

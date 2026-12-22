@@ -80,6 +80,59 @@ export const importedAwardFields = {
   recordedAt: v.number(),
 };
 
+export const rollTypeValidator = v.union(v.literal('bis'), v.literal('ms'), v.literal('os'));
+
+const gargulFactFields = {
+  itemId: v.number(),
+  itemName: v.union(v.string(), v.null()),
+  winner: v.union(v.string(), v.null()),
+  rollType: v.union(rollTypeValidator, v.null()),
+};
+const gargulFacts = v.union(v.object(gargulFactFields), v.null());
+
+// An item awarded in Gargul, with every roll and every correction an officer made to it.
+export const gargulAwardFields = {
+  ...gargulFactFields,
+  guildId: v.string(),
+  ref: v.string(),
+  awardedAt: v.number(),
+  awardedBy: v.union(v.string(), v.null()),
+  exported: gargulFacts,
+  rolls: v.array(
+    v.object({
+      player: v.string(),
+      class: v.union(v.string(), v.null()),
+      amount: v.number(),
+      type: v.union(rollTypeValidator, v.null()),
+      at: v.union(v.number(), v.null()),
+    }),
+  ),
+  removed: v.boolean(),
+  changes: v.array(
+    v.object({
+      at: v.number(),
+      by: v.string(),
+      action: v.union(
+        v.literal('added'),
+        v.literal('edited'),
+        v.literal('removed'),
+        v.literal('restored'),
+      ),
+      reason: v.string(),
+      before: gargulFacts,
+      after: gargulFacts,
+    }),
+  ),
+  recordedAt: v.number(),
+};
+
+export const tierFields = {
+  guildId: v.string(),
+  name: v.string(),
+  startsOn: v.union(v.string(), v.null()),
+  startsAt: v.number(),
+};
+
 // This module's tables. Every table carries guildId and is read through a guild-scoped index.
 export default defineSchema({
   drops: defineTable(dropFields).index('by_guild_event', ['guildId', 'eventId', 'at']),
@@ -94,4 +147,8 @@ export default defineSchema({
     .index('by_guild_awarded', ['guildId', 'awardedAt'])
     .index('by_guild_event', ['guildId', 'eventId', 'awardedAt'])
     .index('by_guild_character', ['guildId', 'characterId', 'awardedAt']),
+  gargulAwards: defineTable(gargulAwardFields)
+    .index('by_guild_awarded', ['guildId', 'awardedAt'])
+    .index('by_guild_ref', ['guildId', 'ref']),
+  tiers: defineTable(tierFields).index('by_guild_starts', ['guildId', 'startsAt']),
 });

@@ -25,7 +25,9 @@ describe('VintageRoutes', () => {
     ['terms', 'Terms'],
     ['profile', 'Profile'],
     ['characters', 'Characters'],
-    ['wishlist', 'Wishlist'],
+    ['gear', 'Gear'],
+    ['gear/char_1', 'Gear'],
+    ['loot', 'Loot'],
     ['surveys', 'Surveys'],
     ['surveys/j971cqgtxed9zmwk9nfvwafby18h1hwn', 'Surveys'],
     ['raids/k572bq8d3w0g0x9m2fz1y7j4hd7tn1pa', 'Raid'],
@@ -40,6 +42,13 @@ describe('VintageRoutes', () => {
     ['ui', 'Components'],
   ])('maps /%s', async (path, title) => {
     expect(await titleOf(path)).toBe(title);
+  });
+
+  it('sends old /wishlist links to Gear', async () => {
+    const found = await routes.recognizeRoute('wishlist');
+    const redirect = (found?.command as { redirect?: string } | undefined)?.redirect ?? '';
+    // The router looks a redirect up by its exact route, and shows nothing when there isn't one.
+    expect(await routes.generateRouteFromPath(redirect, {})).toMatch(/^\/?gear\/?$/);
   });
 
   it('falls back to the not-found page', async () => {

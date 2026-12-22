@@ -7,19 +7,46 @@ export {
   type LootTableQuality,
   type LootTableSlot,
 } from './contract';
+export { type GearPlannerProblem, type GearPlannerRead, readGearPlannerLink } from './gear-planner';
+export {
+  fitsGearSlot,
+  GEAR_SLOT_LABELS,
+  GEAR_SLOTS,
+  type GearSlot,
+  type WornSlot,
+  wornSlot,
+} from './gear-slots';
+export { findGearItem, type GearItem, gearItems, piecesOfToken } from './items';
 export {
   FOREVER_TIER_TOKENS,
   findTierToken,
+  TIER_TOKEN_CLASSES,
   TIER_TOKEN_SETS,
   type TierToken,
   type TierTokenSet,
 } from './tokens';
 
 import type { LootTableEntry } from './contract';
-import { LOOT_TABLE_DATA } from './data';
+import { gearItems } from './items';
 
-/** The full curated table (#420 decision 1): dungeons first, raids as their loot becomes known. */
-export const LOOT_TABLE: readonly LootTableEntry[] = LOOT_TABLE_DATA;
+const RAIDS = new Set(['Hyjal Summit', "Onyxia's Lair", 'The Barrow Deeps']);
+
+/** Every item with a known drop location (#420 decision 1), dungeons and raids. */
+export const LOOT_TABLE: readonly LootTableEntry[] = gearItems().flatMap((item) =>
+  item.instance && item.boss
+    ? [
+        {
+          itemId: item.itemId,
+          itemName: item.itemName,
+          slot: item.slot,
+          quality: item.quality,
+          instanceKind: RAIDS.has(item.instance) ? ('raid' as const) : ('dungeon' as const),
+          instance: item.instance,
+          boss: item.boss,
+        },
+      ]
+    : [],
+);
 
 /** The entry for `itemId`, or undefined when it isn't in the curated table (decision 4). */
 export function findLootTableEntry(

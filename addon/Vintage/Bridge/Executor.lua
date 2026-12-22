@@ -376,6 +376,13 @@ local registry = {
 		end,
 	},
 
+	-- Gargul's current roll-off: who rolled BIS for a slot they already won with BIS.
+	["bis-check"] = {
+		run = function()
+			return ns.Gargul:Check()
+		end,
+	},
+
 	-- Whether a bench character stood by, for the export's standby list (the Export tab's checks).
 	["standby-set"] = {
 		changes = true,

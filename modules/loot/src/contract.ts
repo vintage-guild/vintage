@@ -1,5 +1,7 @@
 // Public surface of the loot module. Other modules import only this file.
 import type { LootAwardRecord } from '@vintage/loot-core';
+import type { GearSlot, WornSlot } from '@vintage/loot-table';
+import type { WowClass } from '@vintage/wow-data';
 
 export {
   AWARD_INTENTS,
@@ -139,6 +141,89 @@ export interface LootMethodConfigRecord {
 
 export type LootMethodConfigInput = Omit<LootMethodConfigRecord, 'id'>;
 
+/**
+ * What a roll was for. The guild rolls in Gargul: 101 is BIS, 100 mainspec, 99 offspec
+ * (docs/features/active/gargul-loot).
+ */
+export const ROLL_TYPES = ['bis', 'ms', 'os'] as const;
+export type RollType = (typeof ROLL_TYPES)[number];
+
+export interface GargulRoll {
+  /** As the game showed it: `First Last`. */
+  player: string;
+  /** The game's class token, lowercased; null when the export left it out. */
+  class: string | null;
+  amount: number;
+  /** Null for a range the guild doesn't use. */
+  type: RollType | null;
+  /** UTC epoch ms. */
+  at: number | null;
+}
+
+/** Who got what, and with which roll: the part of an award an officer can correct. */
+export interface GargulAwardFacts {
+  itemId: number;
+  itemName: string | null;
+  /** Null when the item was disenchanted. */
+  winner: string | null;
+  /** Null when no roll was recorded for the winner, or it isn't clear which of theirs won. */
+  rollType: RollType | null;
+}
+
+/** An officer's correction, kept so the history of an award can be read back. */
+export interface GargulAwardChange {
+  at: number;
+  /** The officer's member id. */
+  by: string;
+  action: 'added' | 'edited' | 'removed' | 'restored';
+  reason: string;
+  /** The award before and after; null where there was none. */
+  before: GargulAwardFacts | null;
+  after: GargulAwardFacts | null;
+}
+
+/**
+ * An item awarded in Gargul, from its Detailed (JSON) export or added by an officer. What the
+ * export said is kept in `exported`, so a correction survives the next import and can be undone.
+ */
+export interface GargulAward extends GargulAwardFacts {
+  guildId: string;
+  /** Gargul's checksum for the award, or `added:…` for one an officer added. */
+  ref: string;
+  /** UTC epoch ms. */
+  awardedAt: number;
+  /** The master looter, as the game showed them. */
+  awardedBy: string | null;
+  exported: GargulAwardFacts | null;
+  rolls: GargulRoll[];
+  /** Removed by an officer: kept for the record, counted nowhere. */
+  removed: boolean;
+  changes: GargulAwardChange[];
+  recordedAt: number;
+}
+
+/** A raid tier. Everyone's BIS slots start empty with a new one; earlier ones stay readable. */
+export interface LootTier {
+  id: string;
+  name: string;
+  /** The first raid night, `YYYY-MM-DD` in the guild's time zone; null for the first tier. */
+  startsOn: string | null;
+  /** When that night starts, UTC epoch ms; 0 for the first tier. */
+  startsAt: number;
+}
+
+/** A guild character, as loot needs it: whose it is, and whether they raid. */
+export interface LootCharacter {
+  id: string;
+  name: string;
+  class: WowClass;
+  memberId: string;
+  memberName: string;
+  isMain: boolean;
+  /** The member is a flex raider or up and still in the server. */
+  raids: boolean;
+}
+
 export const LOOT_COMMANDS = [
   'loot-list',
   'loot-methods-list',
@@ -146,8 +231,61 @@ export const LOOT_COMMANDS = [
   'loot-candidates',
   'loot-award',
   'loot-history',
+  'gargul-import',
+  'gargul-list',
+  'gargul-award-add',
+  'gargul-award-edit',
+  'gargul-award-remove',
+  'gargul-award-restore',
+  'bis-slots-get',
+  'loot-tier-start',
+  'loot-tier-update',
 ] as const;
 export type LootCommandName = (typeof LOOT_COMMANDS)[number];
 
 /** Events loot emits on the core event bus (PLAN §4.3). None yet. */
 export type LootEvents = Record<never, never>;
+
+/** Why an award needs an officer's look. */
+export type AwardIssue =
+  | { kind: 'repeat'; wins: { ref: string; itemId: number; itemName: string | null }[] }
+  /** No roll of the winner's in the export, or several of different types and no saying which won. */
+  | { kind: 'no-roll' | 'several-rolls' }
+  /** Won with BIS, but the item table doesn't say which slot it goes in. */
+  | { kind: 'unknown-slot' };
+
+export interface GargulAwardView extends Omit<GargulAward, 'guildId' | 'recordedAt' | 'changes'> {
+  night: string;
+  slot: WornSlot | null;
+  /** The winner's registered character, when their name matches one. */
+  characterId: string | null;
+  winnerClass: string | null;
+  /** The number the winner rolled with `rollType`. */
+  roll: number | null;
+  issue: AwardIssue | null;
+  changes: (GargulAwardChange & { byName: string | null })[];
+}
+
+/** A tier as the pages list it. Archived tiers stay readable. */
+export interface LootTierView extends LootTier {
+  state: 'running' | 'upcoming' | 'archived';
+}
+
+/** A gear slot a raider used, by winning this item with a BIS roll. */
+export interface BisSlotUse {
+  /** The award. */
+  ref: string;
+  itemId: number;
+  itemName: string | null;
+  /** UTC epoch ms. */
+  wonAt: number;
+}
+
+/** One raider's used gear slots in a tier. A two-hander is in both hands. */
+export interface BisSlotRaider {
+  /** Null for someone who never registered the character that won. */
+  characterId: string | null;
+  name: string;
+  class: string | null;
+  used: Partial<Record<GearSlot, BisSlotUse>>;
+}

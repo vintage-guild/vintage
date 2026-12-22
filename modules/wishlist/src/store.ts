@@ -1,5 +1,5 @@
 import { commandsFor } from '@vintage/guild-kit';
-import type { WishlistEntry, WishlistEntryInput } from './contract';
+import type { GearList, WishlistEntry, WishlistEntryInput } from './contract';
 
 export interface WishlistFilter {
   characterId?: string;
@@ -21,6 +21,12 @@ export interface WishlistStore {
     characterId: string,
     entries: WishlistEntryInput[],
   ): Promise<WishlistEntry[]>;
+  /** A character's gear list, or null before the first save. */
+  getGearList(guildId: string, characterId: string): Promise<GearList | null>;
+  /** Every gear list in the guild that picks one of `itemIds`, longest unchanged first. */
+  listGearListsWith(guildId: string, itemIds: readonly number[]): Promise<GearList[]>;
+  /** Saves a character's whole gear list, replacing the one before. */
+  putGearList(list: GearList): Promise<GearList>;
 }
 
 /** Character lookup port adapted from `identity` in `apps/api` (never identity tables). */
@@ -28,6 +34,8 @@ export interface WishlistCharacterInfo {
   id: string;
   memberId: string;
   name: string;
+  /** The character's class (`shaman`), so a list made for another class is refused. */
+  class: string;
 }
 
 export interface WishlistCharacters {

@@ -18,6 +18,8 @@ Config.defaults = {
 		lootPopup = true,
 		-- Without the import's threshold, the popup shows items from this quality (4 epic).
 		lootPopupThreshold = 4,
+		-- Say when someone rolls BIS in Gargul for a slot they already won with BIS.
+		bisAlert = true,
 		minimap = { hide = false },
 		window = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 },
 	},

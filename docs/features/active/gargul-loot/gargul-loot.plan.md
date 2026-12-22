@@ -1,0 +1,52 @@
+# Gargul loot: one BIS win per slot
+
+Status: the website, the commands, and the addon alert are built and tested. Nothing has been
+checked in the live game, and `/roll 101` has not been seen in a real export yet.
+
+## Why
+
+The guild rolls for loot in Gargul: `/roll 101` is BIS, `/roll 100` mainspec, `/roll 99` offspec.
+A raider may win one item per gear slot with a BIS roll in a raid tier. Nothing in Gargul knows
+that rule, so a second BIS win for a slot is easy to miss. Gargul itself can't be changed.
+
+## How it works
+
+| Where | What |
+|---|---|
+| **Loot** tab under Events (officers) | Paste Gargul's Detailed (JSON) export; every award with its rolls; correct, add, remove, and restore awards; what needs a look; raid tiers |
+| **Loot** (`/loot`, raiders and up) | Which slots each raider has used, with the item and when it was won, in any tier; links to your own list on Gear |
+| **Gear** (`/gear`, `/gear/<character id>`) | A best-in-slot list per character, picked by hand or copied from a Wowhead gear planner link; used slots are marked. Replaces `/wishlist`, which redirects |
+| The addon | Says when someone rolls BIS for a used slot, and when an award is a repeat |
+
+- **The export.** Only Detailed (JSON) carries the rolls. The range decides the roll type, not
+  Gargul's label or its `winningRollType`, which can be stale. Awards are matched by Gargul's
+  checksum, so importing again adds nothing twice.
+- **Slots.** `libs/loot-core`'s `bisConflict` holds the rule, and `Core/BisSlots.lua` is its twin.
+  Two rings, two trinkets, one main hand, and one off hand; a two-hander takes both hands, and a
+  one-hander whichever is free. A tier token uses its set piece's slot.
+- **Corrections.** An award keeps what the export said, so a correction survives the next import
+  and can be undone. Each one has a reason and who made it.
+- **Tiers.** A tier starts on a raid night (nights run 6 am to 6 am in the guild's zone). The first
+  tier always exists. Starting another archives the one before it and clears nothing.
+- **The addon import** carries `bis`: the wins of the raid's characters this tier, and the awards
+  officers corrected. The addon adds what Gargul has recorded since the tier started. In Discord it
+  is left out when the message would be too long; the website's import string always has it.
+- **Items.** `libs/loot-table` is written by `scripts/write-loot-table.mjs` from Blizzard's Forever
+  item API, plus Wowhead's Forever tooltips for the 1,156 raid, tier, and dungeon drops that API
+  leaves out. The site never calls Wowhead while running.
+
+## Decisions
+
+| Date | Decision |
+|---|---|
+| 2026-12-22 | Only officers import and correct loot. Flex raiders, raiders, and officers see BIS slots (TJ) |
+| 2026-12-22 | BIS starts over each tier. Past tiers are archived and stay readable (TJ) |
+| 2026-12-22 | A repeat BIS win must not happen: corrections that would make one are refused, and the addon warns before the award (TJ) |
+| 2026-12-22 | A BIS win uses the slot. Losing a BIS roll doesn't, nor does a mainspec or offspec win (TJ) |
+| 2026-12-22 | Gear lists copy from a Wowhead gear planner link, one way (TJ) |
+
+## Not verified or not built
+
+- [ ] `/roll 101` recorded as BIS in a live raid, and the alert on a live client
+- [ ] Some quest, crafted, and reputation items are missing from the item table
+- [ ] Showing raiders' lists inside Gargul (its TMB import)

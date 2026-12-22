@@ -161,6 +161,30 @@ L["Show the Vintage button on the minimap."] = true
 L["Debug logging"] = true
 L["Send debug lines to Mechanic's console, when Mechanic is installed."] = true
 L["Settings can't open during combat."] = true
+L["BIS alert"] = true
+L["When loot is rolled in Gargul, say when someone rolls BIS for a slot they already won with BIS."] = true
+
+-- BIS alert (Gargul's rolls)
+L["%s already used BIS for %s: %s"] = true
+L["Can't win %s with BIS: %s"] = true
+L["Undo this award: %s won %s with BIS, but already used BIS for %s: %s"] = true
+L["Couldn't check BIS rolls on %s: the game doesn't know its slot yet."] = true
+L["Gargul isn't tracking BIS rolls. In its Roll Tracking settings, add BIS with minimum 1 and maximum 101."] = true
+L["item %s"] = true
+L["head"] = true
+L["neck"] = true
+L["shoulders"] = true
+L["back"] = true
+L["chest"] = true
+L["wrists"] = true
+L["hands"] = true
+L["waist"] = true
+L["legs"] = true
+L["feet"] = true
+L["rings"] = true
+L["trinkets"] = true
+L["ranged"] = true
+L["weapons"] = true
 
 -- Settings: About tab, and the Roster tab's button to it
 L["About"] = true
@@ -183,6 +207,8 @@ L["Every boss attempt is recorded, kill or wipe, and attendance is taken at the 
 L["Loot tab: the drops at or above the loot threshold, who got each one, and from which boss."] = true
 L["Set loot method (Loot tab): master loot to you, with the import's threshold, after a confirm."] = true
 L["Loot popup: beside the loot window, who the guild's priority list says gets each item, and why. Give always asks first."] =
+	true
+L["BIS alert: when loot is rolled in Gargul, whoever awards it, the raid leader and assistants, and the roller hear when a BIS roll (/roll 101) is for a slot already won with BIS. Two rings and two trinkets are allowed."] =
 	true
 L["After the raid"] = true
 L["Stood by (Export tab): everyone on the bench is ticked. Untick anyone who didn't stand by; standing by counts as full attendance."] =

@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@vintage/guild-kit": "workspace:*",
+    "@vintage/loot-table": "workspace:*",
     "convex": "catalog:",
     "zod": "catalog:"
   },

@@ -304,6 +304,25 @@ local candidates = Array(
 local benchFields = { unpack(rosterFields) }
 benchFields[#benchFields + 1] = { "reason", OneOf(unpack(Schema.BENCH_REASONS)) }
 
+-- The gear slots raiders have used with a BIS win this tier (schemas.ts bisSlotsSchema).
+local bisSlots = Object({
+	{ "tierStartsAt", unixSeconds },
+	{
+		"used",
+		Array(
+			Object({
+				{ "name", unitName },
+				{
+					"wins",
+					Array(Object({ { "slot", String(1, 16) }, { "itemId", itemId }, { "at", unixSeconds } }), 20),
+				},
+			}),
+			160
+		),
+	},
+	{ "corrected", Array(Object({ { "itemId", itemId }, { "at", unixSeconds } }), 500) },
+})
+
 local raidImport = Object({
 	{ "v", Literal(1) },
 	{ "kind", Literal("raid-import") },
@@ -316,6 +335,8 @@ local raidImport = Object({
 	{ "groups", groups },
 	{ "loot", lootSettings },
 	{ "candidates", candidates },
+	-- Optional, so imports from before BIS slots still decode.
+	{ "bis", bisSlots, OPTIONAL },
 })
 
 -- The members' view of an import (schemas.ts raidShareV1Schema): the same raid without the

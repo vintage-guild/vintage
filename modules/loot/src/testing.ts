@@ -1,5 +1,14 @@
 import type { LootMethodRegistry } from '@vintage/loot-core';
-import type { LootAward, LootDrop, LootImportedAward, LootMethodConfigRecord } from './contract';
+import type {
+  GargulAward,
+  LootAward,
+  LootCharacter,
+  LootDrop,
+  LootImportedAward,
+  LootMethodConfigRecord,
+  LootTier,
+} from './contract';
+import { oldestFirst } from './domain/bis-ledger';
 import type { LootDeps, LootRaidContext, LootRaidReader, LootStore } from './store';
 
 /** In-memory LootStore for tests. Same behavior contract as the Convex component. */
@@ -13,6 +22,8 @@ export function createMemoryLootStore(): LootStore & {
   const methodConfigs = new Map<string, LootMethodConfigRecord>();
   const awards = new Map<string, LootAward>();
   const importedAwards = new Map<string, LootImportedAward>();
+  const gargulAwards = new Map<string, GargulAward>();
+  const tiers = new Map<string, LootTier & { guildId: string }>();
   let seq = 0;
 
   const forRaid = (guildId: string, eventId: string) =>
@@ -98,19 +109,57 @@ export function createMemoryLootStore(): LootStore & {
         (a) => a.guildId === guildId && a.eventId === eventId,
       ).length;
     },
+    async listGargulAwards(guildId, { from = 0, to = Number.POSITIVE_INFINITY } = {}) {
+      return [...gargulAwards.values()]
+        .filter((a) => a.guildId === guildId && a.awardedAt >= from && a.awardedAt < to)
+        .sort(oldestFirst);
+    },
+    async getGargulAwards(guildId, refs) {
+      return [...gargulAwards.values()].filter(
+        (a) => a.guildId === guildId && refs.includes(a.ref),
+      );
+    },
+    async saveGargulAwards(guildId, list) {
+      for (const award of list) gargulAwards.set(`${guildId}::${award.ref}`, { ...award, guildId });
+    },
+    async listTiers(guildId) {
+      return [...tiers.values()]
+        .filter((t) => t.guildId === guildId)
+        .sort((a, b) => a.startsAt - b.startsAt)
+        .map(({ guildId: _g, ...tier }) => tier);
+    },
+    async insertTier(guildId, input) {
+      const tier = { ...input, id: `tier_${++seq}` };
+      tiers.set(tier.id, { ...tier, guildId });
+      return tier;
+    },
+    async updateTier(guildId, tier) {
+      if (tiers.get(tier.id)?.guildId !== guildId) throw new Error(`No tier ${tier.id}`);
+      tiers.set(tier.id, { ...tier, guildId });
+      return tier;
+    },
   };
 }
 
 export interface MemoryLootRaidReader extends LootRaidReader {
   raids: Map<string, LootRaidContext>;
   putRaid(guildId: string, raid: LootRaidContext): void;
+  /** What `listRaids` answers from, for every guild. */
+  schedule: { name: string; startsAt: number }[];
 }
 
 export function createMemoryLootRaidReader(): MemoryLootRaidReader {
   const raids = new Map<string, LootRaidContext>();
   const key = (guildId: string, eventId: string) => `${guildId}::${eventId}`;
+  const schedule: { name: string; startsAt: number }[] = [];
   return {
     raids,
+    schedule,
+    async listRaids(_guildId, { from, to }) {
+      return schedule
+        .filter((raid) => raid.startsAt >= from && raid.startsAt < to)
+        .sort((a, b) => a.startsAt - b.startsAt);
+    },
     putRaid(guildId, raid) {
       raids.set(key(guildId, raid.eventId), raid);
     },
@@ -120,13 +169,17 @@ export function createMemoryLootRaidReader(): MemoryLootRaidReader {
   };
 }
 
-export function createMemoryLootDeps(options?: { lootMethods?: LootMethodRegistry }): LootDeps & {
+export function createMemoryLootDeps(options?: {
+  lootMethods?: LootMethodRegistry;
+  characters?: LootCharacter[];
+}): LootDeps & {
   loot: ReturnType<typeof createMemoryLootStore>;
   lootRaids: MemoryLootRaidReader;
 } {
   return {
     loot: createMemoryLootStore(),
     lootRaids: createMemoryLootRaidReader(),
+    lootPeople: { listCharacters: async () => options?.characters ?? [] },
     ...(options?.lootMethods ? { lootMethods: options.lootMethods } : {}),
   };
 }

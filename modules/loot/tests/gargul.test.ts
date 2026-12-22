@@ -1,0 +1,472 @@
+import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { bisWinsAt, lootCommands } from '../src/commands';
+import type { GargulAwardView, LootCharacter, LootTier } from '../src/contract';
+import { isNight, nightOf, nightStart } from '../src/domain/night';
+import type { LootDeps } from '../src/store';
+import { createMemoryLootDeps } from '../src/testing';
+
+const ZONE = 'America/Chicago';
+const NOW = Date.parse('2026-12-29T18:00:00Z');
+const GLOVES = 279036; // Corrupted Gloves of the Harbinger, a tier token
+const HELM = 279033;
+const CHEST = 280450; // Manaflare Robes
+const BAG = 999001; // not in the item table
+
+const person = (name: string, extra: Partial<LootCharacter> = {}): LootCharacter => ({
+  id: `c-${name.toLowerCase().replace(' ', '-')}`,
+  name,
+  class: 'shaman',
+  memberId: `m-${name.toLowerCase().replace(' ', '-')}`,
+  memberName: `${name.split(' ')[0]}#1`,
+  isMain: true,
+  raids: true,
+  ...extra,
+});
+
+type Range = 101 | 100 | 99 | 50;
+const roll = (player: string, max: Range, amount = 50, more: object = {}) => ({
+  player,
+  class: 'shaman',
+  amount,
+  min: 1,
+  max,
+  classification: { 101: 'BIS', 100: 'MS', 99: 'OS', 50: '?' }[max],
+  time: 1,
+  ...more,
+});
+
+let seq = 0;
+/** One award as Gargul writes it. `at` is a UTC time; Dec 21 evening in Chicago by default. */
+const exported = (
+  awardedTo: string,
+  itemID: number,
+  Rolls: object[],
+  { at = '2026-12-22T03:00:00Z', ...more }: Record<string, unknown> = {},
+) => ({
+  checksum: `sum-${++seq}`,
+  itemID,
+  itemLink: `[Item ${itemID}]`,
+  awardedTo,
+  awardedBy: 'Lead Er',
+  timestamp: Date.parse(String(at)) / 1000 + seq,
+  OS: false,
+  Rolls,
+  ...more,
+});
+
+let deps: ReturnType<typeof createMemoryLootDeps>;
+const registry = testRegistry<LootDeps>([...lootCommands], fixedClock(NOW));
+const officer = makeCaller('officer', { memberId: 'm-bram-ble' });
+
+async function call<T>(name: string, input: unknown = {}, caller = officer) {
+  return (await registry.execute({ name, input, caller }, deps)) as {
+    success: boolean;
+    data?: T;
+    reasoning?: string;
+    error?: { code: string; message: string };
+  };
+}
+const load = (awards: object[]) => call('gargul-import', { exportString: JSON.stringify(awards) });
+interface Listed {
+  tier: LootTier;
+  awards: GargulAwardView[];
+  nights: { night: string; name: string | null }[];
+}
+const list = async (tierId?: string) =>
+  (await call<Listed>('gargul-list', tierId ? { tierId } : {})).data as Listed;
+interface Slots {
+  tiers: { id: string; name: string; state: string }[];
+  raiders: { name: string; characterId: string | null; used: Record<string, { itemId: number }> }[];
+}
+const slots = async (input: object = {}) =>
+  (await call<Slots>('bis-slots-get', input)).data as Slots;
+const usedBy = async (name: string, input: object = {}) =>
+  Object.fromEntries(
+    Object.entries((await slots(input)).raiders.find((r) => r.name === name)?.used ?? {}).map(
+      ([slot, win]) => [slot, win.itemId],
+    ),
+  );
+
+beforeEach(() => {
+  deps = createMemoryLootDeps({
+    characters: [
+      person('Bram Ble'),
+      person('Mina Vale'),
+      person('Cass Alt', { isMain: false }),
+      person('Friend Ly', { raids: false }),
+    ],
+  });
+});
+
+describe('raid nights', () => {
+  it('keeps a raid that runs past midnight on one night', () => {
+    expect(nightOf(Date.parse('2026-12-22T03:00:00Z'), ZONE)).toBe('2026-12-21');
+    expect(nightOf(Date.parse('2026-12-22T07:30:00Z'), ZONE)).toBe('2026-12-21');
+    expect(nightOf(Date.parse('2026-12-22T13:00:00Z'), ZONE)).toBe('2026-12-22');
+  });
+
+  it('starts a night at 6 in the morning, across clock changes', () => {
+    for (const night of ['2026-12-28', '2027-03-14', '2027-11-07', '2026-07-01']) {
+      const start = nightStart(night, ZONE);
+      expect(nightOf(start, ZONE)).toBe(night);
+      expect(nightOf(start - 1, ZONE)).not.toBe(night);
+    }
+  });
+
+  it('takes only real dates', () => {
+    expect(isNight('2026-12-28')).toBe(true);
+    expect(isNight('2026-02-30')).toBe(false);
+    expect(isNight('12/28/2026')).toBe(false);
+  });
+});
+
+describe('gargul-import', () => {
+  it('reads the roll type from the range, not the label or the winning type', async () => {
+    await load([
+      exported('Bram Ble', GLOVES, [roll('Bram Ble', 101, 76, { classification: 'Prio' })]),
+      exported('Mina Vale', HELM, [roll('Mina Vale', 100, 60), roll('Bram Ble', 99, 97)], {
+        // Left over from the raider it was first given to.
+        winningRollType: 'OS',
+      }),
+      exported('Mina Vale', CHEST, [roll('Mina Vale', 99, 12)]),
+    ]);
+    const { awards } = await list();
+    expect(awards.map((a) => [a.winner, a.rollType, a.roll])).toEqual([
+      ['Bram Ble', 'bis', 76],
+      ['Mina Vale', 'ms', 60],
+      ['Mina Vale', 'os', 12],
+    ]);
+    expect(awards.every((a) => a.issue === null)).toBe(true);
+  });
+
+  it('settles a winner who rolled twice by the winning type, and asks when it can’t', async () => {
+    const both = [roll('Mina Vale', 101, 5), roll('Mina Vale', 100, 90)];
+    await load([
+      exported('Mina Vale', HELM, both, { winningRollType: 'MS' }),
+      exported('Mina Vale', CHEST, both),
+    ]);
+    const { awards } = await list();
+    expect(awards.map((a) => [a.rollType, a.roll, a.issue?.kind ?? null])).toEqual([
+      ['ms', 90, null],
+      [null, null, 'several-rolls'],
+    ]);
+  });
+
+  it('knows disenchanted items, and asks about a winner with no roll', async () => {
+    await load([
+      exported('|de|', HELM, []),
+      exported('||de||', HELM, []),
+      exported('Mina Vale', HELM, {} as never),
+      exported('Mina Vale', CHEST, [roll('Mina Vale', 50)]),
+    ]);
+    const { awards } = await list();
+    expect(awards.map((a) => [a.winner, a.issue?.kind ?? null])).toEqual([
+      [null, null],
+      [null, null],
+      ['Mina Vale', 'no-roll'],
+      ['Mina Vale', 'no-roll'],
+    ]);
+  });
+
+  it('adds nothing twice, and never loses rolls to a copy with fewer', async () => {
+    const award = exported('Bram Ble', GLOVES, [roll('Bram Ble', 101, 76), roll('Mina Vale', 100)]);
+    expect((await load([award])).reasoning).toBe('1 award added');
+    expect((await load([{ ...award, Rolls: [] }])).reasoning).toBe('No new awards, 1 already here');
+    const { awards } = await list();
+    expect(awards).toHaveLength(1);
+    expect(awards[0]).toMatchObject({ rollType: 'bis', rolls: [{ amount: 76 }, { amount: 50 }] });
+  });
+
+  it('follows Gargul when an award was given to someone else before anyone corrected it', async () => {
+    const award = exported('Bram Ble', GLOVES, [roll('Bram Ble', 101), roll('Mina Vale', 100)]);
+    await load([award]);
+    await load([{ ...award, awardedTo: 'Mina Vale' }]);
+    expect((await list()).awards[0]).toMatchObject({ winner: 'Mina Vale', rollType: 'ms' });
+  });
+
+  it('says what is wrong with anything else', async () => {
+    const paste = (exportString: string) => call('gargul-import', { exportString });
+    expect((await paste('2026-12-21;Bram;279036')).error?.message).toMatch(/complete Gargul/);
+    expect((await paste('[{"itemID":')).error?.message).toMatch(/complete Gargul/);
+    expect((await paste('[]')).error?.message).toMatch(/Detailed \(JSON\)/);
+    expect((await paste('{"wishlists":{}}')).error?.message).toMatch(/Detailed \(JSON\)/);
+    expect((await list()).awards).toEqual([]);
+  });
+
+  it('is for officers', async () => {
+    for (const name of ['gargul-import', 'gargul-list', 'gargul-award-remove', 'loot-tier-start']) {
+      expect((await call(name, {}, makeCaller('leader'))).error?.code).toBe('COMMAND_NOT_FOUND');
+    }
+  });
+});
+
+describe('one BIS win per slot', () => {
+  it('counts a tier token for its set piece’s slot, and never a second win there', async () => {
+    const gloves2 = 278205; // Hunter gloves from the item table
+    await load([
+      exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)]),
+      exported('Bram Ble', gloves2, [roll('Bram Ble', 101)]),
+    ]);
+    const { awards } = await list();
+    expect(awards[1]?.issue).toMatchObject({ kind: 'repeat', wins: [{ itemId: GLOVES }] });
+    expect(await usedBy('Bram Ble')).toEqual({ hands: GLOVES });
+  });
+
+  it('uses nothing for a lost BIS roll, another roll, or a disenchanted item', async () => {
+    await load([
+      exported('Mina Vale', GLOVES, [roll('Mina Vale', 100), roll('Bram Ble', 101)]),
+      exported('|de|', HELM, [roll('Bram Ble', 101)]),
+    ]);
+    expect(await usedBy('Bram Ble')).toEqual({});
+    expect(await usedBy('Mina Vale')).toEqual({});
+  });
+
+  it('asks for a slot when the item isn’t in the table', async () => {
+    await load([exported('Bram Ble', BAG, [roll('Bram Ble', 101)])]);
+    expect((await list()).awards[0]).toMatchObject({
+      itemName: `Item ${BAG}`,
+      issue: { kind: 'unknown-slot' },
+    });
+  });
+
+  it('shows main raiders, plus anyone else who used a slot', async () => {
+    await load([
+      exported('Cass Alt', GLOVES, [roll('Cass Alt', 101)]),
+      exported('Pug Ger', HELM, [roll('Pug Ger', 101)]),
+    ]);
+    expect((await slots()).raiders.map((r) => [r.name, r.characterId])).toEqual([
+      ['Bram Ble', 'c-bram-ble'],
+      ['Cass Alt', 'c-cass-alt'],
+      ['Mina Vale', 'c-mina-vale'],
+      ['Pug Ger', null],
+    ]);
+    expect((await slots({ characterId: 'c-mina-vale' })).raiders).toHaveLength(1);
+  });
+
+  it('is for raiders and up', async () => {
+    expect((await call('bis-slots-get', {}, makeCaller('recruit'))).error?.code).toBe(
+      'COMMAND_NOT_FOUND',
+    );
+    expect((await call('bis-slots-get', {}, makeCaller('raider'))).success).toBe(true);
+  });
+});
+
+describe('correcting an award', () => {
+  const change = (ref: string, facts: object) =>
+    call('gargul-award-edit', {
+      ref,
+      itemId: GLOVES,
+      winner: 'Mina Vale',
+      rollType: 'bis',
+      reason: 'Given to the wrong person in game',
+      ...facts,
+    });
+
+  it('moves the slot to the right raider and survives the next import', async () => {
+    const award = exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)]);
+    await load([award]);
+    expect((await change(award.checksum, {})).success).toBe(true);
+    expect((await load([award])).reasoning).toBe(
+      'No new awards, 1 already here, 1 correction kept',
+    );
+    expect(await usedBy('Bram Ble')).toEqual({});
+    expect(await usedBy('Mina Vale')).toEqual({ hands: GLOVES });
+    expect((await list()).awards[0]?.changes).toMatchObject([
+      {
+        action: 'edited',
+        byName: 'Bram#1',
+        reason: 'Given to the wrong person in game',
+        before: { winner: 'Bram Ble' },
+        after: { winner: 'Mina Vale' },
+      },
+    ]);
+  });
+
+  it('refuses a correction that makes a repeat, for either raider', async () => {
+    const first = exported('Bram Ble', GLOVES, [roll('Bram Ble', 100)]);
+    const second = exported('Mina Vale', GLOVES, [roll('Mina Vale', 101)]);
+    await load([first, second]);
+    // Mina would have two.
+    const onto = await change(first.checksum, {});
+    expect(onto.error).toMatchObject({
+      code: 'BIS_SLOT_USED',
+      message: 'Mina Vale later won Corrupted Gloves of the Harbinger with BIS for the same slot.',
+    });
+    await change(first.checksum, { winner: 'Bram Ble' });
+    const twice = await change(second.checksum, { winner: 'Bram Ble' });
+    expect(twice.error?.message).toBe(
+      'Bram Ble already used BIS for that slot on Corrupted Gloves of the Harbinger.',
+    );
+    expect((await list()).awards.map((a) => a.winner)).toEqual(['Bram Ble', 'Mina Vale']);
+  });
+
+  it('settles an award with no roll once an officer saves it', async () => {
+    const award = exported('Mina Vale', HELM, []);
+    await load([award]);
+    await change(award.checksum, { itemId: HELM, rollType: null });
+    expect((await list()).awards[0]?.issue).toBeNull();
+  });
+
+  it('takes an award out, keeps it out, and puts it back', async () => {
+    const award = exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)]);
+    await load([award]);
+    await call('gargul-award-remove', { ref: award.checksum, reason: 'Traded back' });
+    await load([award]);
+    expect((await list()).awards[0]).toMatchObject({ removed: true, issue: null });
+    expect(await usedBy('Bram Ble')).toEqual({});
+    await call('gargul-award-restore', { ref: award.checksum });
+    expect(await usedBy('Bram Ble')).toEqual({ hands: GLOVES });
+    expect((await list()).awards[0]?.changes.map((c) => c.action)).toEqual(['removed', 'restored']);
+  });
+
+  it('goes back to the export, and follows it again afterwards', async () => {
+    const award = exported('Bram Ble', GLOVES, [roll('Bram Ble', 101), roll('Mina Vale', 100)]);
+    await load([award]);
+    await change(award.checksum, {});
+    await call('gargul-award-restore', { ref: award.checksum });
+    expect((await list()).awards[0]).toMatchObject({ winner: 'Bram Ble', rollType: 'bis' });
+    expect((await call('gargul-award-restore', { ref: award.checksum })).error?.code).toBe(
+      'NOTHING_TO_RESTORE',
+    );
+    await load([{ ...award, awardedTo: 'Mina Vale' }]);
+    expect((await list()).awards[0]).toMatchObject({ winner: 'Mina Vale', rollType: 'ms' });
+  });
+
+  it('won’t put back an award whose slot was used since', async () => {
+    const first = exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)]);
+    const second = exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)]);
+    await load([first]);
+    await call('gargul-award-remove', { ref: first.checksum, reason: 'Traded back' });
+    await load([second]);
+    expect((await call('gargul-award-restore', { ref: first.checksum })).error?.code).toBe(
+      'BIS_SLOT_USED',
+    );
+  });
+
+  it('adds a missing award to a night, after that night’s others', async () => {
+    await load([exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)])]);
+    const add = (facts: object) =>
+      call('gargul-award-add', {
+        night: '2026-12-21',
+        itemId: HELM,
+        winner: 'Bram Ble',
+        rollType: 'bis',
+        reason: 'Missing from the export',
+        ...facts,
+      });
+    expect((await add({ itemId: GLOVES })).error?.code).toBe('BIS_SLOT_USED');
+    expect((await add({})).success).toBe(true);
+    const { awards } = await list();
+    expect(awards[1]).toMatchObject({ night: '2026-12-21', exported: null, itemId: HELM });
+    expect(await usedBy('Bram Ble')).toEqual({ hands: GLOVES, head: HELM });
+    expect((await add({ reason: '' })).error?.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('raid tiers', () => {
+  const start = (name: string, startsOn: string) => call('loot-tier-start', { name, startsOn });
+
+  it('starts everyone empty and keeps the old tier readable', async () => {
+    await load([
+      exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)]),
+      // After midnight, but still the night before the new tier.
+      exported('Mina Vale', HELM, [roll('Mina Vale', 101)], { at: '2026-12-28T08:00:00Z' }),
+      exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)], { at: '2026-12-29T03:00:00Z' }),
+    ]);
+    expect((await list()).awards[2]?.issue?.kind).toBe('repeat');
+    await start('Tier 2', '2026-12-28');
+    const now = await list();
+    expect(now.tier.name).toBe('Tier 2');
+    expect(now.awards.map((a) => [a.winner, a.issue])).toEqual([['Bram Ble', null]]);
+    expect((await list('first')).awards).toHaveLength(2);
+    expect(await usedBy('Mina Vale', { tierId: 'first' })).toEqual({ head: HELM });
+    expect(await usedBy('Mina Vale')).toEqual({});
+    expect((await slots()).tiers.map((t) => [t.name, t.state])).toEqual([
+      ['Tier 2', 'running'],
+      ['Tier 1', 'archived'],
+    ]);
+  });
+
+  it('keeps the old tier running until the new one’s first raid', async () => {
+    await start('Tier 2', '2027-01-04');
+    expect((await slots()).tiers.map((t) => t.state)).toEqual(['upcoming', 'running']);
+    expect((await list()).tier.name).toBe('Tier 1');
+  });
+
+  it('refuses a taken name and a date before the last tier', async () => {
+    expect((await start('tier 1', '2026-12-28')).error?.code).toBe('TIER_NAME_TAKEN');
+    await start('Tier 2', '2026-12-28');
+    expect((await start('Tier 3', '2026-12-28')).error?.code).toBe('TIER_TOO_EARLY');
+  });
+
+  it('renames any tier, moves a start date, and keeps tiers in order', async () => {
+    await call('loot-tier-update', { tierId: 'first', name: 'Barrow Deeps', startsOn: null });
+    await start('Tier 2', '2026-12-28');
+    const [second, first] = (await slots()).tiers;
+    expect(first?.name).toBe('Barrow Deeps');
+    await call('loot-tier-update', { tierId: first?.id, name: 'Barrow', startsOn: null });
+    const move = (startsOn: string | null) =>
+      call('loot-tier-update', { tierId: second?.id, name: 'Tier 2', startsOn });
+    expect((await move('2027-01-04')).success).toBe(true);
+    expect((await move(null)).error?.code).toBe('TIER_OUT_OF_ORDER');
+    expect((await slots()).tiers.map((t) => [t.name, t.state])).toEqual([
+      ['Tier 2', 'upcoming'],
+      ['Barrow', 'running'],
+    ]);
+  });
+});
+
+it('names a night after its raids', async () => {
+  deps.lootRaids.schedule.push(
+    { name: 'Barrow Deeps', startsAt: Date.parse('2026-12-22T01:00:00Z') },
+    { name: 'Onyxia', startsAt: Date.parse('2026-12-22T04:00:00Z') },
+    { name: 'Hyjal', startsAt: Date.parse('2026-12-24T01:00:00Z') },
+  );
+  await load([
+    exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)]),
+    exported('Bram Ble', HELM, [roll('Bram Ble', 101)], { at: '2026-12-17T03:00:00Z' }),
+  ]);
+  expect((await list()).nights).toEqual([
+    { night: '2026-12-21', name: 'Barrow Deeps, Onyxia' },
+    { night: '2026-12-16', name: null },
+  ]);
+});
+
+describe('BIS wins for the addon import', () => {
+  const wins = (at = NOW) => bisWinsAt(deps, officer.guildId, at);
+
+  it('gives the running tier’s wins, and what officers corrected as Gargul has it', async () => {
+    await load([
+      exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)]),
+      exported('Mina Vale', HELM, [roll('Mina Vale', 101)]),
+      exported('Mina Vale', CHEST, [roll('Mina Vale', 100)]),
+    ]);
+    const helm = (await list()).awards.find((award) => award.itemId === HELM);
+    await call('gargul-award-edit', {
+      ref: helm?.ref,
+      itemId: HELM,
+      winner: 'Cass Alt',
+      rollType: 'bis',
+      reason: 'Wrong person',
+    });
+    const read = await wins();
+    expect(read.tierStartsAt).toBe(0);
+    expect(read.wins.map(({ name, slot, itemId }) => [name, slot, itemId])).toEqual([
+      ['Bram Ble', 'hands', GLOVES],
+      ['Cass Alt', 'head', HELM],
+    ]);
+    expect(read.corrected).toEqual([{ itemId: HELM, at: helm?.awardedAt }]);
+  });
+
+  it('starts empty with a new tier', async () => {
+    await load([exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)])]);
+    await call('loot-tier-start', { name: 'Tier 2', startsOn: '2027-01-04' });
+    expect((await wins()).wins).toHaveLength(1);
+    expect(await wins(Date.parse('2027-01-05T03:00:00Z'))).toEqual({
+      tierStartsAt: nightStart('2027-01-04', ZONE),
+      wins: [],
+      corrected: [],
+    });
+  });
+});

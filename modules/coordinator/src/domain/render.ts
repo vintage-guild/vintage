@@ -1,6 +1,12 @@
 // Discord messages the coordinator sends. Pure: data in, discord-kit MessageData out. Times use
 // Discord timestamp markup so everyone sees their own local time (PLAN §6.2).
-import { BENCH_MAX, type BenchReason, encodeBridge } from '@vintage/bridge-format';
+import {
+  BENCH_MAX,
+  type BenchReason,
+  BIS_CORRECTED_MAX,
+  BIS_WINS_MAX,
+  encodeBridge,
+} from '@vintage/bridge-format';
 import { type CompResult, compRoleOf } from '@vintage/comp-solver';
 import {
   actionRow,
@@ -27,7 +33,7 @@ import {
   solveEventComp,
 } from '@vintage/raids/contract';
 import { TENTATIVE_CHECK_PREFIX } from '../contract';
-import type { TickEvent, TickMember } from '../store';
+import type { TickBisSlots, TickEvent, TickMember } from '../store';
 import { countOf, eventTitle, noun, subRaidTitle } from './kind-words';
 import type { NoteInput, NoteLabel } from './notes';
 
@@ -581,19 +587,54 @@ export function benchReason(s: Signup): BenchReason {
   return 'benched';
 }
 
+/** One spelling per person: Gargul may write "First-Last" for the character "First Last". */
+const nameKey = (name: string) => name.trim().toLowerCase().replaceAll('-', ' ');
+const seconds = (ms: number) => Math.floor(ms / 1000);
+
+/** The BIS wins of the raid's own characters; nobody else rolls. */
+function importedBis(bis: TickBisSlots | null, raiders: readonly Signup[]) {
+  if (!bis) return {};
+  return {
+    bis: {
+      tierStartsAt: seconds(bis.tierStartsAt),
+      used: raiders.flatMap(({ characterName: name }) => {
+        const wins = bis.wins.filter((win) => nameKey(win.name) === nameKey(name));
+        return wins.length
+          ? [
+              {
+                name,
+                wins: wins
+                  .slice(-BIS_WINS_MAX)
+                  .map(({ slot, itemId, at }) => ({ slot, itemId, at: seconds(at) })),
+              },
+            ]
+          : [];
+      }),
+      corrected: bis.corrected
+        .slice(-BIS_CORRECTED_MAX)
+        .map(({ itemId, at }) => ({ itemId, at: seconds(at) })),
+    },
+  };
+}
+
 /**
  * The addon import string (libs/bridge-format) for a raid, or for one sub-raid (#418): who goes
  * by the comp, with their groups renumbered from 1 within that sub-raid, and the bench the leader
  * can fill in from (shared across sub-raids: Standby isn't assigned to one yet). Shared by the
  * officer-channel post and `addon-import-get`, so both give the same string. `withBench: false`
- * leaves the bench out, for a post that would otherwise be too long.
+ * leaves the bench out, for a post that would otherwise be too long. `bis` adds who has used which
+ * gear slots with a BIS win this tier.
  */
 export function buildImportString(
   tick: TickEvent,
   members: TickMember[],
   guildId: string,
   now: number,
-  { withBench = true, subRaid = null }: { withBench?: boolean; subRaid?: number | null } = {},
+  {
+    withBench = true,
+    subRaid = null,
+    bis = null,
+  }: { withBench?: boolean; subRaid?: number | null; bis?: TickBisSlots | null } = {},
 ): { characters: number; encoded: ReturnType<typeof encodeBridge> } {
   const { going: allGoing, bench } = finalRoster(tick, members);
   const { subRaidCount } = tick.event;
@@ -614,6 +655,8 @@ export function buildImportString(
     subRaid !== null && subRaidCount
       ? `${tick.event.name} (${subRaidTitle(tick.event, subRaid)})`
       : tick.event.name;
+  // In pick order; past the cap, the last ones are left out rather than failing the import.
+  const listedBench = withBench ? bench.slice(0, BENCH_MAX) : [];
   const encoded = encodeBridge({
     v: 1,
     kind: 'raid-import',
@@ -632,8 +675,7 @@ export function buildImportString(
       spec: rosterSpecOf(s),
       role: rosterRoleOf(s),
     })),
-    // In pick order; past the cap, the last ones are left out rather than failing the import.
-    bench: (withBench ? bench.slice(0, BENCH_MAX) : []).map((s) => ({
+    bench: listedBench.map((s) => ({
       characterId: s.characterId,
       name: s.characterName,
       class: s.class,
@@ -650,6 +692,7 @@ export function buildImportString(
       mode: 'group',
     },
     candidates: [],
+    ...importedBis(bis, [...going, ...listedBench]),
   });
   return { characters: going.length, encoded };
 }
@@ -661,8 +704,9 @@ export function renderImportString(
   guildId: string,
   now: number,
   subRaid: number | null = null,
+  bis: TickBisSlots | null = null,
 ): MessageData {
-  const { characters, encoded } = buildImportString(tick, members, guildId, now, { subRaid });
+  const { characters, encoded } = buildImportString(tick, members, guildId, now, { subRaid, bis });
   const label =
     subRaid !== null && tick.event.subRaidCount
       ? `**${tick.event.name}**, ${subRaidTitle(tick.event, subRaid)}`
@@ -677,19 +721,32 @@ export function renderImportString(
   const block = (text: string) => `\n\`\`\`\n${text}\n\`\`\``;
   const content = header + block(encoded.value);
   if (content.length <= MAX_CONTENT) return { content, allowed_mentions: { parse: [] } };
-  // The bench goes first: a string without it still forms the raid.
-  const lean = buildImportString(tick, members, guildId, now, {
-    withBench: false,
-    subRaid,
-  }).encoded;
-  const leanContent = lean.ok
-    ? `${header}${block(lean.value)}\nThe bench is left out to fit; the website's import string has it.`
-    : '';
+  // The bench goes first, then the BIS wins: a string without them still forms the raid.
+  const leaner = [
+    { bis, note: "The bench is left out to fit; the website's import string has it." },
+    ...(bis
+      ? [
+          {
+            bis: null,
+            note: "The bench and earlier BIS wins are left out to fit; the website's import string has them.",
+          },
+        ]
+      : []),
+  ];
+  for (const { bis: kept, note } of leaner) {
+    const lean = buildImportString(tick, members, guildId, now, {
+      withBench: false,
+      subRaid,
+      bis: kept,
+    }).encoded;
+    if (!lean.ok) continue;
+    const leanContent = `${header}${block(lean.value)}\n${note}`;
+    if (leanContent.length <= MAX_CONTENT) {
+      return { content: leanContent, allowed_mentions: { parse: [] } };
+    }
+  }
   return {
-    content:
-      leanContent && leanContent.length <= MAX_CONTENT
-        ? leanContent
-        : `${header}\nIt is too long for one message (${encoded.value.length} characters); use the website export.`,
+    content: `${header}\nIt is too long for one message (${encoded.value.length} characters); use the website export.`,
     allowed_mentions: { parse: [] },
   };
 }

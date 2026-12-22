@@ -10,6 +10,7 @@ import {
   type ForeverApi,
   ForeverApiError,
 } from '@vintage/forever-api';
+import { realmSlug } from '@vintage/wow-data';
 import type { ArmoryFetchResult, ArmoryItem, ArmoryProfile } from '../contract';
 
 export type ArmoryClient = Pick<
@@ -29,11 +30,19 @@ const describe = (err: unknown) =>
     : `Armory fetch failed: ${err instanceof Error ? err.message : String(err)}`
   ).slice(0, MAX_ERROR);
 
-export function toProfile(p: CharacterProfile, surname: string): ArmoryProfile {
+export function toProfile(
+  p: CharacterProfile,
+  surname: string,
+  realm?: string | null,
+): ArmoryProfile {
+  const reportedSurname = p.surname ?? surname;
+  const rawRealm = reportedSurname ? undefined : p.realm?.slug || realm || undefined;
+  const reportedRealm = rawRealm ? realmSlug(rawRealm).slice(0, 48) : undefined;
   return {
     blizzardId: p.id,
     name: p.name,
-    surname: p.surname ?? surname,
+    surname: reportedSurname,
+    ...(reportedRealm ? { realm: reportedRealm } : {}),
     level: p.level,
     className: p.character_class?.name ?? null,
     raceName: p.race?.name ?? null,
@@ -99,7 +108,7 @@ export async function fetchArmory(
     client.characterMedia(ref).catch(() => null),
     client.characterSpecializations(ref).catch(() => null),
   ]);
-  const mapped = toProfile(profile, ref.surname ?? '');
+  const mapped = toProfile(profile, ref.surname ?? '', ref.realm);
   return {
     status: 'found',
     profile: { ...mapped, activeSpec: mapped.activeSpec ?? toActiveSpec(specs) },

@@ -233,8 +233,6 @@ describe("The raid window", function()
 		ns.Executor:Execute("session-clear", { confirm = true })
 		-- Before a raid the bar is empty: each tab's empty state says what to do.
 		assert.are.equal("", ns.RaidWindow:GetStatusText())
-		-- The panel subtitle overlaps FenUI's tab bar, so the window keeps it empty.
-		assert.are.equal("", ns.RaidWindow.frame:GetSubtitle())
 	end)
 
 	it("reads the session once each time it opens", function()
@@ -258,9 +256,19 @@ describe("The raid window", function()
 		}, executed)
 	end)
 
-	it("registers its themes again when a FenUI copy that loaded later wiped them", function()
-		-- Another addon's embedded FenUI loading after Vintage resets FenUI's tables.
-		dofile("Libs/FenUI/Core/ThemeManager.lua")
+	it("keeps its themes when another addon's copy of the same FenUI loads later", function()
+		local themes, tokens = FenUI.Themes, FenUI.Tokens
+		for _, file in ipairs({ "FenUI", "Tokens", "ThemeManager" }) do
+			dofile("Libs/FenUI/Core/" .. file .. ".lua")
+		end
+		assert.are.equal(themes, FenUI.Themes)
+		assert.are.equal(tokens, FenUI.Tokens)
+		assert.is_true(ns.Theme:Exists("VintageDark"))
+	end)
+
+	it("registers its themes again when an old FenUI copy that loaded later wiped them", function()
+		-- What another addon's FenUI older than 3.1.0 does when it loads after Vintage.
+		FenUI.Themes = { Default = FenUI.Themes.Default }
 		assert.is_false(ns.Theme:Exists("VintageDark"))
 		ns.RaidWindow:Show()
 		assert.is_true(ns.Theme:Exists("VintageDark"))

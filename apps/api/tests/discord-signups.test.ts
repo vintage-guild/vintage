@@ -533,4 +533,48 @@ describe('discord signups', () => {
       "You're on Standby (melee slots full (3/3)); leaders will seat you if a spot opens.",
     );
   });
+
+  it('distinguishes same-named characters across realms in the signup picker and reply (#513)', async () => {
+    const { p } = ports(null);
+    p.characters = async () => [
+      { ...oak, id: 'c-thrall-a', name: 'Thrall', realm: 'area-52', isMain: false },
+      { ...oak, id: 'c-thrall-b', name: 'Thrall', realm: 'terenas', isMain: false },
+    ];
+    const picker = await handleSignupInteraction(interaction('signup:raid1:accepted'), p);
+    const pickerJson = JSON.stringify(picker);
+    expect(pickerJson).toContain('"label":"Thrall-Area 52"');
+    expect(pickerJson).toContain('"label":"Thrall-Terenas"');
+
+    p.signupSet = async (_caller, input) => ({
+      success: true,
+      data: {
+        id: 's-1',
+        guildId: 'g',
+        eventId: input.eventId,
+        memberId: 'fen',
+        characterId: input.characterId,
+        characterName: 'Thrall',
+        characterRealm: 'area-52',
+        class: 'druid',
+        spec: 'feral-tank',
+        role: 'tank',
+        alsoRoles: [],
+        status: input.status,
+        lateMinutes: null,
+        note: null,
+        signedUpAt: 0,
+        updatedAt: 0,
+        updatedBy: 'fen',
+        roster: 'pending',
+        group: null,
+        queued: false,
+        promotedAt: null,
+      },
+    });
+    const picked = await handleSignupInteraction(
+      interaction('signup-pick:raid1:accepted', { values: ['c-thrall-a'] }),
+      p,
+    );
+    expect(JSON.stringify(picked)).toContain('as **Thrall-Area 52**');
+  });
 });

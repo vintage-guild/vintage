@@ -64,8 +64,13 @@ export interface TonightSignup {
   group: number | null;
   /** The signed-up character. */
   characterId?: string;
-  /** Other roles the member said this character can play (the roster's "also plays"). */
+  /** Other roles the member said this character can play, as of when they signed up. */
   alsoRoles?: string[];
+  /**
+   * The roles the character's roster entry lists now (its role, then also plays), so a roster
+   * edit after they signed up still reaches the spec picker. Absent when the page doesn't know.
+   */
+  rosterRoles?: string[];
   /**
    * What the player signed up as, when a leader plays them as another spec for this raid's
    * roster (`roster-spec`, #411). Then `spec` and `role` are the roster's; absent when unchanged.
@@ -99,16 +104,44 @@ const classSpecsOf = (cls: string): Readonly<Record<string, string>> | undefined
 
 /**
  * The specs a chip can switch to for this raid's roster (#411), in the class's order: the spec
- * they signed up as, and their class's specs for the other roles they said they also play (a
- * mage has nothing to switch to). The signup itself never changes.
+ * they signed up as, and their class's specs for the other roles they can play. Those are the
+ * role they signed up as and the roles on their signup and their roster entry, less the one
+ * their own spec plays (a mage has nothing to switch to). Each spec plays its own role. The
+ * signup itself never changes.
  */
 const specChoices = (s: TonightSignup): string[] => {
   const specs = classSpecsOf(s.class);
   const own = s.signedUpSpec ?? s.spec;
   if (!specs?.[own]) return [s.spec];
-  const ownRole = s.signedUpRole ?? s.role;
-  const others = new Set((s.alsoRoles ?? []).filter((r) => r !== ownRole));
+  const others = new Set([
+    s.signedUpRole ?? s.role,
+    ...(s.alsoRoles ?? []),
+    ...(s.rosterRoles ?? []),
+  ]);
+  others.delete(specs[own]);
   return Object.keys(specs).filter((spec) => spec === own || others.has(specs[spec] ?? ''));
+};
+
+/** Whether the chip plays this spec in the role the spec plays. */
+const playsSpec = (s: TonightSignup, spec: string): boolean =>
+  s.spec === spec && s.role === specRole(s, spec);
+
+/**
+ * Whether the chip's ▾ has anything to switch to: another spec, or their own spec in its own
+ * role when they're down for one it doesn't play (a Restoration Shaman signed up as DPS).
+ */
+const canSwitchSpec = (s: TonightSignup): boolean =>
+  specChoices(s).some((spec) => !playsSpec(s, spec));
+
+/**
+ * What they signed up as, for the 🔄 note: the spec, or the spec and role when the roster plays
+ * the same spec in another role ("Restoration Melee").
+ */
+const signedUpAs = (s: TonightSignup): string => {
+  const spec = s.signedUpSpec ?? s.spec;
+  return spec === s.spec
+    ? `${specLabel(spec)} ${roleLabel(s.signedUpRole ?? s.role)}`
+    : specLabel(spec);
 };
 
 /** The role a spec plays for a class, or the chip's own role when unknown. */
@@ -581,6 +614,14 @@ function removalSummary(s: Partial<TonightSignup> | undefined): string {
 
 /** Signups that count toward tonight: everyone who hasn't declined. */
 const playing = (s: TonightSignup) => s.status !== 'declined';
+
+/**
+ * Party groups one sub-raid holds once `size` splits `subRaidCount` ways (5 to a group). Same math
+ * as raids' `groupsPerSubRaid` (domain/sub-raids.ts); copied here because ui-kit doesn't depend on
+ * the raids module.
+ */
+const groupsPerSubRaid = (size: number, subRaidCount: number) =>
+  Math.ceil(size / PARTY_SEATS / subRaidCount);
 
 const rosterLabel = (s: TonightSignup, maxGroup: number) =>
   s.roster === 'benched'
@@ -1116,7 +1157,7 @@ const template = html<VintageTonight>`
                   >
                     <span class="chip-top">
                       ${when(
-                        (s) => specChoices(s).length > 1,
+                        (s) => canSwitchSpec(s),
                         html<TonightSignup, GroupLane>`<button
                           class="role-icon switchable ${(s) => roleKind(s.role)}"
                           title="${(s) => `${roleLabel(s.role)}: change spec for this raid`}"
@@ -1126,7 +1167,7 @@ const template = html<VintageTonight>`
                         >${(s) => ROLE_ICONS[roleKind(s.role)]}<span class="caret" aria-hidden="true">▾</span></button>`,
                       )}
                       ${when(
-                        (s) => specChoices(s).length <= 1,
+                        (s) => !canSwitchSpec(s),
                         html<TonightSignup>`<span
                           class="role-icon ${(s) => roleKind(s.role)}"
                           role="img"
@@ -1141,8 +1182,8 @@ const template = html<VintageTonight>`
                           (s) => Boolean(s.signedUpSpec),
                           html<TonightSignup>`<small
                             class="changed"
-                            title="${(s) => `Signed up ${specLabel(s.signedUpSpec ?? '')}; the roster plays ${specLabel(s.spec)}`}"
-                          >🔄 signed up ${(s) => specLabel(s.signedUpSpec ?? '')}</small>`,
+                            title="${(s) => `Signed up ${signedUpAs(s)}; the roster plays ${specLabel(s.spec)} ${roleLabel(s.role)}`}"
+                          >🔄 signed up ${(s) => signedUpAs(s)}</small>`,
                         )}
                       </span>
                       <button
@@ -1166,7 +1207,7 @@ const template = html<VintageTonight>`
                             html<string, TonightSignup>`<button
                               class="role-option ${(sp, c) => roleKind(specRole(c.parent, sp))}"
                               data-spec="${(sp) => sp}"
-                              aria-pressed="${(sp, c) => (c.parent.spec === sp ? 'true' : 'false')}"
+                              aria-pressed="${(sp, c) => (playsSpec(c.parent, sp) ? 'true' : 'false')}"
                             >${(sp, c) => ROLE_ICONS[roleKind(specRole(c.parent, sp))]}<span>${(sp, c) => `${specLabel(sp)} · ${roleLabel(specRole(c.parent, sp))}`}</span></button>`,
                           )}
                         </span>
@@ -1197,11 +1238,11 @@ const template = html<VintageTonight>`
                           >
                             <option value="" ?selected="${(s) => s.group === null}">Unassigned</option>
                             ${repeat(
-                              (_, c) => host(c).groupNumbers,
+                              (_, c) => host(c).groupOptions,
                               html<
-                                number,
+                                { n: number; label: string },
                                 TonightSignup
-                              >`<option value="${(n) => n}" ?selected="${(n, c) => c.parent.group === n}">${(n) => n}</option>`,
+                              >`<option value="${(o) => o.n}" ?selected="${(o, c) => c.parent.group === o.n}">${(o) => o.label}</option>`,
                             )}
                           </select>
                           <button
@@ -1845,13 +1886,14 @@ const styles = css`
 
   .lane.unassigned .dropzone,
   .lane.standby .dropzone {
-    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(11.5rem, 100%), 1fr));
   }
 
   .lane {
     display: grid;
     align-content: start;
     gap: var(--space-xs);
+    min-inline-size: 0;
     padding: var(--space-xs);
     border: var(--border-width-thin) solid var(--color-border-default);
     border-radius: 0.5rem;
@@ -1902,6 +1944,7 @@ const styles = css`
   .chip {
     display: grid;
     gap: 0.15rem;
+    min-inline-size: 0;
     min-block-size: 2rem;
     box-sizing: border-box;
     padding: 0.35rem 0.4rem 0.35rem 0.5rem;
@@ -1966,6 +2009,7 @@ const styles = css`
     justify-content: space-between;
     align-items: start;
     gap: var(--space-xs);
+    min-inline-size: 0;
   }
 
   .chip .who {
@@ -1976,6 +2020,16 @@ const styles = css`
   }
 
   .chip .who b {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chip .who small {
+    flex: 0 2 auto;
+    min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2495,7 +2549,7 @@ export class VintageTonight extends FASTElement {
       return {
         kind: 'group',
         group: n,
-        label: `Group ${n}`,
+        label: this.groupLabel(n),
         rows: inGroup,
         open: Array.from({ length: Math.max(0, PARTY_SEATS - inGroup.length) }, (_, i) => i),
         over: inGroup.length > PARTY_SEATS,
@@ -2514,9 +2568,16 @@ export class VintageTonight extends FASTElement {
     return [unassigned, ...groups, standby];
   }
 
-  /** Everyone seated in Group 1..N. */
+  /** Everyone seated in Group 1..N, whichever sub-raid the board is showing. */
   get seated(): TonightSignup[] {
-    return this.boardLanes.filter((l) => l.kind === 'group').flatMap((l) => l.rows);
+    return this.signups.filter(
+      (s) =>
+        playing(s) &&
+        s.roster !== 'benched' &&
+        s.group !== null &&
+        s.group >= 1 &&
+        s.group <= this.maxGroup,
+    );
   }
 
   /** Each raid-wide buff, covered only when enough providers are seated in Group 1..N. */
@@ -2815,7 +2876,9 @@ export class VintageTonight extends FASTElement {
     label: 'Change spec for this raid',
     description:
       "Play a signup as another spec for this raid's roster (Enhancement → Restoration plays " +
-      'them as a healer), from the roles they said they play. Their signup keeps what they chose.',
+      'them as a healer), from the roles they signed up for or their roster entry lists. Each ' +
+      'spec plays its own role, so their own spec fixes a role it doesn’t play. Their signup ' +
+      'keeps what they chose.',
     category: 'Officers',
   })
   async setSpec(signupId: unknown, spec: unknown): Promise<ElementResult<unknown>> {
@@ -2827,16 +2890,19 @@ export class VintageTonight extends FASTElement {
       });
     }
     this.roleMenuFor = null;
-    if (spec === s.spec) {
-      return success(s, { reasoning: `${s.characterName} already plays ${specLabel(spec)}` });
+    const role = specRole(s, spec);
+    if (playsSpec(s, spec)) {
+      return success(s, {
+        reasoning: `${s.characterName} already plays ${specLabel(spec)} ${roleLabel(role)}`,
+      });
     }
-    const ownSpec = s.signedUpSpec ?? s.spec;
-    const done =
-      spec === ownSpec
-        ? `${s.characterName} → ${specLabel(spec)}, as signed up`
-        : `${s.characterName} → ${specLabel(spec)} ${roleLabel(specRole(s, spec))}`;
-    // Their own spec clears the roster's (null): back as they signed up.
-    return this.change('roster-spec', { signupId, spec: spec === ownSpec ? null : spec }, done);
+    // Their own spec in the role they signed up as clears the roster's (null): back as signed
+    // up. Their own spec in another role (Restoration signed up as DPS) is a change.
+    const asSignedUp = spec === (s.signedUpSpec ?? s.spec) && role === (s.signedUpRole ?? s.role);
+    const done = asSignedUp
+      ? `${s.characterName} → ${specLabel(spec)}, as signed up`
+      : `${s.characterName} → ${specLabel(spec)} ${roleLabel(role)}`;
+    return this.change('roster-spec', { signupId, spec: asSignedUp ? null : spec }, done);
   }
 
   raidChanged(prev: TonightRaid | null, next: TonightRaid | null): void {
@@ -2895,9 +2961,26 @@ export class VintageTonight extends FASTElement {
     return Math.max(1, Math.ceil(size / 5));
   }
 
-  /** 1–2 for tens, 1–4 for twenties, 1–8 for forties: five to a group. */
+  /** The board's group numbers, 1..maxGroup, all shown; a split raid's groups sit side by side. */
   get groupNumbers(): number[] {
     return Array.from({ length: this.maxGroup }, (_, i) => i + 1);
+  }
+
+  /** The move menu's choices: each board group's number with its lane name. */
+  get groupOptions(): { n: number; label: string }[] {
+    return this.groupNumbers.map((n) => ({ n, label: this.groupLabel(n) }));
+  }
+
+  /**
+   * A lane's name. Split (#418): "Raid 1 · Group 1" and "Raid 2 · Group 1" for the two halves of
+   * a 20 split in two, each numbered 1–2 within its own raid. Unsplit: "Group 3".
+   */
+  groupLabel(group: number): string {
+    const count = this.raid?.subRaidCount;
+    if (!count) return `Group ${group}`;
+    const perSub = groupsPerSubRaid(this.raid?.size ?? 40, count);
+    const subRaid = Math.ceil(group / perSub);
+    return `Raid ${subRaid} · Group ${group - (subRaid - 1) * perSub}`;
   }
 
   /**

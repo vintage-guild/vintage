@@ -4,6 +4,7 @@ import type {
   ArmoryLink,
   BattleNetLink,
   BattleNetPending,
+  BattleNetRefusal,
   ProfessionCatalog,
   RecipeDetail,
   RecipeItem,
@@ -112,6 +113,14 @@ export interface BattleNetStore {
   holdPending(pending: Omit<BattleNetPending, 'id'>, now: number): Promise<void>;
   /** Removes and answers the held sign-in (single-use), or null. Expired ones are answered too. */
   takePending(guildId: string, claimId: string): Promise<BattleNetPending | null>;
+  /**
+   * Keeps the member's refused claim (#461), replacing theirs, and drops the guild's expired
+   * ones as it goes. The host also deletes it once it expires.
+   */
+  putRefusal(refusal: Omit<BattleNetRefusal, 'id'>, now: number): Promise<void>;
+  /** The member's refused claim while it hasn't expired, or null. */
+  getRefusal(guildId: string, memberId: string, now: number): Promise<BattleNetRefusal | null>;
+  deleteRefusal(guildId: string, memberId: string): Promise<void>;
 }
 
 /**

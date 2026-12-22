@@ -44,16 +44,18 @@ const progress = async (caller: Caller = member) => {
 };
 
 describe('the launch raids', () => {
-  it('are three raids with twenty-two bosses, the datamined ones flagged', () => {
+  it('are three raids with twenty-three bosses, Umbrinoth last in Barrow Deeps', () => {
     expect(LAUNCH_RAIDS.map((r) => [r.name, r.size, r.bosses.length])).toEqual([
-      ['Barrow Deeps', 10, 8],
+      ['Barrow Deeps', 10, 9],
       ['Hyjal Summit', 20, 13],
       ["Onyxia's Lair", 40, 1],
     ]);
-    expect(LAUNCH_BOSS_COUNT).toBe(22);
-    const datamined = LAUNCH_RAIDS.flatMap((r) => r.bosses.filter((b) => b.datamined));
-    expect(datamined).toHaveLength(21);
-    expect(LAUNCH_RAIDS[2]!.bosses[0]).toMatchObject({ name: 'Onyxia', datamined: false });
+    expect(LAUNCH_BOSS_COUNT).toBe(23);
+    expect(LAUNCH_RAIDS[2]!.bosses[0]).toMatchObject({ name: 'Onyxia' });
+    expect(LAUNCH_RAIDS[0]!.bosses[8]).toMatchObject({
+      name: 'Umbrinoth',
+      order: 9,
+    });
     const ids = LAUNCH_RAIDS.flatMap((r) => r.bosses.map((b) => `${r.id}/${b.id}`));
     expect(new Set(ids).size).toBe(ids.length);
     // Encounter ids wait for the Forever spike (Nov 4–6); names stay unique so matching works.
@@ -101,7 +103,7 @@ describe('progress-get', () => {
     clock = fixedClock(RAIDS_OPEN_AT - 30 * DAY);
     registry = testRegistry<ProgressDeps>([...progressCommands], clock);
     const view = await progress();
-    expect(view).toMatchObject({ open: false, opensAt: RAIDS_OPEN_AT, killed: 0, total: 22 });
+    expect(view).toMatchObject({ open: false, opensAt: RAIDS_OPEN_AT, killed: 0, total: 23 });
     expect(view.latest).toBeNull();
     expect(view.raids.map((r) => r.nextBossId)).toEqual(['chillhowl', 'bandalar', 'onyxia']);
     expect(view.raids.flatMap((r) => r.bosses).every((b) => b.firstKillAt === null)).toBe(true);
@@ -123,7 +125,7 @@ describe('progress-get', () => {
     expect(code(pub)).toBe('OK');
     expect(code(await run('progress-get', {}, member))).toBe('OK');
     const view = pub.data as Progress;
-    expect(view).toMatchObject({ killed: 1, total: 22 });
+    expect(view).toMatchObject({ killed: 1, total: 23 });
     const serialized = JSON.stringify(view);
     expect(serialized).not.toContain('officers-only note');
     expect(serialized).not.toContain('member-leader');
@@ -155,7 +157,7 @@ describe('kill-record', () => {
     });
 
     const view = await progress();
-    expect(view).toMatchObject({ open: true, killed: 1, total: 22 });
+    expect(view).toMatchObject({ open: true, killed: 1, total: 23 });
     const barrow = view.raids[0]!;
     expect(barrow).toMatchObject({ killed: 1, nextBossId: 'elder-tangleclaw' });
     expect(barrow.bosses[0]).toMatchObject({

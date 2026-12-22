@@ -61,9 +61,10 @@ import {
   solveEventComp,
   takesImplicit,
 } from '@vintage/raids/contract';
-import { classRoles, classSpecs, ROLES, type Role, roleFor } from '@vintage/wow-data';
+import { classRoles, classSpecs, ROLES, type Role, realmLabel, roleFor } from '@vintage/wow-data';
 import { brand } from './brand';
 import {
+  characterDisplayName,
   GUESS_ROLE,
   NEW_CHARACTER,
   type NoteField,
@@ -94,6 +95,7 @@ export interface NewCharacterInput {
   name: string;
   class: string;
   spec: string;
+  realm?: string;
   role?: Role;
   alsoRoles?: Role[];
 }
@@ -302,7 +304,7 @@ function characterOptions(characters: Character[], needed: CompRole[], current?:
   const sorted = [...characters].sort((a, b) => Number(b.isMain) - Number(a.isMain));
   const own = sorted.slice(0, 24).map(
     (c): SelectOption => ({
-      label: c.name,
+      label: characterDisplayName(c).slice(0, 100),
       value: c.id,
       description: `${playing(c)}${c.isMain ? ' · main' : ''}${neededHint(c.role, needed)}`.slice(
         0,
@@ -500,6 +502,9 @@ function alsoRoleOptions(signup: Signup): SelectOption[] {
 /** Opt-out attendance: everyone expected is in, so the answers read as in and out. */
 const OPT_OUT_LABEL: Partial<Record<SignupStatus, string>> = { accepted: 'In', declined: 'Out' };
 
+const signupCharacterName = (s: Pick<Signup, 'characterName' | 'characterRealm'>) =>
+  s.characterRealm ? `${s.characterName}-${realmLabel(s.characterRealm)}` : s.characterName;
+
 function outcomeHead(
   event: RaidEvent,
   s: Signup,
@@ -507,13 +512,14 @@ function outcomeHead(
   fromWeeklyLate?: boolean,
   optOut = false,
 ): string {
+  const who = signupCharacterName(s);
   if (fromWeeklyLate) {
-    return `**Late** for ${event.name} as **${s.characterName}**, ${s.lateMinutes} minutes, like most weeks.`;
+    return `**Late** for ${event.name} as **${who}**, ${s.lateMinutes} minutes, like most weeks.`;
   }
   const why = reason ? `: ${reason}` : '';
   const label = (optOut ? OPT_OUT_LABEL[s.status] : undefined) ?? LABEL[s.status];
   const statusLabel = s.status === 'late' && s.lateMinutes ? `${label} (${s.lateMinutes}m)` : label;
-  return `**${statusLabel}** for ${event.name} as **${s.characterName}** (${playing(s)})${why}.`;
+  return `**${statusLabel}** for ${event.name} as **${who}** (${playing(s)})${why}.`;
 }
 
 /** The reply to Absent (I'm out, in an opt-out raid), with a button to stay out more days. */

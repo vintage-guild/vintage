@@ -182,12 +182,12 @@ const styles = css`
   }
 
   .need.high {
-    background: var(--color-verdigris-700);
-    color: var(--color-parchment-50);
+    background: var(--color-accent-primary);
+    color: var(--color-accent-contrast);
   }
 
   .need.medium {
-    background: var(--color-parchment-200);
+    background: var(--color-surface-inverse);
     color: var(--color-text-inverse);
   }
 

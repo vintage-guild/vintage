@@ -203,6 +203,13 @@ export const tables = {
     alg: v.optional(v.union(v.null(), v.string())),
     crv: v.optional(v.union(v.null(), v.string())),
   }),
+  rateLimit: defineTable({
+    key: v.string(),
+    count: v.number(),
+    lastRequest: v.number(),
+  })
+    .index("key", ["key"])
+    .index("lastRequest", ["lastRequest"]),
 };
 
 const schema = defineSchema(tables);

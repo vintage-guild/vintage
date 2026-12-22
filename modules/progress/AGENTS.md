@@ -32,10 +32,9 @@ Maturity: **official**.
   must be one the raid has (`DIFFICULTY_NOT_ALLOWED`); Forever refuses any. The main ledger
   fields count a boss down on any difficulty, so Forever's ledger is unchanged; `firstKills`
   and `difficulties` break it down per difficulty, and a Mythic first after Heroic is news.
-- **Datamined names are flagged.** Barrow Deeps and Hyjal Summit bosses come from beta-client
-  datamining (wowforeverbuilds.com, build 1.60.1.70532) and carry `datamined: true`. Every
-  surface that shows such a name says so. When Blizzard publishes the real list, update the
-  names, keep the ids where the boss is the same, and clear the flag.
+- **Boss names match the live game.** Barrow Deeps and Hyjal Summit started from beta-client
+  datamining (wowforeverbuilds.com, build 1.60.1.70532). When the game renames a boss, update
+  the name and keep its id.
 - **The ledger shows first kills; the store keeps every kill.** `progress-get` derives the first
   kill per boss as the earliest `killedAt`, so recording a kill with an earlier time than the
   one on record moves the ledger entry. Later kills stay in the log for attendance and loot

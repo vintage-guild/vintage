@@ -8,6 +8,7 @@ import type {
   BattleNetFetchResult,
   BattleNetLink,
 } from '../src/contract';
+import { BNET_REFUSAL_TTL_MS } from '../src/contract';
 import type { ArmoryDeps } from '../src/store';
 import { createMemoryArmoryDeps, type MemoryArmoryDeps } from '../src/testing';
 
@@ -21,6 +22,7 @@ const system = systemCaller(GUILD);
 
 let deps: MemoryArmoryDeps;
 let registry: ReturnType<typeof testRegistry<ArmoryDeps>>;
+let clock: ReturnType<typeof fixedClock>;
 
 beforeEach(() => {
   deps = createMemoryArmoryDeps();
@@ -28,7 +30,8 @@ beforeEach(() => {
     { id: 'c-moist', memberId: 'm-alice', name: 'Moist Brisket', class: 'hunter' },
     { id: 'c-bob', memberId: 'm-bob', name: 'Bulwark', class: 'warrior' },
   ]);
-  registry = testRegistry<ArmoryDeps>([...armoryCommands], fixedClock(NOW));
+  clock = fixedClock(NOW);
+  registry = testRegistry<ArmoryDeps>([...armoryCommands], clock);
 });
 
 const run = (name: string, input: unknown, caller: Caller) =>
@@ -457,6 +460,172 @@ describe('one Battle.net account per member', () => {
   it('is officer-only to release someone’s sign-in', async () => {
     const result = await run('armory-battlenet-release', { memberId: 'm-alice' }, bob);
     expect(result.success).toBe(false);
+  });
+});
+
+describe('armory-battlenet-holder-get (#461)', () => {
+  const BOB_CLAIM = 'b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0';
+  type Holder = {
+    refusal: {
+      memberId: string;
+      refusedAt: number;
+      expiresAt: number;
+      holderMemberIds: string[];
+    } | null;
+  };
+  const holderOf = (memberId: string) =>
+    ok<Holder>('armory-battlenet-holder-get', { memberId }, officer);
+
+  /** Alice holds the account; Bob signs in with it and is refused. */
+  async function bobRefused() {
+    await hold('m-alice');
+    await ok('armory-battlenet-claim', { claimId: CLAIM }, alice);
+    await hold('m-bob', BOB_CLAIM);
+    const taken = await run('armory-battlenet-claim', { claimId: BOB_CLAIM }, bob);
+    expect(taken).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_ACCOUNT_TAKEN' } });
+    return taken;
+  }
+
+  it('names the holder of the account a member was refused with, to officers', async () => {
+    const taken = await bobRefused();
+    // The refused member still isn't told who holds it, but is told how an officer finds out.
+    expect(JSON.stringify(taken)).not.toContain('m-alice');
+    expect(JSON.stringify(taken)).toContain('armory-battlenet-holder-get');
+
+    expect(await holderOf('m-bob')).toEqual({
+      refusal: {
+        memberId: 'm-bob',
+        refusedAt: NOW,
+        expiresAt: NOW + BNET_REFUSAL_TTL_MS,
+        holderMemberIds: ['m-alice'],
+      },
+    });
+  });
+
+  it('discloses only the holder and timestamps: no account id, characters, or sign-in', async () => {
+    await bobRefused();
+    const answer = await run('armory-battlenet-holder-get', { memberId: 'm-bob' }, officer);
+    const text = JSON.stringify(answer);
+    expect(text).not.toContain('50254467');
+    expect(text).not.toContain('moist-brisket');
+    expect(text).not.toContain('Strattaca');
+    // What's kept is the account id alone, never the characters or the holder.
+    expect([...deps.armoryBattleNet.refusals.values()]).toEqual([
+      {
+        id: expect.any(String),
+        guildId: GUILD,
+        memberId: 'm-bob',
+        bnetAccountId: 50254467,
+        refusedAt: NOW,
+        expiresAt: NOW + BNET_REFUSAL_TTL_MS,
+      },
+    ]);
+  });
+
+  it('is officer-only, read-only, and answers COMMAND_NOT_FOUND below officer', async () => {
+    await bobRefused();
+    for (const caller of [bob, alice, makeCaller('leader', { memberId: 'm-lee' })]) {
+      const result = await run('armory-battlenet-holder-get', { memberId: 'm-bob' }, caller);
+      expect(result).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
+    }
+    const def = armoryCommands.find((c) => c.name === 'armory-battlenet-holder-get');
+    expect(def).toMatchObject({ tier: 'officer' });
+    expect(def?.mutation).toBeFalsy();
+    expect(def?.destructive).toBeFalsy();
+  });
+
+  it('is null for a member with no refusal', async () => {
+    expect(await holderOf('m-bob')).toEqual({ refusal: null });
+    // A refusal is the claimant's own: the holder has none.
+    await bobRefused();
+    expect(await holderOf('m-alice')).toEqual({ refusal: null });
+  });
+
+  it('expires: hidden at the TTL, and dropped by the next refusal in the guild', async () => {
+    await bobRefused();
+    clock.advance(BNET_REFUSAL_TTL_MS - 1);
+    expect((await holderOf('m-bob')).refusal).not.toBeNull();
+    clock.advance(1);
+    expect(await holderOf('m-bob')).toEqual({ refusal: null });
+    expect(deps.armoryBattleNet.refusals.has(`${GUILD}:m-bob`)).toBe(true);
+
+    // Carol is refused later; that write deletes Bob's expired row.
+    const carol = makeCaller('member', { memberId: 'm-carol' });
+    const carolClaim = 'ca401ca401ca401ca401ca401ca401ca';
+    await hold('m-carol', carolClaim);
+    await run('armory-battlenet-claim', { claimId: carolClaim }, carol);
+    expect(deps.armoryBattleNet.refusals.has(`${GUILD}:m-bob`)).toBe(false);
+    expect(deps.armoryBattleNet.refusals.has(`${GUILD}:m-carol`)).toBe(true);
+  });
+
+  it('a later refusal replaces the member’s, restarting the clock', async () => {
+    await bobRefused();
+    clock.advance(BNET_REFUSAL_TTL_MS / 2);
+    const again = 'b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b1';
+    await hold('m-bob', again);
+    await run('armory-battlenet-claim', { claimId: again }, bob);
+    expect(deps.armoryBattleNet.refusals.size).toBe(1);
+    expect((await holderOf('m-bob')).refusal).toMatchObject({
+      refusedAt: NOW + BNET_REFUSAL_TTL_MS / 2,
+      expiresAt: NOW + BNET_REFUSAL_TTL_MS * 1.5,
+    });
+  });
+
+  it('shows the account as free after a release, and the refusal clears once the member signs in', async () => {
+    await bobRefused();
+    const { result } = await previewAndConfirm(
+      registry,
+      {
+        name: 'armory-battlenet-release',
+        input: { memberId: 'm-alice' },
+        caller: { ...officer, guildId: GUILD },
+      },
+      deps,
+    );
+    expect(result).toMatchObject({ success: true, data: { released: { memberId: 'm-alice' } } });
+    expect((await holderOf('m-bob')).refusal).toMatchObject({ holderMemberIds: [] });
+
+    await hold('m-bob', BOB_CLAIM);
+    await ok('armory-battlenet-claim', { claimId: BOB_CLAIM }, bob);
+    expect(await holderOf('m-bob')).toEqual({ refusal: null });
+    expect(deps.armoryBattleNet.refusals.size).toBe(0);
+  });
+
+  it('never moves the account: release still takes the holder and its own confirmation', async () => {
+    await bobRefused();
+    // The lookup changes nothing.
+    await holderOf('m-bob');
+    expect(await linkOf(alice)).toMatchObject({ memberId: 'm-alice', bnetAccountId: 50254467 });
+    expect(await linkOf(bob)).toBeNull();
+    // Release without its confirm token only previews.
+    const preview = await run('armory-battlenet-release', { memberId: 'm-alice' }, officer);
+    expect(preview).toMatchObject({ success: true, data: { confirmToken: expect.any(String) } });
+    expect(await linkOf(alice)).toMatchObject({ memberId: 'm-alice' });
+  });
+
+  it('keeps nothing for a sign-in recorded by the system (seeding and repair)', async () => {
+    await hold('m-alice');
+    await ok('armory-battlenet-claim', { claimId: CLAIM }, alice);
+    const result = await run(
+      'armory-battlenet-record',
+      { memberId: 'm-bob', result: linked },
+      system,
+    );
+    expect(result).toMatchObject({ success: false, error: { code: 'ARMORY_BNET_ACCOUNT_TAKEN' } });
+    expect(deps.armoryBattleNet.refusals.size).toBe(0);
+  });
+
+  it('is scoped to the caller’s guild', async () => {
+    await bobRefused();
+    const other = await registry.execute(
+      {
+        name: 'armory-battlenet-holder-get',
+        input: { memberId: 'm-bob' },
+        caller: { ...officer, guildId: 'g2' },
+      },
+      deps,
+    );
+    expect(other).toMatchObject({ success: true, data: { refusal: null } });
   });
 });
 

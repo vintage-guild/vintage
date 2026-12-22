@@ -16,6 +16,7 @@ import {
   handleCharacterInteraction,
   newCharacterForm,
   parseAlsoRoles,
+  readNewCharacter,
 } from '../src/discord-characters';
 import { isAutocomplete } from '../src/gateway-auth';
 
@@ -211,5 +212,168 @@ describe('/vintage character', () => {
     const fields = (form as { data: { components: unknown[] } }).data.components;
     expect(fields).toHaveLength(5);
     expect(JSON.stringify(form)).toContain('"custom_id":"spec"');
+  });
+
+  it('passes realm on add, disambiguates same-named characters across realms, and falls back when unique (#513)', async () => {
+    const thrallArea52: Character = {
+      id: 'c-thrall-a',
+      guildId: 'g',
+      memberId: 'fen',
+      name: 'Thrall',
+      realm: 'area-52',
+      class: 'shaman',
+      spec: 'enhancement',
+      role: 'melee',
+      alsoRoles: [],
+      isMain: true,
+    };
+    const thrallTerenas: Character = {
+      id: 'c-thrall-b',
+      guildId: 'g',
+      memberId: 'fen',
+      name: 'Thrall',
+      realm: 'terenas',
+      class: 'shaman',
+      spec: 'restoration',
+      role: 'healer',
+      alsoRoles: [],
+      isMain: false,
+    };
+
+    // Disambiguation by realm option, Name-Realm value, or id; ambiguous plain name returns undefined.
+    expect(findCharacter([thrallArea52, thrallTerenas], 'Thrall')).toBeUndefined();
+    expect(findCharacter([thrallArea52, thrallTerenas], 'Thrall', 'Area 52')).toBe(thrallArea52);
+    expect(findCharacter([thrallArea52, thrallTerenas], 'Thrall-Terenas')).toBe(thrallTerenas);
+    expect(findCharacter([thrallArea52, thrallTerenas], 'c-thrall-b')).toBe(thrallTerenas);
+    // Single-realm / unique-name fallback still matches plain name.
+    expect(findCharacter([thrallArea52], 'Thrall')).toBe(thrallArea52);
+
+    // Autocomplete suggests Name-Realm values and filters by realm.
+    const autoPorts: AutocompletePorts = {
+      ...autocompletePorts,
+      characters: async () => [thrallArea52, thrallTerenas],
+    };
+    const allThralls = choices(
+      await handleCharacterAutocomplete(
+        slash(
+          'main',
+          [{ name: 'name', value: 'thrall', focused: true }],
+          InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE,
+        ),
+        autoPorts,
+      ),
+    );
+    expect(allThralls).toEqual([
+      { name: 'Thrall-Area 52 · Enhancement Shaman, melee DPS · main', value: 'Thrall-Area 52' },
+      { name: 'Thrall-Terenas · Restoration Shaman, healer', value: 'Thrall-Terenas' },
+    ]);
+    const filteredByRealm = choices(
+      await handleCharacterAutocomplete(
+        slash(
+          'remove',
+          [{ name: 'name', value: 'terenas', focused: true }],
+          InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE,
+        ),
+        autoPorts,
+      ),
+    );
+    expect(filteredByRealm).toEqual([
+      { name: 'Thrall-Terenas · Restoration Shaman, healer', value: 'Thrall-Terenas' },
+    ]);
+
+    const calls: { name: string; input: unknown }[] = [];
+    const ports: CharacterPorts = {
+      discordGuildId: SERVER,
+      guildId: 'g',
+      memberByDiscordId: async () => member,
+      run: async (_caller, name, input) => {
+        calls.push({ name, input });
+        if (name === 'character-add') return { success: true, data: thrallArea52 };
+        if (name === 'character-list')
+          return { success: true, data: [thrallArea52, thrallTerenas] };
+        if (name === 'character-update')
+          return { success: true, data: { ...thrallTerenas, isMain: true } };
+        return {
+          success: true,
+          data: { preview: { willRemove: thrallTerenas }, confirmToken: 'tok' },
+        };
+      },
+    };
+
+    const added = await handleCharacterInteraction(
+      slash('add', [
+        { name: 'name', value: 'Thrall' },
+        { name: 'class', value: 'shaman' },
+        { name: 'spec', value: 'enhancement' },
+        { name: 'realm', value: 'Area 52' },
+      ]),
+      ports,
+    );
+    expect(calls[0]).toEqual({
+      name: 'character-add',
+      input: { name: 'Thrall', class: 'shaman', spec: 'enhancement', realm: 'Area 52' },
+    });
+    expect(JSON.stringify(added)).toContain('Thrall-Area 52');
+
+    // Ambiguous plain name asks the member to specify a realm instead of picking the first.
+    const ambiguous = await handleCharacterInteraction(
+      slash('main', [{ name: 'name', value: 'Thrall' }]),
+      ports,
+    );
+    expect(JSON.stringify(ambiguous)).toContain('more than one character');
+    expect(JSON.stringify(ambiguous)).toContain('Thrall-Area 52');
+    expect(JSON.stringify(ambiguous)).toContain('Thrall-Terenas');
+
+    // Passing realm picks the exact character.
+    const setMain = await handleCharacterInteraction(
+      slash('main', [
+        { name: 'name', value: 'Thrall' },
+        { name: 'realm', value: 'Terenas' },
+      ]),
+      ports,
+    );
+    expect(calls.at(-1)).toEqual({
+      name: 'character-update',
+      input: { characterId: 'c-thrall-b', isMain: true },
+    });
+    expect(JSON.stringify(setMain)).toContain('Thrall-Terenas');
+
+    // Remove preview works with Name-Realm too.
+    const preview = await handleCharacterInteraction(
+      slash('remove', [{ name: 'name', value: 'Thrall-Terenas' }]),
+      ports,
+    );
+    expect(JSON.stringify(preview)).toContain('char-rm:c-thrall-b');
+    expect(JSON.stringify(preview)).toContain('Remove **Thrall-Terenas**');
+  });
+
+  it('offers an optional realm field in the retail New character modal within 5 fields', () => {
+    const prev = process.env.VINTAGE_GAME_FLAVOR;
+    process.env.VINTAGE_GAME_FLAVOR = 'retail';
+    try {
+      const form = newCharacterForm('signup-new:ev1:accepted', 'New character');
+      const fields = (form as { data: { components: unknown[] } }).data.components;
+      expect(fields).toHaveLength(5);
+      expect(JSON.stringify(form)).toContain('"custom_id":"realm"');
+
+      const parsed = readNewCharacter({
+        id: 'm1',
+        application_id: 'app',
+        token: 't',
+        type: InteractionType.MODAL_SUBMIT,
+        data: {
+          custom_id: 'signup-new:ev1:accepted',
+          components: [
+            { type: 18, component: { type: 4, custom_id: 'name', value: 'Thrall' } },
+            { type: 18, component: { type: 4, custom_id: 'realm', value: 'Area 52' } },
+            { type: 18, component: { type: 3, custom_id: 'class', values: ['shaman'] } },
+          ],
+        },
+      } as unknown as Interaction);
+      expect(parsed.input).toMatchObject({ name: 'Thrall', realm: 'Area 52', class: 'shaman' });
+    } finally {
+      if (prev === undefined) delete process.env.VINTAGE_GAME_FLAVOR;
+      else process.env.VINTAGE_GAME_FLAVOR = prev;
+    }
   });
 });

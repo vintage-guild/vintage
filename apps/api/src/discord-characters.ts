@@ -46,6 +46,8 @@ import {
   normalizeCharacterName,
   ROLES,
   type Role,
+  realmLabel,
+  realmSlug,
   type WowClass,
 } from '@vintage/wow-data';
 import {
@@ -93,9 +95,13 @@ const failure = (result: CommandResult<unknown>) => failureText(result, NEEDS_ME
 const alsoText = (c: Character) =>
   c.alsoRoles.length > 0 ? ` · also ${c.alsoRoles.map((r) => ROLE_WORDS[r]).join(', ')}` : '';
 
+/** "Aeryn" on Forever (or without a realm), "Thrall-Area 52" on retail. */
+export const characterDisplayName = (c: Pick<Character, 'name' | 'realm'>) =>
+  c.realm ? `${c.name}-${realmLabel(c.realm)}` : c.name;
+
 /** "**Aeryn** · Holy Priest, healer · also ranged · main" */
 const line = (c: Character) =>
-  `**${c.name}** · ${playing(c)}${c.rolePicked ? ' (picked)' : ''}${alsoText(c)}${c.isMain ? ' · main' : ''}`;
+  `**${characterDisplayName(c)}** · ${playing(c)}${c.rolePicked ? ' (picked)' : ''}${alsoText(c)}${c.isMain ? ' · main' : ''}`;
 
 /**
  * The `also` option's roles ("tank, melee" or "tank melee"), or the words that aren't roles.
@@ -162,18 +168,64 @@ async function myCharacters(
     : { refusal: ephemeral(failure(result)) };
 }
 
+type CharacterLookup = { character: Character } | { ambiguous: Character[] } | { missing: true };
+
 /**
- * One of the member's characters by what they typed: the name (any capitalization, as
- * autocomplete sends it) or its id.
+ * Resolve one of the member's characters from what they typed: its id, `name` + optional `realm`
+ * option, `Name-Realm` (as retail autocomplete sends it), or plain `Name` when unique. Two
+ * characters sharing a name on different realms are reported as ambiguous rather than guessing.
  */
-export function findCharacter(characters: Character[], typed: string): Character | undefined {
+function resolveCharacter(characters: Character[], typed: string, realm?: string): CharacterLookup {
+  const byId = characters.find((c) => c.id === typed);
+  if (byId) return { character: byId };
+  const givenRealm = realm?.trim();
+  const dash = typed.indexOf('-');
+  if (givenRealm) {
+    const rawName = dash > 0 ? typed.slice(0, dash) : typed;
+    const name = normalizeCharacterName(rawName);
+    const wanted = realmSlug(givenRealm);
+    const match = characters.find((c) => c.name === name && c.realm === wanted);
+    return match ? { character: match } : { missing: true };
+  }
+  if (dash > 0 && dash < typed.length - 1) {
+    const name = normalizeCharacterName(typed.slice(0, dash));
+    const wanted = realmSlug(typed.slice(dash + 1));
+    const match = characters.find((c) => c.name === name && c.realm === wanted);
+    return match ? { character: match } : { missing: true };
+  }
   const name = normalizeCharacterName(typed);
-  return characters.find((c) => c.id === typed || c.name === name);
+  const matches = characters.filter((c) => c.name === name);
+  if (matches.length === 1) return { character: matches[0]! };
+  if (matches.length > 1) return { ambiguous: matches };
+  return { missing: true };
 }
 
-const notYours = (typed: string) =>
+/**
+ * One of the member's characters by what they typed: its id, `Name-Realm`, `name` with an
+ * optional `realm`, or plain name when unique (any capitalization). Undefined when missing or
+ * ambiguous across realms.
+ */
+export function findCharacter(
+  characters: Character[],
+  typed: string,
+  realm?: string,
+): Character | undefined {
+  const resolved = resolveCharacter(characters, typed, realm);
+  return 'character' in resolved ? resolved.character : undefined;
+}
+
+const notYours = (typed: string, realm?: string) => {
+  const target = realm?.trim()
+    ? `${typed.slice(0, 40)}-${realm.trim().slice(0, 40)}`
+    : typed.slice(0, 40);
+  return ephemeral(
+    `You have no character called **${target}**. See yours with \`/${slashCommand()} character list\`.`,
+  );
+};
+
+const ambiguousCharacter = (matches: Character[]) =>
   ephemeral(
-    `You have no character called **${typed.slice(0, 40)}**. See yours with \`/${slashCommand()} character list\`.`,
+    `You have more than one character with that name (${matches.map(characterDisplayName).join(', ')}). Pick one from the suggestions or add \`realm:\`.`,
   );
 
 async function add(ports: CharacterPorts, caller: Caller, interaction: Interaction) {
@@ -184,10 +236,12 @@ async function add(ports: CharacterPorts, caller: Caller, interaction: Interacti
       `**${also.unknown.join(', ').slice(0, 60)}** isn't a role. \`also\` takes tank, healer, melee, or ranged.`,
     );
   }
+  const realm = typeof o.realm === 'string' ? o.realm.trim() : '';
   const result = await ports.run(caller, 'character-add', {
     name: o.name,
     class: o.class,
     spec: typeof o.spec === 'string' ? o.spec.trim().toLowerCase() : o.spec,
+    ...(realm ? { realm } : {}),
     ...(isRole(String(o.role)) ? { role: o.role } : {}),
     ...(also ? { alsoRoles: also.alsoRoles } : {}),
     ...(o.main === true ? { isMain: true } : {}),
@@ -195,7 +249,7 @@ async function add(ports: CharacterPorts, caller: Caller, interaction: Interacti
   if (!result.success) return ephemeral(failure(result));
   const c = result.data as Character;
   return ephemeral(
-    `Added **${c.name}** (${playing(c)})${c.isMain ? ' as your main' : ''}. It shows in the signup picker now.`,
+    `Added **${characterDisplayName(c)}** (${playing(c)})${c.isMain ? ' as your main' : ''}. It shows in the signup picker now.`,
   );
 }
 
@@ -213,30 +267,38 @@ async function list(ports: CharacterPorts, caller: Caller) {
   );
 }
 
-async function makeMain(ports: CharacterPorts, caller: Caller, typed: string) {
+async function makeMain(ports: CharacterPorts, caller: Caller, typed: string, realm?: string) {
   const mine = await myCharacters(ports, caller);
   if ('refusal' in mine) return mine.refusal;
-  const c = findCharacter(mine.characters, typed);
-  if (!c) return notYours(typed);
-  if (c.isMain) return ephemeral(`**${c.name}** is already your main.`);
+  const resolved = resolveCharacter(mine.characters, typed, realm);
+  if ('ambiguous' in resolved) return ambiguousCharacter(resolved.ambiguous);
+  if ('missing' in resolved) return notYours(typed, realm);
+  const c = resolved.character;
+  const label = characterDisplayName(c);
+  if (c.isMain) return ephemeral(`**${label}** is already your main.`);
   const result = await ports.run(caller, 'character-update', { characterId: c.id, isMain: true });
   if (!result.success) return ephemeral(failure(result));
-  return ephemeral(`**${c.name}** is your main now. Signups use it unless you pick another.`);
+  return ephemeral(`**${label}** is your main now. Signups use it unless you pick another.`);
 }
 
 /** Step one of removing: the registry's preview, shown with a Confirm button. */
-async function removePreview(ports: CharacterPorts, caller: Caller, typed: string) {
+async function removePreview(ports: CharacterPorts, caller: Caller, typed: string, realm?: string) {
   const mine = await myCharacters(ports, caller);
   if ('refusal' in mine) return mine.refusal;
-  const c = findCharacter(mine.characters, typed);
-  if (!c) return notYours(typed);
+  const resolved = resolveCharacter(mine.characters, typed, realm);
+  if ('ambiguous' in resolved) return ambiguousCharacter(resolved.ambiguous);
+  if ('missing' in resolved) return notYours(typed, realm);
+  const c = resolved.character;
+  const label = characterDisplayName(c);
   const preview = await ports.run(caller, 'character-remove', { characterId: c.id });
   if (!preview.success) return ephemeral(failure(preview));
   return reply(
     {
-      content: `Remove **${c.name}** (${playing(c)})? Its past signups stay; this can't be undone.`,
+      content: `Remove **${label}** (${playing(c)})? Its past signups stay; this can't be undone.`,
       components: [
-        actionRow(button(`${REMOVE_PREFIX}:${c.id}`, `Remove ${c.name}`, ButtonStyle.DANGER)),
+        actionRow(
+          button(`${REMOVE_PREFIX}:${c.id}`, `Remove ${label}`.slice(0, 80), ButtonStyle.DANGER),
+        ),
       ],
     },
     { ephemeral: true },
@@ -252,7 +314,10 @@ async function removeConfirm(ports: CharacterPorts, caller: Caller, characterId:
   const result = await ports.run(caller, 'character-remove', input, token);
   if (!result.success) return updateMessage({ content: failure(result), components: [] });
   const { removed } = result.data as { removed: Character };
-  return updateMessage({ content: `Removed **${removed.name}**.`, components: [] });
+  return updateMessage({
+    content: `Removed **${characterDisplayName(removed)}**.`,
+    components: [],
+  });
 }
 
 export async function handleCharacterInteraction(
@@ -273,16 +338,18 @@ export async function handleCharacterInteraction(
   if (target) return removeConfirm(ports, caller, target);
 
   const [, sub] = subcommandPath(interaction);
-  const typed = String(commandOptions(interaction).name ?? '').trim();
+  const options = commandOptions(interaction);
+  const typed = String(options.name ?? '').trim();
+  const realm = typeof options.realm === 'string' ? options.realm.trim() : undefined;
   switch (sub) {
     case 'add':
       return add(ports, caller, interaction);
     case 'list':
       return list(ports, caller);
     case 'main':
-      return makeMain(ports, caller, typed);
+      return makeMain(ports, caller, typed, realm);
     case 'remove':
-      return removePreview(ports, caller, typed);
+      return removePreview(ports, caller, typed, realm);
     default:
       return null;
   }
@@ -337,14 +404,28 @@ export async function handleCharacterAutocomplete(
   const member: Member | null = user ? await ports.memberByDiscordId(user.id) : null;
   if (!member) return none;
   const q = focused.value.trim().toLowerCase();
-  const mine = (await ports.characters(member.id)).filter(
-    (c) => !q || c.name.toLowerCase().includes(q),
-  );
+  const mine = (await ports.characters(member.id)).filter((c) => {
+    if (!q) return true;
+    const display = characterDisplayName(c).toLowerCase();
+    return (
+      c.name.toLowerCase().includes(q) ||
+      display.includes(q) ||
+      (c.realm ? c.realm.toLowerCase().includes(q) : false)
+    );
+  });
+  const labelCounts = new Map<string, number>();
+  for (const c of mine) {
+    const display = characterDisplayName(c);
+    labelCounts.set(display, (labelCounts.get(display) ?? 0) + 1);
+  }
   return autocompleteResult(
-    mine.map((c) => ({
-      name: `${c.name} · ${playing(c)}${c.isMain ? ' · main' : ''}`,
-      value: c.name,
-    })),
+    mine.map((c) => {
+      const display = characterDisplayName(c);
+      return {
+        name: `${display} · ${playing(c)}${c.isMain ? ' · main' : ''}`.slice(0, 100),
+        value: (labelCounts.get(display) ?? 0) > 1 ? c.id : display,
+      };
+    }),
   );
 }
 
@@ -397,15 +478,34 @@ export interface NoteField {
  */
 export function newCharacterForm(customId: string, title: string, note?: NoteField) {
   const specOptions = allSpecOptions();
+  const showSpec = specOptions.length <= SPEC_SELECT_MAX;
+  const showRealm = gameFlavor() === 'retail' && !showSpec;
   return modal(
     customId,
     title.slice(0, 45),
     label(
       'Character name',
-      labelledTextInput('name', { required: true, max_length: 25, placeholder: 'Aeryn' }),
+      labelledTextInput('name', {
+        required: true,
+        max_length: 25,
+        placeholder: gameFlavor() === 'retail' ? 'Thrall' : 'Aeryn',
+      }),
     ),
+    ...(showRealm
+      ? [
+          label(
+            'Realm (optional)',
+            labelledTextInput('realm', {
+              required: false,
+              max_length: 48,
+              placeholder: 'Terenas',
+            }),
+            'Leave blank for the guild’s realm',
+          ),
+        ]
+      : []),
     label('Class', stringSelect('class', classOptions(), { placeholder: 'Pick a class' })),
-    ...(specOptions.length <= SPEC_SELECT_MAX
+    ...(showSpec
       ? [
           label(
             'Spec',
@@ -450,7 +550,14 @@ export function newCharacterForm(customId: string, title: string, note?: NoteFie
  * the form had no note field, null when it was left empty.
  */
 export function readNewCharacter(interaction: Interaction): {
-  input: { name: string; class: string; spec: string; role?: Role; alsoRoles?: Role[] };
+  input: {
+    name: string;
+    class: string;
+    spec: string;
+    realm?: string;
+    role?: Role;
+    alsoRoles?: Role[];
+  };
   note: string | null | undefined;
 } {
   const text = modalValues(interaction);
@@ -464,12 +571,14 @@ export function readNewCharacter(interaction: Interaction): {
     ? classRoles(wowClass, gameFlavor())
     : ROLES;
   const alsoRoles = (picked.also ?? []).filter((r): r is Role => isRole(r) && playable.includes(r));
+  const realm = text.realm?.trim();
   const note = text.note?.trim();
   return {
     input: {
       name: (text.name ?? '').trim(),
       class: wowClass,
       spec: picked.spec?.[0] ?? firstSpec,
+      ...(realm ? { realm } : {}),
       ...(isRole(role) ? { role } : {}),
       ...(alsoRoles.length > 0 ? { alsoRoles } : {}),
     },

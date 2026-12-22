@@ -45,14 +45,14 @@ describe('JTBD: progression', () => {
     // Before Dec 9 the ledger is closed and empty; the home page says "unlocks Dec 9".
     const early = await createGuild(PRE_LAUNCH);
     const before = await ledger(early, early.pip);
-    expect(before).toMatchObject({ open: false, opensOn: '2026-12-09', killed: 0, total: 22 });
+    expect(before).toMatchObject({ open: false, opensOn: '2026-12-09', killed: 0, total: 23 });
     expect(before.latest).toBeNull();
 
     // Raiding: still nothing down until someone records a kill.
     const empty = await ledger(g, g.pip);
     expect(empty).toMatchObject({ open: true, killed: 0 });
     expect(empty.raids.map((r) => [r.name, r.total, r.nextBossId])).toEqual([
-      ['Barrow Deeps', 8, 'chillhowl'],
+      ['Barrow Deeps', 9, 'chillhowl'],
       ['Hyjal Summit', 13, 'bandalar'],
       ["Onyxia's Lair", 1, 'onyxia'],
     ]);
@@ -71,12 +71,11 @@ describe('JTBD: progression', () => {
 
     // What a member sees: the slot filled with its date and loot, the next target, the callout.
     const after = await ledger(g, g.pip);
-    expect(after).toMatchObject({ killed: 1, total: 22 });
+    expect(after).toMatchObject({ killed: 1, total: 23 });
     const barrow = after.raids[0]!;
     expect(barrow).toMatchObject({ killed: 1, nextBossId: 'elder-tangleclaw' });
     expect(barrow.bosses[0]).toMatchObject({
       name: 'Chillhowl',
-      datamined: true,
       firstKillAt: FIRST_KILL,
       loot: [{ name: 'Frostfang Greaves', quality: 'epic' }, { quality: 'rare' }],
     });
@@ -95,7 +94,7 @@ describe('JTBD: progression', () => {
     const anonymous = await ledger(g, await g.host.as('nobody'));
     expect(anonymous).toMatchObject({
       killed: 1,
-      total: 22,
+      total: 23,
       latest: { raidName: 'Barrow Deeps', bossName: 'Chillhowl', killedAt: FIRST_KILL },
     });
     expect(JSON.stringify(anonymous)).not.toContain('recordedBy');

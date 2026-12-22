@@ -112,7 +112,7 @@ export function accentOverrides(theme: ThemeName, colors: AccentColors): Record<
 
 /**
  * Every pair the guild's colors make in one theme, with its contrast: text on its ground at
- * WCAG AA (4.5:1), and the accent against the canvas at 3:1 (it is the focus ring and button
+ * WCAG AA (4.5:1), and the accent against the page and cards at 3:1 (it is the focus ring and button
  * edge, WCAG 1.4.11). Only set roles are checked; Vintage's own pass its token tests.
  */
 export function accentChecks(theme: ThemeName, colors: AccentColors): AccentCheck[] {
@@ -135,6 +135,7 @@ export function accentChecks(theme: ThemeName, colors: AccentColors): AccentChec
       set['--button-primary-hover-bg']!,
     );
     check('accent', 'Buttons and focus ring against the page', accent, canvas, 3);
+    check('accent', 'Buttons and focus ring against a card', accent, raised, 3);
   }
   if (highlight) {
     check('highlight', 'Highlighted words on the page', highlight, canvas);

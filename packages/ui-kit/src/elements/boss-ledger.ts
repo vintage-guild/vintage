@@ -17,12 +17,12 @@ export interface LedgerLoot {
 export interface LedgerBoss {
   id: string;
   name: string;
-  /** The name is datamined from the beta client; the ledger says so on hover. */
-  datamined: boolean;
   firstKillAt: number | null;
   loot: LedgerLoot[];
   /** A retail boss's first kill per difficulty; missing or empty on Forever. */
   firstKills?: Partial<Record<RaidDifficulty, number>>;
+  /** The boss's portrait for its slot. Without one, the slot shows the boss's initials. */
+  icon?: string;
 }
 
 export interface LedgerRaid {
@@ -44,15 +44,15 @@ export interface LedgerKill {
   loot: LedgerLoot[];
 }
 
-type SlotState = 'killed' | 'next' | 'open' | 'locked';
+type SlotState = 'killed' | 'open' | 'locked';
 
 interface SlotView {
   boss: LedgerBoss;
   state: SlotState;
   /** The hover and focus tooltip, also the accessible name. */
   tip: string;
-  /** First-kill date, short, for the slot face. */
-  date: string;
+  /** Up to two initials, the portrait's stand-in until the boss has art. */
+  initials: string;
 }
 
 /** Scene art for a raid row: the image and, optionally, where its subject is (`object-position`). */
@@ -84,26 +84,19 @@ function calendarDay(date: string): string | null {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 'es'}`;
 
-function slotState(boss: LedgerBoss, open: boolean, nextId: string | null): SlotState {
+function slotState(boss: LedgerBoss, open: boolean): SlotState {
   if (boss.firstKillAt !== null) return 'killed';
-  if (!open) return 'locked';
-  return boss.id === nextId ? 'next' : 'open';
+  return open ? 'open' : 'locked';
 }
 
 const STATUS: Record<Exclude<SlotState, 'killed'>, string | null> = {
-  next: 'next target',
   open: 'not yet',
   locked: null, // the unlock label
 };
 
-/** One slot: its state, its face date, and the tooltip that doubles as its accessible name. */
-function slotView(
-  boss: LedgerBoss,
-  open: boolean,
-  nextId: string | null,
-  opensLabel: string,
-): SlotView {
-  const state = slotState(boss, open, nextId);
+/** One slot: its state and the tooltip that doubles as its accessible name. */
+function slotView(boss: LedgerBoss, open: boolean, opensLabel: string): SlotView {
+  const state = slotState(boss, open);
   const date = boss.firstKillAt === null ? '' : monthDay(boss.firstKillAt);
   const status = state === 'killed' ? `first kill ${date}` : (STATUS[state] ?? opensLabel);
   // A retail boss also says when it first died on each difficulty: "M Dec 20 · H Dec 11".
@@ -111,10 +104,18 @@ function slotView(
     .reverse()
     .filter((d) => boss.firstKills?.[d] !== undefined)
     .map((d) => `${DIFFICULTY_SHORT[d]} ${monthDay(boss.firstKills![d]!)}`);
-  const tip = [boss.name, status, ...byDifficulty, ...(boss.datamined ? ['datamined name'] : [])]
-    .filter(Boolean)
-    .join(' · ');
-  return { boss, state, tip, date };
+  const tip = [boss.name, status, ...byDifficulty].filter(Boolean).join(' · ');
+  return { boss, state, tip, initials: initialsOf(boss.name) };
+}
+
+/** "Elder Tangleclaw" → "ET", "Amethrax" → "A"; skips "the", "and", "of". */
+function initialsOf(name: string): string {
+  return name
+    .split(/[\s-]+/)
+    .filter((w) => w && !/^(the|and|of)$/i.test(w))
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');
 }
 
 /**
@@ -140,7 +141,7 @@ const template = html<VintageBossLedger>`
         <article class="callout" part="callout">
           <span class="badge">${check}</span>
           <div class="text">
-            <span class="eyebrow">First kill</span>
+            <span class="eyebrow">Latest progression</span>
             <h3 class="kill">${(x) => x.latest?.bossName}</h3>
             <p class="meta">
               ${(x) => x.latest?.raidName} ·
@@ -183,14 +184,15 @@ const template = html<VintageBossLedger>`
                 (r) => r.slots,
                 html<SlotView>`
                   <li class="slot ${(s) => s.state}" tabindex="0" aria-label="${(s) => s.tip}">
-                    ${when(
-                      (s) => s.state === 'killed',
-                      html<SlotView>`<span class="mark">${check}</span><span class="date">${(s) => s.date}</span>`,
-                    )}
-                    ${when(
-                      (s) => s.state !== 'killed',
-                      html<SlotView>`<span class="index" aria-hidden="true">${(_, c) => c.index + 1}</span>`,
-                    )}
+                    <span class="boss" aria-hidden="true">${(s) => s.boss.name}</span>
+                    <span class="face" aria-hidden="true">
+                      ${when(
+                        (s) => s.boss.icon,
+                        html<SlotView>`<img class="icon" src="${(s) => s.boss.icon}" alt="" loading="lazy" decoding="async" />`,
+                      )}
+                      ${when((s) => !s.boss.icon, html<SlotView>`<span class="initials">${(s) => s.initials}</span>`)}
+                      ${when((s) => s.state === 'killed', html<SlotView>`<span class="mark">${check}</span>`)}
+                    </span>
                     <span class="tip" role="tooltip" aria-hidden="true">${(s) => s.tip}</span>
                   </li>
                 `,
@@ -201,10 +203,6 @@ const template = html<VintageBossLedger>`
         `,
       )}
     </ol>
-    ${when(
-      (x) => x.hasDatamined,
-      html`<p class="note" part="note">Hover or focus a slot for the boss. Barrow Deeps and Hyjal Summit names are datamined from the beta client, not published by Blizzard.</p>`,
-    )}
   </div>
 `;
 
@@ -239,7 +237,7 @@ const styles = css`
     color: var(--color-text-secondary);
   }
 
-  /* the first-kill callout */
+  /* the latest progression callout */
   .callout {
     display: grid;
     grid-template-columns: auto 1fr;
@@ -248,10 +246,10 @@ const styles = css`
     padding: var(--space-md);
     border-radius: 0.4rem;
     border: var(--border-width-thin) solid var(--color-border-strong);
-    border-inline-start: var(--border-width-thick) solid var(--color-gold-500);
+    border-inline-start: var(--border-width-thick) solid var(--color-accent-secondary);
     background: linear-gradient(
       135deg,
-      color-mix(in srgb, var(--color-gold-500) 14%, var(--color-surface-raised)),
+      color-mix(in srgb, var(--color-accent-secondary) 14%, var(--color-surface-raised)),
       var(--color-surface-raised) 55%
     );
     box-shadow: var(--shadow-raised);
@@ -263,9 +261,9 @@ const styles = css`
     inline-size: 2.4rem;
     block-size: 2.4rem;
     border-radius: 50%;
-    background: var(--color-gold-500);
-    color: var(--color-accent-contrast);
-    box-shadow: 0 6px 18px color-mix(in srgb, var(--color-gold-500) 40%, transparent);
+    background: var(--color-accent-secondary);
+    color: var(--color-accent-on-secondary);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--color-accent-secondary) 40%, transparent);
   }
 
   .badge svg {
@@ -325,14 +323,18 @@ const styles = css`
   }
 
   /* the rows */
+  /* The name column is as wide as the widest raid's name and size, shared by every row (subgrid),
+     so the slots start right after it and line up from row to row. */
   .raids {
     display: grid;
+    grid-template-columns: max-content 1fr;
   }
 
   .raid {
     display: grid;
-    grid-template-columns: minmax(11rem, 15rem) 1fr;
-    gap: var(--space-sm) var(--space-md);
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    gap: var(--space-sm);
     align-items: center;
     padding-block: var(--space-sm);
     border-block-start: var(--border-width-thin) solid var(--color-border-default);
@@ -383,8 +385,8 @@ const styles = css`
       color-mix(in srgb, var(--color-surface-canvas) 94%, transparent) 0%,
       color-mix(in srgb, var(--color-surface-canvas) 88%, transparent) 24%,
       color-mix(in srgb, var(--color-surface-canvas) 62%, transparent) 46%,
-      color-mix(in srgb, var(--color-surface-canvas) 28%, transparent) 68%,
-      color-mix(in srgb, var(--color-surface-canvas) 8%, transparent) 100%
+      color-mix(in srgb, var(--color-surface-canvas) 45%, transparent) 68%,
+      color-mix(in srgb, var(--color-surface-canvas) 30%, transparent) 100%
     );
   }
 
@@ -420,79 +422,126 @@ const styles = css`
     font-variant-numeric: tabular-nums;
   }
 
+  /* Every boss on one row: slots shrink to fit a long raid instead of wrapping. */
   .slots {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-xs);
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 4.5rem);
+    justify-content: start;
+    gap: var(--space-sm) var(--space-xs);
   }
 
+  /* One boss: its name and its portrait, with a check in the corner once it's down. The kill
+     date is in the hover text. */
   .slot {
     position: relative;
     display: grid;
-    place-content: center;
-    gap: 0.1rem;
-    inline-size: 2.75rem;
-    block-size: 2.75rem;
-    border-radius: 0.3rem;
-    border: var(--border-width-thin) solid var(--color-border-strong);
-    background: color-mix(in srgb, var(--color-surface-canvas) 60%, transparent);
-    box-shadow: var(--shadow-edge);
+    grid-template-rows: 2lh auto;
+    justify-items: center;
+    gap: 0.3rem;
+    min-inline-size: 0;
+    font-size: 0.65rem;
+    line-height: 1.15;
     cursor: default;
   }
 
-  .slot.locked {
-    border-color: var(--color-border-default);
+  .boss {
+    align-self: end;
+    max-inline-size: 100%;
+    font-weight: var(--font-weight-medium);
+    text-align: center;
+    color: var(--color-text-primary);
+    /* A halo in the canvas color keeps the text legible over bright scene art. */
+    text-shadow:
+      0 0 2px var(--color-surface-canvas),
+      0 0 4px var(--color-surface-canvas),
+      0 1px 6px var(--color-shadow-strong);
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .face {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: min(3.25rem, 100%);
+    aspect-ratio: 1;
+    border-radius: 0.35rem;
+    border: var(--border-width-thick) solid;
+    border-color: var(--color-text-secondary);
+    background: color-mix(in srgb, var(--color-surface-canvas) 70%, transparent);
+    /* A dark ring outside the frame keeps it clear of the scene art behind. */
+    box-shadow:
+      0 0 0 1px var(--color-shadow-strong),
+      var(--shadow-edge);
+  }
+
+  .icon {
+    inline-size: 100%;
+    block-size: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+  }
+
+  .initials {
+    font-family: var(--font-family-display);
+    font-weight: var(--font-weight-bold);
+    font-size: var(--font-size-md);
+    letter-spacing: var(--font-tracking-tight);
+    color: var(--color-text-secondary);
+  }
+
+  .slot.locked .face {
     border-style: dotted;
   }
 
-  .index {
-    font-family: var(--font-family-mono);
-    font-size: var(--font-size-xs);
-    color: var(--color-text-secondary);
-    opacity: 0.7;
-  }
-
-  .slot.next .index {
-    color: var(--color-verdigris-200);
-    opacity: 1;
-  }
-
-  .slot.next {
-    border-style: dashed;
-    border-color: var(--color-verdigris-400);
-    background: color-mix(in srgb, var(--color-verdigris-500) 14%, transparent);
-  }
-
-  .slot.killed {
-    border-color: var(--color-gold-500);
-    background: var(--color-gold-500);
-    color: var(--color-accent-contrast);
+  .slot.killed .face {
+    border: var(--border-width-thick) solid var(--color-accent-secondary);
+    background: color-mix(in srgb, var(--color-accent-secondary) 28%, var(--color-surface-canvas));
     box-shadow:
+      0 0 0 1px var(--color-shadow-strong),
       inset 0 1px 0 var(--color-highlight-gloss),
-      0 6px 16px color-mix(in srgb, var(--color-gold-500) 35%, transparent);
+      0 6px 16px color-mix(in srgb, var(--color-accent-secondary) 35%, transparent);
+  }
+
+  .slot.killed .initials {
+    color: var(--color-accent-secondary);
   }
 
   .mark {
-    display: block;
+    position: absolute;
+    inset-block-start: -0.5rem;
+    inset-inline-end: -0.5rem;
+    display: grid;
+    place-items: center;
+    inline-size: 1.2rem;
+    block-size: 1.2rem;
+    border-radius: 50%;
+    background: var(--color-accent-secondary);
+    color: var(--color-accent-on-secondary);
+    box-shadow: 0 2px 6px var(--color-shadow-strong);
     line-height: 0;
-    text-align: center;
   }
 
-  .date {
-    font-family: var(--font-family-mono);
-    font-size: 0.6rem;
-    line-height: 1;
-    letter-spacing: 0;
-    text-transform: uppercase;
-    white-space: nowrap;
+  .mark svg {
+    inline-size: 0.75rem;
+    block-size: 0.75rem;
   }
 
   .slot:focus-visible {
+    outline: none;
+  }
+
+  .slot:focus-visible .face {
     outline: var(--border-width-thin) solid var(--color-focus-ring);
     outline-offset: 2px;
   }
 
-  /* the tooltip: boss name, state, and the datamined note */
+  /* the tooltip: boss name and state */
   .tip {
     position: absolute;
     inset-block-end: calc(100% + 0.45rem);
@@ -536,10 +585,11 @@ const styles = css`
     text-align: end;
   }
 
-  .note {
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
-    max-inline-size: 60ch;
+  /* Below desktop width the slots take the row's full width, under the raid's name. */
+  @media (max-width: 64rem) {
+    .raid {
+      grid-template-columns: 1fr;
+    }
   }
 
   @media (max-width: 40rem) {
@@ -569,28 +619,36 @@ const styles = css`
       text-align: end;
     }
 
+    /* Too narrow for a long raid on one row: wrap instead. */
+    .slots {
+      display: flex;
+      flex-wrap: wrap;
+    }
+
     .slot {
-      inline-size: 2.4rem;
-      block-size: 2.4rem;
+      inline-size: 3.9rem;
+    }
+
+    .face {
+      inline-size: 2.75rem;
     }
   }
 `;
 
 /**
- * The progression ledger: one row per raid with one slot per boss. A killed boss is a filled
- * gold slot with a check and its first-kill date, the next target is a dashed verdigris slot,
- * and before the raids unlock every row says when they do. Boss names show on hover or focus,
- * with a note when the name is datamined. A "first kill" card above the rows names the latest
- * kill with its loot in quality colors. Feed it `progress-get`.
+ * The progression ledger: one row per raid with one slot per boss. Each slot has the boss's name
+ * over its portrait (`icon`, or its initials without one). A killed boss gets a gold frame, a
+ * check in the corner. Hover or focus adds the state and the first-kill date. A
+ * "latest progression" card above the rows names the latest kill with its loot in quality colors. Feed it
+ * `progress-get`.
  *
  * @tagname vintage-boss-ledger
  * @summary Per-raid boss slots with first-kill dates and the latest kill's loot.
  * @csspart ledger - The whole block.
- * @csspart callout - The first-kill card.
+ * @csspart callout - The latest progression card.
  * @csspart loot - One item in the loot line.
  * @csspart raids - The rows. A row with scene art (`art`) draws it behind the name and slots.
  * @csspart tally - A row's "k / n" or "unlocks" label.
- * @csspart note - The datamined note.
  */
 export class VintageBossLedger extends FASTElement {
   /** Raids and their bosses, from `progress-get`. */
@@ -599,7 +657,7 @@ export class VintageBossLedger extends FASTElement {
   @observable latest: LedgerKill | null = null;
   /** Scene art by raid id (a URL, or `{ src, position }`), behind that row; others stay plain. */
   @observable art: Record<string, string | LedgerArt> = {};
-  /** Whether the raids have unlocked. Closed rows show `unlocks <date>` and no next target. */
+  /** Whether the raids have unlocked. Closed rows show `unlocks <date>`. */
   @attr({ mode: 'boolean' }) open = false;
   /** The unlock day as a calendar date (`2026-12-09`), so the label reads the same in every zone. */
   @attr({ attribute: 'opens-on' }) opensOn = '';
@@ -609,23 +667,18 @@ export class VintageBossLedger extends FASTElement {
     return day ? `unlocks ${day}` : 'not open yet';
   }
 
-  get hasDatamined(): boolean {
-    return this.raids.some((r) => r.bosses.some((b) => b.datamined));
-  }
-
   get rows(): RaidView[] {
     const open = this.open;
     const opensLabel = this.opensLabel;
     const art = this.art;
     return this.raids.map((raid) => {
       const killed = raid.bosses.filter((b) => b.firstKillAt !== null).length;
-      const nextId = open ? (raid.bosses.find((b) => b.firstKillAt === null)?.id ?? null) : null;
       return {
         raid,
         art: sceneArt(art[raid.id]),
         killed,
         tally: tallyOf(killed, raid.bosses.length, raid),
-        slots: raid.bosses.map((boss) => slotView(boss, open, nextId, opensLabel)),
+        slots: raid.bosses.map((boss) => slotView(boss, open, opensLabel)),
       };
     });
   }

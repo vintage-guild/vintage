@@ -5,11 +5,26 @@ All notable changes to the Vintage addon. The version is the `## Version` line i
 
 ## [Unreleased]
 
+### Fixed
+
+- The export and import boxes have space between their text and the border.
+- Another addon that bundles the same FenUI library, or a newer one, no longer resets Vintage's
+  window theme when it loads. One that bundles a FenUI older than 3.1.0 still can, so Vintage
+  keeps registering its theme again before it opens a window.
+
+## [0.1.0-beta.3] - 2026-12-16
+
 ### Changed
 
 - When a bench person is in the raid and a rostered person of the same role is missing, the Groups
   tab lists the bench person in the first missing same-role person's planned group (in roster
   order, taken once), and **Arrange groups** moves them there.
+
+### Fixed
+
+- **Invite missing** invites an offline person once per press and shows them as Offline, instead
+  of inviting them over and over (a wall of "Cannot find player" in chat). Pressing it again tries
+  them once more.
 
 ## [0.1.0-beta.2] - 2026-12-11
 

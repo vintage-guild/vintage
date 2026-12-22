@@ -1,3 +1,4 @@
+import { CommandRegistry } from '@lushly-dev/fast-element/command.js';
 import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
@@ -206,5 +207,20 @@ describe('vintage-raid-setup', () => {
     await settle();
     expect(shadowText(el)).toContain('is not a warrior spec');
     expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('does not collide in the global CommandRegistry when two cards are mounted (#458)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const first = await setup(WARRIOR);
+      const second = await setup({ ...WARRIOR, id: 'c-ash', name: 'Ashfen Il' });
+      expect(warn).not.toHaveBeenCalled();
+      expect(CommandRegistry.get('vintage.character-main-set')).toBeUndefined();
+      expect(CommandRegistry.get('vintage.character-remove')).toBeUndefined();
+      second.remove();
+      first.remove();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

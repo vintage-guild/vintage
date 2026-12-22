@@ -600,7 +600,7 @@ const template = html<Page>`
     </section>
     <section>
       <h2>Boss ledger · raiding</h2>
-      <p>What <code>progress-get</code> answers once kills exist: gold slots with the first-kill date, the next target dashed, and the latest kill's loot in quality colors.</p>
+      <p>What <code>progress-get</code> answers once kills exist: gold slots with the first-kill date and the latest kill's loot in quality colors.</p>
       <vintage-boss-ledger open :raids="${() => LEDGER_RAIDING.raids}" :latest="${() => LEDGER_RAIDING.latest}" :art="${() => ART.raids}" opens-on="${RAIDS_OPEN_ON}"></vintage-boss-ledger>
     </section>
     <section><h2>Sign-in card</h2><vintage-sign-in-card></vintage-sign-in-card></section>
@@ -608,9 +608,9 @@ const template = html<Page>`
       <h2>Figures</h2>
       <div class="figures">
         <vintage-figure value="10" unit="days" caption="to launch"></vintage-figure>
-        <vintage-figure value="0" unit="/ 22" caption="bosses down"></vintage-figure>
+        <vintage-figure value="0" unit="/ 23" caption="bosses down"></vintage-figure>
         <vintage-figure value="3" unit="roles" caption="we need most · recruiting" tone="good"></vintage-figure>
-        <vintage-figure value="7" unit="/ 22" caption="accent tone" tone="accent"></vintage-figure>
+        <vintage-figure value="7" unit="/ 23" caption="accent tone" tone="accent"></vintage-figure>
       </div>
     </section>
     <section>

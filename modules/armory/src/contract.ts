@@ -17,6 +17,8 @@ export interface ArmoryProfile {
   blizzardId: number;
   name: string;
   surname: string;
+  /** Retail's realm slug reported by the profile (`area-52`); absent on Forever. */
+  realm?: string;
   level: number;
   className: string | null;
   raceName: string | null;
@@ -180,10 +182,28 @@ export interface BattleNetPending {
   expiresAt: number;
 }
 
+/**
+ * A claim refused because its Battle.net account is another member's (`ARMORY_BNET_ACCOUNT_TAKEN`,
+ * #461), kept on the claimant for `BNET_REFUSAL_TTL_MS` so an officer can find who holds the
+ * account (`armory-battlenet-holder-get`) and release it. Only the account id is kept: never the
+ * characters, and never the holder, who is looked up when an officer asks.
+ */
+export interface BattleNetRefusal {
+  id: string;
+  guildId: string;
+  /** The member whose claim was refused. One row per member: a later refusal replaces it. */
+  memberId: string;
+  bnetAccountId: number;
+  refusedAt: number;
+  expiresAt: number;
+}
+
 /** The signed OAuth `state` a connect link carries is good for this long. */
 export const BNET_STATE_TTL_MS = 10 * 60 * 1000;
 /** A held sign-in can be claimed for this long after Blizzard redirects back. */
 export const BNET_CLAIM_TTL_MS = 10 * 60 * 1000;
+/** A refused claim stays visible to officers this long, then it's deleted (#461). */
+export const BNET_REFUSAL_TTL_MS = 72 * 60 * 60 * 1000;
 /** A member may ask for a refresh this often per character. */
 export const ARMORY_REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
 /** Links one sweep asks to refresh, so a run stays well inside Blizzard's rate limit. */

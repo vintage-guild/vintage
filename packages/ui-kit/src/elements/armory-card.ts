@@ -1,5 +1,5 @@
-import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
-import { command, failure } from '@lushly-dev/fast-element/command.js';
+import { attr, css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
+import { failure } from '@lushly-dev/fast-element/command.js';
 import { getCommandClient } from '../client';
 import { characterLabel, hasRealms } from '../flavor';
 import { titleCase } from '../labels';
@@ -125,10 +125,13 @@ const template = html<VintageArmoryCard>`
         <h3 style="color: var(--color-class-${(x) => x.character?.class ?? 'warrior'})">
           ${(x) => x.title}
           ${when(
-            (x) => x.entry?.verified,
+            (x) => !x.armoryUnavailable && Boolean(x.entry?.verified),
             html<VintageArmoryCard>`<span class="verified" part="verified" title="Battle.net confirmed this is yours"
               >Verified</span
             >`,
+          )}
+          ${when(
+            (x) => !x.armoryUnavailable && !x.entry?.verified,
             html<VintageArmoryCard>`<span
               class="unverified"
               part="unverified"
@@ -514,8 +517,8 @@ const styles = css`
  * @fires armory-changed - After a link, refresh, or unlink succeeds; `detail` is the character id.
  * @csspart card - The whole card.
  * @csspart avatar - The armory portrait, or the initial without one.
- * @csspart verified - The "Verified" badge, shown once Battle.net sign-in confirms the link.
- * @csspart unverified - The "Unverified" badge: added by hand, or not confirmed by Battle.net.
+ * @csspart verified - The "Verified" badge, shown once Battle.net sign-in confirms the link (hidden while `armoryUnavailable` is set).
+ * @csspart unverified - The "Unverified" badge: added by hand, or not confirmed by Battle.net (hidden while `armoryUnavailable` is set).
  * @csspart item-level - The equipped item level figure.
  * @csspart note - What the armory said last, or what to do.
  * @csspart mismatch - The armory's class differs from the registered one.
@@ -529,6 +532,8 @@ const styles = css`
 export class VintageArmoryCard extends FASTElement {
   @observable character: ArmoryCardCharacter | null = null;
   @observable entry: ArmoryCardEntry | null = null;
+  /** True while `armory-list` couldn't be read, so verification state is unknown. */
+  @attr({ attribute: 'armory-unavailable', mode: 'boolean' }) armoryUnavailable = false;
   /** Epoch ms for "checked 5 minutes ago"; the page sets it, tests pin it. */
   @observable now = Date.now();
   @observable busy = false;
@@ -632,21 +637,11 @@ export class VintageArmoryCard extends FASTElement {
     return asked ? `${checked}; looking again…` : `${checked}.`;
   }
 
-  @command('vintage.armory-link', {
-    label: 'Find on the armory',
-    description: 'Link this character to its armory entry.',
-    category: 'Characters',
-    parameters: {
-      type: 'object',
-      properties: {
-        surname: { type: 'string', description: 'WoW: Forever, only when the name has none' },
-        realm: {
-          type: 'string',
-          description: 'Retail, only when the character has no realm (empty: the guild’s)',
-        },
-      },
-    },
-  })
+  /**
+   * Link this character to its armory entry. Invoked by the card's UI or by the page's
+   * `vintage.armory-link` command (registered once per page, not per card, so multiple cards
+   * never collide in FAST-AF's global CommandRegistry).
+   */
   async link(surname?: unknown, realm?: unknown): Promise<ElementResult<unknown>> {
     const character = this.character;
     if (!character) return failure({ code: 'NO_CHARACTER', message: 'No character on this card' });
@@ -664,11 +659,10 @@ export class VintageArmoryCard extends FASTElement {
     return this.run('armory-link', input, `Linked ${character.name}`);
   }
 
-  @command('vintage.armory-refresh', {
-    label: 'Refresh from the armory',
-    description: 'Fetch this character from the armory again (once every 10 minutes).',
-    category: 'Characters',
-  })
+  /**
+   * Fetch this character from the armory again (once every 10 minutes). Invoked by the card's
+   * Refresh button or the page's `vintage.armory-refresh` command.
+   */
   async refresh(): Promise<ElementResult<unknown>> {
     const character = this.character;
     if (!character) return failure({ code: 'NO_CHARACTER', message: 'No character on this card' });

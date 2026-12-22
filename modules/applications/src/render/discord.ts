@@ -264,6 +264,27 @@ export function renderApplicationPost(application: Application): MessageData {
   };
 }
 
+/**
+ * The heads-up in the officers' ops channel when an application comes in. The review post with
+ * its buttons is in the recruitment channel, so this points there and never pings anyone.
+ */
+export function renderOfficerNotice(
+  application: Application,
+  recruitChannelId: string | null,
+  siteUrl: string | null = null,
+): MessageData {
+  const where = siteUrl
+    ? `Review it on the site: ${withoutTrailingSlashes(siteUrl)}/officers?tab=applications`
+    : recruitChannelId
+      ? `Review it in <#${recruitChannelId}>.`
+      : 'Review it with `application-list`.';
+  const who = `${application.characterName}, ${title(application.spec)} ${classLabel(application.wowClass)}`;
+  return {
+    content: `New ${title(application.role.replace('-', ' '))} application: ${who} from <@${application.discordId}>. ${where}`,
+    allowed_mentions: { parse: [] },
+  };
+}
+
 /** The decline preview: one Confirm button. */
 export function renderDeclinePreview(application: Application): MessageData {
   return {

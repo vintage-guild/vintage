@@ -136,10 +136,19 @@ describe('the home page’s public Progress section (#340)', () => {
       expect(section?.querySelector('h2')).toBeNull();
       expect(section?.querySelector('.callout')).toBeNull();
       const ledger = section?.querySelector('vintage-boss-ledger') as
-        | (HTMLElement & { open: boolean; latest: { bossName: string } | null })
+        | (HTMLElement & {
+            open: boolean;
+            latest: { bossName: string } | null;
+            raids: { bosses: { id: string; icon?: string }[] }[];
+          })
         | null;
       expect(ledger?.open).toBe(true);
       expect(ledger?.latest?.bossName).toBe('Chillhowl');
+      // Every launch boss has a portrait, Umbrinoth included.
+      const icons = ledger?.raids.flatMap((raid) => raid.bosses.map((boss) => boss.icon)) ?? [];
+      expect(icons).toHaveLength(LAUNCH_BOSS_COUNT);
+      expect(icons).toContain('/art/bosses/umbrinoth.webp?v=2');
+      expect(icons.every((icon) => icon?.startsWith('/art/bosses/'))).toBe(true);
       // The visitor hero shows each raid's progress in place of the countdowns.
       const figures = [
         ...(page.shadowRoot?.querySelectorAll('vintage-hero vintage-figure') ?? []),

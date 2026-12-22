@@ -49,10 +49,41 @@ describe('accentOverrides', () => {
 });
 
 describe('accentChecks', () => {
-  it('passes a readable palette', () => {
-    const checks = accentChecks('vintage-dark', tan);
-    expect(checks).toHaveLength(8);
+  it.each([
+    ['vintage-dark', tan],
+    ['vintage-parchment', { accent: '#a62f1a', highlight: '#a62f1a', secondary: '#7a4e1c' }],
+  ] as const)('passes a readable palette in %s', (theme, palette) => {
+    const checks = accentChecks(theme, palette);
+    expect(checks).toHaveLength(9);
     expect(checks.every((c) => c.pass)).toBe(true);
+  });
+
+  it.each(THEMES)('keeps the default accent readable in $node', ({ node }) => {
+    expect(accentChecks(node, {})).toEqual([]);
+    const checks = accentChecks(node, { accent: vintageAccent(node, 'accent') });
+    expect(checks.map((c) => c.pass)).toEqual([true, true, true, true]);
+  });
+
+  it.each([
+    ['vintage-dark', '#803ffa'],
+    ['vintage-parchment', '#8081fa'],
+  ] as const)('uses unrounded card contrast in %s', (theme, accent) => {
+    const card = accentChecks(theme, { accent }).find(
+      (c) => c.bg === tokens[theme]['color.surface.raised'],
+    );
+    expect(card).toMatchObject({ fg: accent, min: 3, pass: false });
+    expect(card!.ratio).toBeLessThan(3);
+    expect(card!.ratio.toFixed(2)).toBe('3.00');
+  });
+
+  it('fails only the card for a blue with readable button and hover text', () => {
+    const checks = accentChecks('vintage-dark', { accent: '#1048f8' });
+    expect(checks).toMatchObject([
+      { min: 4.5, pass: true, ratio: expect.closeTo(5.84, 2) },
+      { min: 4.5, pass: true, ratio: expect.closeTo(4.58, 2) },
+      { min: 3, pass: true, bg: '#100f15' },
+      { min: 3, pass: false, bg: '#23222c' },
+    ]);
   });
 
   it('checks only the roles that are set', () => {

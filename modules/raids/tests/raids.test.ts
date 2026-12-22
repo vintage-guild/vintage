@@ -7,7 +7,7 @@ import {
   TEST_GUILD_ID,
   testRegistry,
 } from '@vintage/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { raidsCommands } from '../src/commands';
 import { hasRosterDecision, type RaidEvent, type Schedule, type Signup } from '../src/contract';
 import { localDateOf } from '../src/domain/absence';
@@ -1827,6 +1827,50 @@ describe('raids commands', () => {
           error: { code: 'ROLE_NOT_OFFERED', message: "Cade didn't sign up to play ranged" },
         });
         expect(deps.raids.signups.get(s.id)?.rosterSpec ?? null).toBeNull();
+      });
+
+      it("plays their own spec in its own role when they signed up in one it doesn't play", async () => {
+        // A Restoration Shaman signed up as melee DPS: Restoration fixes the role.
+        const s = await ok<Signup>(
+          'signup-set',
+          { eventId: raid.id, characterId: 'cade', status: 'accepted', role: 'melee' },
+          as('cade', 'raider'),
+        );
+        expect(s).toMatchObject({ spec: 'restoration', role: 'melee' });
+        expect(
+          await run('roster-spec', { signupId: s.id, spec: 'restoration' }, leader),
+        ).toMatchObject({
+          success: true,
+          reasoning:
+            'Cade plays Restoration (healer) for this raid; signed up Restoration as melee',
+        });
+        expect(deps.raids.signups.get(s.id)).toMatchObject({
+          spec: 'restoration',
+          role: 'melee',
+          rosterSpec: 'restoration',
+          rosterRole: 'healer',
+        });
+        // Null puts them back as signed up.
+        await ok('roster-spec', { signupId: s.id, spec: null }, leader);
+        expect(deps.raids.signups.get(s.id)).toMatchObject({ rosterSpec: null, rosterRole: null });
+      });
+
+      it("takes the roles their character's roster entry lists now, not only at signup", async () => {
+        const s = await enhSignup();
+        const cade = (await deps.members.getCharacter(G, 'cade'))!;
+        // Their roster entry gained ranged after they signed up.
+        vi.spyOn(deps.members, 'getCharacter').mockResolvedValue({
+          ...cade,
+          alsoRoles: ['ranged'],
+        });
+        expect(
+          await run('roster-spec', { signupId: s.id, spec: 'elemental' }, leader),
+        ).toMatchObject({ success: true });
+        expect(deps.raids.signups.get(s.id)).toMatchObject({
+          alsoRoles: ['healer'],
+          rosterSpec: 'elemental',
+          rosterRole: 'ranged',
+        });
       });
 
       it('is for leaders only', async () => {

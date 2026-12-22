@@ -422,6 +422,41 @@ describe('vintage-tonight', () => {
     expect(el.importNote).toContain('Raid 2 · ');
   });
 
+  it('shows all four groups of a split 20 as Raid 1 and Raid 2, each numbered 1–2 (#418)', async () => {
+    useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    el.raid = { ...el.raid!, subRaidCount: 2 };
+    el.signups = [
+      signup('first', { group: 1, roster: 'rostered' }),
+      signup('second', { group: 3, roster: 'rostered' }),
+    ];
+    await settle();
+    const lanes = () =>
+      [...el.shadowRoot!.querySelectorAll<HTMLElement>('.board .lane')].map((lane) => ({
+        name: lane
+          .querySelector('h3')!
+          .textContent!.replace(/\s+/g, ' ')
+          .trim()
+          .replace(/ \S+$/, ''),
+        text: lane.textContent!,
+      }));
+    const names = () => lanes().map((l) => l.name);
+
+    expect(el.shadowRoot!.querySelector('.subraid-tabs')).toBeNull();
+    expect(names()).toEqual([
+      'Unassigned',
+      'Raid 1 · Group 1',
+      'Raid 1 · Group 2',
+      'Raid 2 · Group 1',
+      'Raid 2 · Group 2',
+      'Standby',
+    ]);
+    expect(lanes().find((l) => l.name === 'Raid 1 · Group 1')!.text).toContain('first');
+    expect(lanes().find((l) => l.name === 'Raid 2 · Group 1')!.text).toContain('second');
+    expect(lanes().find((l) => l.name === 'Raid 2 · Group 1')!.text).not.toContain('first');
+    expect(el.seated).toHaveLength(2);
+  });
+
   it('shows a tank, healer, or DPS icon per chip, one icon for melee and ranged', async () => {
     useClient(() => ({ success: true, data: {} }));
     const el = await tonight();
@@ -493,6 +528,90 @@ describe('vintage-tonight', () => {
       success: false,
       error: { code: 'INVALID_PARAMETERS' },
     });
+    expect(client.run).not.toHaveBeenCalled();
+  });
+
+  it("offers their own spec's role when they signed up in a role it doesn't play", async () => {
+    const client = useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    // A Restoration Shaman down as melee DPS, with nothing else on their signup or roster entry.
+    el.signups = [
+      signup('Slim', {
+        class: 'shaman',
+        spec: 'restoration',
+        role: 'melee',
+        group: 1,
+        roster: 'rostered',
+      }),
+    ];
+    await settle();
+    const chip = el.shadowRoot!.querySelector('.chip:not(.waiting-chip)')!;
+    const toggle = chip.querySelector<HTMLButtonElement>('button.role-icon')!;
+    expect(toggle.classList.contains('dps')).toBe(true);
+    toggle.click();
+    await settle();
+    const options = [...chip.querySelectorAll<HTMLButtonElement>('.role-option')];
+    expect(options.map((o) => o.textContent?.trim())).toEqual([
+      'Enhancement · Melee DPS',
+      'Restoration · Healer',
+    ]);
+    // Neither is what they play now: Restoration as melee.
+    expect(options.map((o) => o.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+
+    options[1]!.click();
+    await settle();
+    expect(client.run).toHaveBeenCalledWith('roster-spec', {
+      signupId: 'Slim',
+      spec: 'restoration',
+    });
+    expect(el.statusText).toBe('Slim → Restoration Healer');
+  });
+
+  it("offers the roles on the character's roster entry now, past what the signup copied", async () => {
+    useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    el.signups = [
+      signup('Isk', {
+        class: 'shaman',
+        spec: 'enhancement',
+        role: 'melee',
+        alsoRoles: [],
+        rosterRoles: ['melee', 'ranged'],
+        group: 1,
+        roster: 'rostered',
+      }),
+    ];
+    await settle();
+    const chip = el.shadowRoot!.querySelector('.chip:not(.waiting-chip)')!;
+    chip.querySelector<HTMLButtonElement>('button.role-icon')!.click();
+    await settle();
+    const options = [...chip.querySelectorAll<HTMLButtonElement>('.role-option')];
+    expect(options.map((o) => o.textContent?.trim())).toEqual([
+      'Elemental · Ranged DPS',
+      'Enhancement · Melee DPS',
+    ]);
+  });
+
+  it('names the role they signed up as when the roster plays the same spec', async () => {
+    const client = useClient(() => ({ success: true, data: {} }));
+    const el = await tonight();
+    el.signups = [
+      signup('Slim', {
+        class: 'shaman',
+        spec: 'restoration',
+        role: 'healer',
+        signedUpSpec: 'restoration',
+        signedUpRole: 'melee',
+        group: 1,
+        roster: 'rostered',
+      }),
+    ];
+    await settle();
+    const chip = el.shadowRoot!.querySelector('.chip:not(.waiting-chip)')!;
+    expect(chip.querySelector('.changed')!.textContent).toContain(
+      '🔄 signed up Restoration Melee DPS',
+    );
+    expect(await el.setSpec('Slim', 'restoration')).toMatchObject({ success: true });
     expect(client.run).not.toHaveBeenCalled();
   });
 

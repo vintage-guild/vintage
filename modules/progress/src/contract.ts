@@ -30,11 +30,6 @@ export interface Boss {
   /** Position in the raid's achievement order, 1-based. Not a confirmed kill order. */
   order: number;
   /**
-   * The name comes from beta-client datamining and Blizzard has not published it. Surfaces
-   * say so wherever they show the name.
-   */
-  datamined: boolean;
-  /**
    * The game's encounter id (ENCOUNTER_START), which the addon's export carries. Null until the
    * Forever spike (Nov 4–6) reads them; until then an export's kills match by name.
    */
@@ -67,21 +62,18 @@ const boss = (
   id: string,
   name: string,
   order: number,
-  datamined = true,
   encounterId: number | null = null,
 ): Boss => ({
   id,
   name,
   order,
-  datamined,
   encounterId,
 });
 
 /**
- * The three launch raids. Barrow Deeps and Hyjal Summit bosses are datamined from beta client
- * build 1.60.1.70532 (wowforeverbuilds.com, read 2026-10-25), listed in their Legacy
- * achievement's order; Blizzard has confirmed neither the names nor the order. Onyxia is
- * Onyxia.
+ * The three launch raids, in their Legacy achievement's order. Barrow Deeps and Hyjal Summit
+ * started from beta client build 1.60.1.70532 (wowforeverbuilds.com, read 2026-10-25), and
+ * Umbrinoth, Barrow Deeps' hidden ninth boss, comes from the live game.
  */
 export const LAUNCH_RAIDS: readonly Raid[] = [
   {
@@ -97,6 +89,9 @@ export const LAUNCH_RAIDS: readonly Raid[] = [
       boss('dellynar', "Del'lynar Songwood", 6),
       boss('ravus-and-darlissa', 'Ravus and Darlissa', 7),
       boss('sonya-darkhallow', 'Sonya Darkhallow', 8),
+      // Hidden ninth boss, found in the live game on 2026-12-15 and summoned by resurrecting
+      // Sonya. He isn't in the raid's achievement.
+      boss('umbrinoth', 'Umbrinoth', 9),
     ],
   },
   {
@@ -123,24 +118,23 @@ export const LAUNCH_RAIDS: readonly Raid[] = [
     id: 'onyxias-lair',
     name: "Onyxia's Lair",
     size: 40,
-    bosses: [boss('onyxia', 'Onyxia', 1, false)],
+    bosses: [boss('onyxia', 'Onyxia', 1)],
   },
 ];
 
-/** Bosses across the launch raids (8 + 13 + 1). */
+/** Bosses across the launch raids (9 + 13 + 1). */
 export const LAUNCH_BOSS_COUNT = LAUNCH_RAIDS.reduce((n, r) => n + r.bosses.length, 0);
 
 /**
  * Retail's raids, from the catalog generated from Blizzard's journal (`pnpm raids:retail`). The
- * names are Blizzard's, so nothing is `datamined`; the game's encounter ids aren't in the
- * journal, so an export's kills match by name until the addon records them.
+ * names are Blizzard's; the game's encounter ids aren't in the journal, so an export's kills match by name until the addon records them.
  */
 export const RETAIL_RAIDS: readonly Raid[] = RETAIL_RAID_CATALOG.raids.map((raid) => ({
   id: raid.id,
   name: raid.name,
   size: 20,
   difficulties: raid.difficulties,
-  bosses: raid.bosses.map((b) => boss(b.id, b.name, b.order, false)),
+  bosses: raid.bosses.map((b) => boss(b.id, b.name, b.order)),
 }));
 
 /** The raids a flavor's guild runs: Forever's launch raids, or retail's current expansion. */

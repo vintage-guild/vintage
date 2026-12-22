@@ -223,10 +223,10 @@ export interface GuildProfile {
  */
 export const STARTER_PROFILE: GuildProfile = {
   headline: { lead: 'Forming for', accent: 'Forever.' },
-  pills: ['Normal ruleset', 'Mon + Wed · 8–11 pm CT', 'Semi-hardcore', 'Raiding since Vanilla'],
+  pills: ['Normal ruleset', 'Tue + Wed · 8–11 pm CT', 'Semi-hardcore', 'Raiding since Vanilla'],
   intro:
     'We raid two nights a week, clear all the content on a good timeline, and keep the game ' +
-    'from becoming another job. Raids open December 9.',
+    'from becoming another job.',
   aboutLead:
     'We go back to Vanilla. Somewhere in there we ran a Retail guild that cleared Cutting Edge ' +
     'every season from TBC through Shadowlands, and a Classic guild that speedran competitively ' +
@@ -243,7 +243,7 @@ export const STARTER_PROFILE: GuildProfile = {
     },
     {
       heading: 'Raid Schedule',
-      body: 'Monday and Wednesday, 8 to 11 pm Central.',
+      body: 'Tuesday and Wednesday, 8 to 11 pm Central.',
     },
     {
       heading: 'Loot',

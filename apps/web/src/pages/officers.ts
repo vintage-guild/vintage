@@ -186,12 +186,16 @@ interface RosterProfessions {
   professions: { name: string }[];
 }
 
-/** The slice of a `character-list` entry the waiting card reads: each member's main character. */
+/**
+ * The slice of a `character-list` entry the Tonight board reads: each member's main character
+ * for the waiting card, and every character's roles for the spec picker.
+ */
 interface CharacterRow {
   id: string;
   memberId: string;
   class: string;
   role: string | null;
+  alsoRoles?: string[];
   isMain: boolean;
 }
 
@@ -481,7 +485,7 @@ const template = html<Page>`
               ?can-record="${(x) => x.canEditRecruiting}"
               viewer-id="${() => currentSession()?.memberId ?? ''}"
               :raid="${(x) => x.raid}"
-              :signups="${(x) => x.signups}"
+              :signups="${(x) => x.boardSignups}"
               :targets="${(x) => x.targets}"
               :buffs="${(x) => x.buffs}"
               :professions="${(x) => x.professions}"
@@ -670,6 +674,39 @@ const styles = css`
     max-inline-size: 100%;
   }
 
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--desk-space-sm);
+    margin: 0;
+  }
+
+  .actions button {
+    box-sizing: border-box;
+    min-block-size: var(--desk-control-height);
+    font: var(--font-weight-medium) var(--desk-font-size) var(--font-family-sans);
+    padding: 0 var(--desk-space-sm);
+    border-radius: var(--desk-control-radius);
+    border: var(--border-width-thin) solid var(--color-border-strong);
+    background: var(--color-surface-raised);
+    color: var(--color-text-primary);
+    cursor: pointer;
+  }
+
+  .actions button.danger-outline {
+    color: var(--color-feedback-danger);
+  }
+
+  .actions button:focus-visible {
+    outline: var(--border-width-thin) solid var(--color-focus-ring);
+    outline-offset: var(--border-width-thin);
+  }
+
+  .actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
   .error {
     color: var(--color-text-accent);
   }
@@ -706,6 +743,8 @@ export class Page extends FASTElement {
     string,
     { characterId: string; class: string; role: string | null }
   > = {};
+  /** Each character's roster roles now (its role, then also plays), by character id. */
+  @observable characterRoles: Record<string, string[]> = {};
   private mainCharactersRead = false;
   /** Raids an export can be checked against (Tonight's export panel). */
   @observable recentRaids: TonightRecentRaid[] = [];
@@ -867,10 +906,13 @@ export class Page extends FASTElement {
     }
     const byMember: Record<string, { characterId: string; class: string; role: string | null }> =
       {};
+    const roles: Record<string, string[]> = {};
     for (const c of result.data ?? []) {
       if (c.isMain) byMember[c.memberId] = { characterId: c.id, class: c.class, role: c.role };
+      roles[c.id] = [...(c.role ? [c.role] : []), ...(c.alsoRoles ?? [])];
     }
     this.mainCharacters = byMember;
+    this.characterRoles = roles;
   }
 
   /** When Vintage posts the picked raid's signup on Discord, or empty once it's posted. */
@@ -878,6 +920,15 @@ export class Page extends FASTElement {
   get postsLabel(): string {
     const row = this.raids.find((r) => r.event.id === this.selectedId);
     return row?.posted === false && row.postsAt ? formatDateTime(row.postsAt) : '';
+  }
+
+  /** The signups with each character's roster roles now, for the spec picker. */
+  @volatile
+  get boardSignups(): TonightSignup[] {
+    return this.signups.map((s) => {
+      const roles = s.characterId ? this.characterRoles[s.characterId] : undefined;
+      return roles ? { ...s, rosterRoles: roles } : s;
+    });
   }
 
   /** Who hasn't answered, joined with their main character's class and role for the waiting card. */

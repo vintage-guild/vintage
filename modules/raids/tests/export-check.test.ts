@@ -1070,10 +1070,10 @@ describe('raid-export-record: boss kills (#221)', () => {
       },
       expect.objectContaining({ bossId: 'elder-tangleclaw', killedAt: (S + 46 * MIN) * 1000 }),
     ]);
-    // Gloomfang isn't a Barrow Deeps boss, so it doesn't count toward 2/8; the ledger says so.
+    // Gloomfang isn't a Barrow Deeps boss, so it doesn't count toward 2/9; the ledger says so.
     expect((await savedRecord())!.bosses).toEqual({
       killed: 2,
-      total: 8,
+      total: 9,
       wipes: 3,
       firstPullAt: (S + 10 * MIN) * 1000,
       lastEndAt: (S + 94 * MIN) * 1000,
@@ -1122,7 +1122,7 @@ describe('raid-export-record: boss kills (#221)', () => {
       success: true,
       reasoning:
         'Recorded Spike night: 1 attended, 0 drops; completes Spike night; ' +
-        '1 kill not recorded (Chillhowl: Raids open December 9, 2026)',
+        '1 kill not recorded (Chillhowl: Forever’s raids opened December 9, 2026)',
       data: { event: { status: 'completed' }, ledger: [{ outcome: 'refused' }] },
     });
   });

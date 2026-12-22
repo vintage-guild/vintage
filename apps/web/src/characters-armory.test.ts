@@ -1,13 +1,16 @@
 // The characters page's Armory section over the example guild: the real armory commands, a fake
 // Blizzard (fixtures/armory.ts), and the page's reads.
+import { Updates } from '@lushly-dev/fast-element';
+import { type CommandEntry, CommandRegistry, success } from '@lushly-dev/fast-element/command.js';
 import type { Character } from '@vintage/identity/contract';
 import {
   type ArmoryCardEntry,
   type BattleNetConnectLink,
   type CommandClient,
   setCommandClient,
+  type VintageRaidSetup,
 } from '@vintage/ui-kit';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { inFlight } from './armory';
 import { FIXTURE_NOW } from './fixtures/data';
 import { createFixtureHost, createHostClient } from './fixtures/host';
@@ -322,6 +325,130 @@ describe('reading the armory', () => {
     await new Promise((done) => setTimeout(done, 20));
     expect(reads).toBe(1);
   });
+
+  it('shows no verification badge or connection hint when armory-list fails, and recovers (#457)', async () => {
+    sessionStorage.clear();
+    const host = createFixtureHost();
+    await seedFixtures(host);
+    const member = await host.member('Bloodfen');
+    if (!member) throw new Error('no Bloodfen');
+    const caller = host.callerFor(member);
+
+    // Verify Bloodfen Il locally without contacting Battle.net, and add a known unverified alt.
+    const started = await host.execute<{ authorizeUrl: string }>(
+      caller,
+      'armory-battlenet-connect-start',
+      {},
+    );
+    if (!started.success || !started.data) throw new Error('connect-start failed');
+    const claimId = new URL(started.data.authorizeUrl, 'https://vintage.test').searchParams.get(
+      'bnet',
+    );
+    if (!claimId) throw new Error('no claimId');
+    const claimed = await host.execute(caller, 'armory-battlenet-claim', { claimId });
+    expect(claimed.success).toBe(true);
+    const added = await host.execute(caller, 'character-add', {
+      name: 'Handfen',
+      class: 'mage',
+      spec: 'fire',
+    });
+    expect(added.success).toBe(true);
+
+    const inner = createHostClient(host, caller);
+    let failArmory: false | 'error' | 'reject' = 'error';
+    restore = setCommandClient({
+      ...inner,
+      read: (async (name: string, input?: unknown) => {
+        if (name === 'armory-list') {
+          if (failArmory === 'error') {
+            return {
+              success: false,
+              error: { code: 'ARMORY_UNAVAILABLE', message: 'Armory is temporarily unavailable' },
+            };
+          }
+          if (failArmory === 'reject') {
+            throw new Error('Armory request failed');
+          }
+        }
+        return inner.read(name, input);
+      }) as CommandClient['read'],
+    });
+
+    const page = document.createElement('vintage-characters-page') as Page;
+    open = page;
+    setSession({ memberId: member.id, tier: member.tier, rank: member.rank } as never);
+    document.body.append(page);
+
+    const cardsByName = () => {
+      const cards = [
+        ...(page.shadowRoot?.querySelectorAll('vintage-armory-card') ?? []),
+      ] as (HTMLElement & { character: Character | null })[];
+      return new Map(cards.map((c) => [c.character?.name ?? '', c]));
+    };
+    const badgeOf = (card: Element) =>
+      card.shadowRoot
+        ?.querySelector('[part="verified"], [part="unverified"]')
+        ?.textContent?.trim() ?? null;
+    const hasConnectHint = (card: Element) =>
+      [...(card.shadowRoot?.querySelectorAll('[title]') ?? [])].some((node) =>
+        (node.getAttribute('title') ?? '').includes('Connect Battle.net to verify it'),
+      ) || (card.shadowRoot?.textContent ?? '').includes('Connect Battle.net to verify it');
+
+    try {
+      await page.load();
+      await new Promise((r) => setTimeout(r, 50));
+
+      // Initial armory-list failure: previously verified character must NOT show Unverified or hint.
+      expect(page.armoryError).toBe('Armory is temporarily unavailable');
+      expect(page.shadowRoot?.querySelector('p.error[role="alert"]')?.textContent).toContain(
+        'Armory is temporarily unavailable',
+      );
+      let cards = cardsByName();
+      const verifiedCard = cards.get('Bloodfen Il')!;
+      const unverifiedCard = cards.get('Handfen')!;
+      expect(verifiedCard).toBeTruthy();
+      expect(unverifiedCard).toBeTruthy();
+      expect(badgeOf(verifiedCard)).toBeNull();
+      expect(hasConnectHint(verifiedCard)).toBe(false);
+      expect(badgeOf(unverifiedCard)).toBeNull();
+      expect(hasConnectHint(unverifiedCard)).toBe(false);
+
+      // Recovery: next armory-list succeeds -> Verified for Bloodfen Il, Unverified + hint for Handfen.
+      failArmory = false;
+      await page.loadArmory();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.armoryError).toBe('');
+      cards = cardsByName();
+      expect(badgeOf(cards.get('Bloodfen Il')!)).toBe('Verified');
+      expect(hasConnectHint(cards.get('Bloodfen Il')!)).toBe(false);
+      expect(badgeOf(cards.get('Handfen')!)).toBe('Unverified');
+      expect(hasConnectHint(cards.get('Handfen')!)).toBe(true);
+
+      // Subsequent armory-list failure (rejected promise) hides badges again while state is unknown.
+      failArmory = 'reject';
+      await page.loadArmory();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.armoryError).toBe('Armory request failed');
+      cards = cardsByName();
+      expect(badgeOf(cards.get('Bloodfen Il')!)).toBeNull();
+      expect(hasConnectHint(cards.get('Bloodfen Il')!)).toBe(false);
+      expect(badgeOf(cards.get('Handfen')!)).toBeNull();
+      expect(hasConnectHint(cards.get('Handfen')!)).toBe(false);
+
+      // Recovery again restores both Verified and Unverified badges.
+      failArmory = false;
+      await page.loadArmory();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.armoryError).toBe('');
+      cards = cardsByName();
+      expect(badgeOf(cards.get('Bloodfen Il')!)).toBe('Verified');
+      expect(badgeOf(cards.get('Handfen')!)).toBe('Unverified');
+    } finally {
+      page.remove();
+      setSession(null);
+      sessionStorage.clear();
+    }
+  });
 });
 
 describe('overlapping reads', () => {
@@ -360,5 +487,232 @@ describe('inFlight', () => {
     expect(inFlight({ status: 'pending', requestedAt: 3, checkedAt: null, linkedAt: 5 })).toBe(
       false,
     );
+  });
+});
+
+const CARD_COMMANDS = [
+  'vintage.armory-link',
+  'vintage.armory-refresh',
+  'vintage.character-main-set',
+  'vintage.character-remove',
+] as const;
+
+async function settle(): Promise<void> {
+  await Updates.next();
+  await Updates.next();
+}
+
+async function mountedTwoCardPage(now: () => number) {
+  const { host, page, caller } = await pageAs('Bloodfen', now);
+  await host.execute(caller, 'character-add', { name: 'Pipwick', class: 'mage', spec: 'frost' });
+  await page.load();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+  document.body.append(page);
+  await new Promise((r) => setTimeout(r, 50));
+  await settle();
+  const bloodfen = page.characters.find((c) => c.name === 'Bloodfen Il')!;
+  const pipwick = page.characters.find((c) => c.name === 'Pipwick')!;
+  return {
+    host,
+    page,
+    warn,
+    bloodfen,
+    pipwick,
+    dispose() {
+      warn.mockRestore();
+      page.remove();
+      setSession(null);
+    },
+  };
+}
+
+function expectOwnedBy(owner: Element): void {
+  for (const id of CARD_COMMANDS) {
+    expect(CommandRegistry.get(id)?.source.deref()).toBe(owner);
+  }
+}
+
+describe('page-level character card commands (#458)', () => {
+  it('registers once without colliding and routes each command by characterId', async () => {
+    let at = FIXTURE_NOW;
+    const ctx = await mountedTwoCardPage(() => at);
+    try {
+      const { host, page, warn, bloodfen, pipwick } = ctx;
+      expect(page.shadowRoot?.querySelectorAll('vintage-armory-card')).toHaveLength(2);
+      expect(page.shadowRoot?.querySelectorAll('vintage-raid-setup')).toHaveLength(2);
+      expect(warn).not.toHaveBeenCalled();
+      expectOwnedBy(page);
+
+      // Routes armory-link to Pipwick (both object and positional arguments).
+      const linked = await CommandRegistry.execute('vintage.armory-link', {
+        characterId: pipwick.id,
+        surname: 'Ashgrove',
+      });
+      expect(linked.success).toBe(true);
+      await host.armoryIdle();
+      await page.loadArmory();
+      expect(page.armory[pipwick.id]).toMatchObject({ surname: 'Ashgrove' });
+
+      const relinked = await CommandRegistry.execute(
+        'vintage.armory-link',
+        pipwick.id,
+        'Thornbury',
+      );
+      expect(relinked.success).toBe(true);
+      await page.loadArmory();
+      expect(page.armory[pipwick.id]).toMatchObject({ surname: 'Thornbury' });
+
+      // Routes armory-refresh to Bloodfen (the first card, not last connected) past cooldown.
+      at += 11 * 60_000;
+      const beforeRefresh = page.armory[bloodfen.id]!.requestedAt;
+      const refreshed = await CommandRegistry.execute('vintage.armory-refresh', bloodfen.id);
+      expect(refreshed.success).toBe(true);
+      await host.armoryIdle();
+      await page.loadArmory();
+      expect(page.armory[bloodfen.id]!.requestedAt).toBeGreaterThan(beforeRefresh);
+
+      // Routes character-main-set to Pipwick, switching main from Bloodfen.
+      const mainSet = await CommandRegistry.execute('vintage.character-main-set', pipwick.id);
+      expect(mainSet.success).toBe(true);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(page.characters.find((c) => c.id === pipwick.id)?.isMain).toBe(true);
+      expect(page.characters.find((c) => c.id === bloodfen.id)?.isMain).toBe(false);
+
+      // Routes character-remove to Pipwick's setup only, leaving Bloodfen's untouched.
+      const preview = await CommandRegistry.execute('vintage.character-remove', {
+        characterId: pipwick.id,
+      });
+      expect(preview.success).toBe(true);
+      await settle();
+      const liveSetups = [
+        ...(page.shadowRoot?.querySelectorAll<VintageRaidSetup>('vintage-raid-setup') ?? []),
+      ];
+      expect(liveSetups.find((s) => s.character?.id === pipwick.id)?.pendingRemove?.id).toBe(
+        pipwick.id,
+      );
+      expect(liveSetups.find((s) => s.character?.id === bloodfen.id)?.pendingRemove).toBeNull();
+    } finally {
+      ctx.dispose();
+    }
+  });
+
+  it('rejects unknown ids, other members’ character ids, and missing parameters', async () => {
+    const ctx = await mountedTwoCardPage(() => FIXTURE_NOW);
+    try {
+      const gwen = await ctx.host.member('Gwendolyn');
+      const gwenMe = await ctx.host.execute(ctx.host.callerFor(gwen!), 'member-me', {});
+      const otherId = (gwenMe as { data: { characters: Character[] } }).data.characters[0]!.id;
+
+      for (const badId of ['no-such-character', otherId]) {
+        for (const cmd of CARD_COMMANDS) {
+          expect(await CommandRegistry.execute(cmd, badId)).toMatchObject({
+            success: false,
+            error: { code: 'CHARACTER_NOT_FOUND' },
+          });
+        }
+      }
+      for (const badInput of [undefined, '', 42, {}]) {
+        for (const cmd of CARD_COMMANDS) {
+          expect(await CommandRegistry.execute(cmd, badInput)).toMatchObject({
+            success: false,
+            error: { code: 'INVALID_PARAMETERS' },
+          });
+        }
+      }
+    } finally {
+      ctx.dispose();
+    }
+  });
+
+  it('keeps routing through card removal, page disconnect, and page reconnection', async () => {
+    let at = FIXTURE_NOW;
+    const ctx = await mountedTwoCardPage(() => at);
+    try {
+      const { page, warn, bloodfen, pipwick } = ctx;
+
+      // Remove Pipwick through the routed command and its confirmation.
+      expect((await CommandRegistry.execute('vintage.character-remove', pipwick.id)).success).toBe(
+        true,
+      );
+      await settle();
+      const setups = [
+        ...(page.shadowRoot?.querySelectorAll<VintageRaidSetup>('vintage-raid-setup') ?? []),
+      ];
+      const pipSetup = setups.find((s) => s.character?.id === pipwick.id)!;
+      expect((await pipSetup.confirmRemove()).success).toBe(true);
+      await new Promise((r) => setTimeout(r, 50));
+      await settle();
+
+      // Commands remain registered; removed id fails cleanly; remaining card still routes.
+      expect(page.characters.map((c) => c.id)).toEqual([bloodfen.id]);
+      expectOwnedBy(page);
+      expect(await CommandRegistry.execute('vintage.armory-refresh', pipwick.id)).toMatchObject({
+        success: false,
+        error: { code: 'CHARACTER_NOT_FOUND' },
+      });
+      at += 11 * 60_000;
+      expect((await CommandRegistry.execute('vintage.armory-refresh', bloodfen.id)).success).toBe(
+        true,
+      );
+
+      // Disconnect unregisters all four commands; reconnect re-registers and routes both card types.
+      page.remove();
+      for (const id of CARD_COMMANDS) {
+        expect(CommandRegistry.get(id)).toBeUndefined();
+      }
+
+      document.body.append(page);
+      await new Promise((r) => setTimeout(r, 50));
+      await settle();
+      expectOwnedBy(page);
+      expect(warn).not.toHaveBeenCalled();
+
+      at += 11 * 60_000;
+      expect((await CommandRegistry.execute('vintage.armory-refresh', bloodfen.id)).success).toBe(
+        true,
+      );
+      expect((await CommandRegistry.execute('vintage.character-remove', bloodfen.id)).success).toBe(
+        true,
+      );
+      const reconnectedSetup =
+        page.shadowRoot?.querySelector<VintageRaidSetup>('vintage-raid-setup');
+      expect(reconnectedSetup?.pendingRemove?.id).toBe(bloodfen.id);
+    } finally {
+      ctx.dispose();
+    }
+  });
+
+  it('preserves CommandRegistry ownership when another owner replaces a command before disconnect', async () => {
+    const { page } = await pageAs('Bloodfen');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const replacement: CommandEntry = {
+      id: 'vintage.armory-refresh',
+      label: 'Other owner',
+      execute: () => success({ owner: 'other' }),
+      canExecute: true,
+      when: true,
+      source: new WeakRef(document.body),
+    };
+    setSession({ memberId: 'x', tier: 'raider', rank: 'raider' } as never);
+    document.body.append(page);
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      expectOwnedBy(page);
+      CommandRegistry.register('vintage.armory-refresh', replacement);
+      page.remove();
+
+      // Disconnecting the page must not clobber the replacement entry it no longer owns,
+      // while still unregistering the commands it still owns.
+      expect(CommandRegistry.get('vintage.armory-refresh')).toBe(replacement);
+      expect(CommandRegistry.get('vintage.armory-link')).toBeUndefined();
+      expect(CommandRegistry.get('vintage.character-main-set')).toBeUndefined();
+      expect(CommandRegistry.get('vintage.character-remove')).toBeUndefined();
+    } finally {
+      CommandRegistry.unregister('vintage.armory-refresh', replacement);
+      warn.mockRestore();
+      page.remove();
+      setSession(null);
+    }
   });
 });

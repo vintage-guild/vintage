@@ -45,6 +45,8 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   ...on(['color.text.inverse'], ['color.surface.inverse']),
   ...on(['color.accent.contrast'], ['color.accent.primary']),
   ...on(['color.accent.on-secondary'], ['color.accent.secondary']),
+  ...on(['color.accent.secondary'], PAGE),
+  ...on(['color.accent.primary', 'color.focus.ring'], PAGE, 3),
   ...on(group('feedback', ['danger', 'success']), PAGE),
   ...on(group('role', ROLE_KEYS), PAGE),
   ...on(group('signup', SIGNUP_KEYS), PAGE),

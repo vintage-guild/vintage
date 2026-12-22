@@ -33,10 +33,13 @@ the notes, and raiders who opted in get one private DM. Maturity: **labs**.
   character name to their member); officers see everyone's.
 - **Owners match by name, and on retail by realm too.** `CharacterOwners.ownersOf` gets the
   log's full names; `ownersByName` (`src/domain/owners.ts`) matches the short name and, when the
-  host passes realms (retail) and the log name carries one ("Name-Realm"), the character's realm
-  (else the guild's), comparing letters and digits only (`realmKey`). Forever logs have no realm.
-  Findings stay keyed by the short name, so two same-named characters from different realms in
-  one run would share one.
+  host passes realms (retail) and the log name carries one ("Name-Realm" or "Name-Realm-US"), the
+  character's realm (else the guild's), comparing letters and digits only (`realmKey`). Forever
+  logs have no realm. On retail (`deps.gameFlavor === 'retail'`), rosters, owners, and findings
+  are keyed by `Name-Realm` (`characterLabel` / `playerKey` in `src/domain/findings.ts`), so two
+  same-named characters from different realms in one run stay separate; when a retail log omits
+  the realm, findings fall back to the short name and owner matching prefers the guild's home
+  realm.
 - **DMs are opt-in and sent once.** `insights-optin-set dms:true` turns them on (off by default);
   `insights-send` previews who would get one, then sends, once per run. Members who opted out of
   coordinator DMs (`dmOptOut`) get none either. Each DM holds at most two findings; the Decisions

@@ -36,6 +36,7 @@ export {
   renderApplicantDm,
   renderApplicationPost,
   renderDeclinePreview,
+  renderOfficerNotice,
   renderOnboardingDm,
   renderRecruitingPost,
   replyModal,

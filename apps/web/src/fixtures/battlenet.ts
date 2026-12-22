@@ -40,6 +40,10 @@ export function createPersistedBattleNetStore(): BattleNetStore {
   return {
     getLink: memory.getLink,
     listLinksByAccount: memory.listLinksByAccount,
+    // A refusal is kept at claim time, after the redirect back: memory is enough (#461).
+    putRefusal: memory.putRefusal,
+    getRefusal: memory.getRefusal,
+    deleteRefusal: memory.deleteRefusal,
     async holdPending(pending, now) {
       const all = read<BattleNetPending>(PENDING_KEY);
       for (const [k, p] of Object.entries(all)) if (p.expiresAt <= now) delete all[k];

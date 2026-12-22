@@ -102,7 +102,9 @@ keeps realm characters. Identity characters and armory links, roster entries and
 characters carry an optional `realm`; slugs, insights owner matching and the ui-kit forms are
 realm-aware (realm fields show on retail only). Every schema change is an added optional field,
 so Forever rows need no backfill and there is nothing to narrow yet. Not checked live against
-retail. Left out: storing the profile's realm on a link, and keying insights findings by realm.
+retail. Follow-up #513 added storing the profile's reported realm on armory links, keying retail
+insights findings by realm, filling signup `characterRealm`, and Discord `character` realm
+options.
 
 **B4 status (2026-12-09):** 🚧 built and tested, not merged or deployed. Raids come from
 `raidsFor(flavor)` (progress contract): Forever's launch raids unchanged, retail's from
@@ -115,7 +117,8 @@ confirmed the retail guild roster (`us/terenas`) and character, spec and profess
 goes live, since the journal adds a raid only once it ships. `raidId` is a string; kills, events and schedules take an optional
 `difficulty`, the ledger tallies first kills per difficulty, `mythic-plus` events (retail only)
 take a `keystoneLevel`, retail raids allow 10–30 players (Mythic 20), and signups and attendance
-rows take `characterRealm` (attendance fills it from `Name-Realm`; signups are a follow-up now that B3 has landed). The
+rows take `characterRealm` (attendance fills it from `Name-Realm`, else the signup; signups fill
+it from identity characters since #513). The
 officers' progress desk picks a difficulty; the web and Discord event/schedule forms pick retail
 raid difficulty and Mythic+ keystone level, retail slash commands expose `mythic-plus`,
 `difficulty`, and `keystone`, and `raid-night-poll` supports `mythic-plus`, `difficulty`, and

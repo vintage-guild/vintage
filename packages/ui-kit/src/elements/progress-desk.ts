@@ -171,10 +171,6 @@ const template = html<VintageProgressDesk>`
                         >`<option value="${(b) => b.id}" ?selected="${(b, c) => b.id === c.parent.bossId}">${(b) => b.label}</option>`,
                       )}
                     </select>
-                    ${when(
-                      (x) => x.boss?.datamined,
-                      html`<small>This name is from the beta client; Blizzard hasn’t published it yet.</small>`,
-                    )}
                   </div>
                   ${when(
                     (x) => x.difficultyChoices.length > 0,
@@ -620,14 +616,8 @@ export class VintageProgressDesk extends FASTElement {
   get bossChoices(): { id: string; label: string }[] {
     const raid = this.raid;
     if (!raid) return [];
-    const next = this.open ? nextBoss(raid)?.id : undefined;
     return raid.bosses.map((b, i) => {
-      const state =
-        b.firstKillAt !== null
-          ? ` · down ${shortDay(b.firstKillAt, this.zone)}`
-          : b.id === next
-            ? ' · next'
-            : '';
+      const state = b.firstKillAt !== null ? ` · down ${shortDay(b.firstKillAt, this.zone)}` : '';
       return { id: b.id, label: `${i + 1}. ${b.name}${state}` };
     });
   }

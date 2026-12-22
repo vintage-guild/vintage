@@ -153,6 +153,14 @@ function rosterLine(s: Signup, ranks?: ReadonlyMap<string, GuildRank | null>): s
   return `${line(played, ranks)} · 🔄 ${specName(played.spec)}${role} (signed up ${specName(s.spec)})`;
 }
 
+/**
+ * A seated player on an approved, posted roster: the roster spec's icon, with no "signed up"
+ * note. The note only helps leaders reviewing the draft before it's approved.
+ */
+function postedLine(s: Signup, ranks?: ReadonlyMap<string, GuildRank | null>): string {
+  return line(asRostered(s), ranks);
+}
+
 /** Sort within a role column: class first so icons cluster, then character name. */
 function byClassThenName(a: Signup, b: Signup): number {
   return a.class.localeCompare(b.class) || a.characterName.localeCompare(b.characterName);
@@ -348,7 +356,7 @@ function buildRoleColumns(
 ): { fields: EmbedField[]; hidden: number } {
   // The final roster places players by the role they play on it; the signup post by their own.
   const roleOf = roster ? rosterRoleOf : (s: Signup) => s.role;
-  const show = roster ? rosterLine : line;
+  const show = roster ? postedLine : line;
   if (!hasRoleTargets(targets)) {
     const fitted = fitLines([...going].sort(byClassThenName).map((s) => show(s, ranks)));
     return {
@@ -666,7 +674,9 @@ function groupDraftFields(
   going: readonly Signup[],
   ranks: ReadonlyMap<string, GuildRank | null>,
   flavor: GameFlavor | undefined,
+  posted: boolean,
 ): EmbedField[] {
+  const show = posted ? postedLine : rosterLine;
   const draft = groupDraft(
     going.map((s) => ({
       id: s.id,
@@ -679,7 +689,7 @@ function groupDraftFields(
   );
   const byId = new Map(going.map((s) => [s.id, s]));
   const fields: EmbedField[] = draft.groups.map((g) => {
-    const lines = g.ids.map((id) => rosterLine(byId.get(id)!, ranks));
+    const lines = g.ids.map((id) => show(byId.get(id)!, ranks));
     const open = GROUP_SIZE - lines.length;
     for (let i = 0; i < open; i++) lines.push('— open —');
     // A leader can overfill a group mid-swap (#410); say so instead of hiding the extra player.
@@ -690,7 +700,7 @@ function groupDraftFields(
     return { name, value: fitLines(lines).text, inline: true };
   });
   for (const g of draft.outOfRange) {
-    const lines = g.ids.map((id) => rosterLine(byId.get(id)!, ranks));
+    const lines = g.ids.map((id) => show(byId.get(id)!, ranks));
     fields.push({
       name: `Group ${g.group} (over size)`,
       value: fitLines(lines).text,
@@ -701,7 +711,7 @@ function groupDraftFields(
     fields.push({
       name: `Over size (move to Standby) (${draft.overflow.length})`,
       value: fitLines(
-        draft.overflow.map((id) => rosterLine(byId.get(id)!, ranks)),
+        draft.overflow.map((id) => show(byId.get(id)!, ranks)),
         FIELD_MAX,
         ' · ',
       ).text,
@@ -739,6 +749,7 @@ function partyFields(
   recommendedSit: readonly Signup[] = [],
   subRaidLeaders: ReadonlyMap<number, string> | null = null,
   flavor?: GameFlavor,
+  posted = false,
 ): EmbedField[] {
   const { subRaidCount } = event;
   const size = event.size ?? MAX_EVENT_SIZE;
@@ -753,10 +764,10 @@ function partyFields(
             name: `${subRaidTitle(event, subRaid)}${leader ? ` · Leader: ${leader}` : ''}`,
             value: BLANK,
           },
-          ...groupDraftFields(Math.ceil(size / subRaidCount), subGoing, ranks, flavor),
+          ...groupDraftFields(Math.ceil(size / subRaidCount), subGoing, ranks, flavor, posted),
         ];
       })
-    : groupDraftFields(size, going, ranks, flavor);
+    : groupDraftFields(size, going, ranks, flavor, posted);
   if (recommendedSit.length) {
     const sortedSit = [...recommendedSit].sort(byStandbyOrder(ranks));
     fields.push({
@@ -918,6 +929,7 @@ export function renderPartyPost(
     [],
     subRaidLeaderNames(tick.event, members),
     tick.flavor,
+    true,
   );
   const memberById = new Map(members.map((m) => [m.memberId, m]));
   const standbyUsers = locked

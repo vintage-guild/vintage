@@ -94,6 +94,12 @@ local registry = {
 					"Ask the leader to promote you to assistant"
 				)
 			end
+			if not only then
+				-- Offline ends a run's tries for someone; a new run gives them one more. Forget it
+				-- only once the press will run, and before the next step is read.
+				ns.Invites:ForgetState("offline")
+				context.invites = ns.Invites:States()
+			end
 			local first = Core.Forming.NextInvite(import, context, only)
 			if first.op == "done" then
 				if only then

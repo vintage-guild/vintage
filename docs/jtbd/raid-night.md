@@ -22,7 +22,7 @@ Leader), Aeryn (Raider), Bram (Flex Raider), Cade (Raider, DMs off), Dara (Recru
 ### J01 · Set up raid nights once
 **When** the guild agrees on raid nights, **I (officer) want** to set them up once, **so I can**
 stop posting signups by hand.
-- [ ] `schedule-create` (Mon/Wed 20:00 America/Chicago), then a tick.
+- [ ] `schedule-create` (Tue/Wed 20:00 America/Chicago), then a tick.
 - [ ] `#raid-signups` shows one post per raid in the next 7 days, each with the start time in my
   local time and Accept / Tentative / Bench / Decline buttons.
 - [ ] A second tick posts nothing new.
@@ -45,7 +45,10 @@ keep notifications for things that need me.
 **I (officer) want** a digest, **so I can** fix gaps before the night.
 - [ ] At T-24h, non-responders get a DM unless they turned DMs off (`member-prefs-set`). The DM
   links straight to the signup post, so one click opens the buttons.
-- [ ] At T-12h, `#vintage-ops` gets "N/40 confirmed · gaps · Not answered: …".
+- [ ] At T-12h per night, `#leads` (or `#vintage-ops` fallback) gets the confirmed count and role
+  counters (`N/40 confirmed · Tanks … · Healers … · DPS …`), the going-only comp-gap line (missing
+  roles and raid buffs for that night's accepted roster), and non-responders (`Not answered (N): …`
+  or `Everyone expected has answered.`).
 
 ### J05 · Change my answer without losing my place
 **When** my plans change, **I (raider) want** to update my answer, **so I can** keep my spot.
@@ -349,7 +352,7 @@ can** see how the night went without anyone typing it up.
   two Khalith wipes, and a kill of a boss the ledger doesn't know (Gloomfang).
 - [ ] Ana's preview lists Chillhowl and Elder Tangleclaw for the ledger and Gloomfang as matched to
   no boss. Confirming says "2 first kills on the ledger; 1 kill matched no boss (Gloomfang)".
-- [ ] `progress-get` (any member) has Barrow Deeps at 2/8 with Chillhowl's first kill at the time
+- [ ] `progress-get` (any member) has Barrow Deeps at 2/9 with Chillhowl's first kill at the time
   it died, and Khalith as the next boss.
 - [ ] The next tick posts **Raid summary · …** to the signup channel: "Bosses: 2/8, 3 wipes,
   1h 24m", then who came and what dropped. Ticking again posts nothing more.

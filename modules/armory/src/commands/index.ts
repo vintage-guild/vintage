@@ -6,6 +6,7 @@ import {
   armoryBattleNetDisconnect,
   armoryBattleNetGet,
   armoryBattleNetHold,
+  armoryBattleNetHolderGet,
   armoryBattleNetRecord,
   armoryBattleNetRelease,
 } from './battlenet';
@@ -112,6 +113,7 @@ export const armoryCommands = [
   armoryBattleNetHold,
   armoryBattleNetClaim,
   armoryBattleNetRelease,
+  armoryBattleNetHolderGet,
   armoryBattleNetAdd,
   armoryGuildRoster,
   armoryGuildRosterSync,

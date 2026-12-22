@@ -74,7 +74,7 @@ describe('retail progress', () => {
       size: 20,
       difficulties: ['lfr', 'normal', 'heroic', 'mythic'],
     });
-    expect(raids[0]!.bosses.every((b) => !b.datamined && b.encounterId === null)).toBe(true);
+    expect(raids[0]!.bosses.every((b) => b.encounterId === null)).toBe(true);
     expect(findBoss({ name: 'second sample' }, raids)?.boss.id).toBe('second-sample');
     expect(raidsFor().map((r) => r.id)).toEqual(['barrow-deeps', 'hyjal-summit', 'onyxias-lair']);
   });

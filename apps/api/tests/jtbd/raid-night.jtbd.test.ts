@@ -181,19 +181,60 @@ describe('JTBD: raid night', () => {
     );
   });
 
-  it('J04 · at 24h non-responders get a DM unless they opted out, and at 12h officers get a digest', async () => {
-    const { wed } = await scheduleRaidNights(g);
+  it('J04 · at 24h non-responders get a DM unless they opted out, and at 12h officers get a comp-gap digest per night', async () => {
+    const { wed, thu } = await scheduleRaidNights(g);
+    // Wednesday: 1 tank (Aeryn), 1 healer (Anarra), 0 DPS.
     await answer(g, g.aeryn, 'aeryn', wed.id, 'accepted');
     await answer(g, g.ana, 'ana', wed.id, 'accepted');
+    // Thursday: 2 tanks (Aeryn, Rookwood), 2 healers (Anarra, Bramble), 1 accepted DPS (Cadence);
+    // Daralis is tentative and must not shrink the going-only DPS gap.
+    await answer(g, g.aeryn, 'aeryn', thu.id, 'accepted');
+    await answer(g, g.rook, 'rook', thu.id, 'accepted');
+    await answer(g, g.ana, 'ana', thu.id, 'accepted');
+    await answer(g, g.bram, 'bram', thu.id, 'accepted');
+    await answer(g, g.cade, 'cade', thu.id, 'accepted');
+    await answer(g, g.dara, 'dara', thu.id, 'tentative');
+
+    const digests = () =>
+      g.host.sentTo(OPS_CHANNEL).filter((m) => m.message.content?.includes('confirmed'));
+
+    // Wed T-24h: only Wednesday's non-responders are DMed (Cade opted out); no digest yet.
     g.host.clock.advance(WED - 24 * HOUR - g.host.clock.now());
     await g.host.tick();
     const dmed = g.host.discord.sent.filter((m) => m.kind === 'dm').map((m) => m.to);
     expect(dmed.sort()).toEqual([g.bram.discordId, g.rook.discordId].sort()); // Cade opted out
+    expect(digests()).toHaveLength(0);
+
+    // Wed T-12h: Wednesday's digest reports its confirmed count, role/buff gaps, and non-responders.
     g.host.clock.advance(WED - 12 * HOUR - g.host.clock.now());
     await g.host.tick();
-    const digest = g.host.sentTo(OPS_CHANNEL).find((m) => m.message.content?.includes('confirmed'));
-    expect(digest?.message.content).toMatch(/2\/40 confirmed/);
-    expect(digest?.message.content).toMatch(/Not answered \(3\): Bram, Cade, Rook/);
+    expect(digests()).toHaveLength(1);
+    const wedStamp = Math.floor(wed.startsAt / 1000);
+    expect(digests()[0]!.message.content!.split('\n')).toEqual([
+      `**Raid night** <t:${wedStamp}:F> (<t:${wedStamp}:R>)`,
+      '2/40 confirmed · Tanks 1 · Healers 1 · DPS 0',
+      'need 3 tanks · need 9 healers · need 26 dps · no Mark of the Wild · no Power Word: Fortitude · no Arcane Intellect · no Tremor Totem',
+      'Not answered (3): Bram, Cade, Rook',
+    ]);
+
+    // Thu T-24h (= Wed start): Thursday's digest has not fired yet, and no extra DMs go out.
+    g.host.clock.advance(thu.startsAt - 24 * HOUR - g.host.clock.now());
+    await g.host.tick();
+    expect(digests()).toHaveLength(1);
+    expect(g.host.discord.sent.filter((m) => m.kind === 'dm')).toHaveLength(2);
+
+    // Thu T-12h: Thursday's digest reflects its different accepted roster and smaller role/buff gaps.
+    g.host.clock.advance(thu.startsAt - 12 * HOUR - g.host.clock.now());
+    await g.host.tick();
+    expect(digests()).toHaveLength(2);
+    const thuStamp = Math.floor(thu.startsAt / 1000);
+    expect(digests()[1]!.message.content!.split('\n')).toEqual([
+      `**Raid night** <t:${thuStamp}:F> (<t:${thuStamp}:R>)`,
+      '5/40 confirmed · Tanks 2 · Healers 2 · DPS 1',
+      'need 2 tanks · need 8 healers · need 25 dps · no Tremor Totem',
+      'Tentative (1): Daralis',
+      'Everyone expected has answered.',
+    ]);
   });
 
   it('J05 · a raider changes their answer and spec while keeping their signup record', async () => {
@@ -558,7 +599,7 @@ describe('JTBD: raid night', () => {
     // Every member's ledger fills, through progress's own kill-record.
     const ledger = await g.host.ok<Progress>(g.pip, 'progress-get');
     const barrow = ledger.raids.find((r) => r.id === 'barrow-deeps')!;
-    expect([barrow.killed, barrow.total, barrow.nextBossId]).toEqual([2, 8, 'khalith']);
+    expect([barrow.killed, barrow.total, barrow.nextBossId]).toEqual([2, 9, 'khalith']);
     expect(barrow.bosses[0]).toMatchObject({ id: 'chillhowl', firstKillAt: (S + 25 * 60) * 1000 });
 
     // The next tick posts the summary under the card, once.
@@ -569,7 +610,7 @@ describe('JTBD: raid night', () => {
     expect(summaries).toHaveLength(1);
     const text = messageText(summaries[0]!.message);
     expect(text).toContain('Raid summary · Barrow Deeps · Barrow Deeps');
-    expect(text).toContain('**Bosses: 2/8, 3 wipes, 1h 24m**');
+    expect(text).toContain('**Bosses: 2/9, 3 wipes, 1h 24m**');
     expect(text).toContain('Came · 2\nAeryn, Bramble');
     expect(text).toContain('Loot · 1\nArcanist Boots → Bramble');
     expect(posts.indexOf(summaries[0]!)).toBeGreaterThan(0); // after the card

@@ -23,11 +23,10 @@ export class VintageRoutes extends RouterConfiguration {
         title: 'Characters',
         element: page(() => import('./pages/characters')),
       },
-      {
-        path: 'wishlist',
-        title: 'Wishlist',
-        element: page(() => import('./pages/wishlist')),
-      },
+      { path: 'gear/{characterId?}', title: 'Gear', element: page(() => import('./pages/gear')) },
+      { path: 'loot', title: 'Loot', element: page(() => import('./pages/loot')) },
+      // Gear replaced the wishlist (#420); older links and bookmarks still work.
+      { path: 'wishlist', redirect: 'gear/{characterId?}' },
       { path: 'roster', title: 'Roster', element: page(() => import('./pages/roster')) },
       {
         path: 'professions/character/{slug}',

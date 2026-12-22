@@ -2436,4 +2436,85 @@ describe('JTBD: raid night', () => {
     ]);
     expect(cand.candidates[0]?.reason).toContain('Wishlist #1 (BiS mainhand)');
   });
+
+  it('J94 · nobody wins a second BIS item for a slot they already used', async () => {
+    const { wed, thu } = await scheduleRaidNights(g);
+    await answer(g, g.bram, 'bram', thu.id, 'accepted');
+    await answer(g, g.aeryn, 'aeryn', thu.id, 'accepted');
+    const at = wed.startsAt / 1000 + 3600;
+    const rolled = (player: string, max: number) => ({ player, amount: 60, min: 1, max, time: at });
+    const award = (id: string, itemID: number, to: string, Rolls: object[]) => ({
+      checksum: id,
+      itemID,
+      itemLink: `[Item ${itemID}]`,
+      awardedTo: to,
+      timestamp: at,
+      OS: false,
+      Rolls,
+    });
+    const gloves = 279036;
+    const helm = 279033;
+    const exportString = JSON.stringify([
+      award('a', gloves, 'Bramble', [rolled('Bramble', 101), rolled('Aeryn', 101)]),
+      award('b', helm, 'Bramble', [rolled('Bramble', 101)]),
+    ]);
+    // A raider can't import; an officer pastes Gargul's export.
+    expect(await g.host.run(g.aeryn, 'gargul-import', { exportString })).toMatchObject({
+      error: { code: 'COMMAND_NOT_FOUND' },
+    });
+    await g.host.ok(g.ana, 'gargul-import', { exportString });
+
+    type Slots = { raiders: { name: string; used: Record<string, { itemId: number }> }[] };
+    const used = async () => {
+      const { raiders } = await g.host.ok<Slots>(g.aeryn, 'bis-slots-get', {});
+      return Object.fromEntries(raiders.map((r) => [r.name, Object.keys(r.used).sort()]));
+    };
+    expect(await used()).toMatchObject({ Bramble: ['hands', 'head'], Aeryn: [] });
+
+    // The helm went to Aeryn in the end. Bramble's gloves can't go to someone as a repeat.
+    await g.host.ok(g.ana, 'gargul-award-edit', {
+      ref: 'b',
+      itemId: helm,
+      winner: 'Aeryn',
+      rollType: 'bis',
+      reason: 'Traded after the raid',
+    });
+    expect(await used()).toMatchObject({ Bramble: ['hands'], Aeryn: ['head'] });
+    expect(
+      await g.host.run(g.ana, 'gargul-award-add', {
+        night: '2026-11-19',
+        itemId: gloves,
+        winner: 'Bramble',
+        rollType: 'bis',
+        reason: 'Missing from the export',
+      }),
+    ).toMatchObject({ error: { code: 'BIS_SLOT_USED' } });
+
+    // The next raid's import tells the addon who has used what, with the correction.
+    const { importString } = await g.host.ok<{ importString: string }>(g.rook, 'addon-import-get', {
+      eventId: thu.id,
+    });
+    const decoded = decodeRaidImport(importString);
+    if (!decoded.ok) throw new Error(decoded.error.message);
+    const bis = decoded.value.bis;
+    expect(bis?.used.map((u) => [u.name, u.wins.map((w) => w.slot)]).sort()).toEqual([
+      ['Aeryn', ['head']],
+      ['Bramble', ['hands']],
+    ]);
+    expect(bis?.corrected).toEqual([{ itemId: helm, at }]);
+  });
+
+  it('J95 · a raider keeps a best-in-slot list others can read', async () => {
+    const picks = [{ slot: 'chest', itemId: 280450 }];
+    await g.host.ok(g.bram, 'gear-set', { characterId: g.chars.bram, picks });
+    expect(
+      await g.host.run(g.aeryn, 'gear-set', { characterId: g.chars.bram, picks: [] }),
+    ).toMatchObject({ error: { code: 'CHARACTER_NOT_FOUND' } });
+    const list = await g.host.ok<{ picks: { slot: string; itemName: string }[] }>(
+      g.pip,
+      'gear-get',
+      { characterId: g.chars.bram },
+    );
+    expect(list.picks).toMatchObject([{ slot: 'chest', itemName: 'Manaflare Robes' }]);
+  });
 });

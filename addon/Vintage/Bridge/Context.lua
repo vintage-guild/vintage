@@ -168,6 +168,15 @@ local function itemInfoApi()
 	return items and items.GetItemInfo or rawget(_G, "GetItemInfo")
 end
 
+--- An item's link, or nil until the client has loaded the item's data.
+---@param itemId number
+---@return string|nil
+function Context:ItemLink(itemId)
+	local getInfo = itemInfoApi()
+	local link = getInfo and Secrets.Public((select(2, getInfo(itemId))))
+	return type(link) == "string" and link or nil
+end
+
 --- What the client knows about an item, or nil until it has loaded the item's data.
 ---@param itemId number
 ---@return table|nil { name, quality, itemLevel, equipLoc, classId, subclassId, icon }
@@ -190,6 +199,26 @@ function Context:ItemInfo(itemId)
 		subclassId = Secrets.Public(subclassId),
 		icon = Secrets.Public(icon),
 	}
+end
+
+--- Where an item is worn (an INVTYPE_ name, "" for nowhere), or nil while the client doesn't
+--- know the item. Asks the client's own table first, which needs no item data from the server.
+---@param itemId any
+---@return string|nil
+function Context:ItemEquipLoc(itemId)
+	if type(itemId) ~= "number" then
+		return nil
+	end
+	local items = rawget(_G, "C_Item")
+	local instant = items and items.GetItemInfoInstant or rawget(_G, "GetItemInfoInstant")
+	if instant then
+		local equipLoc = Secrets.Public((select(4, instant(itemId))))
+		if type(equipLoc) == "string" then
+			return equipLoc
+		end
+	end
+	local info = self:ItemInfo(itemId)
+	return info and type(info.equipLoc) == "string" and info.equipLoc or nil
 end
 
 --- An item's quality (0 poor … 5 legendary), or nil while the client doesn't know it.
@@ -305,6 +334,12 @@ end
 ---@return boolean
 function Context:IsLeader()
 	return not IsInGroup() or UnitIsGroupLeader("player") == true
+end
+
+--- Whether the player leads the group or assists in the raid.
+---@return boolean
+function Context:LeadsOrAssists()
+	return IsInGroup() == true and (UnitIsGroupLeader("player") == true or UnitIsGroupAssistant("player") == true)
 end
 
 --- The group's loot threshold (2 uncommon … 5 legendary), when the game says.

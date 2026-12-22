@@ -1,0 +1,238 @@
+import { Updates } from '@lushly-dev/fast-element';
+import { getCommandClient } from '@vintage/ui-kit';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installFixtures } from '../fixtures';
+import type { FixturePersona } from '../fixtures/persona';
+import '../pages/loot';
+import { setSession } from '../session';
+import type { LootDesk } from './loot-desk';
+import './loot-desk';
+
+const flush = async () => {
+  for (let i = 0; i < 10; i++) {
+    await Updates.next();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+};
+const clean = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim();
+
+const openDesk = async () => {
+  await installFixtures('officer');
+  document.body.innerHTML = '<vintage-loot-desk></vintage-loot-desk>';
+  await flush();
+  const desk = document.querySelector<LootDesk>('vintage-loot-desk')!;
+  const root = desk.shadowRoot!;
+  return {
+    desk,
+    root,
+    row: (item: string) =>
+      [...root.querySelectorAll<HTMLElement>('.row')].find((r) => clean(r)?.includes(item)),
+    button: (within: ParentNode, label: string) =>
+      [...within.querySelectorAll('button')].find((b) => clean(b) === label)!,
+    form: () => root.querySelector('vintage-award-form')?.shadowRoot,
+    status: () => clean(root.querySelector('.status')),
+  };
+};
+const submit = () => new Event('submit');
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({}) }));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setSession(null);
+  document.body.replaceChildren();
+});
+
+describe('the Loot tab', () => {
+  it('lists a night’s awards, its rolls, and what needs a look', async () => {
+    const { root, row, button } = await openDesk();
+    expect(clean(root.querySelector('select[aria-label="Raid"] option'))).toBe('Mon, Dec 14');
+    expect(clean(row('Parallax'))).toBe('Parallax Nimue BIS Rolls Edit');
+    expect(clean(row('Earthshaker Sabatons'))).toBe('Earthshaker Sabatons Disenchanted Rolls Edit');
+    button(root, 'Needs a look · 1').click();
+    await flush();
+    expect(root.querySelectorAll('.row:not(.head)')).toHaveLength(1);
+    expect(clean(row('Corrupted Helm'))).toContain('No roll recorded');
+    button(root, 'Show all').click();
+    await flush();
+    button(row('Parallax')!, 'Rolls').click();
+    await flush();
+    const panel = clean(root.querySelector('.panel'));
+    expect(panel).toContain('47 Nimue BIS 12 Ysolde Mainspec');
+    expect(panel).toContain('Same as the export.');
+  });
+
+  it('corrects an award, keeps the history, and goes back to the export', async () => {
+    const { desk, root, row, button, form, status } = await openDesk();
+    button(row('Inverted Stopwatch')!, 'Edit').click();
+    await flush();
+    const save = () => button(form()!, 'Save');
+    expect(save().disabled).toBe(true);
+    desk.change({ winner: 'Fenwick', reason: 'Traded after the raid' });
+    await flush();
+    expect(clean(form()!.querySelector('.effect'))).toBe('Uses Fenwick’s BIS for one trinket.');
+    expect(save().disabled).toBe(false);
+    await desk.saveDraft(submit());
+    await flush();
+    expect(status()).toBe('Saved Inverted Stopwatch.');
+    expect(clean(row('Inverted Stopwatch'))).toContain('Fenwick Edited BIS');
+
+    button(row('Inverted Stopwatch')!, 'Rolls').click();
+    await flush();
+    expect(clean(root.querySelector('.panel'))).toContain(
+      'Aeryn changed Inverted Stopwatch, Bloodfen Il, BIS to Inverted Stopwatch, Fenwick, BIS. Traded after the raid',
+    );
+    button(root, 'Back to the export').click();
+    await flush();
+    expect(clean(row('Inverted Stopwatch'))).toContain('Bloodfen Il BIS');
+  });
+
+  it('won’t save a second BIS win for a slot', async () => {
+    const { desk, row, button, form } = await openDesk();
+    button(row('Edge of Obsession')!, 'Edit').click();
+    desk.change({ winner: 'Nimue', reason: 'Wrong person' });
+    await flush();
+    expect(clean(form()!.querySelector('.effect.blocked'))).toBe(
+      'Nimue already used BIS for weapons on Parallax. Change the winner or roll type.',
+    );
+    expect(button(form()!, 'Save').disabled).toBe(true);
+    desk.change({ rollType: 'ms' });
+    await flush();
+    expect(clean(form()!.querySelector('.effect'))).toBe(
+      'Kaelthir gets their BIS for weapons back.',
+    );
+    expect(button(form()!, 'Save').disabled).toBe(false);
+  });
+
+  it('removes and restores an award', async () => {
+    const { desk, row, button, status } = await openDesk();
+    button(row('Webwoven Sash')!, 'Edit').click();
+    desk.change({ reason: 'Never dropped' });
+    await desk.removeAward();
+    await flush();
+    expect(clean(row('Webwoven Sash'))).toContain('Removed');
+    button(row('Webwoven Sash')!, 'Restore').click();
+    await flush();
+    expect(status()).toBe('Restored Webwoven Sash.');
+  });
+
+  it('adds a missing award by item name or id', async () => {
+    const { desk, row, form } = await openDesk();
+    desk.add();
+    desk.typeItem('riftb');
+    await flush();
+    expect(desk.itemMatches).toEqual(['Riftbite']);
+    desk.typeItem('not an item at all');
+    await flush();
+    expect(clean(form()!.querySelector('.effect'))).toBe('No item by that name. Try its item ID.');
+    desk.typeItem('Riftbite');
+    desk.change({ winner: 'Caddoc', rollType: 'bis', reason: 'Missing from the export' });
+    await desk.saveDraft(submit());
+    await flush();
+    expect(clean(row('Riftbite'))).toContain('Caddoc Added BIS');
+  });
+
+  it('imports a night twice without doubling it, and explains a wrong paste', async () => {
+    const { desk, root, button, status } = await openDesk();
+    const paste = async (text: string) => {
+      if (!desk.importing) button(root, 'Import from Gargul').click();
+      await flush();
+      const form = root.querySelector<HTMLFormElement>('form.box')!;
+      form.querySelector('textarea')!.value = text;
+      await desk.importLoot({ preventDefault() {}, target: form } as unknown as Event);
+      await flush();
+    };
+    await paste('2026-12-21;Bram;279036');
+    expect(clean(root.querySelector('.error'))).toContain('complete Gargul export');
+    const { gargulExport } = await import('../fixtures/loot');
+    await paste(gargulExport());
+    expect(status()).toBe('No new awards, 16 already here.');
+    expect(root.querySelectorAll('.row:not(.head)')).toHaveLength(8);
+  });
+
+  it('starts a tier, archives the last one, and keeps its awards', async () => {
+    const { desk, root } = await openDesk();
+    desk.openTier('new');
+    expect(desk.tierName).toBe('Tier 2');
+    desk.tierStartsOn = '2026-12-14';
+    await desk.saveTier(submit());
+    await flush();
+    // The demo's clock is before that night, so Tier 1 runs until then.
+    expect(desk.tiers.map((t) => t.name)).toEqual(['Tier 2', 'Tier 1']);
+    expect(desk.nights.map((n) => n.night)).toEqual(['2026-12-14']);
+    await desk.selectTier('first');
+    await flush();
+    expect(desk.nights.map((n) => n.night)).toEqual(['2026-12-09']);
+    expect(root.querySelectorAll('.row:not(.head)')).toHaveLength(8);
+  });
+
+  it('opens the award behind a used slot', async () => {
+    const { desk, root, button, form } = await openDesk();
+    button(root, 'BIS slots').click();
+    await flush();
+    const grid = root.querySelector('vintage-bis-grid')!.shadowRoot!;
+    grid.querySelector<HTMLElement>('[aria-label="Barrow Bastion"]')!.click();
+    await flush();
+    expect(desk.night).toBe('2026-12-09');
+    expect(form()!.querySelector('input')?.value).toBe('Barrow Bastion');
+  });
+});
+
+describe('/loot', () => {
+  const openPage = async (persona: FixturePersona) => {
+    await installFixtures(persona);
+    document.body.innerHTML = '<vintage-loot-page></vintage-loot-page>';
+    await flush();
+    return document.querySelector('vintage-loot-page')!.shadowRoot!;
+  };
+
+  it('shows raiders everyone’s used slots, with a two-hander in both hands', async () => {
+    const root = await openPage('raider');
+    const grid = root.querySelector('vintage-bis-grid')!.shadowRoot!;
+    const row = [...grid.querySelectorAll('tbody tr')].find((r) => clean(r)?.startsWith('Nimue'))!;
+    expect(row.querySelector('.won-item')?.getAttribute('aria-label')).toBe('Parallax');
+    expect(clean(row.querySelector('.held'))).toBe('2H');
+  });
+
+  it('links to the raider’s own list', async () => {
+    const root = await openPage('raider');
+    expect(root.querySelector('a[href="/gear"]')?.textContent).toBe('My BIS list');
+  });
+
+  it('counts each raider’s BIS wins and sorts by them, a two-hander once', async () => {
+    const root = await openPage('raider');
+    const grid = root.querySelector('vintage-bis-grid')!.shadowRoot!;
+    const rows = () =>
+      [...grid.querySelectorAll('tbody tr')].map((r) => ({
+        name: clean(r.querySelector('th')) ?? '',
+        count: Number(clean(r.querySelector('.count'))),
+        items: r.querySelectorAll('.won-item').length,
+      }));
+    const byName = rows();
+    expect(byName.every((r) => r.count === r.items)).toBe(true);
+    expect(byName.some((r) => r.count === 0)).toBe(true);
+
+    const [name, count] = [...grid.querySelectorAll<HTMLElement>('.sort')];
+    const sorted = (direction: number) =>
+      [...byName].sort((a, b) => direction * (a.count - b.count) || a.name.localeCompare(b.name));
+    count!.click();
+    await flush();
+    expect(rows()).toEqual(sorted(-1));
+    expect(count!.closest('th')?.getAttribute('aria-sort')).toBe('descending');
+    count!.click();
+    await flush();
+    expect(rows()).toEqual(sorted(1));
+    name!.click();
+    await flush();
+    expect(rows()).toEqual(byName);
+  });
+
+  it('is closed to recruits', async () => {
+    const root = await openPage('recruit');
+    expect(root.querySelector('vintage-bis-grid')).toBeNull();
+    const direct = await getCommandClient().read('bis-slots-get', {});
+    expect(direct.success).toBe(false);
+  });
+});

@@ -10,13 +10,14 @@ tables (PLAN §3.11, #27). Maturity: **official**.
 |---|---|
 | `src/contract.ts` | `WishlistEntry`, `WishlistCandidateInterest`, `WishlistReader`, `WISHLIST_COMMANDS`. The only cross-module import |
 | `src/store.ts` | `WishlistStore`, `WishlistCharacters`, `WishlistDeps`, and `command = commandsFor<WishlistDeps>()` |
-| `src/commands/wishlist.ts` | `wishlist-set`, `wishlist-get`, `wishlist-list` |
+| `src/commands/wishlist.ts` | `wishlist-set`, `wishlist-get`, `wishlist-list` (no page on the site edits these any more) |
+| `src/commands/gear.ts` | `gear-set`, `gear-get`, `gear-link-read`: one best-in-slot item per gear slot, behind the site's `/gear` |
 | `src/testing.ts` | Memory store with the same sorting and guild-scoping behavior as the Convex component |
-| `convex/` | The `wishlist` Convex component (`entries` table) |
+| `convex/` | The `wishlist` Convex component (`entries` and `gearLists` tables) |
 
 ## Rules
 
 - Every record carries `guildId` and is read through a guild-scoped index.
 - Other modules (like `loot`) read wishlist interest only through `WishlistReader` from `@vintage/wishlist/contract`, never from this component's tables.
 - Character ownership is read through `WishlistCharacters` (wired from `identity` in `apps/api`), never from identity tables.
-- Only the character's owner (tier `recruit`+) or an `officer` may update a character's wishlist (`wishlist-set`); non-owners receive `CHARACTER_NOT_FOUND`.
+- Only the character's owner (tier `recruit`+) or an `officer` may update a character's wishlist or gear list (`wishlist-set`, `gear-set`); non-owners receive `CHARACTER_NOT_FOUND`.

@@ -5,13 +5,15 @@ import {
   officerEventFromUrl,
   officerEventHref,
   officerTabHref,
+  sectionForTier,
   sectionFromUrl,
+  tabFromUrl,
 } from './officer-sections';
 
 describe('the officers’ sections', () => {
-  it('splits the tabs into Event Management, Guild, and Bot, with no Roster or Polls tab', () => {
+  it('splits the tabs into Events, Guild, and Bot, with no Roster or Polls tab', () => {
     expect(OFFICER_SECTIONS.map((s) => [s.label, s.path, [...s.tabs]])).toEqual([
-      ['Event Management', '/officers/events', ['tonight', 'calendar', 'progress']],
+      ['Events', '/officers/events', ['tonight', 'calendar', 'progress', 'loot']],
       ['Guild', '/officers/guild', ['guild', 'theme', 'recruiting', 'applications', 'roles']],
       ['Bot', '/officers/bot', ['coordinator']],
     ]);
@@ -33,6 +35,13 @@ describe('the officers’ sections', () => {
     expect(officerTabHref(events, 'tonight')).toBe('/officers/events');
     expect(officerTabHref(events, 'calendar')).toBe('/officers/events?tab=calendar');
     expect(officerTabHref(guild, 'roles')).toBe('/officers/guild?tab=roles');
+  });
+
+  it('keeps Loot for officers', () => {
+    const events = sectionFromUrl('/officers/events', '');
+    expect(tabFromUrl('?tab=loot', sectionForTier(events, 'officer'))).toBe('loot');
+    expect(sectionForTier(events, 'leader').tabs).not.toContain('loot');
+    expect(tabFromUrl('?tab=loot', sectionForTier(events, 'leader'))).toBe('tonight');
   });
 
   it('gives each event a stable deep link', () => {

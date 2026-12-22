@@ -11,6 +11,7 @@
     "type-check": "tsc6 -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@vintage/loot-table": "workspace:*",
     "@vintage/wow-data": "workspace:*",
     "zod": "catalog:"
   },

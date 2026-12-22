@@ -9,6 +9,7 @@
  */
 
 import type * as entries from "../entries.js";
+import type * as gearLists from "../gearLists.js";
 
 import type {
   ApiFromModules,
@@ -19,6 +20,7 @@ import { anyApi, componentsGeneric } from "convex/server";
 
 const fullApi: ApiFromModules<{
   entries: typeof entries;
+  gearLists: typeof gearLists;
 }> = anyApi as any;
 
 /**

@@ -1,5 +1,5 @@
-// The officers' quarters in three parts, each its own header link (TJ, 2026-11-27): Event
-// Management, Guild, and Bot. The header (src/main.ts) and the quarters page
+// The officers' quarters in three parts, each its own header link (TJ, 2026-11-27): Events,
+// Guild, and Bot. The header (src/main.ts) and the quarters page
 // (src/pages/officers.ts) both read this, so a tab can't be in one and missing from the other.
 import { featureOn } from '@vintage/features';
 
@@ -8,6 +8,7 @@ export type OfficerTabId =
   | 'tonight'
   | 'calendar'
   | 'progress'
+  | 'loot'
   | 'guild'
   | 'theme'
   | 'recruiting'
@@ -15,6 +16,15 @@ export type OfficerTabId =
   | 'roles'
   | 'polls'
   | 'coordinator';
+
+/** Tabs whose commands are for officers; raid leaders don't see them. */
+const OFFICERS_ONLY: ReadonlySet<OfficerTabId> = new Set(['loot']);
+
+/** The section with only the tabs this tier can use. */
+export function sectionForTier(section: OfficerSection, tier: string | undefined): OfficerSection {
+  if (tier === 'officer') return section;
+  return { ...section, tabs: section.tabs.filter((tab) => !OFFICERS_ONLY.has(tab)) };
+}
 
 export interface OfficerSection {
   id: 'events' | 'guild' | 'bot';
@@ -28,9 +38,9 @@ export interface OfficerSection {
 export const OFFICER_SECTIONS: readonly OfficerSection[] = [
   {
     id: 'events',
-    label: 'Event Management',
+    label: 'Events',
     path: '/officers/events',
-    tabs: ['tonight', 'calendar', 'progress'],
+    tabs: ['tonight', 'calendar', 'progress', 'loot'],
   },
   {
     id: 'guild',
@@ -59,7 +69,7 @@ const tabParam = (search: string): string | null => {
 
 /**
  * The section for `/officers/<section>`. A bare `/officers` (older links, like
- * `/officers?tab=applications`) takes the section holding its `?tab=`, else Event Management.
+ * `/officers?tab=applications`) takes the section holding its `?tab=`, else Events.
  */
 export function sectionFromUrl(pathname: string, search: string): OfficerSection {
   const named = /^\/?officers\/([^/?#]+)/.exec(pathname)?.[1];

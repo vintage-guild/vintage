@@ -161,8 +161,9 @@ and may be slow, so it waits until relaying without officers turns out to matter
 
 ## Wishlist picks (phase 3)
 
-#27 builds the wishlist on the site (`wishlist-set|get|list`, ranked items per character, used
-for council candidates). The game is then a second place to edit it:
+#27 built the wishlist (`wishlist-set|get|list`, ranked items per character, used for council
+candidates). Its page became Gear, a best-in-slot list
+([gargul-loot](../gargul-loot/gargul-loot.plan.md)), so decide which of the two this edits. The game is then a second place to edit it:
 
 - Pick an item from the raid's loot plan, or right-click an item link, then rank it and add an
   optional note. Your tooltips show your picks right away.

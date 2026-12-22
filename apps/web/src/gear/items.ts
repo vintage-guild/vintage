@@ -1,0 +1,326 @@
+// Items as the loot pages draw them: icon, name, where it drops, and a tooltip with the item's
+// stats. The stats are one JSON file (scripts/write-loot-table.mjs), fetched on the first visit
+// to a page that needs them; icons are one image. Nothing comes from Wowhead at runtime (#420).
+import { css, html, observable, when } from '@lushly-dev/fast-element';
+import type { LootTierView } from '@vintage/loot/contract';
+import { findGearItem } from '@vintage/loot-table';
+import { formatLongDate } from '../dates';
+import detailsUrl from './item-details.json?url';
+import iconsUrl from './item-icons.webp?url';
+
+/** An item's cell in the icon image (-1: none), then its tooltip lines. */
+type ItemDetails = readonly [number, ...string[]];
+type ItemBook = Readonly<Record<string, ItemDetails>>;
+
+const ICON_COLUMNS = 40;
+
+class BookState {
+  /** Observable, so icons appear once they load. Empty until then, or when they can't be read. */
+  @observable items: ItemBook = {};
+}
+const book = new BookState();
+let loading: Promise<void> | undefined;
+
+/** Fetch the item stats once. A page still shows names without them. */
+export function loadItemBook(): Promise<void> {
+  loading ??= fetch(detailsUrl)
+    .then(async (response) => {
+      if (!response.ok) throw new Error(`item details: ${response.status}`);
+      book.items = (await response.json()) as ItemBook;
+    })
+    .catch((cause: unknown) => {
+      console.error('Could not load item details.', cause);
+      // Try again on the next visit.
+      loading = undefined;
+    });
+  return loading;
+}
+
+export const itemName = (itemId: number, name?: string | null): string =>
+  findGearItem(itemId)?.itemName ?? name ?? `Item ${itemId}`;
+
+/** The item's quality as a class name; `unknown` for one that isn't in the table. */
+export const itemQuality = (itemId: number): string => findGearItem(itemId)?.quality ?? 'unknown';
+
+/** "Lady Eversong, Hyjal Summit", or the token and its boss for a tier piece. */
+export function dropsFrom(itemId: number): string {
+  const item = findGearItem(itemId);
+  const token = item?.fromToken ? findGearItem(item.fromToken) : undefined;
+  if (token) return token.boss ? `${token.itemName}, ${token.boss}` : token.itemName;
+  if (!item?.instance) return 'No known drop location';
+  const boss = item.boss === 'Trash or shared' ? 'Trash' : item.boss;
+  return boss ? `${boss}, ${item.instance}` : item.instance;
+}
+
+const iconStyle = (itemId: number): string => {
+  const cell = book.items[itemId]?.[0] ?? -1;
+  if (cell < 0) return '';
+  const [x, y] = [cell % ICON_COLUMNS, Math.floor(cell / ICON_COLUMNS)];
+  return `background-image: url("${iconsUrl}"); --icon-x: ${x}; --icon-y: ${y}`;
+};
+
+/** The icon of the item `id` reads; a dashed box when there is none. */
+export const itemIcon = <S>(id: (source: S) => number | null) =>
+  html<S>`<span
+    class="icon ${(s) => (id(s) === null ? 'none' : '')}"
+    style="${(s) => iconStyle(id(s) ?? 0)}"
+    aria-hidden="true"
+  ></span>`;
+
+export interface ItemRef {
+  itemId: number;
+  itemName?: string | null;
+}
+
+/** Icon and name with the tooltip, or "Empty". */
+export const itemLabel = <S>(item: (source: S) => ItemRef | null) =>
+  html<S>`
+    ${when(
+      (s) => item(s),
+      html<S>`<span class="item" tabindex="0" data-item="${(s) => item(s)?.itemId}">
+        ${itemIcon<S>((s) => item(s)?.itemId ?? null)}
+        <span class="${(s) => `item-name ${itemQuality(item(s)?.itemId ?? 0)}`}"
+          >${(s) => itemName(item(s)?.itemId ?? 0, item(s)?.itemName)}</span>
+      </span>`,
+    )}
+    ${when((s) => !item(s), html`<span class="sub">Empty</span>`)}
+  `;
+
+/** The tier picker's option: "Tier 1 (archived)". */
+export const tierLabel = (tier: LootTierView): string =>
+  tier.state === 'archived' ? `${tier.name} (archived)` : tier.name;
+
+/** One tooltip line; a tab in the text puts what follows it on the right. */
+function tipLine(text: string, className = ''): HTMLElement {
+  const row = document.createElement('span');
+  row.className = className;
+  const [left = '', right] = text.split('\t');
+  if (right === undefined) {
+    row.textContent = left;
+    return row;
+  }
+  row.classList.add('two');
+  for (const side of [left, right]) {
+    const part = document.createElement('span');
+    part.textContent = side;
+    row.append(part);
+  }
+  return row;
+}
+
+/** Title, stats, where it drops, and when it was won. */
+function tipContent({ item, itemName: name, won, wonItem }: DOMStringMap): HTMLElement[] {
+  const itemId = Number(item);
+  const known = findGearItem(itemId);
+  const title = document.createElement('strong');
+  title.className = itemQuality(itemId);
+  title.textContent = itemName(itemId, name);
+  const [, ...stats] = book.items[itemId] ?? [-1];
+  const parts = [title];
+  if (known) parts.push(tipLine(`Item Level ${known.itemLevel}`, 'level'));
+  for (const text of stats) {
+    parts.push(text.startsWith('~') ? tipLine(text.slice(1), 'effect-text') : tipLine(text));
+  }
+  parts.push(tipLine(dropsFrom(itemId), 'sub source'));
+  if (won) {
+    const line = document.createElement('span');
+    line.className = 'won';
+    if (wonItem) line.append(tipLine(wonItem));
+    line.append(tipLine(`Won on ${formatLongDate(Number(won))}`));
+    parts.push(line);
+  }
+  return parts;
+}
+
+const GAP = 8;
+
+/** Beside the item where there is room, else under it, else above it; always in the window. */
+function placeTip(tip: HTMLElement, at: DOMRect): void {
+  const [width, height] = [tip.offsetWidth, tip.offsetHeight];
+  const right = at.right + GAP;
+  const left = at.left - GAP - width;
+  let x = GAP;
+  let y = Math.min(at.top, innerHeight - height - GAP);
+  if (right + width <= innerWidth - GAP) x = right;
+  else if (left >= GAP) x = left;
+  else {
+    const below = at.bottom + GAP;
+    y = below + height <= innerHeight - GAP ? below : at.top - height - GAP;
+  }
+  tip.style.left = `${x}px`;
+  tip.style.top = `${Math.max(GAP, y)}px`;
+}
+
+/**
+ * One tooltip for everything under `root` with `data-item`, on hover and on focus. `data-won`
+ * (epoch ms) adds when it was won, and `data-won-item` names the item won when it is another one,
+ * such as the token for a set piece. Returns what takes it away again.
+ */
+export function installItemTips(root: ShadowRoot): () => void {
+  const tip = document.createElement('div');
+  tip.id = 'item-tip';
+  tip.className = 'item-tip';
+  tip.setAttribute('role', 'tooltip');
+  tip.hidden = true;
+  root.append(tip);
+  let shownFor: HTMLElement | null = null;
+
+  const hide = () => {
+    tip.hidden = true;
+    shownFor?.removeAttribute('aria-describedby');
+    shownFor = null;
+  };
+  const over = (event: Event) => {
+    const el = (event.target as Element | null)?.closest?.<HTMLElement>('[data-item]') ?? null;
+    if (el && el === shownFor) return;
+    hide();
+    if (!el || !Number(el.dataset.item)) return;
+    shownFor = el;
+    el.setAttribute('aria-describedby', tip.id);
+    tip.replaceChildren(...tipContent(el.dataset));
+    tip.hidden = false;
+    placeTip(tip, el.getBoundingClientRect());
+  };
+  const key = (event: Event) => {
+    if ((event as KeyboardEvent).key === 'Escape') hide();
+  };
+  // Tabbing to an item can scroll it into view; its tooltip follows instead of vanishing.
+  const scroll = () => {
+    if (shownFor && shownFor === root.activeElement) {
+      placeTip(tip, shownFor.getBoundingClientRect());
+    } else hide();
+  };
+  root.addEventListener('mouseover', over);
+  root.addEventListener('focusin', over);
+  root.addEventListener('focusout', hide);
+  root.host.addEventListener('mouseleave', hide);
+  document.addEventListener('keydown', key);
+  window.addEventListener('scroll', scroll, true);
+  return () => {
+    root.removeEventListener('mouseover', over);
+    root.removeEventListener('focusin', over);
+    root.removeEventListener('focusout', hide);
+    root.host.removeEventListener('mouseleave', hide);
+    document.removeEventListener('keydown', key);
+    window.removeEventListener('scroll', scroll, true);
+    tip.remove();
+  };
+}
+
+/** Icons, names in their quality color, and the tooltip. The game's colors, eased toward the
+ *  text color so they read on both themes. */
+export const itemStyles = css`
+  .uncommon {
+    color: color-mix(in srgb, var(--color-quality-uncommon) 62%, var(--color-text-primary));
+  }
+
+  .rare {
+    color: color-mix(in srgb, var(--color-quality-rare) 62%, var(--color-text-primary));
+  }
+
+  .epic {
+    color: color-mix(in srgb, var(--color-quality-epic) 62%, var(--color-text-primary));
+  }
+
+  .legendary {
+    color: color-mix(in srgb, var(--color-quality-legendary) 72%, var(--color-text-primary));
+  }
+
+  .sub {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+  }
+
+  .icon {
+    --icon: 2.5rem;
+    display: inline-block;
+    box-sizing: border-box;
+    flex: none;
+    inline-size: var(--icon);
+    block-size: var(--icon);
+    border-radius: 0.25rem;
+    background-color: var(--color-surface-sunken);
+    background-repeat: no-repeat;
+    background-size: calc(var(--icon) * 40) auto;
+    background-position: calc(var(--icon-x, 0) * var(--icon) * -1)
+      calc(var(--icon-y, 0) * var(--icon) * -1);
+  }
+
+  .icon.none {
+    border: var(--border-width-thin) dashed var(--color-border-strong);
+  }
+
+  .item {
+    display: flex;
+    align-items: center;
+    justify-self: start;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    cursor: help;
+  }
+
+  .item:focus-visible {
+    outline: var(--border-width-thin) solid var(--color-focus-ring);
+    outline-offset: var(--border-width-thin);
+  }
+
+  .item-name {
+    font-weight: var(--font-weight-bold);
+    overflow-wrap: anywhere;
+  }
+
+  .item-tip {
+    position: fixed;
+    z-index: 20;
+    box-sizing: border-box;
+    display: grid;
+    gap: 0.1rem;
+    inline-size: 20rem;
+    max-inline-size: calc(100vw - 1rem);
+    padding: 0.7rem 0.8rem;
+    border: var(--border-width-thin) solid var(--color-border-strong);
+    border-radius: 0.3rem;
+    background: var(--color-surface-raised);
+    color: var(--color-text-primary);
+    box-shadow: var(--shadow-raised);
+    font-size: var(--font-size-xs);
+    line-height: 1.45;
+    pointer-events: none;
+  }
+
+  .item-tip[hidden] {
+    display: none;
+  }
+
+  .item-tip strong {
+    font-size: var(--font-size-sm);
+  }
+
+  .item-tip .two {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-md);
+  }
+
+  .item-tip .level,
+  .item-tip .won {
+    color: var(--color-accent-secondary);
+  }
+
+  .item-tip .effect-text {
+    color: var(--color-feedback-success);
+  }
+
+  .item-tip .source {
+    margin-block-start: 0.45rem;
+  }
+
+  .item-tip .won {
+    display: grid;
+    margin-block-start: 0.45rem;
+    padding-block-start: 0.45rem;
+    border-block-start: var(--border-width-thin) solid var(--color-border-default);
+    font-weight: var(--font-weight-bold);
+  }
+`;

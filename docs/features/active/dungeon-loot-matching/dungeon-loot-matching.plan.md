@@ -1,7 +1,8 @@
 # Dungeon loot matching
 
-Status: PR 1 of 7 (`libs/loot-table`: types, search index, and `scripts/fetch-wowhead-loot.mjs`)
-built and tested, with no dungeon data curated yet. Nothing else from this feature is built.
+Status: the item table (`libs/loot-table`) is built and filled, and the Gear page has a
+best-in-slot list per character ([gargul-loot](../gargul-loot/gargul-loot.plan.md)). The tags,
+matching, reminders, and Discord parts aren't built.
 
 ## Why
 
@@ -16,16 +17,15 @@ they can group up instead of running it solo or with people who don't need anyth
 
 ## How it works (planned; see #420 for the full 20-decision spec)
 
-1. A curated loot table (this PR): instance, boss, slot, quality, and item id, built from
-   Wowhead's Forever tooltip API via `scripts/fetch-wowhead-loot.mjs`, cross-checked against
-   Blizzard's item lookup when `BLIZZARD_CLIENT_ID`/`BLIZZARD_CLIENT_SECRET` are set.
+1. A loot table (built): instance, boss, slot, quality, and item id, written by
+   `scripts/write-loot-table.mjs` from Blizzard's Forever item API and Wowhead's Forever tooltips.
 2. Wishlist model changes: the four tags (Best in slot, Upgrade, Side-grade, Off-spec),
    `wishlist-set` at `member` tier instead of `recruit`, and the one-per-slot/Best-in-slot rule
    for raid items.
 3. A matching command grouping guild members' dungeon wishlists by instance, flagging when two
    members want the same item.
-4. The Gear page (`apps/web`): type-to-search item picker, the wishlist editor, the matching
-   section, `/wishlist` redirect, and Roster page links.
+4. The Gear page (`apps/web`): type-to-search item picker, `/wishlist` redirect, and Roster page
+   links (built); the matching section.
 5. Freshness: the armory sweep marks an item acquired once it's equipped; nudge DMs for
    unconfirmed dungeon items; leader settings in a new officers' quarters Bot tab.
 6. Discord: a private slash command and the weekly Looking for Group post.
@@ -33,11 +33,7 @@ they can group up instead of running it solo or with people who don't need anyth
 
 ## Not in this slice (follow-ups)
 
-- **Curating dungeon data.** `libs/loot-table`'s data file is empty. Populating it (level 50 and
-  up dungeons only, decision 21) means listing each dungeon's bosses and item ids in
-  `scripts/fetch-wowhead-loot.mjs`'s `INSTANCES` array and running it — ideally with Blizzard
-  credentials available to also satisfy decision 1's cross-check.
-- Everything in PRs 2-7 above.
+- Items 2, 3, 5, 6, and 7 above, and the matching section of 4.
 
 ## Decisions
 
@@ -48,3 +44,4 @@ relevant ones recorded here too:
 |---|---|
 | 2026-12-03 | Only dungeons level 50 and up are in scope for the curated loot table (Sunken Temple, Blackrock Depths, and up); lower-level dungeons like Razorfen Downs (37-46) are out, so leveling groups aren't the target use case (#420 decision 21, TJ). |
 | 2026-12-03 | The curated table's slot/quality/instance data comes from Wowhead's public Forever tooltip API (`nether.wowhead.com/forever/tooltip/item/<id>`), the same source already used for spell tooltips (`scripts/fetch-wowhead-spells.mjs`), not from browsing Wowhead's rendered pages by hand. |
+| 2026-12-22 | Items come from Blizzard's Forever item API first, with Wowhead's tooltips for the drops it leaves out. `scripts/fetch-wowhead-loot.mjs`, whose list of dungeons was never filled, is replaced by `scripts/write-loot-table.mjs`. |

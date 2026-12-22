@@ -12,7 +12,14 @@ import type { LootTableSlot } from './contract';
 export const TIER_TOKEN_SETS = ['warden', 'sentinel', 'harbinger'] as const;
 export type TierTokenSet = (typeof TIER_TOKEN_SETS)[number];
 
-/** A token and the set piece's slot. Which classes each family serves is not known yet. */
+/** The classes each family serves, as the tokens' tooltips say. */
+export const TIER_TOKEN_CLASSES: Record<TierTokenSet, readonly string[]> = {
+  warden: ['hunter', 'mage', 'druid'],
+  sentinel: ['paladin', 'rogue', 'priest'],
+  harbinger: ['warrior', 'shaman', 'warlock'],
+};
+
+/** A token and the set piece's slot. */
 export interface TierToken {
   itemId: number;
   itemName: string;

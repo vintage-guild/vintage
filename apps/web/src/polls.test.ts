@@ -112,7 +112,7 @@ describe('routing helpers', async () => {
     expect(tabFromUrl('?tab=coordinator')).toBe('coordinator');
     expect(tabFromUrl('?tab=progress')).toBe('progress');
     expect(tabFromUrl('?tab=roster')).toBe('roles'); // the Roster tab became Discord roles
-    expect(tabFromUrl('?tab=loot')).toBe('tonight');
+    expect(tabFromUrl('?tab=nope')).toBe('tonight');
     expect(tabFromUrl('')).toBe('tonight');
     // Polls are off: their tab isn't anywhere.
     expect(tabFromUrl('?tab=polls')).toBe('tonight');

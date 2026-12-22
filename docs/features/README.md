@@ -31,5 +31,6 @@ when they affect every contributor, in the Decisions table in [AGENTS.md](../../
 | Raid types: convert or split an event on the roster board (#418) | active | [raid-types](active/raid-types/raid-types.plan.md) |
 | Dungeon loot matching: find guildmates who need loot from the same place (#420) | active | [dungeon-loot-matching](active/dungeon-loot-matching/dungeon-loot-matching.plan.md) |
 | Loot council in the addon, and RCLootCouncil import | active | [loot-council](active/loot-council/loot-council.plan.md) |
+| Gargul loot: one BIS win per slot, BIS slots, and gear lists | active | [gargul-loot](active/gargul-loot/gargul-loot.plan.md) |
 | Roster self-service: availability, notes, last updated | proposed | [roster-self-service](proposed/roster-self-service/roster-self-service.plan.md) |
 | A second guild: Mistakes Were Made (retail), guild identity config and a game flavor seam | proposed | [second-guild](proposed/second-guild/second-guild.plan.md) |

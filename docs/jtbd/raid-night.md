@@ -640,8 +640,26 @@ DM asking if I can make it, so I can answer with one button instead of finding t
 **When** I want loot council to know which raid drops matter most to my character, **I (raider)
 want** to rank items on my character's wishlist so officers see my priority when an item drops.
 - [x] `wishlist-set` saves a ranked list per character (own characters for recruits/raiders, any
-  character for officers), `wishlist-get` / `wishlist-list` read it back in rank order, and `/wishlist`
-  on the site lets members add, reorder, and remove items.
+  character for officers), `wishlist-get` / `wishlist-list` read it back in rank order. The site's
+  wishlist page became Gear (J95), so these are edited through commands.
 - [x] `loot-candidates` under the `council` loot method reads wishlist interest through
   `@vintage/wishlist/contract` and ranks higher-priority wishlisted mainspec attendees ahead of
   lower-ranked or non-wishlisted ones with the wishlist rank and note in each candidate's reason.
+
+### J94 · Nobody wins a second BIS item for a slot they already used
+**When** we roll for loot in Gargul, **I (officer) want** each raider's BIS wins kept by slot, so
+nobody wins BIS twice for the same slot in a tier.
+- [x] `gargul-import` takes Gargul's Detailed (JSON) export, officers only. `bis-slots-get` (raiders)
+  shows the winner's slot used; losing a BIS roll uses nothing.
+- [x] An officer corrects who won an item with a reason, and the slot moves with it. Adding a second
+  BIS win for a used slot is refused.
+- [x] The next raid's `addon-import-get` string carries the used slots and the correction.
+- [ ] In a live raid with Gargul, a `/roll 101` on a used slot shows the alert to the person
+  awarding loot, the raid leader, and the roller, and to nobody else.
+
+### J95 · Keep a best-in-slot list
+**When** I know what I'm after, **I (raider) want** a list by gear slot that others can read, so
+people know what I need.
+- [x] `gear-set` saves one item per slot for my own character, and nobody else but an officer can
+  change it; `gear-get` (members) reads it.
+- [ ] On `/gear`, a Wowhead gear planner link fills the list, and slots used this tier are marked.

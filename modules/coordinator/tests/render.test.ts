@@ -160,6 +160,72 @@ describe('buildImportString', () => {
   });
 });
 
+describe('BIS wins in the import', () => {
+  const raiders = Array.from({ length: 20 }, (_, i) =>
+    signup('mage', 'frost', 'ranged', {
+      characterName: `Raider ${String.fromCharCode(97 + i)}x`,
+      roster: 'rostered',
+      group: Math.floor(i / 5) + 1,
+    }),
+  );
+  const tick: TickEvent = {
+    event: { ...event, size: 20 },
+    timings: DEFAULT_TIMINGS,
+    signups: raiders,
+  };
+  const win = (name: string, slot: string, itemId: number, at = NOW) => ({
+    name,
+    slot,
+    itemId,
+    at,
+  });
+  const read = (text: string) => {
+    const decoded = decodeRaidImport(text);
+    if (!decoded.ok) throw new Error(decoded.error.message);
+    return decoded.value;
+  };
+
+  it("carries the raid's own characters' wins, however Gargul spells them", () => {
+    const bis = {
+      tierStartsAt: NOW - 5000,
+      wins: [win('raider-ax', 'hands', 279036), win('Someone Else', 'head', 279033)],
+      corrected: [{ itemId: 17011, at: NOW }],
+    };
+    const { encoded } = buildImportString(tick, [], 'guild-test', NOW, { bis });
+    expect(read(encoded.ok ? encoded.value : '').bis).toEqual({
+      tierStartsAt: (NOW - 5000) / 1000,
+      used: [{ name: 'Raider ax', wins: [{ slot: 'hands', itemId: 279036, at: NOW / 1000 }] }],
+      corrected: [{ itemId: 17011, at: NOW / 1000 }],
+    });
+  });
+
+  it('leaves them out of a Discord message they would make too long', () => {
+    const wins = raiders.flatMap((r, i) =>
+      Array.from({ length: 16 }, (_, n) =>
+        win(
+          r.characterName,
+          `slot-${n}`,
+          16_000 + ((i * 7919 + n * 104_729) % 9000),
+          NOW + ((i * 15_485_863 + n * 32_452_843) % 9_999_991) * 1000,
+        ),
+      ),
+    );
+    const post = (list: typeof wins) =>
+      renderImportString(tick, [], 'guild-test', NOW, null, {
+        tierStartsAt: 0,
+        wins: list,
+        corrected: [],
+      }).content ?? '';
+    const string = (text: string) => read(/```\n(.+)\n```/.exec(text)?.[1] ?? '');
+    expect(string(post(wins.slice(0, 3))).bis?.used[0]?.wins).toHaveLength(3);
+    const long = post(wins);
+    expect(long.length).toBeLessThanOrEqual(2000);
+    expect(long).toContain('earlier BIS wins are left out');
+    expect(string(long).bis).toBeUndefined();
+    expect(string(long).roster).toHaveLength(20);
+  });
+});
+
 describe('buildImportString / renderImportString for a split raid (#418)', () => {
   const split: RaidEvent = { ...event, size: 20, subRaidCount: 2 };
 

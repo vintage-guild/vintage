@@ -87,6 +87,7 @@ export {
   RUN_REREAD_MS,
   VintageCoordinatorDesk,
 } from './elements/coordinator-desk';
+export { deskStyles } from './elements/desk-styles';
 export { VintageFigure } from './elements/figure';
 export {
   type GuildProfileDeskProfile,

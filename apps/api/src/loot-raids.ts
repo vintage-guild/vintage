@@ -1,7 +1,8 @@
 // Adapts raids + identity stores to loot's read-only LootRaidReader port.
 // Pure over ports so Convex (stores.ts) and the JTBD host resolve raid attendees identically.
+import { tierAllows } from '@vintage/guild-kit';
 import type { IdentityStore } from '@vintage/identity/commands';
-import type { LootRaidContext, LootRaidReader } from '@vintage/loot/commands';
+import type { LootPeople, LootRaidContext, LootRaidReader } from '@vintage/loot/commands';
 import type { RaidAttendee } from '@vintage/loot/contract';
 import type { RaidsStore } from '@vintage/raids/commands';
 import type { RaidAttendance, Signup } from '@vintage/raids/contract';
@@ -42,11 +43,17 @@ function attendeeFromAttendance(
 }
 
 export function createLootRaidReader(stores: {
-  raids: Pick<RaidsStore, 'getEvent' | 'listSignups' | 'listAttendance'>;
+  raids: Pick<RaidsStore, 'getEvent' | 'listEvents' | 'listSignups' | 'listAttendance'>;
   identity: Pick<IdentityStore, 'listMembers'>;
 }): LootRaidReader {
   const { raids, identity } = stores;
   return {
+    async listRaids(guildId, range) {
+      const events = await raids.listEvents(guildId, range);
+      return events
+        .filter((event) => event.status !== 'cancelled')
+        .map(({ name, startsAt }) => ({ name, startsAt }));
+    },
     async getRaidContext(guildId, eventId): Promise<LootRaidContext | null> {
       const event = await raids.getEvent(guildId, eventId);
       if (!event) return null;
@@ -75,6 +82,36 @@ export function createLootRaidReader(stores: {
         lootMethodId: event.lootMethodId,
         attendees,
       };
+    },
+  };
+}
+
+/** The guild's characters for loot, with whose they are and whether that member raids. */
+export function createLootPeople(
+  identity: Pick<IdentityStore, 'listMembers' | 'listCharacters'>,
+): LootPeople {
+  return {
+    async listCharacters(guildId) {
+      const [members, characters] = await Promise.all([
+        identity.listMembers(guildId),
+        identity.listCharacters(guildId),
+      ]);
+      const byId = new Map(members.map((member) => [member.id, member]));
+      return characters.flatMap((c) => {
+        const member = byId.get(c.memberId);
+        if (!member) return [];
+        return [
+          {
+            id: c.id,
+            name: c.name,
+            class: c.class,
+            memberId: c.memberId,
+            memberName: member.displayName,
+            isMain: c.isMain,
+            raids: member.inServer && tierAllows(member.tier, 'raider'),
+          },
+        ];
+      });
     },
   };
 }

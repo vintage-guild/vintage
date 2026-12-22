@@ -5,6 +5,15 @@ All notable changes to the Vintage addon. The version is the `## Version` line i
 
 ## [Unreleased]
 
+### Added
+
+- **BIS alert:** when loot is rolled in **Gargul**, Vintage says when someone rolls BIS (`/roll 101`)
+  for a slot they already won with BIS, on screen and in chat, with the item they won and when.
+  Whoever awards the loot, the raid leader and assistants, and the roller see it. Rings and trinkets
+  allow two wins each. If the item is awarded with BIS anyway, it says to undo the award. The raid import
+  brings the website's BIS wins and corrections for the tier. It also says when Gargul isn't set up
+  to track BIS rolls. Turn it off in Settings → BIS alert.
+
 ### Fixed
 
 - The export and import boxes have space between their text and the border.

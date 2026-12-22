@@ -33,11 +33,11 @@ import {
   tickStore,
 } from '@vintage/coordinator/testing';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
-import { createGuildRegistry, systemCaller } from '@vintage/guild-kit';
+import { createGuildRegistry, systemCaller, tierAllows } from '@vintage/guild-kit';
 import { type IdentityDeps, identityCommands } from '@vintage/identity/commands';
 import type { Character, GuildRank, Member, RoleRankMap } from '@vintage/identity/contract';
 import { createMemoryIdentityDeps } from '@vintage/identity/testing';
-import { type LootDeps, lootCommands } from '@vintage/loot/commands';
+import { bisWinsAt, type LootDeps, lootCommands } from '@vintage/loot/commands';
 import { createMemoryLootStore } from '@vintage/loot/testing';
 import { type PollsDeps, pollsCommands } from '@vintage/polls/commands';
 import type { Poll } from '@vintage/polls/contract';
@@ -123,7 +123,9 @@ export function createFixtureHost(
   const system = systemCaller(guildId);
 
   /** The coordinator's read path over the memory stores, as apps/api does over Convex. */
+  const loot = createMemoryLootStore();
   const tickSource: TickSource = {
+    bisSlots: (g, at) => bisWinsAt({ loot }, g, at),
     async load(g, now) {
       const listed = await raids.listEvents(g, {
         from: now,
@@ -168,7 +170,6 @@ export function createFixtureHost(
   };
 
   const polls = createMemoryPollsStore();
-  const loot = createMemoryLootStore();
   const wishlist = createMemoryWishlistStore();
   // The armory: the real commands and store, with a fake Blizzard over the example characters.
   const armory = createMemoryArmoryStore();
@@ -388,16 +389,41 @@ export function createFixtureHost(
     wishlistCharacters: {
       getCharacter: async (g, id) => {
         const c = await identity.getCharacter(g, id);
-        return c && { id: c.id, memberId: c.memberId, name: c.name };
+        return c && { id: c.id, memberId: c.memberId, name: c.name, class: c.class };
       },
       listCharacters: async (g, filter) =>
-        (await identity.listCharacters(g, filter)).map(({ id, memberId, name }) => ({
-          id,
-          memberId,
-          name,
+        (await identity.listCharacters(g, filter)).map((c) => ({
+          id: c.id,
+          memberId: c.memberId,
+          name: c.name,
+          class: c.class,
         })),
     },
+    lootPeople: {
+      listCharacters: async (g) => {
+        const members = new Map((await identity.listMembers(g)).map((m) => [m.id, m]));
+        return (await identity.listCharacters(g)).flatMap((c) => {
+          const member = members.get(c.memberId);
+          if (!member) return [];
+          return [
+            {
+              id: c.id,
+              name: c.name,
+              class: c.class,
+              memberId: c.memberId,
+              memberName: member.displayName,
+              isMain: c.isMain,
+              raids: member.inServer && tierAllows(member.tier, 'raider'),
+            },
+          ];
+        });
+      },
+    },
     lootRaids: {
+      listRaids: async (g, range) =>
+        (await raids.listEvents(g, range))
+          .filter((e) => e.status !== 'cancelled')
+          .map(({ name, startsAt }) => ({ name, startsAt })),
       getRaidContext: async (g, eventId) => {
         const event = await raids.getEvent(g, eventId);
         if (!event) return null;

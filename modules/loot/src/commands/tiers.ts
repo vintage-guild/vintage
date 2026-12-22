@@ -1,0 +1,186 @@
+import { type CommandResult, error, success } from '@vintage/guild-kit';
+import { placeBisWins } from '@vintage/loot-core';
+import type { GearSlot } from '@vintage/loot-table';
+import { z } from 'zod';
+import type { BisSlotUse, LootTier, LootTierView } from '../contract';
+import { bisLedger, type SlotUse, tierAt, withFirstTier } from '../domain/bis-ledger';
+import { nameKey } from '../domain/gargul-export';
+import { isNight, nightStart } from '../domain/night';
+import { command, type LootDeps } from '../store';
+
+/** A tier's awards are those made in [from, to); `to` is null for the newest. */
+export interface TierWindow {
+  from: number;
+  to: number | null;
+}
+
+export async function loadTiers(deps: LootDeps, guildId: string): Promise<LootTier[]> {
+  return withFirstTier(await deps.loot.listTiers(guildId));
+}
+
+/** One tier by id, or the one running at `at`; null when there is no such tier. */
+export async function loadTier(deps: LootDeps, guildId: string, at: number, tierId?: string) {
+  const tiers = await loadTiers(deps, guildId);
+  const tier = tierId ? tiers.find((t) => t.id === tierId) : tierAt(tiers, at);
+  if (!tier) return null;
+  const next = tiers[tiers.indexOf(tier) + 1];
+  const window: TierWindow = { from: tier.startsAt, to: next?.startsAt ?? null };
+  return { tier, tiers, window };
+}
+
+export function tierNotFound(tierId: string | undefined): CommandResult<never> {
+  return error('TIER_NOT_FOUND', `No raid tier "${tierId}"`, {
+    suggestion: 'bis-slots-get lists the tiers',
+    retryable: false,
+  });
+}
+
+/** Newest first, as the pages list them. */
+export function tierViews(tiers: readonly LootTier[], at: number): LootTierView[] {
+  const running = tierAt(tiers, at);
+  return tiers
+    .map((tier) => ({
+      ...tier,
+      state:
+        tier === running
+          ? ('running' as const)
+          : tier.startsAt > at
+            ? ('upcoming' as const)
+            : ('archived' as const),
+    }))
+    .reverse();
+}
+
+const placed = (uses: readonly SlotUse[]): Partial<Record<GearSlot, BisSlotUse>> =>
+  Object.fromEntries(
+    Object.entries(placeBisWins(uses)).map(([slot, { award }]) => [
+      slot,
+      { ref: award.ref, itemId: award.itemId, itemName: award.itemName, wonAt: award.awardedAt },
+    ]),
+  );
+
+export const bisSlotsGet = command({
+  name: 'bis-slots-get',
+  description:
+    'Which gear slots each raider has used by winning an item with a BIS roll in one raid tier: ' +
+    'the item and when it was won. One win per slot, two rings, two trinkets, and a two-hander ' +
+    'takes both hands. Defaults to the tier running now; pass characterId for one character.',
+  tier: 'raider',
+  input: z.object({
+    tierId: z.string().min(1).optional(),
+    characterId: z.string().min(1).optional(),
+  }),
+  handler: async ({ tierId, characterId }, { guildId, deps, now }) => {
+    const loaded = await loadTier(deps, guildId, now(), tierId);
+    if (!loaded) return tierNotFound(tierId);
+    const { from, to } = loaded.window;
+    const [awards, characters] = await Promise.all([
+      deps.loot.listGargulAwards(guildId, { from, ...(to === null ? {} : { to }) }),
+      deps.lootPeople.listCharacters(guildId),
+    ]);
+    const { uses } = bisLedger(awards);
+    const known = new Set(characters.map((character) => nameKey(character.name)));
+    const raiders = characters
+      .filter((c) => (c.raids && c.isMain) || uses.has(nameKey(c.name)) || c.id === characterId)
+      .map((c) => ({
+        characterId: c.id as string | null,
+        name: c.name,
+        class: c.class as string | null,
+        used: placed(uses.get(nameKey(c.name)) ?? []),
+      }));
+    // Someone who won an item but never registered that character.
+    for (const [key, list] of uses) {
+      const award = list[0]?.award;
+      if (known.has(key) || !award?.winner) continue;
+      const roll = award.rolls.find((r) => r.class && nameKey(r.player) === key);
+      raiders.push({
+        characterId: null,
+        name: award.winner,
+        class: roll?.class ?? null,
+        used: placed(list),
+      });
+    }
+    const shown = characterId ? raiders.filter((r) => r.characterId === characterId) : raiders;
+    shown.sort((a, b) => a.name.localeCompare(b.name));
+    return success(
+      { tier: loaded.tier, tiers: tierViews(loaded.tiers, now()), raiders: shown },
+      {
+        reasoning: `${shown.length} raider${shown.length === 1 ? '' : 's'} in ${loaded.tier.name}`,
+      },
+    );
+  },
+});
+
+const tierName = z.string().trim().min(1).max(60);
+const firstNight = z.string().refine(isNight, 'a date, YYYY-MM-DD');
+
+const nameTaken = (name: string) =>
+  error('TIER_NAME_TAKEN', `There is already a tier called ${name}.`, {
+    suggestion: 'Give the new tier another name',
+    retryable: false,
+  });
+
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+export const lootTierStart = command({
+  name: 'loot-tier-start',
+  description:
+    'Start a new raid tier from its first raid night. Everyone’s BIS slots start empty from that ' +
+    'night on. The tier before it is archived with its awards, never cleared, and stays readable.',
+  tier: 'officer',
+  mutation: true,
+  input: z.object({ name: tierName, startsOn: firstNight }),
+  handler: async ({ name, startsOn }, { guildId, deps, brand }) => {
+    const tiers = await loadTiers(deps, guildId);
+    if (tiers.some((tier) => sameName(tier.name, name))) return nameTaken(name);
+    const newest = tiers.at(-1);
+    if (newest?.startsOn && startsOn <= newest.startsOn) {
+      return error('TIER_TOO_EARLY', `${newest.name} starts on ${newest.startsOn}.`, {
+        suggestion: 'Pick a later first raid',
+        retryable: false,
+      });
+    }
+    const startsAt = nightStart(startsOn, brand.defaultTimeZone);
+    const tier = await deps.loot.insertTier(guildId, { name, startsOn, startsAt });
+    return success(tier, { reasoning: `${name} starts ${startsOn}` });
+  },
+});
+
+export const lootTierUpdate = command({
+  name: 'loot-tier-update',
+  description:
+    'Rename a raid tier or correct its first raid night. Awards move to the tier their night now ' +
+    'falls in. The first tier has no start date, only a name.',
+  tier: 'officer',
+  mutation: true,
+  input: z.object({
+    tierId: z.string().min(1),
+    name: tierName,
+    startsOn: firstNight.nullable(),
+  }),
+  handler: async ({ tierId, name, startsOn }, { guildId, deps, brand }) => {
+    const tiers = await loadTiers(deps, guildId);
+    const index = tiers.findIndex((tier) => tier.id === tierId);
+    const tier = tiers[index];
+    if (!tier) return tierNotFound(tierId);
+    if (tiers.some((other) => other !== tier && sameName(other.name, name))) return nameTaken(name);
+    if (tier.startsAt === 0) {
+      const next = { name, startsOn: null, startsAt: 0 };
+      const isSaved = (await deps.loot.listTiers(guildId)).some((t) => t.id === tierId);
+      const first = isSaved
+        ? await deps.loot.updateTier(guildId, { id: tierId, ...next })
+        : await deps.loot.insertTier(guildId, next);
+      return success(first, { reasoning: `Saved ${name}` });
+    }
+    const [before, after] = [tiers[index - 1]?.startsOn, tiers[index + 1]?.startsOn];
+    if (!startsOn || (before && startsOn <= before) || (after && startsOn >= after)) {
+      return error('TIER_OUT_OF_ORDER', 'That date is past another tier’s first raid.', {
+        suggestion: 'Pick a date between the tiers before and after it',
+        retryable: false,
+      });
+    }
+    const startsAt = nightStart(startsOn, brand.defaultTimeZone);
+    const saved = await deps.loot.updateTier(guildId, { id: tierId, name, startsOn, startsAt });
+    return success(saved, { reasoning: `Saved ${name}` });
+  },
+});

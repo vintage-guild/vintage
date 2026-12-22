@@ -79,6 +79,9 @@ function Vintage:OnEnable()
 	-- The loot popup beside the game's loot window, for the master looter.
 	ns.LootWindow:Initialize()
 	ns.LootPopup:Initialize()
+	-- BIS rolls in Gargul for a slot already won with BIS.
+	ns.Gargul:Initialize()
+	ns.BisAlert:Initialize()
 	ns.Debug("Enabled")
 end
 

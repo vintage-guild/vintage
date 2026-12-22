@@ -101,6 +101,7 @@ describe("Bridge.Executor", function()
 		local names = ns.Executor:List()
 		assert.are.same({
 			"attendance-snapshot",
+			"bis-check",
 			"client-info",
 			"encounter-record",
 			"encounter-start",

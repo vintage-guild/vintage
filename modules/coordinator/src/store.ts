@@ -198,6 +198,16 @@ export interface TickState {
 /** Reads raids, identity, and the coordinator's log. apps/api adapts this over the stores. */
 export interface TickSource {
   load(guildId: string, now: number): Promise<TickState>;
+  /** BIS wins in the raid tier running at `at`, for the addon import. Read only when one is made. */
+  bisSlots?(guildId: string, at: number): Promise<TickBisSlots | null>;
+}
+
+/** Which gear slots have been used with a BIS win in one raid tier; apps/api reads it from loot. */
+export interface TickBisSlots {
+  tierStartsAt: number;
+  wins: { name: string; slot: string; itemId: number; at: number }[];
+  /** Awards an officer corrected, as Gargul recorded them. */
+  corrected: { itemId: number; at: number }[];
 }
 
 /** Starts work that calls Discord outside the current transaction. */

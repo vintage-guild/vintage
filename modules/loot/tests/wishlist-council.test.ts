@@ -38,7 +38,9 @@ describe('loot council candidates fed by wishlist contract (#27)', () => {
     const deps: LootDeps = {
       loot,
       lootWishlist,
+      lootPeople: { listCharacters: async () => [] },
       lootRaids: {
+        listRaids: async () => [],
         getRaidContext: async (guildId, eventId) =>
           guildId === 'g1' && eventId === 'raid-1'
             ? {

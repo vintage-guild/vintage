@@ -824,6 +824,135 @@ return {
 				v = 1,
 			},
 		},
+		["raid-import-bis.v1"] = {
+			description = "An import with the gear slots raiders have used with a BIS win this tier",
+			encoded = "!VIN:1!LjzWRnrquyC1uttfbBlLsT6HfpeQbcKgkvWtMPIqo4LTqp4L4S78YMXS7mlVzsc5wjGh8AW)aKEWtEk4Fas9S4JccIkwW)e8Sh8TMOi0l7H977BE)MV3C5x3ms72FASfri2dQTREhPFNN9PVVuK2dzTvveUt9Aap0lrVRfR9X3DjXahOQvvyKzqylahBeJ0gxT9Nh(lhtL2APw)s4sT(WEsJYTq5RVHkvP9ZPvI6QnjawLkhkqPXqv2EHLV95cloALj(r26fHpjM)Ovsp4QvLfB9Qios)ccMf3tIsgCSTcJ7OSSqecsN1KV5H2U(6i4aCiOc2z3aB3GM3TkTk7uwanT(fm18VMkvr8w6gxBwcyaKhTQ4QF(vEqucAhKZGC6)nA39Pn4dTaldTw4FSuQkTvTO4oXJr5K4oqQDeyOTVkMmqNQARMM0zO24LjGOV2OMHsTQUol3IErQ16p6SyRPRo5iaDARz5jzGVNLdIogzM4ZM)Jf6LezwfeLjDmrt99yd9SPQv42vR2hHHGX3wndg67Kf3PrJg7oX9Vv65F4PHETpfY38X2upycoWIqWpo(LbJaOFWUrOT4CFYr0Q0gHXPsNdhjruBrQmTSaTPGWZlfHlhIpjhTE(5eJvrGBsnIYrn48S3RtnJ6bYuaP9emHJFe74wudrg3euzXbCDXw4MmbufARrncrBYaw8NpSy)w)qV1azYbPuZWmifGIHCB2MchOvuz89VyEz3KUhT3mUj8CUcAwFyPFda",
+			payload = {
+				bis = {
+					corrected = {
+						{
+							at = 1792400900,
+							itemId = 17011,
+						},
+					},
+					tierStartsAt = 1792000000,
+					used = {
+						{
+							name = "Aeryn",
+							wins = {
+								{
+									at = 1792400000,
+									itemId = 279036,
+									slot = "hands",
+								},
+								{
+									at = 1792400300,
+									itemId = 18821,
+									slot = "finger",
+								},
+							},
+						},
+						{
+							name = "Brann",
+							wins = {
+								{
+									at = 1792400600,
+									itemId = 18803,
+									slot = "two-hand",
+								},
+							},
+						},
+					},
+				},
+				candidates = {
+					{
+						itemId = 16800,
+						ranked = {
+							{
+								characterId = "c_doran",
+								reason = "Soft-reserved (1 of 2)",
+							},
+							{
+								characterId = "c_aeryn",
+								reason = "Soft-reserved (2 of 2)",
+							},
+						},
+					},
+					{
+						itemId = 17076,
+						ranked = {},
+					},
+				},
+				generatedAt = 1793000000,
+				groups = {
+					{
+						characterIds = {
+							"c_aeryn",
+							"c_brann",
+							"c_doran",
+						},
+						group = 1,
+					},
+					{
+						characterIds = {
+							"c_cyra",
+							"c_elowen",
+						},
+						group = 2,
+					},
+				},
+				guildId = "g_vintage",
+				kind = "raid-import",
+				loot = {
+					configVersion = 3,
+					methodId = "softres",
+					methodVersion = 1,
+					mode = "master",
+					threshold = 4,
+				},
+				raid = {
+					eventId = "evt_mc_0001",
+					startsAt = 1793052000,
+					title = "Molten Core — week 1",
+				},
+				roster = {
+					{
+						characterId = "c_aeryn",
+						class = "warrior",
+						name = "Aeryn",
+						role = "tank",
+						spec = "protection",
+					},
+					{
+						characterId = "c_brann",
+						class = "priest",
+						name = "Brann",
+						role = "healer",
+						spec = "holy",
+					},
+					{
+						characterId = "c_cyra",
+						class = "mage",
+						name = "Cyra",
+						role = "ranged",
+					},
+					{
+						characterId = "c_doran",
+						class = "rogue",
+						name = "Doran-Stonemaul",
+						role = "melee",
+					},
+					{
+						characterId = "c_elowen",
+						class = "druid",
+						name = "Élowen",
+						role = "healer",
+						spec = "restoration",
+					},
+				},
+				v = 1,
+			},
+		},
 		["raid-import.v1"] = {
 			description = "Web → game import: roster, groups, loot settings, ranked candidates",
 			encoded = "!VIN:1!Lf5VUnrqqCyrCcyq8prrQVcRtglzKDkOGk8gesUGMlsUGMJ92D85fF3oNMDSTChYD0gHOgLhblEcGAKwLxaK4rGNaMlbKqkT78nZ8T)MB95lmAV1z1megKw4yOEQT7KVuqA)sWoiDVzHM0ggOPwYKBrPqbb6a6Bo(mCopKGaqRbBs)Xj48KtEAA8qHud0wF823a6K)bDqx1xJDU3(sWdKSF7eU)7)5bVSOKWvnInF7)wD4fXUYqB1Yhpk7kKoPX7pOWKB2s6DMCOc3a(4dpIkx5QStTNxMV25zDjOw6829K2zh6QBqIvviYZU0G(5UYzafCO)o7QbEbknsbrzX4lV(H)wVJQgTqrToigDoVqawGv27QAN7Zjyn45P29WAoV2KpA0OX7cSM4Wv)RF8Um2XvqZXVbRyWNCksqYV(WNs2aWYKXfe2o33olEySBMPshc0gnroKuEDnKnPnpvewbkwUnQqdyUOHqgmSyxBFpi2ROHCqGJPzIwsu1VybORakoqjYU91c1JI9u1sOetvNkjNGiKLGTT2rXEzewUsk(7x1EQhEgJEOwVQk2pRgQaODrpwWS0kNnMsF)JxN79JployVekS0xRrpzDN)a",
@@ -1044,6 +1173,7 @@ return {
 		["raid-export-standby.v1"] = "!VIN:1!1evVUnrqqyaJj2oribviKqYIceYOy504c68fSrNKfcDefjQoMD3jol5UzTNDVdCRLGkQCnfw(rWfPHU8aG2haqG4rGNa2l2uTZo67NzMVBE5vGszOtr2QnusVUh1T3AW5qsbKe70)XG7PV)xF)ljzGaZsSoGDCoMlcmE(OezgyT8haM1gozcBkMwlIGCmzaYZjHHY0e(Ur(9etznAD(M18TsIyGi)bv9JYHjOVzDFROJNZG)GZ355p(Q)2lgxi1NXgYFNhgW6BCnD)(bQmwIKlwTblDP5Y0E96D0A8JtnSdvdcc876RwS7p73NNuOZuXQLtsl1Kl4zI2H52oFMVEhIvnxGZk0thBKxf)Qtp5TVEy6OHdpjsln0dUv9VjQWhRAmy1YQQXb)Z(KV1FgWsG0wx7iJXz5zfqM2nV5ABHyNY167FuJiRV1YXqj0(ydJ(27fDHMuByqRoC7ygLfeOZOTB)pVrGZGvIQEi)3xycxSdFJZqyouKjSMcwI(79F0QePPGC13A0t83LdjfPeZ70FJ8CGbzqLyfltpdjccrWOQxbJGnCD703)SLY0jv5O8cFl(L7Q6kMvGfO6(L1(3p",
 		["raid-export.v1"] = "!VIN:1!1azWQnvquyy1ySjPLc6krqi0fsjql3UPlC3DQjWfcImwk4Q45oZX4O37mjNzMRMTbQRCvw7Iqw4dq36U(aiNhaffFe8jWBAI7oNF()()NZC7VEnO1o7fi5noRm54toozfecOvdwf270dGWHV7xF)ZYcihlK(aqbQelZRjE6aPQa8E6darghjhtU4KgcluIYuKMzZD2cJfF9aEN8jKb9bUDdUJuqG1Y7TwxucJrUDtUJ4SzeW792TD(JVW3D(WOY8gYz579OAVCRBW5DRrjScTHm9vyvyuPAussYjRWpoXrbuNwhWVBUC(2DI3Lghnf6m9IXJQm2qDNstal99(eDZnKPBphNgntg6uxN98lo)vVO)Ob97FUWOC2hENMFlFT)mDR0LlwpnSU)Il5o)jLuG14dDfoxWttJqHjmR9kFmFBYnoLFClHN7SyiubDpZri3DhX7nw9vey0hT5zkkQdO3Gnx)pVvnt6Y81Ai93N5Q)Xo6LbNflHyrU3fjfY3))U1sLlAdn3u0t49FqvJ)9d",
 		["raid-import-bench.v1"] = "!VIN:1!TjvVUnrqqyHTjymbjukIeefPJ)IcrYs2PGIur2Gc4cAUiLcAo2B35UBX7T7XS75i3HshTw8aGsbpaw8ea1iTkVaiXJapbm35GukOCN9B(MV57BUXxJtbJO4GSLIcoYfEaNirrsgym8yHM7CyfxZLkdZWlH4JB(ifbUZAqNNBKPZzOvdPfaxdiZvbcwHvp)0qNfIKCoIkX0qV0IAdXEyn8vxvQF6hQHAqggKICtoiZcDoxKq9QvUqp8moQTeU1QU3RBRn8eV1aL8ADOp2Q7MMdBew)cEwMwj8kR5cbPjLK7b3E7KQ8q5ez)d)sZiMcY92j0HwpPLEg6xT5j2m)qeCaodKr7ooYMfT)ZwbId48)hO9)hO73N9TWdgSmhmasduEOF33)RoVinhT1v04)(1mv3bHTjsB0HjSvClKU7eE4EPIeXCKtBoOTNbMWJVjMxR0YjYf5jZugpphytvg5sKRKdvLvw0Z0wR)0lfwtMk)uaD0QFRZlbFHLAeDKKjfF5Qcx9FxwPvcPLChPOf(ccaz2YBZA495imdm(jYLWmFsPiz0OrJpNsy07A3RF(UyVYRHQnFJv7bt0rweI(9h)C0zamnACkAB49TuUh2Ev8Hklf4Xh2AKdy01YukRQqRhAZQgOpIonQqf48eswR7miCNW6H7Em97tc9yL0(hwJDezsnPDt5Tc9IrBEnv)pVSjlV2PXG4sqdqd3pLGjXALKU6(XNw5UTKVKwDp1xJi2yw3)c",
+		["raid-import-bis.v1"] = "!VIN:1!LjzqRnrquCC1uttfbBlLsT6HfpeQbcKgkvWtMPIqo4Lnqo4L4S78YMXU7mlVz2eYTsap41IFaKEWtEk4haPEw8rbbrfl4hbp7bFBBve8YCy()7)79FEV5YVUDK2T7HXweHypO2S(DK(TE2N((crApK1vvt4o2RbSNxIExhw7JV7sIchOAuxyKzqyhaNAet0gxJDp38xoGQSXcD(LWLA9HJKgL7cLV(gQsTUpNwkAO2KayDQAOaLgdvBZlq(2NlrC0sZ8tSnlnFumFOvsp4AuNf78Qi2Y(LjyE8ijk5GJDvy8aLLfIqq6SM817zh6BIGdWXGkyRTdSddAF360YmPSm00Q)hu7)avPM4T0nU28eWai3Av5t)0R8GOe0wKZb54)P1U7tRXfn6SxYkHNHuPoTrJO4bXtr5S4bqQDcyOnVkMuOtvDvhMmyS24LjGyFTrnhLAvtDwUf9IuR13)KyRzOoPpGoT1S4SmWpYYgrhhzoXNC(fxOxrKzvquM0Xj6q)igyKnvTKOSU7IWyW47QMdJ9dYIh0QvRTN5(7k90p80qV2Nc5R)yBQhmb7zri4hh8YGjaSFW2rOTSUpPpTmTwyCQ05Wjse1wKQslkqBki88sr4YH4JYrRN)oXXQ0WnPwr5OgCEM96u7OrGmfqAhbNWPpIjUf1sKXtcQQypECXi8KmbuLARqTcrBsbl(ZhwUFB2ZBnqMSiLAhMbPau2KBZykSqROQ47FX5d7209ODMZtcp7RmnRoUYV)d",
 		["raid-import.v1"] = "!VIN:1!Lf5ZkorqqyCCZgnk(p8WEEoeggdejzp4bpz6veYbVmlKdEzSNURmPn901q1vsi3KCZRlINL9ri4tGEEHM9fqWhbFcSNSki4157xv1V5RV1NVujDAJwYGFqAPHH6P6Et(sjjDlb9G09QfssQyGMQjvHgJbLei9OR5KZX58qc8aTg0jzJtW5jN(00WXrsjqBDHB)FqN(xOJ6j(AOZ92xboGI3xpHZE)po6LLveUQjAZ3(Nt7FrOxCPTA5cDZpG0jnC)bLQc1wsUtvawCd4cpSlvTYy1t1xuvS24yzfiwAC69K0OhAQBqIfwe5zxRq3Ct1mG8g0DND1aVaJds(OYrJV(Mp8N8oIAudL1sF0Ol4frGfOvFxr7EFobRbhpvVhwZf1QIrJgnENNLe7p8FD17YzdBHMtEdAzWLCgsqYp)WNs2aWYKXLe2U33olCCOxUYk9EAJKidscNSgYN02NccTGGJVncFdOUSHqguC0U25EqOFzdzaphsZfhQQSYfG0cuyGik72xhPEuOVOowkHuXzXMlIejRaDBw3q)CcRwfd)1RAFQhEoJoOwUYgYYRblaTh6XrmnTYOdP03)4n9Ew4zHb7JLchNR1ONSUZVp",
 		["raid-share.v1"] = "!VIN:1!LjvVUnrqqyHTX4ykaHejOuahuyfSKLCsbfPISbfWf0CrYf0CS3UZD3I3B3tZU2wUdLoAJ4ba5cEaS4jaQrAvEbqIhbEcyUZbPir5nZ3(DF)m36RXPGruC80nIcoYfEaNirrsgym8yHM7CyfxZLkdZWlH4ZQxWqRgslaUgqMRceScRE1zHwxksY5iQeZcDslMBi6cDXxF9OEPi3KdYPHwxisONOvUqhCjh1wAD3Q7)MMzJo3BnqjFUo0lCVq)18SmTs4vwZAb3ivsUhCdhKQ8q5ezVt(snXZa5WbHwK4Lw6Zue4oRPA3ZTz(ri4aCbiJo4WiBw0rpFlsoGRmHh9FGo6FGEyp23c72FtoyaK(RYt8h8HF16LP5ODEfPHVFJCZDCyFI0AXyc7f3aP9GWJhMkseRqozAqBxcMq0TX85kTCI8Y8KfkJNNdSzkJCnYvYroItGPTw)0RewtMkFkGoY(35IsWxyP3HosXKGVA7GR33MvALqAj3rc6sFbbGIz5oSAAFbclaJFICdSWNuksgpE8Hx48C07AS1pFFSx51q1UV1Q9Gj6ulcr)(JFoAjaZIomfT18(oQ)c7VT4qLLA44tAYXEmpvduFvHwp00x1qFcDluHkW5jKSMWPxyNq)WDPlMWtdDyLK9dDzNszuDJxpEVqNy0MpNM)Nxv3N38OiUe0auZ9ZiysCUssNz)4tBd3gY3qw3tVRwepyr7)o",
 	},

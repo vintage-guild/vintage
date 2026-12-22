@@ -2,15 +2,26 @@ import { success } from '@vintage/guild-kit';
 import { z } from 'zod';
 import { command } from '../store';
 import { lootAward, lootCandidates, lootHistory } from './awards';
+import {
+  gargulAwardAdd,
+  gargulAwardEdit,
+  gargulAwardRemove,
+  gargulAwardRestore,
+  gargulImport,
+  gargulList,
+} from './gargul';
 import { lootMethodConfigure, lootMethodsList } from './methods';
+import { bisSlotsGet, lootTierStart, lootTierUpdate } from './tiers';
 
 export type {
   LootAwardFilter,
   LootDeps,
+  LootPeople,
   LootRaidContext,
   LootRaidReader,
   LootStore,
 } from '../store';
+export { bisWinsAt } from './bis-wins';
 export { lootAward, lootCandidates, lootHistory, lootMethodConfigure, lootMethodsList };
 
 export const lootList = command({
@@ -41,4 +52,13 @@ export const lootCommands = [
   lootCandidates,
   lootAward,
   lootHistory,
+  gargulImport,
+  gargulList,
+  gargulAwardAdd,
+  gargulAwardEdit,
+  gargulAwardRemove,
+  gargulAwardRestore,
+  bisSlotsGet,
+  lootTierStart,
+  lootTierUpdate,
 ] as const;

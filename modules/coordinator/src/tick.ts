@@ -80,7 +80,15 @@ import {
 import { hashServerEvent, renderServerEvent, signupLink } from './domain/server-event';
 import { renderRaidSummary } from './domain/summary';
 import { renderWeekPost } from './domain/week-post';
-import type { TickEvent, TickFailure, TickMember, TickPorts, TickSource, TickState } from './store';
+import type {
+  TickBisSlots,
+  TickEvent,
+  TickFailure,
+  TickMember,
+  TickPorts,
+  TickSource,
+  TickState,
+} from './store';
 
 /** A claim older than this is treated as abandoned (the tick that took it crashed). */
 export const CLAIM_STALE_MS = 10 * 60 * 1000;
@@ -164,6 +172,15 @@ function withRemovedAway(state: TickState): TickState {
  * comps, cards, and change lines use its role targets and raid buffs. Forever leaves it unset.
  * Members a leader removed from an opt-out raid read as away (`withRemovedAway`).
  */
+/** The BIS wins an import carries, or null: the raid still needs its import when they can't be read. */
+export async function importBisSlots(
+  source: TickSource,
+  guildId: string,
+  at: number,
+): Promise<TickBisSlots | null> {
+  return (await source.bisSlots?.(guildId, at).catch(() => null)) ?? null;
+}
+
 export async function loadTickState(
   source: Pick<TickSource, 'load'>,
   guildId: string,
@@ -388,7 +405,16 @@ async function perform(
     case 'final-roster':
       return send(renderFinalRoster(tick, state.members, cardOptions(ports)));
     case 'import-string':
-      return send(renderImportString(tick, state.members, state.guildId, now, action.subRaid));
+      return send(
+        renderImportString(
+          tick,
+          state.members,
+          state.guildId,
+          now,
+          action.subRaid,
+          await importBisSlots(ports.source, state.guildId, tick.event.startsAt),
+        ),
+      );
     case 'server-event': {
       // The Discord event id is stored where posts keep their message id.
       const data = serverEventFor(tick, ports);

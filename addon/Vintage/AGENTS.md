@@ -10,9 +10,9 @@ Load the `vintage-addon` skill before changing anything here.
 
 | Folder | Holds | Rule |
 |---|---|---|
-| `Core/` | Session reducer, migrations, actions returning ActionResult; `BridgeFormat/`: the `!VIN:1!` codec and payload schemas, the Lua twin of `libs/bridge-format`; `Hash` (SHA-256, the raid sync's fingerprint); `Share` (an import's `raid-share`, the members' view, as `libs/bridge-format`'s `raidShareFromImport` makes it); `Sync` (the raid sync's wire format and decisions: whom to ask, what to keep, what to answer; the Bridge supplies the clock, the sends, and who counts as an officer); `Tokens` (Forever's tier tokens and their slots); `Awards` (loot council awards for the export, from RCLootCouncil's history) | Pure Lua 5.1. No WoW API, no `LibStub`; runs in busted and Mechanic's sandbox |
-| `Bridge/` | `Secrets`, `BridgeStrings` (`ns.BridgeCodec` over the embedded LibSerialize and LibDeflate), `Context` (every game read), `Events`, `Executor` (the action registry), `Game` (every call that changes the group or the loot), `Forming` (the invite and arrange queue), `Recorder` (events into actions), `Items` (item data), `LootWindow` (whether a loot window is open), `RCLootCouncil` (its loot history, read for the export), `Diagnostics` (`/vintage names`: which name form each API returns on Forever, for [addon-for-members](../../docs/features/active/addon-for-members/addon-for-members.plan.md) Q6) | The only layer that calls WoW APIs. Every returned field passes `Secrets.Public` |
-| `View/` | FenUI raid window, loot popup, theme registration, minimap button | Calls `ns.Executor:Execute(name, params)`; never Core or WoW game state directly |
+| `Core/` | Session reducer, migrations, actions returning ActionResult; `BridgeFormat/`: the `!VIN:1!` codec and payload schemas, the Lua twin of `libs/bridge-format`; `Hash` (SHA-256, the raid sync's fingerprint); `Share` (an import's `raid-share`, the members' view, as `libs/bridge-format`'s `raidShareFromImport` makes it); `Sync` (the raid sync's wire format and decisions: whom to ask, what to keep, what to answer; the Bridge supplies the clock, the sends, and who counts as an officer); `Tokens` (Forever's tier tokens and their slots); `Awards` (loot council awards for the export, from RCLootCouncil's history); `BisSlots` (one BIS win per slot, from the import's `bis` and Gargul's award history) | Pure Lua 5.1. No WoW API, no `LibStub`; runs in busted and Mechanic's sandbox |
+| `Bridge/` | `Secrets`, `BridgeStrings` (`ns.BridgeCodec` over the embedded LibSerialize and LibDeflate), `Context` (every game read), `Events`, `Executor` (the action registry), `Game` (every call that changes the group or the loot), `Forming` (the invite and arrange queue), `Recorder` (events into actions), `Items` (item data), `LootWindow` (whether a loot window is open), `RCLootCouncil` (its loot history, read for the export), `Gargul` (its roll-offs and award history, read for the BIS alert), `Diagnostics` (`/vintage names`: which name form each API returns on Forever, for [addon-for-members](../../docs/features/active/addon-for-members/addon-for-members.plan.md) Q6) | The only layer that calls WoW APIs. Every returned field passes `Secrets.Public` |
+| `View/` | FenUI raid window, loot popup, BIS alert, theme registration, minimap button | Calls `ns.Executor:Execute(name, params)`; never Core or WoW game state directly |
 | `Theme/VintageTokens.lua` | FenUI theme generated from `libs/design-tokens` | Never edit; `pnpm tokens:build` writes it |
 | `Vintage.lua`, `Config.lua`, `Settings.lua` | AceAddon lifecycle and slash commands, AceDB (`VintageDB`), AceConfig | Slash commands are Executor actions plus a printed result |
 | `Mechanic.lua` | Optional MechanicLib registration: in-game tests, tools, debug log | A no-op without `!Mechanic` |
@@ -130,6 +130,13 @@ popup** tool shows it with `loot-preview`'s sample rows: the import's items with
 its roster as candidates (your group first), so Give shows even alone. Give and Confirm behave
 as usual, but a preview never calls `loot-give`, and a real loot window ends the preview. The
 popup can be dragged; it opens where it was left (Settings → Reset loot popup position).
+
+The BIS alert (`Bridge/Gargul.lua`, `Core/BisSlots.lua`, `View/BisAlert.lua`) follows Gargul's
+roll-offs through its own events (`GL.ROLLOFF_*`). A BIS roll is the range 1–101, whatever the
+label. Past BIS wins come from the raid import's `bis` (the website's record for the tier, with
+officers' corrections) and Gargul's award history on this client since the tier started. Without
+an import it knows only that history: the raids this character was in, until it is cleared. A two-hander takes both hands; a
+one-hander takes whichever is free.
 
 Layout rules (`View/RaidWindow.lua` constants): 16px margins and one left edge for tabs,
 header, and content; 8px between related things, 12px between bands; section captions in

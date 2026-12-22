@@ -637,6 +637,32 @@ parity('wishlistStore', createMemoryWishlistStore, wishlistStore, (setup) => {
       expect(await s.listByCharacter(GUILD_A, 'char-1')).toHaveLength(2);
     });
   });
+
+  it('keeps one gear list per character, found by item within the guild', async () => {
+    const { run } = await setup();
+    await run(async (s) => {
+      const list = (guildId: string, characterId: string, itemId: number, updatedAt: number) => ({
+        guildId,
+        characterId,
+        memberId: 'm1',
+        picks: [{ slot: 'chest' as const, itemId, itemName: null }],
+        updatedAt,
+        updatedBy: 'm1',
+      });
+      expect(await s.getGearList(GUILD_A, 'char-1')).toBeNull();
+      await s.putGearList(list(GUILD_A, 'char-1', 1, 10));
+      await s.putGearList(list(GUILD_A, 'char-1', 2, 30));
+      await s.putGearList(list(GUILD_A, 'char-2', 3, 20));
+      await s.putGearList(list(GUILD_B, 'char-1', 2, 5));
+      expect((await s.getGearList(GUILD_A, 'char-1'))?.picks[0]?.itemId).toBe(2);
+      expect((await s.listGearListsWith(GUILD_A, [1, 2, 3])).map((l) => l.characterId)).toEqual([
+        'char-2',
+        'char-1',
+      ]);
+      expect(await s.listGearListsWith(GUILD_A, [1])).toEqual([]);
+      expect(await s.listGearListsWith(GUILD_B, [2])).toHaveLength(1);
+    });
+  });
 });
 
 describe('raid-night polls: Mythic+ and old poll data (convex)', () => {

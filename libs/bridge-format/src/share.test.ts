@@ -23,6 +23,12 @@ describe('raidShareFromImport', () => {
     });
   });
 
+  it('leaves out who used which slot', () => {
+    const withBis = FIXTURES['raid-import-bis.v1']?.payload as unknown as RaidImport;
+    expect(withBis.bis?.used).toHaveLength(2);
+    expect(raidShareFromImport(withBis)).not.toHaveProperty('bis');
+  });
+
   it('keeps who is on the bench, in order, without why', () => {
     const share = raidShareFromImport(withBench);
     expect(share.bench?.map((b) => b.characterId)).toEqual(

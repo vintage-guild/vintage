@@ -243,15 +243,14 @@ export function raidsStore(ctx: Ctx): RaidsStore {
 }
 
 /**
- * Module events go on the app's event bus table (PLAN §4.3); subscribers come later. One
- * writer serves every module's sink type, since each only narrows `type` and `payload`.
+ * Module events are dropped until the bus has a subscriber (#261; PLAN §4.3). Nothing read the
+ * `events` table, and every reaction runs through the scheduler instead (`scheduleCoalescedTick`,
+ * `pollPosts`), so storing them only grew the table. Modules still publish through their
+ * sink ports, and their tests still check what's published; a future bus replaces this one
+ * adapter. The table and its rows stay until that's decided.
  */
-function eventSink(ctx: Ctx): RaidsEventSink & PollsEventSink {
-  return {
-    emit: async (guildId: string, type: string, payload: unknown) => {
-      await writable(ctx).db.insert('events', { guildId, type, payload, emittedAt: Date.now() });
-    },
-  };
+function eventSink(): RaidsEventSink & PollsEventSink {
+  return { emit: async () => {} };
 }
 
 /**
@@ -267,7 +266,7 @@ export function raidsDeps(ctx: Ctx, run: RunCommand): RaidsDeps {
       listCharacters: (guildId, memberId) => people.listCharacters(guildId, { memberId }),
       getMember: (guildId, memberId) => people.getMember(guildId, memberId),
     },
-    events: eventSink(ctx),
+    events: eventSink(),
     raidLoot: lootStore(ctx),
     raidProgress: {
       recordKill: async (caller, kill) =>
@@ -603,7 +602,7 @@ export function pollsDeps(ctx: Ctx): PollsDeps {
       getMember: (guildId, memberId) => people.getMember(guildId, memberId),
       listMembers: (guildId) => people.listMembers(guildId),
     },
-    pollEvents: eventSink(ctx),
+    pollEvents: eventSink(),
     pollChannels: {
       getRestrictedChannels: async (guildId) => {
         const { opsChannelId, leadsChannelId } = await coord.getConfig(guildId);

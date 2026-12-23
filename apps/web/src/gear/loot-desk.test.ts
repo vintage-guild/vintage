@@ -221,6 +221,29 @@ describe('the Loot tab', () => {
     expect(links).toHaveLength(grid.querySelectorAll('tbody tr').length);
   });
 
+  it('keeps recruits and pugs in a collapsed table of their own', async () => {
+    const { desk, root } = await openDesk();
+    desk.show('slots');
+    await flush();
+    expect(root.querySelector('.others')).toBeNull();
+    await getCommandClient().run('gargul-award-add', {
+      night: '2026-12-14',
+      itemId: 278311,
+      winner: 'Pug Ger',
+      rollType: 'bis',
+      reason: 'Missing from the export',
+    });
+    await desk.load();
+    await flush();
+    const others = root.querySelector<HTMLDetailsElement>('details.others')!;
+    expect(others.open).toBe(false);
+    expect(clean(others.querySelector('summary'))).toBe('Recruits and pugs · 1');
+    const names = (grid: Element) =>
+      [...grid.shadowRoot!.querySelectorAll('tbody th')].map(clean).join();
+    expect(names(others.querySelector('vintage-bis-grid')!)).toBe('Pug Ger');
+    expect(names(root.querySelector('vintage-bis-grid')!)).not.toContain('Pug Ger');
+  });
+
   it('opens the award behind a used slot', async () => {
     const { desk, root, button, form } = await openDesk();
     button(root, 'BIS slots').click();

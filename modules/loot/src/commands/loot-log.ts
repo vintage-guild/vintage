@@ -1,17 +1,12 @@
 import { error, success } from '@vintage/guild-kit';
 import { z } from 'zod';
-import type { GargulAward, LootLog } from '../contract';
-import { oldestFirst, tierAt } from '../domain/bis-ledger';
+import type { LootLog } from '../contract';
+import { oldestFirst, rolledClass, tierAt } from '../domain/bis-ledger';
 import { nameKey } from '../domain/gargul-export';
 import { nightOf } from '../domain/night';
 import { command } from '../store';
 import { nightNames } from './gargul';
 import { loadTiers } from './tiers';
-
-/** The class Gargul recorded with one of the character's rolls. */
-const rolledClass = (awards: readonly GargulAward[], key: string) =>
-  awards.flatMap((award) => award.rolls).find((roll) => roll.class && nameKey(roll.player) === key)
-    ?.class ?? null;
 
 export const lootLogGet = command({
   name: 'loot-log-get',

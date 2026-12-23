@@ -606,7 +606,13 @@ const template = html<LootDesk>`
   ${when((x) => x.error, html<LootDesk>`<p class="error" role="alert">${(x) => x.error}</p>`)}
   ${when((x) => x.view === 'awards', awardsView)}
   ${when(
-    (x) => x.view === 'slots' && x.readOnly && x.loaded && !x.error && !x.slotRaiders.length,
+    (x) =>
+      x.view === 'slots' &&
+      x.readOnly &&
+      x.loaded &&
+      !x.error &&
+      !x.slotRaiders.length &&
+      !x.slotOthers.length,
     html`<p class="note">Nobody has won loot in this tier yet.</p>`,
   )}
   ${when(
@@ -618,12 +624,35 @@ const template = html<LootDesk>`
       ></vintage-bis-grid>
       ${when((x) => !x.readOnly, html`<p class="note">Click an item to correct it.</p>`)}`,
   )}
+  ${when(
+    (x) => x.view === 'slots' && x.slotOthers.length,
+    html<LootDesk>`<details class="others">
+      <summary>Recruits and pugs · ${(x) => x.slotOthers.length}</summary>
+      <vintage-bis-grid
+        ?pickable="${(x) => !x.readOnly}"
+        :raiders="${(x) => x.slotOthers}"
+        @award-picked="${(x, c) => x.goTo((c.event as CustomEvent<string>).detail)}"
+      ></vintage-bis-grid>
+    </details>`,
+  )}
 `;
 
 const styles = css`
   /* The slots table scrolls inside the tab instead of widening the page. */
   :host {
     min-inline-size: 0;
+  }
+
+  .others {
+    margin-block-start: var(--space-md);
+  }
+
+  .others summary {
+    inline-size: fit-content;
+    margin-block-end: var(--space-sm);
+    color: var(--color-text-secondary);
+    font-weight: var(--font-weight-bold);
+    cursor: pointer;
   }
 
   .bar {
@@ -880,6 +909,8 @@ export class LootDesk extends FASTElement {
   @observable awards: GargulAwardView[] = [];
   @observable raiders: Listed['raiders'] = [];
   @observable slotRaiders: BisSlotRaider[] = [];
+  /** Winners without a raiding rank: recruits, and pugs from outside the guild. */
+  @observable slotOthers: BisSlotRaider[] = [];
   @observable onlyIssues = false;
   @observable openRef = '';
   @observable draft: Draft | null = null;
@@ -1028,7 +1059,7 @@ export class LootDesk extends FASTElement {
     const client = getCommandClient();
     const [list, slots] = await Promise.all([
       client.read<Listed>('gargul-list', input),
-      client.read<{ raiders: BisSlotRaider[] }>('bis-slots-get', input),
+      client.read<{ raiders: BisSlotRaider[]; others: BisSlotRaider[] }>('bis-slots-get', input),
     ]);
     this.loaded = true;
     if (!list.success || !list.data) {
@@ -1044,6 +1075,7 @@ export class LootDesk extends FASTElement {
     this.awards = this.readOnly ? awards.filter((award) => !award.removed) : awards;
     this.raiders = raiders;
     this.slotRaiders = slots.data?.raiders ?? [];
+    this.slotOthers = slots.data?.others ?? [];
     if (!nights.some((n) => n.night === this.night)) this.night = '';
   }
 

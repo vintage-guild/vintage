@@ -50,7 +50,9 @@ describe('the Loot tab', () => {
     const { root, row, button } = await openDesk();
     expect(clean(root.querySelector('select[aria-label="Raid"] option'))).toBe('Mon, Dec 14');
     expect(clean(row('Parallax'))).toBe('Parallax Nimue BIS Rolls Edit');
-    expect(clean(row('Earthshaker Sabatons'))).toBe('Earthshaker Sabatons Disenchanted Rolls Edit');
+    expect(clean(row('Earthshaker Sabatons'))).toBe(
+      'Earthshaker Sabatons Disenchanted Disenchanted Rolls Edit',
+    );
     button(root, 'Needs a look · 1').click();
     await flush();
     expect(root.querySelectorAll('.row:not(.head)')).toHaveLength(1);

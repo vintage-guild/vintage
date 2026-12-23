@@ -10,6 +10,7 @@ import {
   gargulImport,
   gargulList,
 } from './gargul';
+import { lootLogGet } from './loot-log';
 import { lootMethodConfigure, lootMethodsList } from './methods';
 import { bisSlotsGet, lootTierStart, lootTierUpdate } from './tiers';
 
@@ -59,6 +60,7 @@ export const lootCommands = [
   gargulAwardRemove,
   gargulAwardRestore,
   bisSlotsGet,
+  lootLogGet,
   lootTierStart,
   lootTierUpdate,
 ] as const;

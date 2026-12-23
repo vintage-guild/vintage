@@ -28,6 +28,7 @@ describe('VintageRoutes', () => {
     ['gear', 'Gear'],
     ['gear/char_1', 'Gear'],
     ['loot', 'Loot'],
+    ['loot/bloodfen-il', 'Loot'],
     ['surveys', 'Surveys'],
     ['surveys/j971cqgtxed9zmwk9nfvwafby18h1hwn', 'Surveys'],
     ['raids/k572bq8d3w0g0x9m2fz1y7j4hd7tn1pa', 'Raid'],

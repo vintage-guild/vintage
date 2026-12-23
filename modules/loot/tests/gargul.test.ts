@@ -1,7 +1,7 @@
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { bisWinsAt, lootCommands } from '../src/commands';
-import type { GargulAwardView, LootCharacter, LootTier } from '../src/contract';
+import type { GargulAwardView, LootCharacter, LootLog, LootTier } from '../src/contract';
 import { isNight, nightOf, nightStart } from '../src/domain/night';
 import type { LootDeps } from '../src/store';
 import { createMemoryLootDeps } from '../src/testing';
@@ -230,17 +230,18 @@ describe('one BIS win per slot', () => {
     });
   });
 
-  it('shows main raiders, plus anyone else who used a slot', async () => {
+  it('lists only raiders with loot, whatever they won it with', async () => {
     await load([
       exported('Cass Alt', GLOVES, [roll('Cass Alt', 101)]),
+      exported('Bram Ble', HELM, [roll('Bram Ble', 99)]),
       exported('Pug Ger', HELM, [roll('Pug Ger', 101)]),
+      exported('Friend Ly', HELM, [roll('Friend Ly', 101)]),
     ]);
-    expect((await slots()).raiders.map((r) => [r.name, r.characterId])).toEqual([
-      ['Bram Ble', 'c-bram-ble'],
-      ['Cass Alt', 'c-cass-alt'],
-      ['Mina Vale', 'c-mina-vale'],
-      ['Pug Ger', null],
+    expect((await slots()).raiders.map((r) => [r.name, Object.keys(r.used)])).toEqual([
+      ['Bram Ble', []],
+      ['Cass Alt', ['hands']],
     ]);
+    // One character's page still reads theirs without any loot.
     expect((await slots({ characterId: 'c-mina-vale' })).raiders).toHaveLength(1);
   });
 
@@ -249,6 +250,57 @@ describe('one BIS win per slot', () => {
       'COMMAND_NOT_FOUND',
     );
     expect((await call('bis-slots-get', {}, makeCaller('raider'))).success).toBe(true);
+  });
+});
+
+describe('a character’s loot log', () => {
+  const log = async (name: string) => (await call<LootLog>('loot-log-get', { name })).data;
+
+  it('lists everything they won by tier, newest first, without what was removed', async () => {
+    const removed = exported('Bram Ble', BAG, [roll('Bram Ble', 100)]);
+    await load([
+      exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)], { at: '2026-12-15T03:00:00Z' }),
+      exported('Bram Ble', HELM, [roll('Bram Ble', 99)]),
+      exported('Bram-Ble', CHEST, [roll('Bram-Ble', 100)]),
+      exported('Mina Vale', HELM, [roll('Mina Vale', 101), roll('Bram Ble', 101)]),
+      removed,
+    ]);
+    await call('gargul-award-remove', { ref: removed.checksum, reason: 'Never dropped' });
+    await call('loot-tier-start', { name: 'Tier 2', startsOn: '2026-12-21' });
+    const bram = await log('bram-ble');
+    expect(bram).toMatchObject({ characterId: 'c-bram-ble', name: 'Bram Ble', class: 'shaman' });
+    expect(
+      bram?.tiers.map((t) => [t.name, t.entries.map((e) => [e.itemId, e.rollType, e.night])]),
+    ).toEqual([
+      [
+        'Tier 2',
+        [
+          [CHEST, 'ms', '2026-12-21'],
+          [HELM, 'os', '2026-12-21'],
+        ],
+      ],
+      ['Tier 1', [[GLOVES, 'bis', '2026-12-14']]],
+    ]);
+  });
+
+  it('reads someone unregistered from Gargul, and a raider with no loot', async () => {
+    await load([exported('Pug Ger', HELM, [roll('Pug Ger', 101)])]);
+    expect(await log('pug-ger')).toMatchObject({
+      characterId: null,
+      name: 'Pug Ger',
+      class: 'shaman',
+    });
+    expect(await log('Mina Vale')).toMatchObject({ name: 'Mina Vale', tiers: [] });
+    expect((await call('loot-log-get', { name: 'Nobody' })).error?.code).toBe(
+      'CHARACTER_NOT_FOUND',
+    );
+  });
+
+  it('is for raiders and up', async () => {
+    const as = (tier: 'recruit' | 'raider') =>
+      call('loot-log-get', { name: 'Bram Ble' }, makeCaller(tier));
+    expect((await as('recruit')).error?.code).toBe('COMMAND_NOT_FOUND');
+    expect((await as('raider')).success).toBe(true);
   });
 });
 

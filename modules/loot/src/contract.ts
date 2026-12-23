@@ -238,6 +238,7 @@ export const LOOT_COMMANDS = [
   'gargul-award-remove',
   'gargul-award-restore',
   'bis-slots-get',
+  'loot-log-get',
   'loot-tier-start',
   'loot-tier-update',
 ] as const;
@@ -281,11 +282,31 @@ export interface BisSlotUse {
   wonAt: number;
 }
 
-/** One raider's used gear slots in a tier. A two-hander is in both hands. */
-export interface BisSlotRaider {
-  /** Null for someone who never registered the character that won. */
+/** One item a character won, for their loot log. */
+export interface LootLogEntry {
+  ref: string;
+  itemId: number;
+  itemName: string | null;
+  rollType: RollType | null;
+  wonAt: number;
+  night: string;
+  /** The raid that night, when the calendar has one. */
+  raidName: string | null;
+}
+
+/** Everything a character won, newest tier and newest item first. Tiers without a win are left out. */
+export interface LootLog {
+  /** Null when nobody registered this character. */
   characterId: string | null;
   name: string;
   class: string | null;
+  tiers: { id: string; name: string; entries: LootLogEntry[] }[];
+}
+
+/** One raider's used gear slots in a tier. A two-hander is in both hands. */
+export interface BisSlotRaider {
+  characterId: string;
+  name: string;
+  class: string;
   used: Partial<Record<GearSlot, BisSlotUse>>;
 }

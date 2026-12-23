@@ -64,7 +64,8 @@ export const bisSlotsGet = command({
   description:
     'Which gear slots each raider has used by winning an item with a BIS roll in one raid tier: ' +
     'the item and when it was won. One win per slot, two rings, two trinkets, and a two-hander ' +
-    'takes both hands. Defaults to the tier running now; pass characterId for one character.',
+    'takes both hands. Lists raiders and flex raiders who won any loot in the tier. Defaults to ' +
+    'the tier running now; pass characterId for one character, with or without loot.',
   tier: 'raider',
   input: z.object({
     tierId: z.string().min(1).optional(),
@@ -79,29 +80,18 @@ export const bisSlotsGet = command({
       deps.lootPeople.listCharacters(guildId),
     ]);
     const { uses } = bisLedger(awards);
-    const known = new Set(characters.map((character) => nameKey(character.name)));
-    const raiders = characters
-      .filter((c) => (c.raids && c.isMain) || uses.has(nameKey(c.name)) || c.id === characterId)
+    const winners = new Set(
+      awards.flatMap((a) => (a.winner === null || a.removed ? [] : [nameKey(a.winner)])),
+    );
+    const shown = characters
+      .filter((c) => (characterId ? c.id === characterId : c.raids && winners.has(nameKey(c.name))))
       .map((c) => ({
-        characterId: c.id as string | null,
+        characterId: c.id,
         name: c.name,
-        class: c.class as string | null,
+        class: c.class,
         used: placed(uses.get(nameKey(c.name)) ?? []),
-      }));
-    // Someone who won an item but never registered that character.
-    for (const [key, list] of uses) {
-      const award = list[0]?.award;
-      if (known.has(key) || !award?.winner) continue;
-      const roll = award.rolls.find((r) => r.class && nameKey(r.player) === key);
-      raiders.push({
-        characterId: null,
-        name: award.winner,
-        class: roll?.class ?? null,
-        used: placed(list),
-      });
-    }
-    const shown = characterId ? raiders.filter((r) => r.characterId === characterId) : raiders;
-    shown.sort((a, b) => a.name.localeCompare(b.name));
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
     return success(
       { tier: loaded.tier, tiers: tierViews(loaded.tiers, now()), raiders: shown },
       {

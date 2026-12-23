@@ -2,7 +2,7 @@
 // stats. The stats are one JSON file (scripts/write-loot-table.mjs), fetched on the first visit
 // to a page that needs them; icons are one image. Nothing comes from Wowhead at runtime (#420).
 import { css, html, observable, when } from '@lushly-dev/fast-element';
-import type { LootTierView } from '@vintage/loot/contract';
+import type { LootTierView, RollType } from '@vintage/loot/contract';
 import { findGearItem } from '@vintage/loot-table';
 import { formatLongDate } from '../dates';
 import detailsUrl from './item-details.json?url';
@@ -89,6 +89,36 @@ export const itemLabel = <S>(item: (source: S) => ItemRef | null) =>
 /** The tier picker's option: "Tier 1 (archived)". */
 export const tierLabel = (tier: LootTierView): string =>
   tier.state === 'archived' ? `${tier.name} (archived)` : tier.name;
+
+const ROLL_LABELS: Record<RollType, string> = { bis: 'BIS', ms: 'Mainspec', os: 'Offspec' };
+export const rollLabel = (type: RollType | null) => (type ? ROLL_LABELS[type] : 'No roll');
+
+/** "Mon, Dec 21": a raid night is a date on the guild's calendar, with no zone to shift it. */
+export const nightLabel = (night: string) =>
+  new Date(`${night}T12:00:00Z`).toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+
+export const classColor = (cls: string | null) => (cls ? `color: var(--color-class-${cls})` : '');
+
+export const pill = <S>(type: (source: S) => RollType | null) =>
+  html<S>`<span class="${(s) => `pill ${type(s) ?? 'none'}`}">${(s) => rollLabel(type(s))}</span>`;
+
+/** A character's loot log: "Bloodfen Il" is at /loot/bloodfen-il. */
+export const lootLogPath = (name: string): string =>
+  `/loot/${encodeURIComponent(name.trim().toLowerCase().replaceAll(' ', '-'))}`;
+
+/** A character's name in their class color, to their loot log. */
+export const characterLink = <S>(of: (source: S) => { name: string; class: string | null }) =>
+  html<S>`<a
+    class="character"
+    href="${(s) => lootLogPath(of(s).name)}"
+    style="${(s) => classColor(of(s).class)}"
+    >${(s) => of(s).name}</a
+  >`;
 
 /** One tooltip line; a tab in the text puts what follows it on the right. */
 function tipLine(text: string, className = ''): HTMLElement {
@@ -270,6 +300,21 @@ export const itemStyles = css`
     overflow-wrap: anywhere;
   }
 
+  .character {
+    color: var(--color-text-primary);
+    font-weight: var(--font-weight-bold);
+    text-decoration: none;
+  }
+
+  .character:hover {
+    text-decoration: underline;
+  }
+
+  .character:focus-visible {
+    outline: var(--border-width-thin) solid var(--color-focus-ring);
+    outline-offset: var(--border-width-thin);
+  }
+
   .item-tip {
     position: fixed;
     z-index: 20;
@@ -322,5 +367,27 @@ export const itemStyles = css`
     padding-block-start: 0.45rem;
     border-block-start: var(--border-width-thin) solid var(--color-border-default);
     font-weight: var(--font-weight-bold);
+  }
+`;
+
+/** What an item was won with, as `pill` draws it. */
+export const pillStyles = css`
+  .pill {
+    display: inline-block;
+    padding: 0.05rem 0.5rem;
+    border: var(--border-width-thin) solid var(--color-border-strong);
+    border-radius: 1rem;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold);
+    white-space: nowrap;
+  }
+
+  .pill.bis {
+    border-color: var(--color-accent-secondary);
+    color: var(--color-accent-secondary);
+  }
+
+  .pill.none {
+    color: var(--color-text-secondary);
   }
 `;

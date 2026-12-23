@@ -2469,7 +2469,7 @@ describe('JTBD: raid night', () => {
       const { raiders } = await g.host.ok<Slots>(g.aeryn, 'bis-slots-get', {});
       return Object.fromEntries(raiders.map((r) => [r.name, Object.keys(r.used).sort()]));
     };
-    expect(await used()).toMatchObject({ Bramble: ['hands', 'head'], Aeryn: [] });
+    expect(await used()).toEqual({ Bramble: ['hands', 'head'] });
 
     // The helm went to Aeryn in the end. Bramble's gloves can't go to someone as a repeat.
     await g.host.ok(g.ana, 'gargul-award-edit', {
@@ -2480,6 +2480,10 @@ describe('JTBD: raid night', () => {
       reason: 'Traded after the raid',
     });
     expect(await used()).toMatchObject({ Bramble: ['hands'], Aeryn: ['head'] });
+    // Any raider can read what one character won.
+    type Log = { tiers: { entries: { itemId: number }[] }[] };
+    const log = await g.host.ok<Log>(g.bram, 'loot-log-get', { name: 'aeryn' });
+    expect(log.tiers.flatMap((t) => t.entries.map((e) => e.itemId))).toEqual([helm]);
     expect(
       await g.host.run(g.ana, 'gargul-award-add', {
         night: '2026-11-19',

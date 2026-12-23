@@ -23,17 +23,20 @@ import { spellIconUrl } from '@vintage/wow-data';
 import { formatLongDate } from '../dates';
 import './bis-grid';
 import {
+  characterLink,
+  classColor,
   installItemTips,
   itemIcon,
   itemName,
   itemQuality,
   itemStyles,
   loadItemBook,
+  nightLabel,
+  pill,
+  pillStyles,
+  rollLabel,
   tierLabel,
 } from './items';
-
-const ROLL_LABELS: Record<RollType, string> = { bis: 'BIS', ms: 'Mainspec', os: 'Offspec' };
-const rollLabel = (type: RollType | null) => (type ? ROLL_LABELS[type] : 'No roll');
 
 const PLACES: Partial<Record<WornSlot, string>> = {
   finger: 'rings',
@@ -59,19 +62,12 @@ const DISENCHANTED = '|de|';
 
 const sameName = (a: string | null, b: string | null) => a?.toLowerCase() === b?.toLowerCase();
 
-/** "Mon, Dec 21": a raid night is a date on the guild's calendar, with no zone to shift it. */
-const nightLabel = (night: string) =>
-  new Date(`${night}T12:00:00Z`).toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-
 interface Night {
   night: string;
   name: string | null;
 }
+
+const raidLabel = ({ night, name }: Night) => [name, nightLabel(night)].filter(Boolean).join(' · ');
 
 interface Listed {
   tier: LootTierView;
@@ -84,6 +80,8 @@ interface Listed {
 interface Draft {
   /** Null while adding an award. */
   ref: string | null;
+  /** The raid an added award is for. */
+  night: string;
   itemText: string;
   itemId: number | null;
   winner: string;
@@ -147,17 +145,32 @@ const tagOf = (award: GargulAwardView): string => {
   return same ? '' : 'Edited';
 };
 
-const classColor = (cls: string | null) => (cls ? `color: var(--color-class-${cls})` : '');
-
-const pill = <S>(type: (source: S) => RollType | null) =>
-  html<S>`<span class="${(s) => `pill ${type(s) ?? 'none'}`}">${(s) => rollLabel(type(s))}</span>`;
-
 const formTemplate = html<AwardForm>`
   <datalist id="item-list">
     ${repeat((x) => x.desk.itemMatches, html<string>`<option value="${(n) => n}"></option>`)}
   </datalist>
   <form class="panel" @submit="${(x, c) => x.desk.saveDraft(c.event)}">
     <div class="grid">
+      ${when(
+        (x) => x.desk.draft && !x.desk.draft.ref,
+        html<AwardForm>`<label class="field wide"
+          >Raid
+          <select
+            name="night"
+            @change="${(x, c) => x.desk.change({ night: (c.event.target as HTMLSelectElement).value })}"
+          >
+            ${repeat(
+              (x) => x.desk.nights,
+              html<Night, AwardForm>`<option
+                value="${(n) => n.night}"
+                :selected="${(n, c) => c.parent.desk.draft?.night === n.night}"
+              >
+                ${raidLabel}
+              </option>`,
+            )}
+          </select>
+        </label>`,
+      )}
       <label class="field"
         >Item
         <input
@@ -312,6 +325,10 @@ const disenchantedLabel = html`<span class="disenchanted"
 >`;
 
 const awardRow = html<GargulAwardView, LootDesk>`
+  ${when(
+    (a, c) => c.parent.startsNight(a),
+    html<GargulAwardView, LootDesk>`<h3 class="night">${(a, c) => c.parent.raidOf(a)}</h3>`,
+  )}
   <div class="${(a) => `row ${issueText(a) ? 'ask' : ''} ${a.removed ? 'gone' : ''}`}" data-ref="${(a) => a.ref}">
     <span
       class="item"
@@ -331,7 +348,7 @@ const awardRow = html<GargulAwardView, LootDesk>`
     <span>
       ${when(
         (a) => a.winner,
-        html<GargulAwardView>`<b style="${(a) => classColor(a.winnerClass)}">${(a) => a.winner}</b>`,
+        characterLink<GargulAwardView>((a) => ({ name: a.winner ?? '', class: a.winnerClass })),
       )}
       ${when((a) => !a.winner, disenchantedLabel)}
       ${when(tagOf, html<GargulAwardView>`<span class="tag">${tagOf}</span>`)}
@@ -392,13 +409,14 @@ const awardsView = html<LootDesk>`
           aria-label="Raid"
           @change="${(x, c) => x.selectNight((c.event.target as HTMLSelectElement).value)}"
         >
+          <option value="" :selected="${(x) => !x.night}">All of ${(x) => x.currentTier?.name}</option>
           ${repeat(
             (x) => x.nights,
             html<Night, LootDesk>`<option
               value="${(n) => n.night}"
-              ?selected="${(n, c) => c.parent.night === n.night}"
+              :selected="${(n, c) => c.parent.night === n.night}"
             >
-              ${(n) => [n.name, nightLabel(n.night)].filter(Boolean).join(' · ')}
+              ${raidLabel}
             </option>`,
           )}
         </select>
@@ -576,6 +594,11 @@ const template = html<LootDesk>`
 `;
 
 const styles = css`
+  /* The slots table scrolls inside the tab instead of widening the page. */
+  :host {
+    min-inline-size: 0;
+  }
+
   .bar {
     display: flex;
     flex-wrap: wrap;
@@ -642,6 +665,12 @@ const styles = css`
     font-weight: var(--font-weight-bold);
   }
 
+  .night {
+    padding: 0.6rem 0.875rem;
+    border-block-start: var(--border-width-thin) solid var(--color-border-default);
+    background: var(--color-surface-sunken);
+  }
+
   .row.ask {
     box-shadow: inset 4px 0 0 var(--color-signup-tentative);
   }
@@ -670,30 +699,6 @@ const styles = css`
     font-size: var(--font-size-xs);
   }
 
-  .pill {
-    display: inline-block;
-    padding: 0.05rem 0.5rem;
-    border: var(--border-width-thin) solid var(--color-border-strong);
-    border-radius: 1rem;
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-bold);
-    white-space: nowrap;
-  }
-
-  .pill.bis {
-    border-color: var(--color-accent-secondary);
-    color: var(--color-accent-secondary);
-  }
-
-  .pill.de {
-    border-color: var(--disenchanted);
-    color: var(--disenchanted);
-  }
-
-  .pill.none {
-    color: var(--color-text-secondary);
-  }
-
   .disenchanted {
     --to: color-mix(in srgb, var(--color-quality-rare) 55%, var(--color-text-primary));
 
@@ -716,6 +721,11 @@ const styles = css`
     .disenchanted {
       color: CanvasText;
     }
+  }
+
+  .pill.de {
+    border-color: var(--disenchanted);
+    color: var(--disenchanted);
   }
 
   .row-actions {
@@ -836,6 +846,7 @@ export class LootDesk extends FASTElement {
   @observable tiers: LootTierView[] = [];
   @observable tierId = '';
   @observable nights: Night[] = [];
+  /** The raid showing; empty for the whole tier. */
   @observable night = '';
   @observable awards: GargulAwardView[] = [];
   @observable raiders: Listed['raiders'] = [];
@@ -859,9 +870,11 @@ export class LootDesk extends FASTElement {
     return this.tiers.find((tier) => tier.id === this.tierId);
   }
 
+  /** The chosen raid's awards, or the whole tier's with the latest raid first. */
   @volatile
   private get nightAwards(): GargulAwardView[] {
-    return this.awards.filter((award) => award.night === this.night);
+    const nights = this.night ? [this.night] : this.nights.map((n) => n.night);
+    return nights.flatMap((night) => this.awards.filter((award) => award.night === night));
   }
 
   @volatile
@@ -872,6 +885,16 @@ export class LootDesk extends FASTElement {
   @volatile
   get shownAwards(): GargulAwardView[] {
     return this.onlyIssues ? this.nightAwards.filter((award) => award.issue) : this.nightAwards;
+  }
+
+  /** Whether a raid's heading goes above this award: the first of its night in the whole tier. */
+  startsNight(award: GargulAwardView): boolean {
+    return !this.night && this.shownAwards.find((a) => a.night === award.night) === award;
+  }
+
+  raidOf(award: GargulAwardView): string {
+    const raid = this.nights.find((n) => n.night === award.night);
+    return raid ? raidLabel(raid) : '';
   }
 
   /** The guild's raiders, and anyone who rolled or won this tier. */
@@ -991,7 +1014,7 @@ export class LootDesk extends FASTElement {
     this.awards = awards;
     this.raiders = raiders;
     this.slotRaiders = slots.data?.raiders ?? [];
-    if (!nights.some((n) => n.night === this.night)) this.night = nights[0]?.night ?? '';
+    if (!nights.some((n) => n.night === this.night)) this.night = '';
   }
 
   close(): void {
@@ -1012,6 +1035,7 @@ export class LootDesk extends FASTElement {
     this.close();
     this.status = '';
     this.onlyIssues = false;
+    this.night = '';
     await this.load(id);
   }
 
@@ -1039,6 +1063,7 @@ export class LootDesk extends FASTElement {
     this.status = '';
     this.draft = {
       ref: award.ref,
+      night: award.night,
       itemText: itemName(award.itemId, award.itemName),
       itemId: award.itemId,
       winner: award.winner ?? DISENCHANTED,
@@ -1050,7 +1075,15 @@ export class LootDesk extends FASTElement {
   add(): void {
     this.close();
     this.status = '';
-    this.draft = { ref: null, itemText: '', itemId: null, winner: '', rollType: 'bis', reason: '' };
+    this.draft = {
+      ref: null,
+      night: this.night || (this.nights[0]?.night ?? ''),
+      itemText: '',
+      itemId: null,
+      winner: '',
+      rollType: 'bis',
+      reason: '',
+    };
   }
 
   change(part: Partial<Draft>): void {
@@ -1108,8 +1141,11 @@ export class LootDesk extends FASTElement {
     };
     const saved = draft.ref
       ? await this.run('gargul-award-edit', { ref: draft.ref, ...award })
-      : await this.run('gargul-award-add', { night: this.night, ...award });
-    if (saved) await this.load();
+      : await this.run('gargul-award-add', { night: draft.night, ...award });
+    if (!saved) return;
+    // Added to another raid than the one showing: show that one.
+    if (this.night) this.night = draft.night;
+    await this.load();
   }
 
   async removeAward(): Promise<void> {
@@ -1141,7 +1177,7 @@ export class LootDesk extends FASTElement {
     // The raid may belong to another tier than the one showing.
     const tier = this.tiers.find((t) => !t.startsOn || t.startsOn <= night);
     this.onlyIssues = false;
-    this.night = night;
+    this.night = read?.nights.length === 1 ? night : '';
     await this.load(tier?.id);
   }
 
@@ -1175,6 +1211,6 @@ if (!customElements.get('vintage-loot-desk')) {
   await LootDesk.define({
     name: 'vintage-loot-desk',
     template,
-    styles: [deskStyles, itemStyles, styles],
+    styles: [deskStyles, itemStyles, pillStyles, styles],
   });
 }

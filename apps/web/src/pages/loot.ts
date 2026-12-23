@@ -6,9 +6,9 @@ import { pageStyles } from './page-styles';
 
 const allowed = () => tierAllows((currentSession()?.tier ?? 'public') as Tier, 'raider');
 
-/** `/loot?view=log` opens the loot log, so a link or Back returns to it. */
+/** The loot log, or BIS slots at `/loot?view=slots`, so a link or Back returns to it. */
 const viewFromUrl = () =>
-  new URLSearchParams(location.search).get('view') === 'log' ? 'awards' : 'slots';
+  new URLSearchParams(location.search).get('view') === 'slots' ? 'slots' : 'awards';
 
 const template = html<Page>`
   <div class="page">
@@ -72,10 +72,10 @@ const styles = css`
   }
 `;
 
-/** `/loot`: the slots each raider used with a BIS win, and the loot log, one raid tier at a time. */
+/** `/loot`: the loot log, and the slots each raider used with a BIS win, one raid tier at a time. */
 export class Page extends FASTElement {
   keepView(view: string): void {
-    const query = view === 'awards' ? '?view=log' : '';
+    const query = view === 'slots' ? '?view=slots' : '';
     history.replaceState(history.state, '', `${location.pathname}${query}`);
   }
 }

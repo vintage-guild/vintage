@@ -523,7 +523,7 @@ const template = html<LootDesk>`
   <div class="bar">
     <div class="views">
       ${repeat(
-        (x) => (x.readOnly ? (['slots', 'awards'] as const) : (['awards', 'slots'] as const)),
+        () => ['awards', 'slots'] as const,
         html<LootView, LootDesk>`<button
           type="button"
           aria-pressed="${(v, c) => String(c.parent.view === v)}"

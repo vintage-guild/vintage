@@ -36,7 +36,7 @@ const entry = html<LootLogEntry>`
 
 const template = html<Page>`
   <div class="page">
-    <a class="back" href="/loot?view=log">Loot log</a>
+    <a class="back" href="/loot">Loot log</a>
     ${when(
       () => !currentSession(),
       html`<vintage-sign-in-card heading="Raiders only" ?available="${() => canSignIn()}">

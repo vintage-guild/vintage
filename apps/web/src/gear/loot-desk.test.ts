@@ -1,4 +1,5 @@
 import { Updates } from '@lushly-dev/fast-element';
+import { findGearItem } from '@vintage/loot-table';
 import { getCommandClient } from '@vintage/ui-kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installFixtures } from '../fixtures';
@@ -242,6 +243,19 @@ describe('the Loot tab', () => {
       [...grid.shadowRoot!.querySelectorAll('tbody th')].map(clean).join();
     expect(names(others.querySelector('vintage-bis-grid')!)).toBe('Pug Ger');
     expect(names(root.querySelector('vintage-bis-grid')!)).not.toContain('Pug Ger');
+  });
+
+  it('marks each item icon with the item’s quality', async () => {
+    const { desk, root } = await openDesk();
+    desk.show('slots');
+    await flush();
+    const grid = root.querySelector('vintage-bis-grid')!.shadowRoot!;
+    const items = [...grid.querySelectorAll<HTMLElement>('.won-item')];
+    expect(items.length).toBeGreaterThan(0);
+    for (const item of items) {
+      const quality = findGearItem(Number(item.dataset.item))!.quality;
+      expect(item.querySelector('.icon')?.classList.contains(quality)).toBe(true);
+    }
   });
 
   it('opens the award behind a used slot', async () => {

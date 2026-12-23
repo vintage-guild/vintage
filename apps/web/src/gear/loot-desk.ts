@@ -18,7 +18,16 @@ import type {
   RollType,
 } from '@vintage/loot/contract';
 import { bisConflict } from '@vintage/loot-core';
-import { findGearItem, gearItems, type WornSlot, wornSlot } from '@vintage/loot-table';
+import {
+  findGearItem,
+  fitsGearSlot,
+  GEAR_SLOT_LABELS,
+  GEAR_SLOTS,
+  type GearSlot,
+  gearItems,
+  type WornSlot,
+  wornSlot,
+} from '@vintage/loot-table';
 import { deskStyles, getCommandClient } from '@vintage/ui-kit';
 import { spellIconUrl } from '@vintage/wow-data';
 import { formatLongDate } from '../dates';
@@ -64,6 +73,42 @@ type LootView = 'awards' | 'slots';
 const DISENCHANTED = '|de|';
 
 const sameName = (a: string | null, b: string | null) => a?.toLowerCase() === b?.toLowerCase();
+
+/** What narrows the awards besides the raid; an empty one narrows nothing. */
+interface Filters {
+  /** The winner's name in lower case. */
+  player: string;
+  roll: '' | RollKind;
+  slot: '' | GearSlot;
+}
+
+type RollKind = RollType | 'none' | 'disenchanted';
+
+interface FilterOption {
+  value: string;
+  label: string;
+}
+
+const NO_FILTERS: Filters = { player: '', roll: '', slot: '' };
+
+const ROLL_KINDS: readonly { value: RollKind; label: string }[] = [
+  { value: 'bis', label: rollLabel('bis') },
+  { value: 'ms', label: rollLabel('ms') },
+  { value: 'os', label: rollLabel('os') },
+  { value: 'none', label: rollLabel(null) },
+  { value: 'disenchanted', label: 'Disenchanted' },
+];
+
+/** The gear slots with both rings as one, and both trinkets. */
+const SLOT_KINDS: readonly { value: GearSlot; label: string }[] = GEAR_SLOTS.filter(
+  (slot) => !slot.endsWith('-2'),
+).map((slot) => ({ value: slot, label: GEAR_SLOT_LABELS[slot].replace(/ \d$/, '') }));
+
+const rollKind = (award: GargulAwardView): RollKind =>
+  award.winner ? (award.rollType ?? 'none') : 'disenchanted';
+
+const fitsSlot = (award: GargulAwardView, slot: GearSlot) =>
+  award.slot !== null && fitsGearSlot(slot, award.slot);
 
 interface Night {
   night: string;
@@ -333,11 +378,18 @@ const disenchantedLabel = html`<span class="disenchanted"
   />Disenchanted</span
 >`;
 
-const awardRow = html<GargulAwardView, LootDesk>`
-  ${when(
-    (a, c) => c.parent.startsNight(a),
-    html<GargulAwardView, LootDesk>`<h3 class="night">${(a, c) => c.parent.raidOf(a)}</h3>`,
-  )}
+const nightHeading = html<GargulAwardView, LootDesk>`<h3 class="night">
+  <button
+    type="button"
+    aria-expanded="${(a, c) => String(!c.parent.isCollapsed(a.night))}"
+    @click="${(a, c) => c.parent.toggleNight(a.night)}"
+  >
+    <span class="raid">${(a, c) => c.parent.raidOf(a)}</span>
+    <span class="total">${(a, c) => c.parent.totalOf(a.night)}</span>
+  </button>
+</h3>`;
+
+const awardLine = html<GargulAwardView, LootDesk>`
   <div class="${(a, c) => `row ${!c.parent.readOnly && issueText(a) ? 'ask' : ''} ${a.removed ? 'gone' : ''}`}" data-ref="${(a) => a.ref}">
     <span
       class="item"
@@ -416,6 +468,11 @@ const awardRow = html<GargulAwardView, LootDesk>`
   )}
 `;
 
+const awardRow = html<GargulAwardView, LootDesk>`
+  ${when((a, c) => c.parent.startsNight(a), nightHeading)}
+  ${when((a, c) => !c.parent.isCollapsed(a.night), awardLine)}
+`;
+
 const issuesButton = html<LootDesk>`
   <button
     type="button"
@@ -428,6 +485,34 @@ const issuesButton = html<LootDesk>`
   >
     ${(x) => (x.onlyIssues ? 'Show all' : `Needs a look · ${x.issueCount}`)}
   </button>
+`;
+
+const filterSelect = (key: keyof Filters, label: string, all: string) => html<LootDesk>`
+  <select
+    aria-label="${label}"
+    @change="${(x, c) => x.filterBy(key, (c.event.target as HTMLSelectElement).value)}"
+  >
+    <option value="" :selected="${(x) => !x.filters[key]}">${all}</option>
+    ${repeat(
+      (x) => x.filterOptions[key],
+      html<FilterOption, LootDesk>`<option
+        value="${(o) => o.value}"
+        :selected="${(o, c) => c.parent.filters[key] === o.value}"
+      >
+        ${(o) => o.label}
+      </option>`,
+    )}
+  </select>
+`;
+
+const filterControls = html<LootDesk>`
+  ${filterSelect('player', 'Player', 'All players')}
+  ${filterSelect('roll', 'Roll type', 'All roll types')}
+  ${filterSelect('slot', 'Item slot', 'All slots')}
+  ${when(
+    (x) => x.filtered,
+    html<LootDesk>`<button type="button" @click="${(x) => x.clearFilters()}">Clear filters</button>`,
+  )}
 `;
 
 const addButtons = html<LootDesk>`
@@ -465,7 +550,7 @@ const awardsView = html<LootDesk>`
             </option>`,
           )}
         </select>
-        ${when((x) => !x.readOnly, issuesButton)}`,
+        ${filterControls} ${when((x) => !x.readOnly, issuesButton)}`,
     )}
     ${when((x) => !x.readOnly, addButtons)}
   </div>
@@ -500,7 +585,11 @@ const awardsView = html<LootDesk>`
       ${repeat((x) => x.shownAwards, awardRow)}
       ${when(
         (x) => !x.shownAwards.length,
-        html`<div class="row"><span class="note">Nothing to check.</span></div>`,
+        html<LootDesk>`<div class="row">
+          <span class="note"
+            >${(x) => (x.filtered ? 'No loot matches these filters.' : 'Nothing to check.')}</span
+          >
+        </div>`,
       )}
     </div>`,
   )}
@@ -722,9 +811,53 @@ const styles = css`
   }
 
   .night {
-    padding: 0.6rem 0.875rem;
     border-block-start: var(--border-width-thin) solid var(--color-border-default);
     background: var(--color-surface-sunken);
+  }
+
+  .night button {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    inline-size: 100%;
+    padding: 0.6rem 0.875rem;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .night button:hover {
+    background: var(--color-surface-raised);
+  }
+
+  /* The list clips its overflow, so the ring goes inside. */
+  .night button:focus-visible {
+    outline-offset: calc(-1 * var(--border-width-thin) - 2px);
+  }
+
+  .night button::before {
+    flex: none;
+    inline-size: 0.4rem;
+    block-size: 0.4rem;
+    border: solid currentcolor;
+    border-width: 0 2px 2px 0;
+    rotate: 45deg;
+    content: '';
+  }
+
+  .night button[aria-expanded='false']::before {
+    rotate: -45deg;
+  }
+
+  .total {
+    margin-inline-start: auto;
+    color: var(--color-text-secondary);
+    font: var(--font-size-sm) var(--font-family-sans);
+    white-space: nowrap;
   }
 
   .row.ask {
@@ -906,6 +1039,9 @@ export class LootDesk extends FASTElement {
   @observable nights: Night[] = [];
   /** The raid showing; empty for the whole tier. */
   @observable night = '';
+  @observable filters: Filters = NO_FILTERS;
+  /** The raids folded to their headings in the whole tier's list. */
+  @observable collapsed: readonly string[] = [];
   @observable awards: GargulAwardView[] = [];
   @observable raiders: Listed['raiders'] = [];
   @observable slotRaiders: BisSlotRaider[] = [];
@@ -930,26 +1066,80 @@ export class LootDesk extends FASTElement {
     return this.tiers.find((tier) => tier.id === this.tierId);
   }
 
-  /** The chosen raid's awards, or the whole tier's with the latest raid first. */
+  /** The chosen raid's awards, or the whole tier's with the latest raid first, as filtered. */
   @volatile
-  private get nightAwards(): GargulAwardView[] {
+  private get filteredAwards(): GargulAwardView[] {
+    const { player, roll, slot } = this.filters;
     const nights = this.night ? [this.night] : this.nights.map((n) => n.night);
-    return nights.flatMap((night) => this.awards.filter((award) => award.night === night));
+    return nights.flatMap((night) =>
+      this.awards.filter(
+        (award) =>
+          award.night === night &&
+          (!player || award.winner?.toLowerCase() === player) &&
+          (!roll || rollKind(award) === roll) &&
+          (!slot || fitsSlot(award, slot)),
+      ),
+    );
+  }
+
+  @volatile
+  get filtered(): boolean {
+    return Object.values(this.filters).some(Boolean);
+  }
+
+  /** What each filter offers: only what the tier has, whichever raid is showing. */
+  @volatile
+  get filterOptions(): Record<keyof Filters, readonly FilterOption[]> {
+    const { awards } = this;
+    const players = new Map<string, string>();
+    for (const { winner } of awards) {
+      if (winner && !players.has(winner.toLowerCase())) players.set(winner.toLowerCase(), winner);
+    }
+    return {
+      player: [...players]
+        .map(([value, label]) => ({ value, label }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+      roll: ROLL_KINDS.filter(({ value }) => awards.some((award) => rollKind(award) === value)),
+      slot: SLOT_KINDS.filter(({ value }) => awards.some((award) => fitsSlot(award, value))),
+    };
   }
 
   @volatile
   get issueCount(): number {
-    return this.nightAwards.filter((award) => award.issue).length;
+    return this.filteredAwards.filter((award) => award.issue).length;
   }
 
   @volatile
   get shownAwards(): GargulAwardView[] {
-    return this.onlyIssues ? this.nightAwards.filter((award) => award.issue) : this.nightAwards;
+    return this.onlyIssues
+      ? this.filteredAwards.filter((award) => award.issue)
+      : this.filteredAwards;
   }
 
   /** Whether a raid's heading goes above this award: the first of its night in the whole tier. */
   startsNight(award: GargulAwardView): boolean {
     return !this.night && this.shownAwards.find((a) => a.night === award.night) === award;
+  }
+
+  /** One raid on its own has no heading to unfold it with, so it always shows. */
+  isCollapsed(night: string): boolean {
+    return !this.night && this.collapsed.includes(night);
+  }
+
+  toggleNight(night: string): void {
+    this.close();
+    this.collapsed = this.collapsed.includes(night)
+      ? this.collapsed.filter((n) => n !== night)
+      : [...this.collapsed, night];
+  }
+
+  /** "8 items", or "2 of 8 items" while something narrows the list. Removed awards don't count. */
+  totalOf(night: string): string {
+    const count = (awards: GargulAwardView[]) =>
+      awards.filter((award) => award.night === night && !award.removed).length;
+    const total = count(this.awards);
+    const items = `${total} item${total === 1 ? '' : 's'}`;
+    return this.filtered || this.onlyIssues ? `${count(this.shownAwards)} of ${items}` : items;
   }
 
   raidOf(award: GargulAwardView): string {
@@ -1077,6 +1267,7 @@ export class LootDesk extends FASTElement {
     this.slotRaiders = slots.data?.raiders ?? [];
     this.slotOthers = slots.data?.others ?? [];
     if (!nights.some((n) => n.night === this.night)) this.night = '';
+    this.dropGoneFilters();
   }
 
   close(): void {
@@ -1098,6 +1289,7 @@ export class LootDesk extends FASTElement {
     this.close();
     this.status = '';
     this.onlyIssues = false;
+    this.filters = NO_FILTERS;
     this.night = '';
     await this.load(id);
   }
@@ -1107,6 +1299,25 @@ export class LootDesk extends FASTElement {
     this.status = '';
     this.onlyIssues = false;
     this.night = night;
+  }
+
+  filterBy(key: keyof Filters, value: string): void {
+    this.close();
+    this.status = '';
+    this.filters = { ...this.filters, [key]: value } as Filters;
+  }
+
+  clearFilters(): void {
+    this.close();
+    this.filters = NO_FILTERS;
+  }
+
+  /** A correction or another tier can leave a filter on something no longer there. */
+  private dropGoneFilters(): void {
+    const { filters, filterOptions } = this;
+    const kept = (key: keyof Filters) =>
+      filterOptions[key].some(({ value }) => value === filters[key]) ? filters[key] : '';
+    this.filters = { player: kept('player'), roll: kept('roll'), slot: kept('slot') } as Filters;
   }
 
   toggleRolls(ref: string): void {
@@ -1172,6 +1383,7 @@ export class LootDesk extends FASTElement {
     this.view = 'awards';
     this.night = award.night;
     this.onlyIssues = false;
+    this.filters = NO_FILTERS;
     this.edit(award);
   }
 
@@ -1208,6 +1420,10 @@ export class LootDesk extends FASTElement {
     if (!saved) return;
     // Added to another raid than the one showing: show that one.
     if (this.night) this.night = draft.night;
+    if (!draft.ref) {
+      this.filters = NO_FILTERS;
+      this.collapsed = this.collapsed.filter((night) => night !== draft.night);
+    }
     await this.load();
   }
 
@@ -1240,6 +1456,8 @@ export class LootDesk extends FASTElement {
     // The raid may belong to another tier than the one showing.
     const tier = this.tiers.find((t) => !t.startsOn || t.startsOn <= night);
     this.onlyIssues = false;
+    this.filters = NO_FILTERS;
+    this.collapsed = [];
     this.night = read?.nights.length === 1 ? night : '';
     await this.load(tier?.id);
   }

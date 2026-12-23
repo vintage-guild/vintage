@@ -14,7 +14,7 @@ that rule, so a second BIS win for a slot is easy to miss. Gargul itself can't b
 | Where | What |
 |---|---|
 | **Loot** tab under Events (officers) | Paste Gargul's Detailed (JSON) export; every award in the tier by raid, or one raid, with its rolls; correct, add, remove, and restore awards; what needs a look; raid tiers |
-| **Loot** (`/loot`, raiders and up) | In the header's raiders area with Gear. Opens on the **Loot log**: every award and its rolls, by raid. **BIS slots** there shows which slots each raider has used, with the item and when it was won, in any tier. Only raiders and flex raiders with loot in the tier are listed, with recruits and pugs who won loot in a collapsed table below; links to your own list on Gear. Importing and correcting stay with officers |
+| **Loot** (`/loot`, raiders and up) | In the header's raiders area with Gear. Opens on the **Loot log**: every award and its rolls, by raid, with filters for the winner, roll type and item slot; each raid's heading counts its loot and folds it. **BIS slots** there shows which slots each raider has used, with the item and when it was won, in any tier. Only raiders and flex raiders with loot in the tier are listed, with recruits and pugs who won loot in a collapsed table below; links to your own list on Gear. Importing and correcting stay with officers |
 | **Loot log** (`/loot/<character name>`, raiders and up) | Everything one character won, by tier. Names on both Loot screens link here |
 | **Gear** (`/gear`, `/gear/<character id>`) | A best-in-slot list per character, picked by hand or copied from a Wowhead gear planner link; used slots are marked. Replaces `/wishlist`, which redirects |
 | The addon | Says when someone rolls BIS for a used slot, and when an award is a repeat |

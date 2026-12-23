@@ -266,7 +266,11 @@ export const gargulList = command({
     const ledger = bisLedger(awards);
     const people = {
       byName: new Map(characters.map((c) => [nameKey(c.name), c])),
-      memberNames: new Map(characters.map((c) => [c.memberId, c.memberName])),
+      memberNames: new Map(
+        characters.flatMap((c) =>
+          c.memberId && c.memberName ? [[c.memberId, c.memberName] as const] : [],
+        ),
+      ),
     };
     const duplicates = possibleDuplicates(awards, (award) => nightOf(award.awardedAt, zone));
     const all = awards.map((award) => viewAward(award, ledger, duplicates, people, zone));

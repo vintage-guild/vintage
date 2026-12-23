@@ -42,6 +42,7 @@ export {
 export {
   type BattleNetDetailsClient,
   BNET_DETAILS_FRESH_MS,
+  classFromArmory,
   MAX_DETAIL_READS,
   readBattleNetDetails,
 } from '../domain/battlenet';

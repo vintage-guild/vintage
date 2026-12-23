@@ -217,15 +217,19 @@ export interface LootTier {
   startsAt: number;
 }
 
-/** A guild character, as loot needs it: whose it is, and whether they raid. */
+/**
+ * A guild character, as loot needs it: whose it is, and whether they raid. One only on the in-game
+ * roster, registered by nobody, has no id or member.
+ */
 export interface LootCharacter {
-  id: string;
+  id: string | null;
+  /** The game's full name when it's known. */
   name: string;
-  class: WowClass;
-  memberId: string;
-  memberName: string;
+  class: WowClass | null;
+  memberId: string | null;
+  memberName: string | null;
   isMain: boolean;
-  /** The member is a flex raider or up and still in the server. */
+  /** A flex raider or up: the member in Discord, or the character in game. */
   raids: boolean;
 }
 
@@ -313,8 +317,9 @@ export interface LootLog {
 
 /** One raider's used gear slots in a tier. A two-hander is in both hands. */
 export interface BisSlotRaider {
-  characterId: string;
+  /** Null for a character nobody registered. */
+  characterId: string | null;
   name: string;
-  class: string;
+  class: string | null;
   used: Partial<Record<GearSlot, BisSlotUse>>;
 }

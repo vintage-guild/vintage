@@ -29,6 +29,11 @@ export function slotOfItem(itemId: number): WornSlot | null {
   return slot ? wornSlot(slot) : null;
 }
 
+/** The class Gargul recorded with one of the character's rolls. */
+export const rolledClass = (awards: readonly GargulAward[], key: string) =>
+  awards.flatMap((award) => award.rolls).find((roll) => roll.class && nameKey(roll.player) === key)
+    ?.class ?? null;
+
 /** An award that used a slot. */
 export interface SlotUse {
   slot: WornSlot;

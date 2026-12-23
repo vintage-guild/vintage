@@ -174,7 +174,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     },
     loot,
     lootRaids: createLootRaidReader({ raids, identity }),
-    lootPeople: createLootPeople(identity),
+    lootPeople: createLootPeople(identity, armoryStore, armoryRosterStore),
     lootWishlist: createWishlistReader(wishlist),
     wishlist,
     wishlistCharacters: {

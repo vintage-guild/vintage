@@ -80,6 +80,7 @@ const list = async (tierId?: string) =>
 interface Slots {
   tiers: { id: string; name: string; state: string }[];
   raiders: { name: string; characterId: string | null; used: Record<string, { itemId: number }> }[];
+  others: { name: string; class: string | null; used: Record<string, { itemId: number }> }[];
 }
 const slots = async (input: object = {}) =>
   (await call<Slots>('bis-slots-get', input)).data as Slots;
@@ -349,7 +350,18 @@ describe('one BIS win per slot', () => {
     });
   });
 
-  it('lists only raiders with loot, whatever they won it with', async () => {
+  it('lists a raider nobody registered, and their loot log', async () => {
+    deps = createMemoryLootDeps({
+      characters: [person('Bram Ble', { id: null, memberId: null, memberName: null, class: null })],
+    });
+    await load([exported('Bram Ble', GLOVES, [roll('Bram Ble', 101)])]);
+    expect((await slots()).raiders).toMatchObject([{ name: 'Bram Ble', characterId: null }]);
+    expect(await usedBy('Bram Ble')).toEqual({ hands: GLOVES });
+    const log = await call<LootLog>('loot-log-get', { name: 'bram-ble' });
+    expect(log.data).toMatchObject({ characterId: null, name: 'Bram Ble', class: 'shaman' });
+  });
+
+  it('lists raiders with loot, whatever they won it with, and everyone else apart', async () => {
     await load([
       exported('Cass Alt', GLOVES, [roll('Cass Alt', 101)]),
       exported('Bram Ble', HELM, [roll('Bram Ble', 99)]),
@@ -360,8 +372,13 @@ describe('one BIS win per slot', () => {
       ['Bram Ble', []],
       ['Cass Alt', ['hands']],
     ]);
+    expect((await slots()).others.map((r) => [r.name, r.class, Object.keys(r.used)])).toEqual([
+      ['Friend Ly', 'shaman', ['head']],
+      ['Pug Ger', 'shaman', ['head']],
+    ]);
     // One character's page still reads theirs without any loot.
-    expect((await slots({ characterId: 'c-mina-vale' })).raiders).toHaveLength(1);
+    const mina = await slots({ characterId: 'c-mina-vale' });
+    expect([mina.raiders.length, mina.others.length]).toEqual([1, 0]);
   });
 
   it('is for raiders and up', async () => {

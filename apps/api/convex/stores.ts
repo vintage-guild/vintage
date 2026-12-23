@@ -376,7 +376,7 @@ export function lootDeps(ctx: Ctx): LootDeps {
       raids: raidsStore(ctx),
       identity: identityStore(ctx),
     }),
-    lootPeople: createLootPeople(identityStore(ctx)),
+    lootPeople: createLootPeople(identityStore(ctx), armoryStore(ctx), rosterStore(ctx)),
     lootWishlist: createWishlistReader(wishlistStore(ctx)),
   };
 }

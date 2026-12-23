@@ -2,8 +2,8 @@ import { type CommandResult, error, success } from '@vintage/guild-kit';
 import { placeBisWins } from '@vintage/loot-core';
 import type { GearSlot } from '@vintage/loot-table';
 import { z } from 'zod';
-import type { BisSlotUse, LootTier, LootTierView } from '../contract';
-import { bisLedger, type SlotUse, tierAt, withFirstTier } from '../domain/bis-ledger';
+import type { BisSlotRaider, BisSlotUse, LootCharacter, LootTier, LootTierView } from '../contract';
+import { bisLedger, rolledClass, type SlotUse, tierAt, withFirstTier } from '../domain/bis-ledger';
 import { nameKey } from '../domain/gargul-export';
 import { isNight, nightStart } from '../domain/night';
 import { command, type LootDeps } from '../store';
@@ -64,8 +64,9 @@ export const bisSlotsGet = command({
   description:
     'Which gear slots each raider has used by winning an item with a BIS roll in one raid tier: ' +
     'the item and when it was won. One win per slot, two rings, two trinkets, and a two-hander ' +
-    'takes both hands. Lists raiders and flex raiders who won any loot in the tier. Defaults to ' +
-    'the tier running now; pass characterId for one character, with or without loot.',
+    'takes both hands. Lists raiders and flex raiders, by Discord or in-game rank, who won any ' +
+    'loot in the tier, and apart from them, as `others`, recruits and anyone from outside the ' +
+    'guild who did. Defaults to the tier running now; pass characterId for one character, with or without loot.',
   tier: 'raider',
   input: z.object({
     tierId: z.string().min(1).optional(),
@@ -80,20 +81,35 @@ export const bisSlotsGet = command({
       deps.lootPeople.listCharacters(guildId),
     ]);
     const { uses } = bisLedger(awards);
-    const winners = new Set(
-      awards.flatMap((a) => (a.winner === null || a.removed ? [] : [nameKey(a.winner)])),
+    const view = (c: Pick<LootCharacter, 'id' | 'name' | 'class'>): BisSlotRaider => ({
+      characterId: c.id,
+      name: c.name,
+      class: c.class ?? rolledClass(awards, nameKey(c.name)),
+      used: placed(uses.get(nameKey(c.name)) ?? []),
+    });
+    const listed = (people: readonly Pick<LootCharacter, 'id' | 'name' | 'class'>[]) =>
+      people.map(view).sort((a, b) => a.name.localeCompare(b.name));
+    // Everyone who won something, by `nameKey`, as Gargul spelled them.
+    const winners = new Map(
+      awards.flatMap((a) =>
+        a.winner === null || a.removed ? [] : [[nameKey(a.winner), a.winner] as const],
+      ),
     );
-    const shown = characters
-      .filter((c) => (characterId ? c.id === characterId : c.raids && winners.has(nameKey(c.name))))
-      .map((c) => ({
-        characterId: c.id,
-        name: c.name,
-        class: c.class,
-        used: placed(uses.get(nameKey(c.name)) ?? []),
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const shown = listed(
+      characters.filter((c) =>
+        characterId ? c.id === characterId : c.raids && winners.has(nameKey(c.name)),
+      ),
+    );
+    const byName = new Map(characters.map((c) => [nameKey(c.name), c]));
+    const others = characterId
+      ? []
+      : listed(
+          [...winners]
+            .map(([key, name]) => byName.get(key) ?? { id: null, name, class: null, raids: false })
+            .filter((c) => !c.raids),
+        );
     return success(
-      { tier: loaded.tier, tiers: tierViews(loaded.tiers, now()), raiders: shown },
+      { tier: loaded.tier, tiers: tierViews(loaded.tiers, now()), raiders: shown, others },
       {
         reasoning: `${shown.length} raider${shown.length === 1 ? '' : 's'} in ${loaded.tier.name}`,
       },

@@ -1,5 +1,11 @@
 // Adapts raids + identity stores to loot's read-only LootRaidReader port.
 // Pure over ports so Convex (stores.ts) and the JTBD host resolve raid attendees identically.
+import {
+  type ArmoryStore,
+  classFromArmory,
+  expectedDiscordRank,
+  type RosterStore,
+} from '@vintage/armory/commands';
 import { tierAllows } from '@vintage/guild-kit';
 import type { IdentityStore } from '@vintage/identity/commands';
 import type { LootPeople, LootRaidContext, LootRaidReader } from '@vintage/loot/commands';
@@ -86,32 +92,74 @@ export function createLootRaidReader(stores: {
   };
 }
 
-/** The guild's characters for loot, with whose they are and whether that member raids. */
+/** The in-game ranks that raid. */
+const RAIDING_RANKS: ReadonlySet<string> = new Set(['officer', 'raider', 'flex-raider']);
+
+const fullName = (c: { name: string; surname: string }) => [c.name, c.surname].join(' ').trim();
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+/**
+ * The guild's characters for loot. A character raids when its member does (their Discord rank), or
+ * when the character itself has a raiding rank in game, so one nobody registered still counts. A
+ * registered first name takes its surname from the armory link: loot has the game's full name.
+ */
 export function createLootPeople(
   identity: Pick<IdentityStore, 'listMembers' | 'listCharacters'>,
+  armory: Pick<ArmoryStore, 'listLinks'>,
+  roster: Pick<RosterStore, 'listEntries'>,
 ): LootPeople {
   return {
     async listCharacters(guildId) {
-      const [members, characters] = await Promise.all([
+      const [members, characters, links, entries] = await Promise.all([
         identity.listMembers(guildId),
         identity.listCharacters(guildId),
+        armory.listLinks(guildId),
+        roster.listEntries(guildId),
       ]);
       const byId = new Map(members.map((member) => [member.id, member]));
-      return characters.flatMap((c) => {
+      const linkOf = new Map(links.map((link) => [link.characterId, link]));
+      const inGame = new Map(
+        entries.map((entry) => [
+          nameKey(fullName(entry)),
+          { entry, raids: RAIDING_RANKS.has(expectedDiscordRank(entry.guildRank)) },
+        ]),
+      );
+      const registered = characters.flatMap((c) => {
         const member = byId.get(c.memberId);
         if (!member) return [];
+        const link = linkOf.get(c.id);
+        const name = !/\s/.test(c.name.trim()) && link?.surname ? fullName(link) : c.name;
         return [
           {
             id: c.id,
-            name: c.name,
+            name,
             class: c.class,
             memberId: c.memberId,
             memberName: member.displayName,
             isMain: c.isMain,
-            raids: member.inServer && tierAllows(member.tier, 'raider'),
+            raids:
+              (member.inServer && tierAllows(member.tier, 'raider')) ||
+              (inGame.get(nameKey(name))?.raids ?? false),
           },
         ];
       });
+      const known = new Set(registered.map((c) => nameKey(c.name)));
+      const unregistered = [...inGame].flatMap(([key, { entry, raids }]) =>
+        known.has(key)
+          ? []
+          : [
+              {
+                id: null,
+                name: fullName(entry),
+                class: classFromArmory(entry.className),
+                memberId: null,
+                memberName: null,
+                isMain: false,
+                raids,
+              },
+            ],
+      );
+      return [...registered, ...unregistered];
     },
   };
 }

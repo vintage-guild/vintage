@@ -451,7 +451,8 @@ describe('/loot', () => {
     async (persona) => {
       const root = await openPage(persona);
       const desk = root.querySelector('vintage-loot-desk')!.shadowRoot!;
-      const labels = () => [...desk.querySelectorAll('button:not(.night *)')].map(clean);
+      const labels = () =>
+        [...desk.querySelectorAll('button')].filter((b) => !b.closest('.night')).map(clean);
       expect(desk.querySelectorAll('.row:not(.head)')).toHaveLength(16);
       expect(labels().slice(0, 2)).toEqual(['Loot log', 'BIS slots']);
       expect(new Set(labels())).toEqual(new Set(['BIS slots', 'Loot log', 'Rolls']));

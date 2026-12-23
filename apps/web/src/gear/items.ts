@@ -59,10 +59,13 @@ const iconStyle = (itemId: number): string => {
   return `background-image: url("${iconsUrl}"); --icon-x: ${x}; --icon-y: ${y}`;
 };
 
-/** The icon of the item `id` reads; a dashed box when there is none. */
+const iconClass = (itemId: number | null) =>
+  `icon ${itemId === null ? 'none' : itemQuality(itemId)}`;
+
+/** The icon of the item `id` reads, bordered in its quality color; a dashed box when there is none. */
 export const itemIcon = <S>(id: (source: S) => number | null) =>
   html<S>`<span
-    class="icon ${(s) => (id(s) === null ? 'none' : '')}"
+    class="${(s) => iconClass(id(s))}"
     style="${(s) => iconStyle(id(s) ?? 0)}"
     aria-hidden="true"
   ></span>`;
@@ -268,12 +271,18 @@ export const itemStyles = css`
     flex: none;
     inline-size: var(--icon);
     block-size: var(--icon);
+    border: 2px solid var(--color-border-strong);
     border-radius: 0.25rem;
     background-color: var(--color-surface-sunken);
+    background-origin: border-box;
     background-repeat: no-repeat;
     background-size: calc(var(--icon) * 40) auto;
     background-position: calc(var(--icon-x, 0) * var(--icon) * -1)
       calc(var(--icon-y, 0) * var(--icon) * -1);
+  }
+
+  .icon:is(.uncommon, .rare, .epic, .legendary) {
+    border-color: currentColor;
   }
 
   .icon.none {

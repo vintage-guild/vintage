@@ -19,6 +19,7 @@ import type {
 import { bisConflict } from '@vintage/loot-core';
 import { findGearItem, gearItems, type WornSlot, wornSlot } from '@vintage/loot-table';
 import { deskStyles, getCommandClient } from '@vintage/ui-kit';
+import { spellIconUrl } from '@vintage/wow-data';
 import { formatLongDate } from '../dates';
 import './bis-grid';
 import {
@@ -297,6 +298,19 @@ const details = html<GargulAwardView, LootDesk>`
   </div>
 `;
 
+/** With the icon of the game's Disenchant spell (13262 in Forever). */
+const disenchantedLabel = html`<span class="disenchanted"
+  ><img
+    src="${() => spellIconUrl('spell_holy_removecurse')}"
+    alt=""
+    width="20"
+    height="20"
+    loading="lazy"
+    decoding="async"
+    referrerpolicy="no-referrer"
+  />Disenchanted</span
+>`;
+
 const awardRow = html<GargulAwardView, LootDesk>`
   <div class="${(a) => `row ${issueText(a) ? 'ask' : ''} ${a.removed ? 'gone' : ''}`}" data-ref="${(a) => a.ref}">
     <span
@@ -315,13 +329,20 @@ const awardRow = html<GargulAwardView, LootDesk>`
       </span>
     </span>
     <span>
-      <b style="${(a) => classColor(a.winnerClass)}">${(a) => a.winner ?? 'Disenchanted'}</b>
+      ${when(
+        (a) => a.winner,
+        html<GargulAwardView>`<b style="${(a) => classColor(a.winnerClass)}">${(a) => a.winner}</b>`,
+      )}
+      ${when((a) => !a.winner, disenchantedLabel)}
       ${when(tagOf, html<GargulAwardView>`<span class="tag">${tagOf}</span>`)}
     </span>
-    <span>${when(
-      (a) => a.winner,
-      pill<GargulAwardView>((a) => a.rollType),
-    )}</span>
+    <span>
+      ${when(
+        (a) => a.winner,
+        pill<GargulAwardView>((a) => a.rollType),
+      )}
+      ${when((a) => !a.winner, html`<span class="pill de">Disenchanted</span>`)}
+    </span>
     <span class="row-actions">
       <button
         type="button"
@@ -601,6 +622,8 @@ const styles = css`
   }
 
   .row {
+    --disenchanted: color-mix(in srgb, var(--color-quality-epic) 60%, var(--color-text-primary));
+
     display: grid;
     grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.5fr) 6.5rem auto;
     gap: var(--space-md);
@@ -662,8 +685,37 @@ const styles = css`
     color: var(--color-accent-secondary);
   }
 
+  .pill.de {
+    border-color: var(--disenchanted);
+    color: var(--disenchanted);
+  }
+
   .pill.none {
     color: var(--color-text-secondary);
+  }
+
+  .disenchanted {
+    --to: color-mix(in srgb, var(--color-quality-rare) 55%, var(--color-text-primary));
+
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    gap: 0.4rem;
+    background: linear-gradient(90deg, var(--disenchanted), var(--to));
+    background-clip: text;
+    color: transparent;
+    font-weight: var(--font-weight-bold);
+    white-space: nowrap;
+  }
+
+  .disenchanted img {
+    border-radius: 0.2rem;
+  }
+
+  @media (forced-colors: active) {
+    .disenchanted {
+      color: CanvasText;
+    }
   }
 
   .row-actions {

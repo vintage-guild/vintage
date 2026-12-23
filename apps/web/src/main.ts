@@ -13,12 +13,11 @@ import './brand-init';
 import '@vintage/ui-kit';
 import { fastRouterRegistration } from '@microsoft/fast-router';
 import { featureOn } from '@vintage/features';
-import { type Tier, tierAllows } from '@vintage/guild-kit';
 import { setGameFlavor } from '@vintage/ui-kit';
 import { GAME_FLAVOR } from './game-flavor';
 import { loadGuildTheme } from './guild-theme';
+import { addNavAreas, hasRaiderArea, navAreas } from './nav';
 import { isOAuthPage } from './oauth';
-import { OFFICER_SECTIONS } from './officer-sections';
 import { VintageRoutes } from './routes';
 import { canSignIn, currentPreview, currentSession, realSession, signIn, signOut } from './session';
 import { installSectionLinks, trackScrollProgress } from './site-context';
@@ -85,7 +84,8 @@ if (menu && session) {
   menu.detail = rank.charAt(0).toUpperCase() + rank.slice(1);
   menu.avatarSrc = session.avatarUrl ?? '';
   menu.hidden = false;
-  if (currentView() !== 'visitor') {
+  // Raiders have Gear in the header.
+  if (currentView() !== 'visitor' && !hasRaiderArea(session)) {
     const gear = document.createElement('a');
     gear.href = '/gear';
     gear.textContent = 'Gear';
@@ -107,14 +107,6 @@ if (signInButton && !session && canSignIn()) {
   signInButton.addEventListener('click', () => startSignIn());
 }
 
-// Raiders and up get Loot, which only they can read.
-if (tierAllows((currentSession()?.tier ?? 'public') as Tier, 'raider')) {
-  const link = document.createElement('a');
-  link.href = '/loot';
-  link.textContent = 'Loot';
-  document.getElementById('member-menu')?.before(link);
-}
-
 // Members and up get Polls in the header; visitors would only find a sign-in card there. Polls
 // are off for now (@vintage/features).
 if (currentView() !== 'visitor' && featureOn('polls')) {
@@ -124,21 +116,7 @@ if (currentView() !== 'visitor' && featureOn('polls')) {
   document.getElementById('member-menu')?.before(link);
 }
 
-// Leaders and officers get the quarters' three sections in the header, after a thin rule that
-// sets them apart from the links everyone sees. The page itself also checks the view.
-if (currentView() === 'officer') {
-  const menu = document.getElementById('member-menu');
-  const divider = document.createElement('span');
-  divider.className = 'nav-divider';
-  divider.setAttribute('aria-hidden', 'true');
-  menu?.before(divider);
-  for (const section of OFFICER_SECTIONS) {
-    const link = document.createElement('a');
-    link.href = section.path;
-    link.textContent = section.label;
-    menu?.before(link);
-  }
-}
+if (menu) addNavAreas(menu, navAreas(session));
 
 const updated = document.getElementById('updated') as HTMLTimeElement | null;
 if (updated) {

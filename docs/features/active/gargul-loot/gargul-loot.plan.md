@@ -14,7 +14,7 @@ that rule, so a second BIS win for a slot is easy to miss. Gargul itself can't b
 | Where | What |
 |---|---|
 | **Loot** tab under Events (officers) | Paste Gargul's Detailed (JSON) export; every award in the tier by raid, or one raid, with its rolls; correct, add, remove, and restore awards; what needs a look; raid tiers |
-| **Loot** (`/loot`, raiders and up) | Which slots each raider has used, with the item and when it was won, in any tier. Only raiders and flex raiders with loot in the tier are listed, with recruits and pugs who won loot in a collapsed table below; links to your own list on Gear. **Loot log** there lists every award and its rolls, by raid. Importing and correcting stay with officers |
+| **Loot** (`/loot`, raiders and up) | In the header's raiders area with Gear. Opens on the **Loot log**: every award and its rolls, by raid. **BIS slots** there shows which slots each raider has used, with the item and when it was won, in any tier. Only raiders and flex raiders with loot in the tier are listed, with recruits and pugs who won loot in a collapsed table below; links to your own list on Gear. Importing and correcting stay with officers |
 | **Loot log** (`/loot/<character name>`, raiders and up) | Everything one character won, by tier. Names on both Loot screens link here |
 | **Gear** (`/gear`, `/gear/<character id>`) | A best-in-slot list per character, picked by hand or copied from a Wowhead gear planner link; used slots are marked. Replaces `/wishlist`, which redirects |
 | The addon | Says when someone rolls BIS for a used slot, and when an award is a repeat |
@@ -53,6 +53,7 @@ that rule, so a second BIS win for a slot is easy to miss. Gargul itself can't b
 | 2026-12-22 | A repeat BIS win must not happen: corrections that would make one are refused, and the addon warns before the award (TJ) |
 | 2026-12-22 | A BIS win uses the slot. Losing a BIS roll doesn't, nor does a mainspec or offspec win (TJ) |
 | 2026-12-22 | BIS slots list only raiders and flex raiders who received loot (TJ) |
+| 2026-12-23 | Loot and Gear go in a raiders area of the header, and Loot opens on the log (TJ) |
 | 2026-12-23 | Recruits and pugs who won loot go in a separate collapsed table (TJ) |
 | 2026-12-22 | Gear lists copy from a Wowhead gear planner link, one way (TJ) |
 

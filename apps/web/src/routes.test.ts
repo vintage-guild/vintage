@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { daysUntil, LAUNCH_AT } from './dates';
-import { markCurrentLink } from './nav';
+import { addNavAreas, markCurrentLink, navAreas } from './nav';
 import { VintageRoutes } from './routes';
-import { currentSession, setSession } from './session';
+import { currentSession, type Session, setSession } from './session';
 import {
   consumePendingSection,
   installSectionLinks,
@@ -83,6 +83,45 @@ describe('markCurrentLink', () => {
     expect([...document.querySelectorAll('[aria-current]')].map((a) => a.textContent)).toEqual([
       'Home',
     ]);
+  });
+});
+
+describe('header areas', () => {
+  const areasOf = (tier: string) =>
+    navAreas({ memberId: 'm1', displayName: 'Bloodfen', tier, rank: null } as Session).map(
+      (area) => [area.label, ...area.links.map((link) => link.label)],
+    );
+  const raiders = ['Raiders', 'Loot', 'Gear'];
+  const officers = ['Officers', 'Events', 'Guild', 'Bot'];
+
+  it.each([
+    ['member', []],
+    ['recruit', []],
+    ['raider', [raiders]],
+    ['leader', [raiders, officers]],
+    ['officer', [raiders, officers]],
+  ])('gives a %s their areas', (tier, areas) => {
+    expect(areasOf(tier)).toEqual(areas);
+  });
+
+  it('gives a visitor none', () => expect(navAreas(null)).toEqual([]));
+
+  it('labels each area and marks the link of a page under it', () => {
+    document.body.innerHTML =
+      '<vintage-logo-header><a href="/">Home</a><i slot="member"></i></vintage-logo-header>';
+    addNavAreas(
+      document.querySelector('i')!,
+      navAreas({ memberId: 'm1', displayName: 'Bloodfen', tier: 'officer', rank: null } as Session),
+    );
+    const labels = [...document.querySelectorAll<HTMLElement>('.nav-divider')];
+    expect(labels.map((d) => d.dataset.label)).toEqual(['Raiders', 'Officers']);
+    const current = (path: string) => {
+      markCurrentLink(path);
+      return [...document.querySelectorAll('[aria-current]')].map((a) => a.textContent);
+    };
+    expect(current('/gear/char_1')).toEqual(['Gear']);
+    expect(current('/loot/bloodfen-il')).toEqual(['Loot']);
+    expect(current('/lootbox')).toEqual([]);
   });
 });
 

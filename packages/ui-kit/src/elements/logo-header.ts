@@ -116,6 +116,7 @@ const styles = css`
     overflow-x: auto;
     scrollbar-width: none;
     min-inline-size: 0;
+    padding-block: 0.9rem;
   }
 
   ::slotted(a) {
@@ -137,13 +138,28 @@ const styles = css`
     border-block-end-color: var(--color-text-accent);
   }
 
-  /* A thin rule between the links everyone sees and the officers' ones. */
+  /* A thin rule before an area of links, and the area's label over its first link. The nav
+     scrolls sideways, which clips what is above it, so .nav has room inside for the label. */
   ::slotted(.nav-divider) {
+    position: relative;
     flex: none;
     align-self: center;
     inline-size: var(--border-width-thin);
     block-size: 1.1em;
     background: var(--color-border-strong);
+  }
+
+  ::slotted(.nav-divider[data-label])::before {
+    content: attr(data-label);
+    position: absolute;
+    inset-block-start: -1.2rem;
+    inset-inline-start: var(--space-md);
+    color: var(--color-accent-secondary);
+    font-family: var(--font-family-display);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.2;
+    white-space: nowrap;
   }
 
   ::slotted(a:focus-visible) {
@@ -266,7 +282,7 @@ const styles = css`
  * @tagname vintage-logo-header
  * @summary Sticky site header with the themed logo, nav, section context, and progress line.
  * @slot logo - The two-tone logo SVG (`assets/brand/vintage-logo-two-tone.svg`), usually in a link home.
- * @slot - Navigation links. Mark the current page with `aria-current="page"`. A `span.nav-divider` between links draws a thin rule.
+ * @slot - Navigation links. Mark the current page with `aria-current="page"`. A `span.nav-divider` between links draws a thin rule; its `data-label` names the links after it.
  * @slot member - The signed-in member (name and rank).
  * @slot actions - Header actions, such as the theme switch.
  * @csspart bar - The header row.

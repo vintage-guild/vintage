@@ -1,4 +1,4 @@
-import { type CommandResult, error, success } from '@vintage/guild-kit';
+import { type CommandResult, error, success, tierAllows } from '@vintage/guild-kit';
 import { findGearItem } from '@vintage/loot-table';
 import { z } from 'zod';
 import {
@@ -7,13 +7,18 @@ import {
   type GargulAwardChange,
   type GargulAwardFacts,
   type GargulAwardView,
-  type GargulRoll,
   type LootCharacter,
   ROLL_TYPES,
   type RollType,
 } from '../contract';
 import { type BisLedger, bisLedger, slotOfItem, tierAt } from '../domain/bis-ledger';
-import { MAX_EXPORTED_AWARDS, nameKey, readGargulExport } from '../domain/gargul-export';
+import { possibleDuplicates, retriedAwards } from '../domain/duplicates';
+import {
+  MAX_EXPORTED_AWARDS,
+  nameKey,
+  type ReadGargulAward,
+  readGargulExport,
+} from '../domain/gargul-export';
 import { isNight, nightOf, nightStart } from '../domain/night';
 import { command, type LootDeps } from '../store';
 import { loadTier, loadTiers, type TierWindow, tierNotFound, tierViews } from './tiers';
@@ -44,18 +49,17 @@ export const isCorrected = (award: GargulAward) =>
 
 /** The award after an import: what the export says now, under any correction an officer made. */
 function imported(
-  read: { ref: string; awardedAt: number; awardedBy: string | null } & {
-    facts: GargulAwardFacts;
-    rolls: GargulRoll[];
-  },
+  read: ReadGargulAward,
   before: GargulAward | undefined,
   guildId: string,
   at: number,
 ): GargulAward {
+  const itemGuid = read.itemGuid ?? before?.itemGuid;
   if (!before) {
     return {
       guildId,
       ref: read.ref,
+      ...(itemGuid ? { itemGuid } : {}),
       awardedAt: read.awardedAt,
       awardedBy: read.awardedBy,
       ...read.facts,
@@ -71,6 +75,7 @@ function imported(
   const exported = fuller || !before.exported ? read.facts : before.exported;
   return {
     ...before,
+    ...(itemGuid ? { itemGuid } : {}),
     ...(isCorrected(before) ? {} : exported),
     exported,
     rolls: fuller ? read.rolls : before.rolls,
@@ -85,11 +90,12 @@ export const gargulImport = command({
     'Record the awards in a Gargul loot export, with every roll. Takes Gargul’s "Detailed (JSON)" ' +
     'format only: the others leave out who rolled what. Pasting an export again updates the same ' +
     'awards instead of adding them twice, and an award an officer corrected or removed stays as ' +
-    'they left it.',
+    'they left it. An award Gargul repeated when a trade was retried (same item, winner, and ' +
+    'rolls) is removed as a duplicate, and gargul-award-restore brings it back.',
   tier: 'officer',
   mutation: true,
   input: z.object({ exportString: z.string().min(1).max(MAX_EXPORT_LENGTH) }),
-  handler: async ({ exportString }, { guildId, deps, now, brand }) => {
+  handler: async ({ exportString }, { caller, guildId, deps, now, brand }) => {
     const read = readGargulExport(exportString);
     if (!read.ok) {
       return error('GARGUL_EXPORT_NOT_READ', EXPORT_PROBLEMS[read.problem], {
@@ -105,21 +111,38 @@ export const gargulImport = command({
         )
       ).map((award) => [award.ref, award]),
     );
-    const awards = read.awards.map((award) =>
+    const recorded = read.awards.map((award) =>
       imported(award, known.get(award.ref), guildId, now()),
     );
+    const retried = retriedAwards(recorded);
+    const awards = recorded.map((award) =>
+      retried.has(award.ref)
+        ? withChange(
+            award,
+            {
+              at: now(),
+              by: caller.memberId ?? 'system',
+              action: 'removed',
+              reason: 'Duplicate with the same rolls.',
+            },
+            null,
+          )
+        : award,
+    );
     await deps.loot.saveGargulAwards(guildId, awards);
-    const added = awards.length - known.size;
+    const duplicates = retried.size;
+    const added = awards.filter(({ ref }) => !known.has(ref) && !retried.has(ref)).length;
     const corrected = [...known.values()].filter(isCorrected).length;
     const nights = [
       ...new Set(awards.map((award) => nightOf(award.awardedAt, brand.defaultTimeZone))),
     ].sort();
     return success(
-      { added, updated: known.size, corrected, nights },
+      { added, updated: known.size, corrected, duplicates, nights },
       {
         reasoning: [
           added ? `${plural(added, 'award')} added` : 'No new awards',
           known.size ? `${known.size} already here` : '',
+          duplicates ? `${plural(duplicates, 'duplicate')} removed` : '',
           corrected ? `${plural(corrected, 'correction')} kept` : '',
         ]
           .filter(Boolean)
@@ -129,7 +152,11 @@ export const gargulImport = command({
   },
 });
 
-function issueOf(award: GargulAward, ledger: BisLedger): AwardIssue | null {
+function issueOf(
+  award: GargulAward,
+  ledger: BisLedger,
+  duplicates: ReadonlySet<string>,
+): AwardIssue | null {
   if (award.removed || award.winner === null) return null;
   const used = ledger.repeats.get(award.ref);
   if (used) {
@@ -145,6 +172,7 @@ function issueOf(award: GargulAward, ledger: BisLedger): AwardIssue | null {
   // Once an officer has looked and saved, a missing roll or slot is settled.
   const last = award.changes.at(-1)?.action;
   if (last && last !== 'restored') return null;
+  if (duplicates.has(award.ref)) return { kind: 'duplicate' };
   if (award.rollType === null) {
     const winner = nameKey(award.winner);
     const rolled = award.rolls.some((roll) => roll.type && nameKey(roll.player) === winner);
@@ -159,10 +187,11 @@ function issueOf(award: GargulAward, ledger: BisLedger): AwardIssue | null {
 function viewAward(
   award: GargulAward,
   ledger: BisLedger,
+  duplicates: ReadonlySet<string>,
   people: { byName: Map<string, LootCharacter>; memberNames: Map<string, string> },
   zone: string,
 ): GargulAwardView {
-  const { guildId: _g, recordedAt: _r, ...rest } = award;
+  const { guildId: _g, recordedAt: _r, itemGuid: _i, ...rest } = award;
   const winner = award.winner === null ? null : nameKey(award.winner);
   const own = award.rolls.filter((roll) => nameKey(roll.player) === winner);
   const character = winner === null ? undefined : people.byName.get(winner);
@@ -174,13 +203,21 @@ function viewAward(
     winnerClass: character?.class ?? own.find((roll) => roll.class)?.class ?? null,
     // A second roll of the same type doesn't count, so the first is the winner's.
     roll: own.find((roll) => roll.type !== null && roll.type === award.rollType)?.amount ?? null,
-    issue: issueOf(award, ledger),
+    issue: issueOf(award, ledger, duplicates),
     changes: award.changes.map((change) => ({
       ...change,
       byName: people.memberNames.get(change.by) ?? null,
     })),
   };
 }
+
+/** An award as raiders see it: the outcome and the rolls, without the officers' corrections. */
+const forRaiders = (view: GargulAwardView): GargulAwardView => ({
+  ...view,
+  exported: null,
+  changes: [],
+  issue: null,
+});
 
 export const listInTier = (deps: LootDeps, guildId: string, { from, to }: TierWindow) =>
   deps.loot.listGargulAwards(guildId, { from, ...(to === null ? {} : { to }) });
@@ -212,10 +249,13 @@ export const gargulList = command({
   description:
     'One raid tier’s awards from Gargul, with every roll, who won, what they won with, each ' +
     'officer’s corrections, and what needs a look: a BIS win for a slot the raider had already ' +
-    'used (it isn’t counted), or a winner with no roll recorded. Defaults to the tier running now.',
-  tier: 'officer',
+    'used (it isn’t counted), a possible duplicate, or a winner with no roll recorded. ' +
+    'Raiders get the awards and rolls only, without removed awards, corrections, or what needs a look. Defaults to the tier ' +
+    'running now.',
+  tier: 'raider',
   input: z.object({ tierId: z.string().min(1).optional() }),
-  handler: async ({ tierId }, { guildId, deps, now, brand }) => {
+  handler: async ({ tierId }, { guildId, deps, now, brand, caller }) => {
+    const officer = tierAllows(caller.tier, 'officer');
     const zone = brand.defaultTimeZone;
     const loaded = await loadTier(deps, guildId, now(), tierId);
     if (!loaded) return tierNotFound(tierId);
@@ -228,7 +268,9 @@ export const gargulList = command({
       byName: new Map(characters.map((c) => [nameKey(c.name), c])),
       memberNames: new Map(characters.map((c) => [c.memberId, c.memberName])),
     };
-    const views = awards.map((award) => viewAward(award, ledger, people, zone));
+    const duplicates = possibleDuplicates(awards, (award) => nightOf(award.awardedAt, zone));
+    const all = awards.map((award) => viewAward(award, ledger, duplicates, people, zone));
+    const views = officer ? all : all.filter((view) => !view.removed).map(forRaiders);
     const nights = [...new Set(views.map((view) => view.night))].sort();
     const names = await nightNames(deps, guildId, nights, zone);
     const issues = views.filter((view) => view.issue).length;

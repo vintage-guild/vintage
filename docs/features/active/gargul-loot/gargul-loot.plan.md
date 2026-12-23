@@ -14,7 +14,7 @@ that rule, so a second BIS win for a slot is easy to miss. Gargul itself can't b
 | Where | What |
 |---|---|
 | **Loot** tab under Events (officers) | Paste Gargul's Detailed (JSON) export; every award in the tier by raid, or one raid, with its rolls; correct, add, remove, and restore awards; what needs a look; raid tiers |
-| **Loot** (`/loot`, raiders and up) | Which slots each raider has used, with the item and when it was won, in any tier. Only raiders and flex raiders with loot in the tier are listed; links to your own list on Gear |
+| **Loot** (`/loot`, raiders and up) | Which slots each raider has used, with the item and when it was won, in any tier. Only raiders and flex raiders with loot in the tier are listed; links to your own list on Gear. **Loot log** there lists every award and its rolls, by raid. Importing and correcting stay with officers |
 | **Loot log** (`/loot/<character name>`, raiders and up) | Everything one character won, by tier. Names on both Loot screens link here |
 | **Gear** (`/gear`, `/gear/<character id>`) | A best-in-slot list per character, picked by hand or copied from a Wowhead gear planner link; used slots are marked. Replaces `/wishlist`, which redirects |
 | The addon | Says when someone rolls BIS for a used slot, and when an award is a repeat |
@@ -22,6 +22,11 @@ that rule, so a second BIS win for a slot is easy to miss. Gargul itself can't b
 - **The export.** Only Detailed (JSON) carries the rolls. The range decides the roll type, not
   Gargul's label or its `winningRollType`, which can be stale. Awards are matched by Gargul's
   checksum, so importing again adds nothing twice.
+- **Duplicates.** Gargul records another award, with its own checksum, each time a trade is retried.
+  One with the same item, winner, and rolls (to the second) as another is removed on import and can
+  be restored; importing a raid again cleans up one imported before this. Two awards that each have
+  a different item id are two drops. When one of the two has no rolls to compare, it shows under
+  Needs a look. The addon counts a retried trade once.
 - **Slots.** `libs/loot-core`'s `bisConflict` holds the rule, and `Core/BisSlots.lua` is its twin.
   Two rings, two trinkets, one main hand, and one off hand; a two-hander takes both hands, and a
   one-hander whichever is free. A tier token uses its set piece's slot.

@@ -35,6 +35,9 @@ const openDesk = async () => {
     status: () => clean(root.querySelector('.status')),
   };
 };
+const gridIn = (page: ShadowRoot) =>
+  page.querySelector('vintage-loot-desk')!.shadowRoot!.querySelector('vintage-bis-grid')!
+    .shadowRoot!;
 const submit = () => new Event('submit');
 
 beforeEach(() => {
@@ -45,6 +48,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   setSession(null);
   document.body.replaceChildren();
+  history.replaceState(null, '', '/');
 });
 
 describe('the Loot tab', () => {
@@ -239,7 +243,7 @@ describe('/loot', () => {
 
   it('shows raiders everyone’s used slots, with a two-hander in both hands', async () => {
     const root = await openPage('raider');
-    const grid = root.querySelector('vintage-bis-grid')!.shadowRoot!;
+    const grid = gridIn(root);
     const row = [...grid.querySelectorAll('tbody tr')].find((r) => clean(r)?.startsWith('Nimue'))!;
     expect(row.querySelector('.won-item')?.getAttribute('aria-label')).toBe('Parallax');
     expect(clean(row.querySelector('.held'))).toBe('2H');
@@ -252,7 +256,7 @@ describe('/loot', () => {
 
   it('counts each raider’s BIS wins and sorts by them, a two-hander once', async () => {
     const root = await openPage('raider');
-    const grid = root.querySelector('vintage-bis-grid')!.shadowRoot!;
+    const grid = gridIn(root);
     const rows = () =>
       [...grid.querySelectorAll('tbody tr')].map((r) => ({
         name: clean(r.querySelector('th')) ?? '',
@@ -278,9 +282,31 @@ describe('/loot', () => {
     expect(rows()).toEqual(byName);
   });
 
+  it.each(['raider', 'officer'] as const)('has a loot log a %s can only read', async (persona) => {
+    const root = await openPage(persona);
+    const desk = root.querySelector('vintage-loot-desk')!.shadowRoot!;
+    const labels = () => [...desk.querySelectorAll('button')].map(clean);
+    expect(labels()).toEqual(['BIS slots', 'Loot log']);
+    desk.querySelectorAll<HTMLElement>('.views button')[1]!.click();
+    await flush();
+    expect(location.search).toBe('?view=log');
+    expect(desk.querySelectorAll('.row:not(.head)')).toHaveLength(16);
+    expect(new Set(labels())).toEqual(new Set(['BIS slots', 'Loot log', 'Rolls']));
+    expect(desk.querySelector('.issue, .tag, .ask, .gone')).toBeNull();
+    desk.querySelector<HTMLElement>('.row-actions button')!.click();
+    await flush();
+    expect([...desk.querySelectorAll('.panel h3')].map(clean)).toEqual(['Rolls']);
+
+    // Back from a character's page, or a link, opens the log again.
+    const again = await openPage(persona);
+    expect(
+      again.querySelector('vintage-loot-desk')!.shadowRoot!.querySelector('.list'),
+    ).toBeTruthy();
+  });
+
   it('is closed to recruits', async () => {
     const root = await openPage('recruit');
-    expect(root.querySelector('vintage-bis-grid')).toBeNull();
+    expect(root.querySelector('vintage-loot-desk')).toBeNull();
     const direct = await getCommandClient().read('bis-slots-get', {});
     expect(direct.success).toBe(false);
   });

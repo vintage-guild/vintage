@@ -144,6 +144,56 @@ local function addSiteWins(wins, site)
 	return settled
 end
 
+--- What an award and a retry of its trade share: the item, the winner, and every roll.
+---@return string|nil
+local function rollOffKey(entry)
+	local winner = nameKey(entry.awardedTo)
+	if not winner or #entry.Rolls == 0 then
+		return nil
+	end
+	local parts = { tostring(entry.itemID), winner }
+	for _, roll in ipairs(entry.Rolls) do
+		if type(roll) ~= "table" or type(roll.time) ~= "number" then
+			return nil
+		end
+		parts[#parts + 1] = table.concat({
+			tostring(nameKey(roll.player)),
+			tostring(roll.amount),
+			tostring(roll.max),
+			tostring(roll.time),
+		}, "/")
+	end
+	return table.concat(parts, "|")
+end
+
+local function isEarlier(a, b)
+	if a.timestamp ~= b.timestamp then
+		return (a.timestamp or 0) < (b.timestamp or 0)
+	end
+	return tostring(a.checksum) < tostring(b.checksum)
+end
+
+--- Whether Gargul recorded an award again because its trade was retried: the same rolls, and no
+--- item id, which Gargul gives to one award only. Two copies won in one roll-off have an id each.
+---@param entry table a BIS award
+---@param history table
+---@return boolean
+local function isRetry(entry, history)
+	local key = rollOffKey(entry)
+	if not key then
+		return false
+	end
+	for _, other in pairs(history) do
+		if other ~= entry and BisSlots.WonWithBis(other) and rollOffKey(other) == key then
+			local sameId = entry.itemGUID == other.itemGUID
+			if (not entry.itemGUID and other.itemGUID) or (sameId and isEarlier(other, entry)) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 --- Everyone's BIS wins, oldest first. With the website's, only this tier's awards count, and
 --- Gargul adds what the website doesn't have yet.
 ---@param history table|nil Gargul's AwardHistory, { [checksum] = award }
@@ -154,9 +204,11 @@ function BisSlots.Wins(history, slotOf, site)
 	local wins, unknown = {}, 0
 	local settled = site and addSiteWins(wins, site) or {}
 	local since = site and site.tierStartsAt or 0
-	for _, entry in pairs(type(history) == "table" and history or {}) do
+	history = type(history) == "table" and history or {}
+	for _, entry in pairs(history) do
 		local at = type(entry) == "table" and type(entry.timestamp) == "number" and entry.timestamp or 0
-		if at >= since and BisSlots.WonWithBis(entry) and not settled[awardKey(entry.itemID, at)] then
+		local counts = at >= since and BisSlots.WonWithBis(entry) and not settled[awardKey(entry.itemID, at)]
+		if counts and not isRetry(entry, history) then
 			local slot = slotOf(entry.itemID)
 			if slot then
 				addWin(wins, entry.awardedTo, {
@@ -277,6 +329,9 @@ function BisSlots.Repeat(history, entry, slotOf, site)
 		if other ~= entry and not (entry.checksum ~= nil and key == entry.checksum) then
 			others[key] = other
 		end
+	end
+	if isRetry(entry, others) then
+		return nil
 	end
 	local won = {}
 	for _, win in ipairs(BisSlots.Wins(others, slotOf, site)[nameKey(entry.awardedTo)] or {}) do

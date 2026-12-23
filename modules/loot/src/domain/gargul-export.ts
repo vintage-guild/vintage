@@ -22,6 +22,7 @@ const rollSchema = z.object({
 const awardSchema = z.object({
   checksum: z.union([z.string().min(1).max(100), z.number()]).transform(String),
   itemID: z.number().int().positive(),
+  itemGUID: z.string().min(1).max(100).optional(),
   itemLink: z.string().max(400).optional(),
   awardedTo: z.string().min(1).max(100),
   awardedBy: z.string().max(100).optional(),
@@ -42,6 +43,7 @@ const MAX_ROLLS = 100;
 
 export interface ReadGargulAward {
   ref: string;
+  itemGuid: string | null;
   awardedAt: number;
   awardedBy: string | null;
   facts: GargulAwardFacts;
@@ -83,6 +85,7 @@ function readAward(award: ExportedAward): ReadGargulAward {
   const disenchanted = isDisenchanted(award.awardedTo);
   return {
     ref: award.checksum,
+    itemGuid: award.itemGUID ?? null,
     awardedAt: award.timestamp * 1000,
     awardedBy: award.awardedBy?.trim() || null,
     facts: {

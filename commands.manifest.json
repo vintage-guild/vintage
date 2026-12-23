@@ -2868,7 +2868,7 @@
     },
     {
       "name": "gargul-import",
-      "description": "Record the awards in a Gargul loot export, with every roll. Takes Gargul’s \"Detailed (JSON)\" format only: the others leave out who rolled what. Pasting an export again updates the same awards instead of adding them twice, and an award an officer corrected or removed stays as they left it.",
+      "description": "Record the awards in a Gargul loot export, with every roll. Takes Gargul’s \"Detailed (JSON)\" format only: the others leave out who rolled what. Pasting an export again updates the same awards instead of adding them twice, and an award an officer corrected or removed stays as they left it. An award Gargul repeated when a trade was retried (same item, winner, and rolls) is removed as a duplicate, and gargul-award-restore brings it back.",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -2889,8 +2889,8 @@
     },
     {
       "name": "gargul-list",
-      "description": "One raid tier’s awards from Gargul, with every roll, who won, what they won with, each officer’s corrections, and what needs a look: a BIS win for a slot the raider had already used (it isn’t counted), or a winner with no roll recorded. Defaults to the tier running now.",
-      "tier": "officer",
+      "description": "One raid tier’s awards from Gargul, with every roll, who won, what they won with, each officer’s corrections, and what needs a look: a BIS win for a slot the raider had already used (it isn’t counted), a possible duplicate, or a winner with no roll recorded. Raiders get the awards and rolls only, without removed awards, corrections, or what needs a look. Defaults to the tier running now.",
+      "tier": "raider",
       "mutation": false,
       "destructive": false,
       "input": {

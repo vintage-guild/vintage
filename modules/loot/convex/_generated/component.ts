@@ -171,6 +171,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               winner: string | null;
             } | null;
             guildId: string;
+            itemGuid?: string;
             itemId: number;
             itemName: string | null;
             recordedAt: number;

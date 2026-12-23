@@ -25,6 +25,8 @@ const person = (name: string, extra: Partial<LootCharacter> = {}): LootCharacter
 });
 
 type Range = 101 | 100 | 99 | 50;
+let rolledAt = 0;
+/** Each roll has its own second unless a test says otherwise, as in separate roll-offs. */
 const roll = (player: string, max: Range, amount = 50, more: object = {}) => ({
   player,
   class: 'shaman',
@@ -32,7 +34,7 @@ const roll = (player: string, max: Range, amount = 50, more: object = {}) => ({
   min: 1,
   max,
   classification: { 101: 'BIS', 100: 'MS', 99: 'OS', 50: '?' }[max],
-  time: 1,
+  time: ++rolledAt,
   ...more,
 });
 
@@ -195,9 +197,126 @@ describe('gargul-import', () => {
   });
 
   it('is for officers', async () => {
-    for (const name of ['gargul-import', 'gargul-list', 'gargul-award-remove', 'loot-tier-start']) {
+    for (const name of ['gargul-import', 'gargul-award-remove', 'loot-tier-start']) {
       expect((await call(name, {}, makeCaller('leader'))).error?.code).toBe('COMMAND_NOT_FOUND');
     }
+  });
+});
+
+describe('a trade Gargul recorded more than once', () => {
+  const RING = 278311; // Ring of Last Light
+  const rolls = () => [
+    roll('Bram Ble', 101, 54, { time: 800 }),
+    roll('Mina Vale', 101, 43, { time: 801 }),
+  ];
+  const statuses = async () => (await list()).awards.map((a) => [a.winner, a.removed]);
+
+  it('keeps the first award and removes the retries, also from a raid already here', async () => {
+    const retry = exported('Bram Ble', RING, rolls());
+    const first = exported('Bram Ble', RING, rolls(), { itemGUID: 'Item-1' });
+    const again = exported('Bram Ble', RING, rolls());
+    // As they were saved before the import knew about retries.
+    for (const award of [first, retry, again]) await load([award]);
+    expect(await usedBy('Bram Ble')).toEqual({ 'finger-1': RING, 'finger-2': RING });
+
+    const all = [first, retry, again];
+    expect((await load(all)).reasoning).toBe('No new awards, 3 already here, 2 duplicates removed');
+    expect(await usedBy('Bram Ble')).toEqual({ 'finger-1': RING });
+    const kept = (await list()).awards.filter((a) => !a.removed);
+    expect(kept.map((a) => a.ref)).toEqual([first.checksum]);
+    expect((await load(all)).reasoning).toBe('No new awards, 3 already here, 2 corrections kept');
+    // The addon skips them too.
+    expect((await bisWinsAt(deps, officer.guildId, NOW)).corrected).toHaveLength(2);
+  });
+
+  it('keeps one an officer brings back', async () => {
+    const all = [exported('Bram Ble', RING, rolls()), exported('Bram Ble', RING, rolls())];
+    expect((await load(all)).reasoning).toBe('1 award added, 1 duplicate removed');
+    await call('gargul-award-restore', { ref: all[1]?.checksum });
+    await load(all);
+    expect(await statuses()).toEqual([
+      ['Bram Ble', false],
+      ['Bram Ble', false],
+    ]);
+  });
+
+  it('removes the retry of an award an officer gave to someone else', async () => {
+    const all = [exported('Bram Ble', RING, rolls()), exported('Bram Ble', RING, rolls())];
+    await load(all.slice(0, 1));
+    await call('gargul-award-edit', {
+      ref: all[0]?.checksum,
+      itemId: RING,
+      winner: 'Mina Vale',
+      rollType: 'bis',
+      reason: 'Passed it on',
+    });
+    await load(all);
+    expect(await statuses()).toEqual([
+      ['Mina Vale', false],
+      ['Bram Ble', true],
+    ]);
+  });
+
+  it('never removes a second copy of an item', async () => {
+    await load([
+      // Two winners of one roll-off, then the same winner of another.
+      exported('Bram Ble', RING, rolls()),
+      exported('Mina Vale', RING, rolls()),
+      exported('Bram Ble', RING, [roll('Bram Ble', 101, 54, { time: 900 })]),
+      // One roll-off for two copies, each with its own id, and two to the disenchanter.
+      exported('Cass Alt', HELM, [roll('Cass Alt', 99, 9, { time: 850 })], { itemGUID: 'Item-1' }),
+      exported('Cass Alt', HELM, [roll('Cass Alt', 99, 9, { time: 850 })], { itemGUID: 'Item-2' }),
+      exported('|de|', CHEST, []),
+      exported('|de|', CHEST, []),
+    ]);
+    const { awards } = await list();
+    expect(awards.map((a) => [a.removed, a.issue])).toEqual(awards.map(() => [false, null]));
+  });
+
+  it('asks an officer when there are no rolls to compare', async () => {
+    const bare = exported('Mina Vale', HELM, []);
+    await load([exported('Mina Vale', HELM, [roll('Mina Vale', 101)]), bare]);
+    const issues = async () => (await list()).awards.map((a) => a.issue?.kind ?? null);
+    expect(await issues()).toEqual(['duplicate', null]);
+    await call('gargul-award-edit', {
+      ref: bare.checksum,
+      itemId: HELM,
+      winner: 'Mina Vale',
+      rollType: null,
+      reason: 'Two dropped',
+    });
+    expect(await issues()).toEqual([null, null]);
+  });
+});
+
+describe('gargul-list for raiders', () => {
+  it('gives the awards and rolls, and keeps corrections to officers', async () => {
+    const gone = exported('Bram Ble', CHEST, [roll('Bram Ble', 100)]);
+    const moved = exported('Bram Ble', GLOVES, [roll('Bram Ble', 101), roll('Mina Vale', 100)]);
+    await load([gone, moved, exported('Mina Vale', HELM, [])]);
+    await call('gargul-award-remove', { ref: gone.checksum, reason: 'Never dropped' });
+    await call('gargul-award-edit', {
+      ref: moved.checksum,
+      itemId: GLOVES,
+      winner: 'Mina Vale',
+      rollType: 'ms',
+      reason: 'Private reason',
+    });
+    const seen = await call<Listed>('gargul-list', {}, makeCaller('raider'));
+    expect(seen.data?.awards.map((a) => [a.itemId, a.winner, a.rolls.length])).toEqual([
+      [GLOVES, 'Mina Vale', 2],
+      [HELM, 'Mina Vale', 0],
+    ]);
+    expect(seen.data?.awards).toMatchObject([
+      { exported: null, changes: [], issue: null },
+      { exported: null, changes: [], issue: null },
+    ]);
+    expect(JSON.stringify(seen)).not.toContain('Private reason');
+    expect(seen.reasoning).toBe('2 awards in Tier 1');
+    expect((await list()).awards).toHaveLength(3);
+    expect((await call('gargul-list', {}, makeCaller('recruit'))).error?.code).toBe(
+      'COMMAND_NOT_FOUND',
+    );
   });
 });
 

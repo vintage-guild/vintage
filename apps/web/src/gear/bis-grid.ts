@@ -10,7 +10,7 @@ import {
 } from '@lushly-dev/fast-element';
 import type { BisSlotRaider, BisSlotUse } from '@vintage/loot/contract';
 import { GEAR_SLOT_LABELS, GEAR_SLOTS, type GearSlot } from '@vintage/loot-table';
-import { installItemTips, itemIcon, itemName, itemStyles } from './items';
+import { characterLink, installItemTips, itemIcon, itemName, itemStyles } from './items';
 
 interface Cell {
   slot: GearSlot;
@@ -88,9 +88,7 @@ const template = html<BisGrid>`
           (x) => x.sorted,
           html<BisSlotRaider, BisGrid>`
             <tr>
-              <th scope="row" style="${(r) => (r.class ? `color: var(--color-class-${r.class})` : '')}">
-                ${(r) => r.name}
-              </th>
+              <th scope="row">${characterLink<BisSlotRaider>((r) => r)}</th>
               <td class="count">${countOf}</td>
               ${repeat((r) => cellsOf(r), cell)}
             </tr>

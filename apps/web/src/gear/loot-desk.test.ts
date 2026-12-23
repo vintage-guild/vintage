@@ -3,6 +3,8 @@ import { getCommandClient } from '@vintage/ui-kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installFixtures } from '../fixtures';
 import type { FixturePersona } from '../fixtures/persona';
+import type { Page as CharacterLoot } from '../pages/character-loot';
+import '../pages/character-loot';
 import '../pages/loot';
 import { setSession } from '../session';
 import type { LootDesk } from './loot-desk';
@@ -46,9 +48,33 @@ afterEach(() => {
 });
 
 describe('the Loot tab', () => {
-  it('lists a night’s awards, its rolls, and what needs a look', async () => {
+  it('opens on the whole tier by raid, and narrows to one', async () => {
+    const { desk, root } = await openDesk();
+    const raid = root.querySelector<HTMLSelectElement>('select[aria-label="Raid"]')!;
+    const headings = () => [...root.querySelectorAll('.night')].map(clean);
+    expect([...raid.options].map(clean)).toEqual([
+      'All of Tier 1',
+      'Mon, Dec 14',
+      'Barrow Deeps, first pull · Wed, Dec 9',
+    ]);
+    expect(desk.night).toBe('');
+    expect(headings()).toEqual(['Mon, Dec 14', 'Barrow Deeps, first pull · Wed, Dec 9']);
+    expect(root.querySelectorAll('.row:not(.head)')).toHaveLength(16);
+
+    raid.value = '2026-12-09';
+    raid.dispatchEvent(new Event('change'));
+    await flush();
+    expect(headings()).toEqual([]);
+    expect(root.querySelectorAll('.row:not(.head)')).toHaveLength(8);
+
+    await desk.selectTier('first');
+    await flush();
+    expect(desk.night).toBe('');
+    expect(root.querySelectorAll('.row:not(.head)')).toHaveLength(16);
+  });
+
+  it('lists awards, their rolls, and what needs a look', async () => {
     const { root, row, button } = await openDesk();
-    expect(clean(root.querySelector('select[aria-label="Raid"] option'))).toBe('Mon, Dec 14');
     expect(clean(row('Parallax'))).toBe('Parallax Nimue BIS Rolls Edit');
     expect(clean(row('Earthshaker Sabatons'))).toBe(
       'Earthshaker Sabatons Disenchanted Disenchanted Rolls Edit',
@@ -129,11 +155,18 @@ describe('the Loot tab', () => {
     desk.typeItem('not an item at all');
     await flush();
     expect(clean(form()!.querySelector('.effect'))).toBe('No item by that name. Try its item ID.');
+    expect(form()!.querySelector<HTMLSelectElement>('[name="night"]')?.value).toBe('2026-12-14');
     desk.typeItem('Riftbite');
-    desk.change({ winner: 'Caddoc', rollType: 'bis', reason: 'Missing from the export' });
+    desk.change({
+      night: '2026-12-09',
+      winner: 'Caddoc',
+      rollType: 'bis',
+      reason: 'Missing from the export',
+    });
     await desk.saveDraft(submit());
     await flush();
     expect(clean(row('Riftbite'))).toContain('Caddoc Added BIS');
+    expect(desk.awards.find((a) => a.itemName === 'Riftbite')?.night).toBe('2026-12-09');
   });
 
   it('imports a night twice without doubling it, and explains a wrong paste', async () => {
@@ -151,7 +184,7 @@ describe('the Loot tab', () => {
     const { gargulExport } = await import('../fixtures/loot');
     await paste(gargulExport());
     expect(status()).toBe('No new awards, 16 already here.');
-    expect(root.querySelectorAll('.row:not(.head)')).toHaveLength(8);
+    expect(root.querySelectorAll('.row:not(.head)')).toHaveLength(16);
   });
 
   it('starts a tier, archives the last one, and keeps its awards', async () => {
@@ -168,6 +201,20 @@ describe('the Loot tab', () => {
     await flush();
     expect(desk.nights.map((n) => n.night)).toEqual(['2026-12-09']);
     expect(root.querySelectorAll('.row:not(.head)')).toHaveLength(8);
+  });
+
+  it('links each winner to their loot log, on both views', async () => {
+    const { root, row, button } = await openDesk();
+    expect(row('Inverted Stopwatch')?.querySelector('a')?.getAttribute('href')).toBe(
+      '/loot/bloodfen-il',
+    );
+    expect(row('Earthshaker Sabatons')?.querySelector('a')).toBeNull();
+    button(root, 'BIS slots').click();
+    await flush();
+    const grid = root.querySelector('vintage-bis-grid')!.shadowRoot!;
+    const links = [...grid.querySelectorAll('tbody th a')].map((a) => a.getAttribute('href'));
+    expect(links).toContain('/loot/bloodfen-il');
+    expect(links).toHaveLength(grid.querySelectorAll('tbody tr').length);
   });
 
   it('opens the award behind a used slot', async () => {
@@ -236,5 +283,34 @@ describe('/loot', () => {
     expect(root.querySelector('vintage-bis-grid')).toBeNull();
     const direct = await getCommandClient().read('bis-slots-get', {});
     expect(direct.success).toBe(false);
+  });
+});
+
+describe('/loot/<name>', () => {
+  const openLog = async (persona: FixturePersona, name: string) => {
+    await installFixtures(persona);
+    const page = document.createElement('vintage-character-loot-page') as CharacterLoot;
+    page.character = name;
+    document.body.replaceChildren(page);
+    await flush();
+    return page.shadowRoot!;
+  };
+
+  it('shows a raider everything a character won', async () => {
+    const root = await openLog('raider', 'nimue');
+    expect(clean(root.querySelector('h1'))).toBe('Nimue');
+    expect(clean(root.querySelector('h2'))).toBe('Tier 1');
+    const items = [...root.querySelectorAll('li')].map(clean);
+    expect(items).toContain('Parallax Mon, Dec 14 BIS');
+    expect(items).toContain('Webwoven Sash Mon, Dec 14 Offspec');
+    expect(root.querySelector('.head a')?.getAttribute('href')).toMatch(/^\/gear\/./);
+  });
+
+  it('says when there is nothing for that name, and is closed to recruits', async () => {
+    const none = await openLog('raider', 'nobody-here');
+    expect(clean(none.querySelector('.error'))).toBe('No loot recorded for nobody-here.');
+    const closed = await openLog('recruit', 'nimue');
+    expect(closed.querySelector('h1')).toBeNull();
+    expect(clean(closed.querySelector('.lead'))).toBe('Loot is for raiders and officers.');
   });
 });

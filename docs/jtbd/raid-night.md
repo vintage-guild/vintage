@@ -650,7 +650,8 @@ want** to rank items on my character's wishlist so officers see my priority when
 **When** we roll for loot in Gargul, **I (officer) want** each raider's BIS wins kept by slot, so
 nobody wins BIS twice for the same slot in a tier.
 - [x] `gargul-import` takes Gargul's Detailed (JSON) export, officers only. `bis-slots-get` (raiders)
-  shows the winner's slot used; losing a BIS roll uses nothing.
+  shows the winner's slot used and lists only raiders with loot; losing a BIS roll uses nothing.
+- [x] `loot-log-get` (raiders) reads everything one character won, by tier.
 - [x] An officer corrects who won an item with a reason, and the slot moves with it. Adding a second
   BIS win for a used slot is refused.
 - [x] The next raid's `addon-import-get` string carries the used slots and the correction.

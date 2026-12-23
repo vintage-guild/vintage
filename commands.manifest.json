@@ -2067,7 +2067,7 @@
     },
     {
       "name": "bis-slots-get",
-      "description": "Which gear slots each raider has used by winning an item with a BIS roll in one raid tier: the item and when it was won. One win per slot, two rings, two trinkets, and a two-hander takes both hands. Defaults to the tier running now; pass characterId for one character.",
+      "description": "Which gear slots each raider has used by winning an item with a BIS roll in one raid tier: the item and when it was won. One win per slot, two rings, two trinkets, and a two-hander takes both hands. Lists raiders and flex raiders who won any loot in the tier. Defaults to the tier running now; pass characterId for one character, with or without loot.",
       "tier": "raider",
       "mutation": false,
       "destructive": false,
@@ -3772,6 +3772,27 @@
         },
         "required": [
           "eventId"
+        ]
+      }
+    },
+    {
+      "name": "loot-log-get",
+      "description": "Every item one character won in Gargul, by raid tier, newest first: the item, the raid, when, and what they won it with. Takes the character’s name; \"First-Last\" works too.",
+      "tier": "raider",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 48
+          }
+        },
+        "required": [
+          "name"
         ]
       }
     },

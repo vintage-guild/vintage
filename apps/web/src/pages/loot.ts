@@ -55,7 +55,11 @@ const template = html<Page>`
     )}
     ${when((x) => x.error, html<Page>`<p class="error" role="alert">${(x) => x.error}</p>`)}
     ${when(
-      (x) => x.loaded && !x.error,
+      (x) => x.loaded && !x.error && !x.raiders.length,
+      html`<p class="muted">Nobody has won loot in this tier yet.</p>`,
+    )}
+    ${when(
+      (x) => x.raiders.length > 0 && !x.error,
       html<Page>`<vintage-bis-grid
         :raiders="${(x) => x.raiders}"
       ></vintage-bis-grid>`,

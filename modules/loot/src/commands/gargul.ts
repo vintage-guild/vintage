@@ -186,7 +186,7 @@ export const listInTier = (deps: LootDeps, guildId: string, { from, to }: TierWi
   deps.loot.listGargulAwards(guildId, { from, ...(to === null ? {} : { to }) });
 
 /** The raids of a night by name, for the nights that have awards. */
-async function nightNames(
+export async function nightNames(
   deps: LootDeps,
   guildId: string,
   nights: readonly string[],

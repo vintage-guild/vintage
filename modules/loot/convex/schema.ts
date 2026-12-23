@@ -95,6 +95,7 @@ export const gargulAwardFields = {
   ...gargulFactFields,
   guildId: v.string(),
   ref: v.string(),
+  itemGuid: v.optional(v.string()),
   awardedAt: v.number(),
   awardedBy: v.union(v.string(), v.null()),
   exported: gargulFacts,

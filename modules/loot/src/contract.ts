@@ -170,7 +170,10 @@ export interface GargulAwardFacts {
   rollType: RollType | null;
 }
 
-/** An officer's correction, kept so the history of an award can be read back. */
+/**
+ * An officer's correction, or a duplicate their import removed, kept so the history of an award can
+ * be read back.
+ */
 export interface GargulAwardChange {
   at: number;
   /** The officer's member id. */
@@ -190,13 +193,15 @@ export interface GargulAward extends GargulAwardFacts {
   guildId: string;
   /** Gargul's checksum for the award, or `added:…` for one an officer added. */
   ref: string;
+  /** The game's id for the very item, when the export has it. */
+  itemGuid?: string;
   /** UTC epoch ms. */
   awardedAt: number;
   /** The master looter, as the game showed them. */
   awardedBy: string | null;
   exported: GargulAwardFacts | null;
   rolls: GargulRoll[];
-  /** Removed by an officer: kept for the record, counted nowhere. */
+  /** Removed by an officer, or by the import as a duplicate: kept for the record, counted nowhere. */
   removed: boolean;
   changes: GargulAwardChange[];
   recordedAt: number;
@@ -252,10 +257,13 @@ export type AwardIssue =
   | { kind: 'repeat'; wins: { ref: string; itemId: number; itemName: string | null }[] }
   /** No roll of the winner's in the export, or several of different types and no saying which won. */
   | { kind: 'no-roll' | 'several-rolls' }
+  /** The winner was awarded this item earlier that night, and one of the two has no rolls. */
+  | { kind: 'duplicate' }
   /** Won with BIS, but the item table doesn't say which slot it goes in. */
   | { kind: 'unknown-slot' };
 
-export interface GargulAwardView extends Omit<GargulAward, 'guildId' | 'recordedAt' | 'changes'> {
+export interface GargulAwardView
+  extends Omit<GargulAward, 'guildId' | 'recordedAt' | 'changes' | 'itemGuid'> {
   night: string;
   slot: WornSlot | null;
   /** The winner's registered character, when their name matches one. */

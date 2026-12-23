@@ -1,4 +1,5 @@
 import {
+  attr,
   css,
   FASTElement,
   html,
@@ -56,6 +57,8 @@ function oneOf(slot: WornSlot): string {
   if (slot === 'main-hand' || slot === 'off-hand') return slot.replace('-', ' ');
   return slot === 'one-hand' ? 'one weapon slot' : slot;
 }
+
+type LootView = 'awards' | 'slots';
 
 /** The winner select's value for a disenchanted item; no character name has a bar in it. */
 const DISENCHANTED = '|de|';
@@ -123,6 +126,8 @@ function issueText(award: GargulAwardView): string {
       const items = issue.wins.map((win) => itemName(win.itemId, win.itemName)).join(' and ');
       return `Not counted, BIS for ${placeOf(award.slot)} already used on ${items}`;
     }
+    case 'duplicate':
+      return 'Possible duplicate';
     case 'no-roll':
       return 'No roll recorded';
     case 'several-rolls':
@@ -265,8 +270,34 @@ const formTemplate = html<AwardForm>`
   </form>
 `;
 
+const changesView = html<GargulAwardView, LootDesk>`
+  <div>
+    <h3>Changes</h3>
+    ${when((a) => !a.changes.length, html`<p class="note">Same as the export.</p>`)}
+    <ul>
+      ${repeat(
+        (a) => a.changes,
+        html<Change>`<li>
+          ${changeText} ${(ch) => ch.reason}
+          <span class="note">${(ch) => formatLongDate(ch.at)}</span>
+        </li>`,
+      )}
+    </ul>
+    ${when(
+      (a) => tagOf(a) === 'Edited',
+      html<GargulAwardView, LootDesk>`<button
+        type="button"
+        ?disabled="${(_a, c) => c.parent.saving}"
+        @click="${(a, c) => c.parent.restore(a)}"
+      >
+        Back to the export
+      </button>`,
+    )}
+  </div>
+`;
+
 const details = html<GargulAwardView, LootDesk>`
-  <div class="panel cols">
+  <div class="${(_a, c) => `panel ${c.parent.readOnly ? '' : 'cols'}`}">
     <div>
       <h3>Rolls</h3>
       ${when((a) => !a.rolls.length, html`<p class="note">No rolls in the export.</p>`)}
@@ -285,29 +316,7 @@ const details = html<GargulAwardView, LootDesk>`
         )}
       </ul>
     </div>
-    <div>
-      <h3>Changes</h3>
-      ${when((a) => !a.changes.length, html`<p class="note">Same as the export.</p>`)}
-      <ul>
-        ${repeat(
-          (a) => a.changes,
-          html<Change>`<li>
-            ${changeText} ${(ch) => ch.reason}
-            <span class="note">${(ch) => formatLongDate(ch.at)}</span>
-          </li>`,
-        )}
-      </ul>
-      ${when(
-        (a) => tagOf(a) === 'Edited',
-        html<GargulAwardView, LootDesk>`<button
-          type="button"
-          ?disabled="${(_a, c) => c.parent.saving}"
-          @click="${(a, c) => c.parent.restore(a)}"
-        >
-          Back to the export
-        </button>`,
-      )}
-    </div>
+    ${when((_a, c) => !c.parent.readOnly, changesView)}
   </div>
 `;
 
@@ -329,7 +338,7 @@ const awardRow = html<GargulAwardView, LootDesk>`
     (a, c) => c.parent.startsNight(a),
     html<GargulAwardView, LootDesk>`<h3 class="night">${(a, c) => c.parent.raidOf(a)}</h3>`,
   )}
-  <div class="${(a) => `row ${issueText(a) ? 'ask' : ''} ${a.removed ? 'gone' : ''}`}" data-ref="${(a) => a.ref}">
+  <div class="${(a, c) => `row ${!c.parent.readOnly && issueText(a) ? 'ask' : ''} ${a.removed ? 'gone' : ''}`}" data-ref="${(a) => a.ref}">
     <span
       class="item"
       tabindex="0"
@@ -342,7 +351,10 @@ const awardRow = html<GargulAwardView, LootDesk>`
         <span class="${(a) => `item-name ${itemQuality(a.itemId)}`}"
           >${(a) => itemName(a.itemId, a.itemName)}</span
         >
-        ${when(issueText, html<GargulAwardView>`<span class="issue">${issueText}</span>`)}
+        ${when(
+          (a, c) => !c.parent.readOnly && issueText(a),
+          html<GargulAwardView>`<span class="issue">${issueText}</span>`,
+        )}
       </span>
     </span>
     <span>
@@ -351,7 +363,10 @@ const awardRow = html<GargulAwardView, LootDesk>`
         characterLink<GargulAwardView>((a) => ({ name: a.winner ?? '', class: a.winnerClass })),
       )}
       ${when((a) => !a.winner, disenchantedLabel)}
-      ${when(tagOf, html<GargulAwardView>`<span class="tag">${tagOf}</span>`)}
+      ${when(
+        (a, c) => !c.parent.readOnly && tagOf(a),
+        html<GargulAwardView>`<span class="tag">${tagOf}</span>`,
+      )}
     </span>
     <span>
       ${when(
@@ -380,7 +395,7 @@ const awardRow = html<GargulAwardView, LootDesk>`
         </button>`,
       )}
       ${when(
-        (a) => !a.removed,
+        (a, c) => !a.removed && !c.parent.readOnly,
         html<GargulAwardView, LootDesk>`<button
           type="button"
           aria-label="${(a) => `Edit ${itemName(a.itemId, a.itemName)}`}"
@@ -399,6 +414,36 @@ const awardRow = html<GargulAwardView, LootDesk>`
       LootDesk
     >`<vintage-award-form :desk="${(_a, c) => c.parent}"></vintage-award-form>`,
   )}
+`;
+
+const issuesButton = html<LootDesk>`
+  <button
+    type="button"
+    aria-pressed="${(x) => String(x.onlyIssues)}"
+    ?disabled="${(x) => !x.issueCount && !x.onlyIssues}"
+    @click="${(x) => {
+      x.onlyIssues = !x.onlyIssues;
+      x.close();
+    }}"
+  >
+    ${(x) => (x.onlyIssues ? 'Show all' : `Needs a look · ${x.issueCount}`)}
+  </button>
+`;
+
+const addButtons = html<LootDesk>`
+  <span class="push"></span>
+  ${when(
+    (x) => x.nights.length,
+    html<LootDesk>`<button type="button" @click="${(x) => x.add()}">Add award</button>`,
+  )}
+  <button
+    type="button"
+    class="primary"
+    aria-expanded="${(x) => String(x.importing)}"
+    @click="${(x) => x.toggleImport()}"
+  >
+    Import from Gargul
+  </button>
 `;
 
 const awardsView = html<LootDesk>`
@@ -420,31 +465,9 @@ const awardsView = html<LootDesk>`
             </option>`,
           )}
         </select>
-        <button
-          type="button"
-          aria-pressed="${(x) => String(x.onlyIssues)}"
-          ?disabled="${(x) => !x.issueCount && !x.onlyIssues}"
-          @click="${(x) => {
-            x.onlyIssues = !x.onlyIssues;
-            x.close();
-          }}"
-        >
-          ${(x) => (x.onlyIssues ? 'Show all' : `Needs a look · ${x.issueCount}`)}
-        </button>`,
+        ${when((x) => !x.readOnly, issuesButton)}`,
     )}
-    <span class="push"></span>
-    ${when(
-      (x) => x.nights.length,
-      html<LootDesk>`<button type="button" @click="${(x) => x.add()}">Add award</button>`,
-    )}
-    <button
-      type="button"
-      class="primary"
-      aria-expanded="${(x) => String(x.importing)}"
-      @click="${(x) => x.toggleImport()}"
-    >
-      Import from Gargul
-    </button>
+    ${when((x) => !x.readOnly, addButtons)}
   </div>
   ${when(
     (x) => x.importing,
@@ -487,23 +510,28 @@ const awardsView = html<LootDesk>`
   )}
 `;
 
+const tierButtons = html<LootDesk>`
+  <button type="button" aria-expanded="${(x) => String(x.tierForm === 'edit')}" @click="${(x) => x.openTier('edit')}">
+    Edit tier
+  </button>
+  <button type="button" aria-expanded="${(x) => String(x.tierForm === 'new')}" @click="${(x) => x.openTier('new')}">
+    Start new tier
+  </button>
+`;
+
 const template = html<LootDesk>`
   <div class="bar">
     <div class="views">
-      <button
-        type="button"
-        aria-pressed="${(x) => String(x.view === 'awards')}"
-        @click="${(x) => x.show('awards')}"
-      >
-        Awards
-      </button>
-      <button
-        type="button"
-        aria-pressed="${(x) => String(x.view === 'slots')}"
-        @click="${(x) => x.show('slots')}"
-      >
-        BIS slots
-      </button>
+      ${repeat(
+        (x) => (x.readOnly ? (['slots', 'awards'] as const) : (['awards', 'slots'] as const)),
+        html<LootView, LootDesk>`<button
+          type="button"
+          aria-pressed="${(v, c) => String(c.parent.view === v)}"
+          @click="${(v, c) => c.parent.show(v)}"
+        >
+          ${(v, c) => (v === 'slots' ? 'BIS slots' : c.parent.readOnly ? 'Loot log' : 'Awards')}
+        </button>`,
+      )}
     </div>
     <span class="push"></span>
     ${when(
@@ -523,12 +551,7 @@ const template = html<LootDesk>`
         )}
       </select>`,
     )}
-    <button type="button" aria-expanded="${(x) => String(x.tierForm === 'edit')}" @click="${(x) => x.openTier('edit')}">
-      Edit tier
-    </button>
-    <button type="button" aria-expanded="${(x) => String(x.tierForm === 'new')}" @click="${(x) => x.openTier('new')}">
-      Start new tier
-    </button>
+    ${when((x) => !x.readOnly, tierButtons)}
   </div>
   ${when(
     (x) => x.tierForm,
@@ -583,13 +606,17 @@ const template = html<LootDesk>`
   ${when((x) => x.error, html<LootDesk>`<p class="error" role="alert">${(x) => x.error}</p>`)}
   ${when((x) => x.view === 'awards', awardsView)}
   ${when(
-    (x) => x.view === 'slots',
+    (x) => x.view === 'slots' && x.readOnly && x.loaded && !x.error && !x.slotRaiders.length,
+    html`<p class="note">Nobody has won loot in this tier yet.</p>`,
+  )}
+  ${when(
+    (x) => x.view === 'slots' && (!x.readOnly || x.slotRaiders.length),
     html<LootDesk>`<vintage-bis-grid
-        pickable
+        ?pickable="${(x) => !x.readOnly}"
         :raiders="${(x) => x.slotRaiders}"
         @award-picked="${(x, c) => x.goTo((c.event as CustomEvent<string>).detail)}"
       ></vintage-bis-grid>
-      <p class="note">Click an item to correct it.</p>`,
+      ${when((x) => !x.readOnly, html`<p class="note">Click an item to correct it.</p>`)}`,
   )}
 `;
 
@@ -787,7 +814,7 @@ const styles = css`
     gap: var(--space-lg);
   }
 
-  .cols ul {
+  .panel ul {
     display: grid;
     gap: 0.3rem;
     margin: 0.4rem 0 0;
@@ -839,10 +866,12 @@ export class AwardForm extends FASTElement {
 /**
  * The officers' Loot tab: import a Gargul export (`gargul-import`), see every roll, and correct
  * the awards (`gargul-award-*`). BIS slots shows what each raider has used, and a tier starts or
- * changes here (`loot-tier-*`).
+ * changes here (`loot-tier-*`). With `readonly` it is raiders' `/loot`: the same two views, nothing
+ * to change.
  */
 export class LootDesk extends FASTElement {
-  @observable view: 'awards' | 'slots' = 'awards';
+  @attr({ attribute: 'readonly', mode: 'boolean' }) readOnly = false;
+  @observable view: LootView = 'awards';
   @observable tiers: LootTierView[] = [];
   @observable tierId = '';
   @observable nights: Night[] = [];
@@ -1011,7 +1040,8 @@ export class LootDesk extends FASTElement {
     this.tiers = tiers;
     this.tierId = tier.id;
     this.nights = nights;
-    this.awards = awards;
+    // An officer reading `/loot` is sent the removed ones too.
+    this.awards = this.readOnly ? awards.filter((award) => !award.removed) : awards;
     this.raiders = raiders;
     this.slotRaiders = slots.data?.raiders ?? [];
     if (!nights.some((n) => n.night === this.night)) this.night = '';
@@ -1025,10 +1055,11 @@ export class LootDesk extends FASTElement {
     this.formError = '';
   }
 
-  show(view: 'awards' | 'slots'): void {
+  show(view: LootView): void {
     this.close();
     this.status = '';
     this.view = view;
+    this.$emit('view-shown', view);
   }
 
   async selectTier(id: string): Promise<void> {

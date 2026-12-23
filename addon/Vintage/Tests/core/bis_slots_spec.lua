@@ -95,6 +95,34 @@ describe("Core.BisSlots", function()
 		assert.are.same({ ME }, flagged(trinkets, 4, { roll(ME, 101) }))
 	end)
 
+	it("counts an award once when its trade was retried", function()
+		local function ring(at, extra)
+			local entry = award(2, ME, 101, { timestamp = at, checksum = "c" .. at })
+			entry.Rolls[1].time = 900
+			for key, value in pairs(extra or {}) do
+				entry[key] = value
+			end
+			return entry
+		end
+		local first, retry, again = ring(1000, { itemGUID = "Item-1" }), ring(1006), ring(1013)
+		local history = { c1000 = first, c1006 = retry, c1013 = again }
+		assert.are.same({}, flagged(history, 3, { roll(ME, 101) }))
+		-- Awards other raiders receive carry no item id: the earliest counts.
+		first.itemGUID = nil
+		assert.are.same({}, flagged(history, 3, { roll(ME, 101) }))
+		-- Two copies from one roll-off have an id each.
+		first.itemGUID, retry.itemGUID = "Item-1", "Item-2"
+		assert.are.same({ ME }, flagged(history, 3, { roll(ME, 101) }))
+	end)
+
+	it("doesn't call a retried trade a repeat win", function()
+		local first, retry = award(1, ME, 101, { itemGUID = "Item-1" }), award(1, ME, 101, { timestamp = 1006 })
+		first.Rolls[1].time, retry.Rolls[1].time = 900, 900
+		assert.is_nil((BisSlots.Repeat({ a = first, b = retry }, retry, slotOf)))
+		retry.Rolls[1].time = 950
+		assert.is_not_nil((BisSlots.Repeat({ a = first, b = retry }, retry, slotOf)))
+	end)
+
 	it("treats a robe as a chest", function()
 		assert.are.same({ ME }, flagged({ a = award(8, ME, 101) }, 9, { roll(ME, 101) }))
 	end)

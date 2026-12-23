@@ -653,7 +653,8 @@ parity('lootStore Gargul awards and tiers', createMemoryLootStore, lootStore, (s
       expect(await refs({ from: 200 })).toEqual(['a', 'b']);
       expect(await refs({ from: 100, to: 200 })).toEqual(['c']);
 
-      await s.saveGargulAwards(GUILD_A, [{ ...award('a', 200), winner: null }]);
+      await s.saveGargulAwards(GUILD_A, [{ ...award('a', 200), winner: null, itemGuid: 'Item-1' }]);
+      expect((await s.getGargulAwards(GUILD_A, ['a']))[0]?.itemGuid).toBe('Item-1');
       expect(await refs()).toHaveLength(3);
       expect((await s.getGargulAwards(GUILD_A, ['a', 'nope'])).map((a) => a.winner)).toEqual([
         null,

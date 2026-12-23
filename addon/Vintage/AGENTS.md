@@ -136,7 +136,8 @@ roll-offs through its own events (`GL.ROLLOFF_*`). A BIS roll is the range 1–1
 label. Past BIS wins come from the raid import's `bis` (the website's record for the tier, with
 officers' corrections) and Gargul's award history on this client since the tier started. Without
 an import it knows only that history: the raids this character was in, until it is cleared. A two-hander takes both hands; a
-one-hander takes whichever is free.
+one-hander takes whichever is free. A retried trade, which Gargul records as another award with the
+same rolls and no item id, counts once (`modules/loot/src/domain/duplicates.ts` is the twin).
 
 Layout rules (`View/RaidWindow.lua` constants): 16px margins and one left edge for tabs,
 header, and content; 8px between related things, 12px between bands; section captions in

@@ -10,7 +10,7 @@ methods, candidate ranking, awards, and history (#26). Pure method logic lives i
 |---|---|
 | `src/contract.ts` | Public types (`LootDrop`, `LootAward`, `LootImportedAward`, `LootMethodConfigRecord`, re-exported `libs/loot-core` contract types), command names, events. The only import other modules may use |
 | `src/store.ts` | `LootStore` and `LootRaidReader` ports, `LootDeps`, and `command = commandsFor<LootDeps>()` |
-| `src/commands/` | `loot-list` (member), `loot-methods-list` (member), `loot-method-configure` (officer), `loot-candidates` (leader), `loot-award` (officer, `destructive: true`), `loot-history` (member), `gargul-import`, `gargul-list` and `gargul-award-add/edit/remove/restore` (officer), `bis-slots-get` and `loot-log-get` (raider), `loot-tier-start` and `loot-tier-update` (officer), exported as `lootCommands`; `bis-wins.ts` reads a tier's BIS wins for the addon import |
+| `src/commands/` | `loot-list` (member), `loot-methods-list` (member), `loot-method-configure` (officer), `loot-candidates` (leader), `loot-award` (officer, `destructive: true`), `loot-history` (member), `gargul-import` and `gargul-award-add/edit/remove/restore` (officer), `gargul-list` (raider; corrections, removed awards and issues only for officers), `bis-slots-get` and `loot-log-get` (raider), `loot-tier-start` and `loot-tier-update` (officer), exported as `lootCommands`; `bis-wins.ts` reads a tier's BIS wins for the addon import |
 | `src/testing.ts` | Memory store and raid reader with the same behavior contract as the component |
 | `convex/` | The `loot` Convex component: `drops`, `methodConfigs`, `awards`, `importedAwards`, `gargulAwards`, and `tiers` tables |
 

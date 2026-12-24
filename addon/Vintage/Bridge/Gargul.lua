@@ -73,7 +73,6 @@ local function siteWins()
 	local session = ns.Context:BuildSessionContext().session
 	return session and session.import and session.import.bis or nil
 end
-Gargul.SiteWins = siteWins
 
 --- Fills in what a message shows of each win: its date, and a link for one from the website.
 local function describe(wins)

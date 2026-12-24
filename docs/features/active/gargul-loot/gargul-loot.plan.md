@@ -38,13 +38,13 @@ so Vintage extends it from outside.
   winner with neither, such as a recruit or a pug, is in the collapsed table.
 - **Tiers.** A tier starts on a raid night (nights run 6 am to 6 am in the guild's zone). The first
   tier always exists. Starting another archives the one before it and clears nothing.
-- **The addon import** carries `bis`: the wins of the raid's characters this tier, and the awards
+- **The addon import** carries `bis`: everyone's wins this tier, signed up or not, and the awards
   officers corrected. The addon adds what Gargul has recorded since the tier started. In Discord it
   is left out when the message would be too long; the website's import string always has it.
 - **BIS checks in Gargul.** Only whoever runs the loot has Gargul; raiders type `/roll 101`. So the
   checks live on that one client, and raiders hear about them in chat, from that player. An award
   is asked about, never refused. The addon's record is the last import plus Gargul's own awards: it
-  isn't live, and characters outside the raid's signups and bench aren't in it.
+  isn't live.
 - **Items.** `libs/loot-table` is written by `scripts/write-loot-table.mjs` from Blizzard's Forever
   item API, plus Wowhead's Forever tooltips for the 1,156 raid, tier, and dungeon drops that API
   leaves out. The site never calls Wowhead while running.
@@ -61,6 +61,7 @@ so Vintage extends it from outside.
 | 2026-12-23 | Loot and Gear go in a raiders area of the header, and Loot opens on the log (TJ) |
 | 2026-12-23 | Recruits and pugs who won loot go in a separate collapsed table (TJ) |
 | 2026-12-23 | The loot master can still award a repeat BIS win: the addon warns, it doesn't refuse |
+| 2026-12-23 | An import carries everyone's BIS wins this tier, since a sub may come from the bench or the guild |
 | 2026-12-23 | Chat only answers a mistaken BIS roll; nothing is said when a roll starts. Raiders can whisper `bis-rolls` |
 | 2026-12-22 | Gear lists copy from a Wowhead gear planner link, one way (TJ) |
 

@@ -4,6 +4,7 @@ import {
   BENCH_MAX,
   type BenchReason,
   BIS_CORRECTED_MAX,
+  BIS_RAIDERS_MAX,
   BIS_WINS_MAX,
   encodeBridge,
 } from '@vintage/bridge-format';
@@ -591,25 +592,37 @@ export function benchReason(s: Signup): BenchReason {
 const nameKey = (name: string) => name.trim().toLowerCase().replaceAll('-', ' ');
 const seconds = (ms: number) => Math.floor(ms / 1000);
 
-/** The BIS wins of the raid's own characters; nobody else rolls. */
+/** The names an import accepts (bridge-format's `unitName`): one it doesn't would fail the string. */
+const isUnitName = (name: string) => name.length >= 2 && name.length <= 48;
+
+/**
+ * Everyone's BIS wins this tier, not only the raid's: someone who never signed up may be brought
+ * in. The raid's own characters come first, so they are the last a full list would lose.
+ */
 function importedBis(bis: TickBisSlots | null, raiders: readonly Signup[]) {
   if (!bis) return {};
+  type Wins = TickBisSlots['wins'];
+  const used = new Map<string, { name: string; wins: Wins }>(
+    raiders.map(({ characterName: name }) => [nameKey(name), { name, wins: [] }]),
+  );
+  for (const win of bis.wins) {
+    const key = nameKey(win.name);
+    const raider = used.get(key) ?? { name: win.name.trim(), wins: [] };
+    raider.wins.push(win);
+    used.set(key, raider);
+  }
   return {
     bis: {
       tierStartsAt: seconds(bis.tierStartsAt),
-      used: raiders.flatMap(({ characterName: name }) => {
-        const wins = bis.wins.filter((win) => nameKey(win.name) === nameKey(name));
-        return wins.length
-          ? [
-              {
-                name,
-                wins: wins
-                  .slice(-BIS_WINS_MAX)
-                  .map(({ slot, itemId, at }) => ({ slot, itemId, at: seconds(at) })),
-              },
-            ]
-          : [];
-      }),
+      used: [...used.values()]
+        .filter(({ name, wins }) => wins.length > 0 && isUnitName(name))
+        .slice(0, BIS_RAIDERS_MAX)
+        .map(({ name, wins }) => ({
+          name,
+          wins: wins
+            .slice(-BIS_WINS_MAX)
+            .map(({ slot, itemId, at }) => ({ slot, itemId, at: seconds(at) })),
+        })),
       corrected: bis.corrected
         .slice(-BIS_CORRECTED_MAX)
         .map(({ itemId, at }) => ({ itemId, at: seconds(at) })),
@@ -622,8 +635,8 @@ function importedBis(bis: TickBisSlots | null, raiders: readonly Signup[]) {
  * by the comp, with their groups renumbered from 1 within that sub-raid, and the bench the leader
  * can fill in from (shared across sub-raids: Standby isn't assigned to one yet). Shared by the
  * officer-channel post and `addon-import-get`, so both give the same string. `withBench: false`
- * leaves the bench out, for a post that would otherwise be too long. `bis` adds who has used which
- * gear slots with a BIS win this tier.
+ * leaves the bench out, for a post that would otherwise be too long. `bis` adds who in
+ * the guild has used which gear slots with a BIS win this tier.
  */
 export function buildImportString(
   tick: TickEvent,

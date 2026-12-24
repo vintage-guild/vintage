@@ -316,7 +316,7 @@ describe('JTBD: raid night', () => {
     const addon = g.host
       .sentTo(OPS_CHANNEL)
       .find((m) => m.message.content?.includes('Addon import'));
-    const encoded = addon!.message.content!.split('```\n')[1]!.split('\n```')[0]!;
+    const encoded = addon!.message.files![0]!.text;
     const decoded = decodeRaidImport(encoded);
     expect(decoded.ok && decoded.value.groups).toEqual([
       { group: 1, characterIds: [g.chars.aeryn, g.chars.bram] },

@@ -113,6 +113,23 @@ function retryAfterMs(res: Response, body: unknown): number {
   return Math.max(0, Math.ceil((Number.isFinite(seconds) ? seconds : 1) * 1000));
 }
 
+/** A message as Discord takes files: the JSON in `payload_json`, and each file as `files[n]`. */
+function withFiles({ files = [], ...message }: MessageData): FormData {
+  const form = new FormData();
+  const attachments = files.map(({ name }, id) => ({ id, filename: name }));
+  form.append('payload_json', JSON.stringify({ ...message, attachments }));
+  files.forEach(({ name, text }, n) => {
+    form.append(`files[${n}]`, new Blob([text], { type: 'text/plain; charset=utf-8' }), name);
+  });
+  return form;
+}
+
+/** JSON, except a form: fetch writes a form's Content-Type itself, with its boundary. */
+function encodeBody(body: unknown): string | FormData | undefined {
+  if (body === undefined || body instanceof FormData) return body;
+  return JSON.stringify(body);
+}
+
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export type DiscordRest = ReturnType<typeof createDiscordRest>;
@@ -128,9 +145,9 @@ export function createDiscordRest(options: DiscordRestOptions = {}) {
   } = options;
   const doFetch: FetchLike = options.fetch ?? ((url, init) => fetch(url, init));
 
-  function headersFor(auth: boolean, hasBody: boolean): Record<string, string> {
+  function headersFor(auth: boolean, isJson: boolean): Record<string, string> {
     const headers: Record<string, string> = { 'User-Agent': userAgent };
-    if (hasBody) headers['Content-Type'] = 'application/json';
+    if (isJson) headers['Content-Type'] = 'application/json';
     if (auth) {
       if (!token) throw new Error('Discord bot token is required for this request');
       headers.Authorization = `Bot ${token}`;
@@ -143,10 +160,11 @@ export function createDiscordRest(options: DiscordRestOptions = {}) {
     path: string,
     { body, auth = true }: RequestOptions = {},
   ): Promise<T> {
+    const sent = encodeBody(body);
     const init: RequestInit = {
       method,
-      headers: headersFor(auth, body !== undefined),
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: headersFor(auth, typeof sent === 'string'),
+      body: sent,
     };
     for (let attempt = 0; ; attempt++) {
       const res = await doFetch(`${baseUrl}${path}`, init);
@@ -188,9 +206,11 @@ export function createDiscordRest(options: DiscordRestOptions = {}) {
     getGuildRoles: (guildId: string) =>
       request<{ id: string; name: string }[]>('GET', `/guilds/${guildId}/roles`),
 
-    /** Post a message to a channel as the bot. */
+    /** Post a message to a channel as the bot, with its `files` when it has any. */
     createMessage: (channelId: string, data: MessageData) =>
-      request('POST', `/channels/${channelId}/messages`, { body: data }),
+      request('POST', `/channels/${channelId}/messages`, {
+        body: data.files?.length ? withFiles(data) : data,
+      }),
 
     /**
      * Create an EXTERNAL guild scheduled event (shows in the server's Events list). Needs the

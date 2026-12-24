@@ -66,6 +66,7 @@ import {
   renderDigest,
   renderDm,
   renderFailure,
+  renderImportFile,
   renderImportString,
   renderOvercapApprovalNotice,
   renderOvercommittedNotice,
@@ -404,17 +405,19 @@ async function perform(
       return send(renderLockOpenSeats(tick, state.members, { reason: action.reason }));
     case 'final-roster':
       return send(renderFinalRoster(tick, state.members, cardOptions(ports)));
-    case 'import-string':
-      return send(
-        renderImportString(
-          tick,
-          state.members,
-          state.guildId,
-          now,
-          action.subRaid,
-          await importBisSlots(ports.source, state.guildId, tick.event.startsAt),
-        ),
-      );
+    case 'import-string': {
+      const bis = await importBisSlots(ports.source, state.guildId, tick.event.startsAt);
+      const parts = [tick, state.members, state.guildId, now, action.subRaid, bis] as const;
+      const file = renderImportFile(...parts);
+      if (!file) return send(renderImportString(...parts));
+      try {
+        return await send(file);
+      } catch (err) {
+        // Without Attach Files in this channel, the raid still gets what fits in a message.
+        if (!(err instanceof DiscordRestError && err.code === MISSING_PERMISSIONS)) throw err;
+        return send(renderImportString(...parts));
+      }
+    }
     case 'server-event': {
       // The Discord event id is stored where posts keep their message id.
       const data = serverEventFor(tick, ports);

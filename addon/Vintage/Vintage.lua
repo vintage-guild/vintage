@@ -82,6 +82,11 @@ function Vintage:OnEnable()
 	-- BIS rolls in Gargul for a slot already won with BIS.
 	ns.Gargul:Initialize()
 	ns.BisAlert:Initialize()
+	-- For whoever runs the loot: raid chat replies, "bis-rolls" whispers, and a check at the award.
+	ns.GargulLoot:Initialize()
+	ns.BisWhisper:Initialize()
+	ns.BisChat:Initialize()
+	ns.BisConfirm:Initialize()
 	ns.Debug("Enabled")
 end
 

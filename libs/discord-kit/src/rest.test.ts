@@ -46,6 +46,26 @@ describe('createDiscordRest', () => {
     expect(JSON.parse(String(call.init.body))).toEqual({ content: 'hi' });
   });
 
+  it('uploads a message’s files as a form', async () => {
+    const { fetch, calls } = fakeFetch(json(200, { id: 'm1' }));
+    const rest = createDiscordRest({ token: 'test-token', fetch });
+    await rest.createMessage('c1', {
+      content: 'hi',
+      files: [{ name: 'import.txt', text: '!VIN:1!abc' }],
+    });
+    const { headers, body } = calls[0]!.init;
+    // fetch adds multipart/form-data with the boundary.
+    expect(headers).not.toHaveProperty('Content-Type');
+    const form = body as FormData;
+    expect(JSON.parse(String(form.get('payload_json')))).toEqual({
+      content: 'hi',
+      attachments: [{ id: 0, filename: 'import.txt' }],
+    });
+    const file = form.get('files[0]') as File;
+    expect(file.name).toBe('import.txt');
+    expect(await file.text()).toBe('!VIN:1!abc');
+  });
+
   it('on 429 waits retry_after, retries, then succeeds', async () => {
     const { fetch, calls } = fakeFetch(
       json(429, { message: 'You are being rate limited.', retry_after: 0.25, global: false }),

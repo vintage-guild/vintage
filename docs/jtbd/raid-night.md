@@ -69,8 +69,8 @@ import, **so I can** form the raid quickly.
   raid stays open, nothing final is posted, and the leads channel is asked to approve
   (raid-scheduling decisions 17 and 33).
 - [ ] Once a leader clicks **Approve and post**, the raid locks, the next check greys out the
-  post's buttons, `#raid-signups` gets the final roster, and `#vintage-ops` gets an import string that
-  decodes to the roster and groups.
+  post's buttons, `#raid-signups` gets the final roster, and `#vintage-ops` gets the import string as
+  a text file (`addon-import.txt`) that decodes to the roster and groups.
 - [ ] After lock a raider's `signup-set` is refused; a raid leader's works.
 
 ### J08 · Cancel one night and have it stay cancelled
@@ -662,6 +662,9 @@ nobody wins BIS twice for the same slot in a tier.
 - [x] The next raid's `addon-import-get` string carries the used slots and the correction.
 - [ ] In a live raid with Gargul, a `/roll 101` on a used slot shows the alert to the person
   awarding loot, the raid leader, and the roller, and to nobody else.
+- [ ] In a live raid, with BIS checks on for whoever runs the loot and no addon for the raiders: that
+  roll is answered once in raid chat, awarding it asks first and **Award anyway** still awards it,
+  and whispering `bis-rolls` returns the slots left and used.
 
 ### J95 · Keep a best-in-slot list
 **When** I know what I'm after, **I (raider) want** a list by gear slot that others can read, so

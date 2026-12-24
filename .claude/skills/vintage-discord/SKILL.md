@@ -52,9 +52,10 @@ commands). Everything runs serverless: no always-on gateway process.
   the New character form lists every spec once (25, Discord's most) and `character-add` refuses
   a spec of the wrong class. At most five fields.
 - **Least privilege for the bot.** It's invited with View Channels, Send Messages, Embed Links,
-  Read Message History, Add Reactions, and Mention Everyone (permissions integer `216128`). Add a
+  Attach Files, Read Message History, Add Reactions, and Mention Everyone (permissions integer
+  `248896`). Add a
   permission only when a feature needs it, and say which in the PR. Never request Administrator
-  or Manage Roles. **Create Events** (`1 << 44`; with it the integer is `17592186260544`) is
+  or Manage Roles. **Create Events** (`1 << 44`; with it the integer is `17592186293312`) is
   needed only for the coordinator's server events (`serverEvents`, off by default); it lets the
   bot make and edit its own events, nothing else. Granting it is a human step in the server's role
   settings or a re-invite; agents never change Portal or server settings.

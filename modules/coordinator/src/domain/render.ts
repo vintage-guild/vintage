@@ -710,7 +710,44 @@ export function buildImportString(
   return { characters: going.length, encoded };
 }
 
-/** The addon import string as the officer-channel message, or for one sub-raid of a split raid (#418). */
+/** "Barrow Deeps, Raid 1 of 2": which raid an import post is for. */
+const importLabel = (tick: TickEvent, subRaid: number | null) =>
+  subRaid !== null && tick.event.subRaidCount
+    ? `**${tick.event.name}**, ${subRaidTitle(tick.event, subRaid)}`
+    : `**${tick.event.name}**`;
+
+/**
+ * The addon import string as a text file on the officer-channel message, always whole: the bench
+ * and everyone's BIS wins rarely fit in a message. Null when the string can't be built.
+ */
+export function renderImportFile(
+  tick: TickEvent,
+  members: TickMember[],
+  guildId: string,
+  now: number,
+  subRaid: number | null = null,
+  bis: TickBisSlots | null = null,
+): MessageData | null {
+  const { characters, encoded } = buildImportString(tick, members, guildId, now, { subRaid, bis });
+  if (!encoded.ok) return null;
+  return {
+    content:
+      `Addon import for ${importLabel(tick, subRaid)} (${characters} characters). ` +
+      'Open the file, copy all of it, and paste it into the Vintage addon.',
+    files: [
+      {
+        name: `addon-import${subRaid === null ? '' : `-raid-${subRaid}`}.txt`,
+        text: encoded.value,
+      },
+    ],
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/**
+ * The addon import string in the message's text, for a channel where the bot may not attach files:
+ * trimmed to fit one message. `renderImportFile` is the usual post.
+ */
 export function renderImportString(
   tick: TickEvent,
   members: TickMember[],
@@ -720,11 +757,7 @@ export function renderImportString(
   bis: TickBisSlots | null = null,
 ): MessageData {
   const { characters, encoded } = buildImportString(tick, members, guildId, now, { subRaid, bis });
-  const label =
-    subRaid !== null && tick.event.subRaidCount
-      ? `**${tick.event.name}**, ${subRaidTitle(tick.event, subRaid)}`
-      : `**${tick.event.name}**`;
-  const header = `Addon import for ${label} (${characters} characters). Paste it into the Vintage addon:`;
+  const header = `Addon import for ${importLabel(tick, subRaid)} (${characters} characters). Paste it into the Vintage addon:`;
   if (!encoded.ok) {
     return {
       content: `${header}\nCould not build it: ${encoded.error.message}`,

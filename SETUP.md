@@ -119,8 +119,9 @@ DISCORD_DEV_GUILD_ID=  # the bot test server (register commands instantly, exper
 ```
 
 The bot is invited with `bot` + `applications.commands` and only these permissions: View Channels,
-Send Messages, Embed Links, Read Message History, Add Reactions, and Mention Everyone (so the
-coordinator can ping a rank role that isn't mentionable). It needs the **Server Members** intent
+Send Messages, Embed Links, Attach Files (the addon import string is a text file; without it the
+bot posts what fits in a message), Read Message History, Add Reactions, and Mention Everyone (so
+the coordinator can ping a rank role that isn't mentionable). It needs the **Server Members** intent
 (Bot page in the portal) to list members for role sync. It belongs in two servers: the **Vintage**
 server, and a **test server** for trying commands, buttons, and embeds without the guild seeing
 half-built messages. Until the Vintage server is ready, the test server stands in for both.

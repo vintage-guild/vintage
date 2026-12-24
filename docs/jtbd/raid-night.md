@@ -69,8 +69,8 @@ import, **so I can** form the raid quickly.
   raid stays open, nothing final is posted, and the leads channel is asked to approve
   (raid-scheduling decisions 17 and 33).
 - [ ] Once a leader clicks **Approve and post**, the raid locks, the next check greys out the
-  post's buttons, `#raid-signups` gets the final roster, and `#vintage-ops` gets an import string that
-  decodes to the roster and groups.
+  post's buttons, `#raid-signups` gets the final roster, and `#vintage-ops` gets the import string as
+  a text file (`addon-import.txt`) that decodes to the roster and groups.
 - [ ] After lock a raider's `signup-set` is refused; a raid leader's works.
 
 ### J08 · Cancel one night and have it stay cancelled

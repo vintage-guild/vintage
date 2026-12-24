@@ -146,6 +146,13 @@ export interface MessageReference {
   fail_if_not_exists?: boolean;
 }
 
+/** A text file sent with a message. */
+export interface MessageFile {
+  /** With its extension: Discord previews a `.txt`. */
+  name: string;
+  text: string;
+}
+
 export interface MessageData {
   content?: string;
   embeds?: Embed[];
@@ -155,6 +162,8 @@ export interface MessageData {
   allowed_mentions?: AllowedMentions;
   /** Channel messages only: send as a reply to this message. */
   message_reference?: MessageReference;
+  /** `createMessage` only: uploaded with the message. Needs the bot's Attach Files permission. */
+  files?: MessageFile[];
 }
 
 export type InteractionResponse =

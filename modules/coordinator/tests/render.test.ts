@@ -7,6 +7,7 @@ import {
   buildImportString,
   dmDetail,
   reminderDetail,
+  renderImportFile,
   renderImportString,
   renderReminder,
   tidyDetail,
@@ -251,6 +252,11 @@ describe('BIS wins in the import', () => {
     expect(long).toContain('earlier BIS wins are left out');
     expect(string(long).bis).toBeUndefined();
     expect(string(long).roster).toHaveLength(20);
+
+    // The file has all of them.
+    const all = { tierStartsAt: 0, wins, corrected: [] };
+    const file = renderImportFile(tick, [], 'guild-test', NOW, null, all)?.files?.[0];
+    expect(read(file?.text ?? '').bis?.used).toHaveLength(20);
   });
 });
 

@@ -10,9 +10,20 @@ All notable changes to the Vintage addon. The version is the `## Version` line i
 - **BIS alert:** when loot is rolled in **Gargul**, Vintage says when someone rolls BIS (`/roll 101`)
   for a slot they already won with BIS, on screen and in chat, with the item they won and when.
   Whoever awards the loot, the raid leader and assistants, and the roller see it. Rings and trinkets
-  allow two wins each, and a trade Gargul recorded more than once counts once. If the item is awarded with BIS anyway, it says to undo the award. The raid import
+  allow two wins each, and a trade Gargul recorded more than once counts once. If the item is awarded with BIS anyway, it says so. The raid import
   brings the website's BIS wins and corrections for the tier. It also says when Gargul isn't set up
   to track BIS rolls. Turn it off in Settings → BIS alert.
+- **BIS checks when I run loot** (Settings, off by default), for whoever awards loot in Gargul. Nobody
+  else needs an addon:
+  - A BIS roll on a used slot gets one line in raid chat, from you, starting with `[Vintage]`: who, the
+    item they won and when, and what they can roll instead. Nothing is said when a roll starts.
+  - Gargul's roll list puts that roll last, marked "BIS used".
+  - Awarding it asks first, in a window that names the earlier win. **Award anyway** goes on; Cancel,
+    Escape, or closing it doesn't award. It also asks from Gargul's award window, when the person
+    rolled BIS on that item, and when you change who won.
+  - Raiders in the group can whisper you `bis-rolls` (also `!bis`, `bis slots`, `my bis`) and get the
+    slots they can and can't roll BIS on. The leader, assistants, and the master looter answer.
+  - It says when the raid import has no BIS wins, or when a Gargul update means it can't ask.
 
 ### Fixed
 

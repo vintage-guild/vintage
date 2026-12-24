@@ -74,6 +74,8 @@ local function nameKey(name)
 	return (string.lower(name):gsub("%-", " "))
 end
 
+BisSlots.NameKey = nameKey
+
 --- Whether two names are the same person's.
 ---@return boolean
 function BisSlots.SamePerson(a, b)
@@ -277,6 +279,125 @@ function BisSlots.Conflict(won, slot)
 		return nil
 	end
 	return same
+end
+
+-- The slots a raider can ask about, in the order the reply names them.
+local ASKED = {
+	"head",
+	"neck",
+	"shoulder",
+	"back",
+	"chest",
+	"wrist",
+	"hands",
+	"waist",
+	"legs",
+	"feet",
+	"finger",
+	"trinket",
+	"main-hand",
+	"off-hand",
+	"one-hand",
+	"two-hand",
+	"ranged",
+}
+
+--- Which slots one person can still roll BIS on, and which they can't. The four weapon slots
+--- count as "weapon" while they are all free or all used.
+---@param won table[]|nil their wins (BisSlots.Wins)
+---@return table { open = { { slot, left? } }, used = { { slot } } } left when some of a pair is used
+function BisSlots.Status(won)
+	local status = { open = {}, used = {} }
+	local count = {}
+	for _, win in ipairs(won or {}) do
+		count[win.slot] = (count[win.slot] or 0) + 1
+	end
+	local openWeapons = 0
+	for slot in pairs(WEAPONS) do
+		if not BisSlots.Conflict(won, slot) then
+			openWeapons = openWeapons + 1
+		end
+	end
+	local together = openWeapons == 0 or openWeapons == 4
+	for _, slot in ipairs(ASKED) do
+		local list = BisSlots.Conflict(won, slot) and status.used or status.open
+		if not (WEAPONS[slot] and together) then
+			local left = CAPACITY[slot] and count[slot] and CAPACITY[slot] - count[slot] or nil
+			list[#list + 1] = { slot = slot, left = left and left > 0 and left or nil }
+		elseif slot == "main-hand" then
+			list[#list + 1] = { slot = "weapon" }
+		end
+	end
+	return status
+end
+
+local COMMANDS = {
+	bis = true,
+	bisroll = true,
+	bisrolls = true,
+	bisslot = true,
+	bisslots = true,
+	mybis = true,
+	mybisrolls = true,
+}
+
+--- Whether a whisper asks for the sender's BIS slots: "bis-rolls", "!bis rolls", "BIS slots?".
+--- The whole message has to be the question, so a sentence that mentions BIS isn't one.
+---@param text any
+---@return boolean
+function BisSlots.IsQuestion(text)
+	if type(text) ~= "string" or #text > 30 then
+		return false
+	end
+	return COMMANDS[(text:lower():gsub("[%s%p]", ""))] == true
+end
+
+--- The rolls a raider can make instead of BIS, from Gargul's roll ranges.
+---@param brackets any { { label, min, max, ... }, ... }
+---@return table[] { { label, min, max } } in Gargul's order
+function BisSlots.OtherRolls(brackets)
+	local rolls = {}
+	for _, bracket in ipairs(type(brackets) == "table" and brackets or {}) do
+		local low, high = tonumber(bracket[2]), tonumber(bracket[3])
+		if low and high and not (low == BisSlots.MIN and high == BisSlots.MAX) then
+			rolls[#rolls + 1] = { label = tostring(bracket[1]), min = low, max = high }
+		end
+	end
+	return rolls
+end
+
+--- Moves the BIS rolls of flagged players to the end of Gargul's sorted rolls, each with a note.
+---@param rows table[] Gargul's rows { player, classification, sortPriority, rollNotes }
+---@param rolls table[] the roll-off's rolls
+---@param flags table[] BisSlots.Check's flags
+---@param note string
+---@return table[]
+function BisSlots.Sink(rows, rolls, flags, note)
+	local used, labels = {}, {}
+	for _, flag in ipairs(flags) do
+		used[nameKey(flag.player)] = true
+	end
+	for _, roll in ipairs(rolls) do
+		if isBis(roll) then
+			labels[tostring(roll.classification)] = true
+		end
+	end
+	local kept, sunk = {}, {}
+	for _, row in ipairs(rows) do
+		if used[nameKey(row.player) or ""] and labels[tostring(row.classification)] then
+			-- Gargul's table sorts by this again, lowest first.
+			row.sortPriority = 100000
+			row.rollNotes = row.rollNotes or {}
+			table.insert(row.rollNotes, 1, note)
+			sunk[#sunk + 1] = row
+		else
+			kept[#kept + 1] = row
+		end
+	end
+	for _, row in ipairs(sunk) do
+		kept[#kept + 1] = row
+	end
+	return kept
 end
 
 --- Checks an item's rolls: who rolled BIS for a slot they have already used.

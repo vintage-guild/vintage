@@ -20,6 +20,9 @@ Config.defaults = {
 		lootPopupThreshold = 4,
 		-- Say when someone rolls BIS in Gargul for a slot they already won with BIS.
 		bisAlert = true,
+		-- For whoever runs the loot in Gargul: answer those rolls in raid chat and "bis-rolls"
+		-- whispers, mark the rolls in Gargul, and ask before awarding one. Off until chosen.
+		bisEnforce = false,
 		minimap = { hide = false },
 		window = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 },
 	},

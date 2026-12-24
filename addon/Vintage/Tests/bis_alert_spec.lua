@@ -201,7 +201,7 @@ describe("BIS alert", function()
 		assert.matches("Couldn't check BIS rolls", host:TakePrinted())
 	end)
 
-	it("says to undo a repeat award, but not an old one or a mainspec one", function()
+	it("says when an award is a repeat, but not an old one or a mainspec one", function()
 		local host, _, gargul = start({ history = wonGloves() })
 		local function award(max, age)
 			gargul.fire("GL.ITEM_AWARDED", {
@@ -214,7 +214,7 @@ describe("BIS alert", function()
 			})
 			return host:TakePrinted()
 		end
-		assert.matches("Undo this award: Bram Ble won %[Gemcutter's Grips%] with BIS", award(101, 1))
+		assert.matches("Repeat BIS win: Bram Ble won %[Gemcutter's Grips%] with BIS", award(101, 1))
 		assert.are.equal(1, #host.notices)
 		assert.are.equal("", award(101, 86400))
 		assert.are.equal("", award(100, 1))

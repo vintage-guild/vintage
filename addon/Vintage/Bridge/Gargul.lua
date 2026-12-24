@@ -4,8 +4,10 @@
 -- BIS roll and BIS award against the BIS wins in Gargul's own award history and in the raid
 -- import from the website (Core.BisSlots), then
 -- tells listeners: "bis-flag" for a roll on a used slot, "bis-repeat" for an award on one, "bis-summary" when rolling
--- ends, "bis-range-missing" when Gargul isn't set up to see /roll 101. Nothing
--- happens without Gargul, and nothing here writes to it.
+-- ends, "bis-range-missing" when Gargul isn't set up to see /roll 101. For whoever runs the
+-- loot with BIS enforcement on: "bis-reply" answers a flagged roll in raid chat, and
+-- "bis-no-record" says the website's wins aren't loaded. Nothing happens without Gargul, and
+-- nothing here writes to it; Bridge/GargulLoot.lua holds what changes Gargul's own screens.
 --------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -16,7 +18,7 @@ local Result = Core.Result
 -- Gargul also announces awards it receives from others, which can be old ones catching up.
 local NEW_AWARD_SECONDS = 300
 
-local Gargul = { flagged = {}, rolls = nil, warnedRange = false }
+local Gargul = { flagged = {}, rolls = nil, warnedRange = false, warnedRecord = false }
 ns.Gargul = Gargul
 
 --- Gargul opens itself to other addons as a global, but documents no API: check what's used.
@@ -24,6 +26,7 @@ local function addon()
 	local gargul = rawget(_G, "Gargul")
 	return type(gargul) == "table" and gargul or nil
 end
+Gargul.Addon = addon
 
 --- Gargul's award history, { [checksum] = award }: this character's awards, and those sent by
 --- whoever awarded loot in raids it was in.
@@ -70,6 +73,7 @@ local function siteWins()
 	local session = ns.Context:BuildSessionContext().session
 	return session and session.import and session.import.bis or nil
 end
+Gargul.SiteWins = siteWins
 
 --- Fills in what a message shows of each win: its date, and a link for one from the website.
 local function describe(wins)
@@ -77,6 +81,27 @@ local function describe(wins)
 		win.link = win.link or ns.Context:ItemLink(win.itemId)
 		win.when = win.at > 0 and date("%b %d", win.at) or nil
 	end
+end
+
+--- The earlier BIS wins that would make an award a repeat, described, or nil when it is fine.
+---@param entry table shaped like Gargul's awards: itemID, awardedTo, Rolls, winningRollType, OS, timestamp
+---@return table[]|nil wins, string|nil slot
+function Gargul:Repeat(entry)
+	local wins, slot = Core.BisSlots.Repeat(self:History(), entry, self.SlotOf, siteWins())
+	if wins then
+		describe(wins)
+	end
+	return wins, slot
+end
+
+--- Which slots someone can still roll BIS on.
+---@param name string
+---@return table ActionResult { open, used, hasRecord }
+function Gargul:Status(name)
+	local wins = Core.BisSlots.Wins(self:History(), self.SlotOf, siteWins())
+	local status = Core.BisSlots.Status(wins[Core.BisSlots.NameKey(name)])
+	status.hasRecord = siteWins() ~= nil
+	return Result.success(status)
 end
 
 --- Checks the current roll-off's BIS rolls.
@@ -138,10 +163,18 @@ end
 function Gargul:OnStarted()
 	local rollOff = self:RollOff()
 	self:Follow(rollOff and rollOff.Rolls)
-	if self.warnedRange or not (rollOff and self:StartedByMe()) then
+	if not (rollOff and self:StartedByMe()) then
 		return
 	end
-	if not Core.BisSlots.TracksBis(rollOff.SupportedRolls) then
+	if ns.db.profile.bisEnforce and not siteWins() then
+		if not self.warnedRecord then
+			self.warnedRecord = true
+			ns.Executor:Notify("bis-no-record", Result.success({}))
+		end
+	else
+		self.warnedRecord = false
+	end
+	if not self.warnedRange and not Core.BisSlots.TracksBis(rollOff.SupportedRolls) then
 		self.warnedRange = true
 		ns.Executor:Notify("bis-range-missing", Result.success({}))
 	end
@@ -162,11 +195,14 @@ function Gargul:OnRoll()
 	for _, flag in ipairs(check.flags) do
 		if not self.flagged[flag.player] then
 			self.flagged[flag.player] = true
-			if self:Concerns(flag.player) then
-				ns.Executor:Notify(
-					"bis-flag",
-					Result.success({ player = flag.player, slot = check.slot, wins = flag.wins, link = check.link })
-				)
+			local replies = ns.db.profile.bisEnforce and self:StartedByMe()
+			local data = { player = flag.player, slot = check.slot, wins = flag.wins, link = check.link, replied = replies }
+			if replies then
+				data.rolls = Core.BisSlots.OtherRolls(rollOff.SupportedRolls)
+				ns.Executor:Notify("bis-reply", Result.success(data))
+			end
+			if ns.db.profile.bisAlert and self:Concerns(flag.player) then
+				ns.Executor:Notify("bis-flag", Result.success(data))
 			end
 		end
 	end
@@ -174,7 +210,7 @@ end
 
 --- When rolling ends, the person awarding gets the names again: the winner is picked now.
 function Gargul:OnStopped()
-	if not self:StartedByMe() then
+	if not (ns.db.profile.bisAlert and self:StartedByMe()) then
 		return
 	end
 	local result = ns.Executor:Execute("bis-check")
@@ -183,17 +219,20 @@ function Gargul:OnStopped()
 	end
 end
 
---- An award was made: says so when it is a repeat BIS win, while the item can still be kept back.
+--- An award was made: says so when it is a repeat BIS win.
 function Gargul:OnAwarded(entry)
 	if type(entry) ~= "table" or type(entry.timestamp) ~= "number" then
 		return
 	end
-	if math.abs(time() - entry.timestamp) > NEW_AWARD_SECONDS then
+	if math.abs(time() - entry.timestamp) > NEW_AWARD_SECONDS or not ns.db.profile.bisAlert then
 		return
 	end
-	local wins, slot = Core.BisSlots.Repeat(self:History(), entry, self.SlotOf, siteWins())
+	-- Whoever chose "Award anyway" was just asked.
+	if ns.GargulLoot:TakeAllowed(entry) then
+		return
+	end
+	local wins, slot = self:Repeat(entry)
 	if wins and self:Concerns(entry.awardedTo) then
-		describe(wins)
 		ns.Executor:Notify(
 			"bis-repeat",
 			Result.success({
@@ -217,7 +256,7 @@ function Gargul:Initialize()
 	end
 	local function on(event, handler)
 		local ok, err = pcall(events.register, events, "Vintage." .. event, event, function(_, ...)
-			if not ns.db.profile.bisAlert then
+			if not (ns.db.profile.bisAlert or ns.db.profile.bisEnforce) then
 				return
 			end
 			-- Gargul swallows its listeners' errors, so report them here.

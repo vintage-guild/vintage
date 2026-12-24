@@ -45,6 +45,8 @@ Bridge\Recorder.lua
 Bridge\LootWindow.lua
 Bridge\RCLootCouncil.lua
 Bridge\Gargul.lua
+Bridge\GargulLoot.lua
+Bridge\BisWhisper.lua
 Bridge\Executor.lua
 
 # Theme generated from libs/design-tokens (pnpm tokens:build)
@@ -60,6 +62,8 @@ View\Theme.lua
 View\RaidWindow.lua
 View\LootPopup.lua
 View\BisAlert.lua
+View\BisChat.lua
+View\BisConfirm.lua
 View\MinimapButton.lua
 
 # Mechanic integration (optional)

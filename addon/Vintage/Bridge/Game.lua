@@ -165,6 +165,31 @@ function Game.SetLootMethod(method, master, threshold)
 	return Result.success(nil)
 end
 
+--- Says a line in raid chat (party chat in a party), or whispers it. Lines come from the player:
+--- addons have no voice of their own. The game takes no chat from addons while it locks chat
+--- down, during some encounters.
+---@param text string at most 255 bytes
+---@param target string|nil who to whisper, as the game named them
+function Game.Say(text, target)
+	local chat = rawget(_G, "C_ChatInfo") or {}
+	local send = api(chat.SendChatMessage, rawget(_G, "SendChatMessage"))
+	if not send then
+		return missingApi("send chat")
+	end
+	if chat.InChatMessagingLockdown and chat.InChatMessagingLockdown() == true then
+		return Result.error("CHAT_LOCKED", "The game doesn't let addons use chat right now")
+	end
+	if not target and not IsInGroup() then
+		return Result.error("NOT_IN_GROUP", "You aren't in a group")
+	end
+	local channel = target and "WHISPER" or IsInRaid() and "RAID" or "PARTY"
+	local ok, err = pcall(send, text, channel, nil, target)
+	if not ok then
+		return Result.error("GAME_REFUSED", "The game refused to send chat: " .. tostring(err))
+	end
+	return Result.success(nil)
+end
+
 --- Opens a whisper to a character in the chat box.
 ---@param name string
 function Game.Whisper(name)

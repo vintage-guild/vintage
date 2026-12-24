@@ -87,6 +87,19 @@ function Options:Build()
 							ns.db.profile.bisAlert = value
 						end,
 					},
+					bisEnforce = {
+						type = "toggle",
+						name = L["BIS checks when I run loot"],
+						desc = L["For whoever awards loot in Gargul: tell a raider in raid chat when their BIS roll is for a slot they already used, mark that roll in Gargul, ask before you award it, and answer raiders who whisper you bis-rolls. Import the raid first, so Vintage knows the earlier wins."],
+						order = 3.8,
+						width = "full",
+						get = function()
+							return ns.db.profile.bisEnforce
+						end,
+						set = function(_, value)
+							ns.db.profile.bisEnforce = value
+						end,
+					},
 					debug = {
 						type = "toggle",
 						name = L["Debug logging"],
@@ -135,6 +148,7 @@ local ABOUT = {
 			L["Set loot method (Loot tab): master loot to you, with the import's threshold, after a confirm."],
 			L["Loot popup: beside the loot window, who the guild's priority list says gets each item, and why. Give always asks first."],
 			L["BIS alert: when loot is rolled in Gargul, whoever awards it, the raid leader and assistants, and the roller hear when a BIS roll (/roll 101) is for a slot already won with BIS. Two rings and two trinkets are allowed."],
+			L["BIS checks when I run loot (off until you turn it on in these settings): the person awarding loot in Gargul answers those rolls in raid chat, and is asked before awarding one. Raiders can whisper them bis-rolls to see which slots they can still roll BIS on."],
 		},
 	},
 	{

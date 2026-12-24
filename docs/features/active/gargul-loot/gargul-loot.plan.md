@@ -7,7 +7,8 @@ checked in the live game, and `/roll 101` has not been seen in a real export yet
 
 The guild rolls for loot in Gargul: `/roll 101` is BIS, `/roll 100` mainspec, `/roll 99` offspec.
 A raider may win one item per gear slot with a BIS roll in a raid tier. Nothing in Gargul knows
-that rule, so a second BIS win for a slot is easy to miss. Gargul itself can't be changed.
+that rule, so a second BIS win for a slot is easy to miss. Gargul's license doesn't allow a changed copy,
+so Vintage extends it from outside.
 
 ## How it works
 
@@ -17,7 +18,7 @@ that rule, so a second BIS win for a slot is easy to miss. Gargul itself can't b
 | **Loot** (`/loot`, raiders and up) | In the header's raiders area with Gear. Opens on the **Loot log**: every award and its rolls, by raid, with filters for the winner, roll type and item slot; each raid's heading counts its loot and folds it. **BIS slots** there shows which slots each raider has used, with the item and when it was won, in any tier. Only raiders and flex raiders with loot in the tier are listed, with recruits and pugs who won loot in a collapsed table below; links to your own list on Gear. Importing and correcting stay with officers |
 | **Loot log** (`/loot/<character name>`, raiders and up) | Everything one character won, by tier. Names on both Loot screens link here |
 | **Gear** (`/gear`, `/gear/<character id>`) | A best-in-slot list per character, picked by hand or copied from a Wowhead gear planner link; used slots are marked. Replaces `/wishlist`, which redirects |
-| The addon | Says when someone rolls BIS for a used slot, and when an award is a repeat |
+| The addon | Says when someone rolls BIS for a used slot, and when an award is a repeat. With **BIS checks when I run loot** on, whoever awards loot in Gargul also answers those rolls in raid chat, sees them last in Gargul's list, is asked before awarding one, and answers `bis-rolls` whispers |
 
 - **The export.** Only Detailed (JSON) carries the rolls. The range decides the roll type, not
   Gargul's label or its `winningRollType`, which can be stale. Awards are matched by Gargul's
@@ -40,6 +41,10 @@ that rule, so a second BIS win for a slot is easy to miss. Gargul itself can't b
 - **The addon import** carries `bis`: the wins of the raid's characters this tier, and the awards
   officers corrected. The addon adds what Gargul has recorded since the tier started. In Discord it
   is left out when the message would be too long; the website's import string always has it.
+- **BIS checks in Gargul.** Only whoever runs the loot has Gargul; raiders type `/roll 101`. So the
+  checks live on that one client, and raiders hear about them in chat, from that player. An award
+  is asked about, never refused. The addon's record is the last import plus Gargul's own awards: it
+  isn't live, and characters outside the raid's signups and bench aren't in it.
 - **Items.** `libs/loot-table` is written by `scripts/write-loot-table.mjs` from Blizzard's Forever
   item API, plus Wowhead's Forever tooltips for the 1,156 raid, tier, and dungeon drops that API
   leaves out. The site never calls Wowhead while running.
@@ -55,10 +60,13 @@ that rule, so a second BIS win for a slot is easy to miss. Gargul itself can't b
 | 2026-12-22 | BIS slots list only raiders and flex raiders who received loot (TJ) |
 | 2026-12-23 | Loot and Gear go in a raiders area of the header, and Loot opens on the log (TJ) |
 | 2026-12-23 | Recruits and pugs who won loot go in a separate collapsed table (TJ) |
+| 2026-12-23 | The loot master can still award a repeat BIS win: the addon warns, it doesn't refuse |
+| 2026-12-23 | Chat only answers a mistaken BIS roll; nothing is said when a roll starts. Raiders can whisper `bis-rolls` |
 | 2026-12-22 | Gear lists copy from a Wowhead gear planner link, one way (TJ) |
 
 ## Not verified or not built
 
 - [ ] `/roll 101` recorded as BIS in a live raid, and the alert on a live client
+- [ ] BIS checks when I run loot, on a live client: the raid chat line, the award question, and the whisper
 - [ ] Some quest, crafted, and reputation items are missing from the item table
 - [ ] Showing raiders' lists inside Gargul (its TMB import)

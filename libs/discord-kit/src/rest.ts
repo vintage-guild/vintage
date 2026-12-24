@@ -124,6 +124,12 @@ function withFiles({ files = [], ...message }: MessageData): FormData {
   return form;
 }
 
+/** JSON, except a form: fetch writes a form's Content-Type itself, with its boundary. */
+function encodeBody(body: unknown): string | FormData | undefined {
+  if (body === undefined || body instanceof FormData) return body;
+  return JSON.stringify(body);
+}
+
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export type DiscordRest = ReturnType<typeof createDiscordRest>;
@@ -154,12 +160,11 @@ export function createDiscordRest(options: DiscordRestOptions = {}) {
     path: string,
     { body, auth = true }: RequestOptions = {},
   ): Promise<T> {
-    // fetch writes a form's Content-Type itself, with its boundary.
-    const isForm = body instanceof FormData;
+    const sent = encodeBody(body);
     const init: RequestInit = {
       method,
-      headers: headersFor(auth, body !== undefined && !isForm),
-      body: body === undefined || isForm ? body : JSON.stringify(body),
+      headers: headersFor(auth, typeof sent === 'string'),
+      body: sent,
     };
     for (let attempt = 0; ; attempt++) {
       const res = await doFetch(`${baseUrl}${path}`, init);

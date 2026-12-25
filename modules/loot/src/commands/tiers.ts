@@ -7,6 +7,7 @@ import { bisLedger, rolledClass, type SlotUse, tierAt, withFirstTier } from '../
 import { nameKey } from '../domain/gargul-export';
 import { isNight, nightStart } from '../domain/night';
 import { command, type LootDeps } from '../store';
+import { loadItems } from './items';
 
 /** A tier's awards are those made in [from, to); `to` is null for the newest. */
 export interface TierWindow {
@@ -76,11 +77,12 @@ export const bisSlotsGet = command({
     const loaded = await loadTier(deps, guildId, now(), tierId);
     if (!loaded) return tierNotFound(tierId);
     const { from, to } = loaded.window;
-    const [awards, characters] = await Promise.all([
+    const [awards, characters, items] = await Promise.all([
       deps.loot.listGargulAwards(guildId, { from, ...(to === null ? {} : { to }) }),
       deps.lootPeople.listCharacters(guildId),
+      loadItems(deps, guildId),
     ]);
-    const { uses } = bisLedger(awards);
+    const { uses } = bisLedger(awards, items);
     const view = (c: Pick<LootCharacter, 'id' | 'name' | 'class'>): BisSlotRaider => ({
       characterId: c.id,
       name: c.name,

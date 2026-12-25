@@ -373,6 +373,19 @@ describe('createForeverApi', () => {
     ]);
   });
 
+  it('reads an item’s icon address, or null without one', async () => {
+    const url = 'https://render.worldofwarcraft.com/us/icons/56/inv_helmet_36.jpg';
+    const { fetch, calls } = fakeFetch(
+      tokenOk,
+      json(200, { id: 12640, assets: [{ key: 'icon', value: url, file_data_id: 133135 }] }),
+      json(404, {}),
+    );
+    const client = api(fetch);
+    expect(await client.itemIcon(12640)).toBe(url);
+    expect(await client.itemIcon(1)).toBeNull();
+    expect(new URL(calls[1]?.url ?? '').pathname).toBe('/data/wow/media/item/12640');
+  });
+
   it('reads professions, trimmed to what Vintage shows', async () => {
     const { fetch, calls } = fakeFetch(
       tokenOk,

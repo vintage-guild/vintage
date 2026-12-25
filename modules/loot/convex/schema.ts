@@ -134,6 +134,29 @@ export const tierFields = {
   startsAt: v.number(),
 };
 
+// An item from the loot log that libs/loot-table doesn't have (LootItemDetails in the contract).
+export const itemFields = {
+  itemId: v.number(),
+  name: v.union(v.string(), v.null()),
+  quality: v.union(
+    v.literal('poor'),
+    v.literal('common'),
+    v.literal('uncommon'),
+    v.literal('rare'),
+    v.literal('epic'),
+    v.literal('legendary'),
+    v.null(),
+  ),
+  itemLevel: v.union(v.number(), v.null()),
+  // A LootTableSlot; plain text here, checked by loot-items-record.
+  slot: v.union(v.string(), v.null()),
+  lines: v.array(v.string()),
+  iconUrl: v.union(v.string(), v.null()),
+  droppedBy: v.union(v.string(), v.null()),
+  source: v.union(v.literal('blizzard'), v.literal('wowhead'), v.null()),
+  checkedAt: v.number(),
+};
+
 // This module's tables. Every table carries guildId and is read through a guild-scoped index.
 export default defineSchema({
   drops: defineTable(dropFields).index('by_guild_event', ['guildId', 'eventId', 'at']),
@@ -151,5 +174,9 @@ export default defineSchema({
   gargulAwards: defineTable(gargulAwardFields)
     .index('by_guild_awarded', ['guildId', 'awardedAt'])
     .index('by_guild_ref', ['guildId', 'ref']),
+  items: defineTable({ ...itemFields, guildId: v.string() }).index('by_guild_item', [
+    'guildId',
+    'itemId',
+  ]),
   tiers: defineTable(tierFields).index('by_guild_starts', ['guildId', 'startsAt']),
 });

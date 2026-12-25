@@ -2889,7 +2889,7 @@
     },
     {
       "name": "gargul-list",
-      "description": "One raid tier’s awards from Gargul, with every roll, who won, what they won with, each officer’s corrections, and what needs a look: a BIS win for a slot the raider had already used (it isn’t counted), a possible duplicate, or a winner with no roll recorded. Raiders get the awards and rolls only, without removed awards, corrections, or what needs a look. Defaults to the tier running now.",
+      "description": "One raid tier’s awards from Gargul, with every roll, who won, what they won with, each officer’s corrections, and what needs a look: a BIS win for a slot the raider had already used (it isn’t counted), a possible duplicate, or a winner with no roll recorded. `items` has what was looked up about items the item table doesn’t have. Raiders get the awards and rolls only, without removed awards, corrections, or what needs a look. Defaults to the tier running now.",
       "tier": "raider",
       "mutation": false,
       "destructive": false,
@@ -3753,6 +3753,41 @@
             "maximum": 200
           }
         }
+      }
+    },
+    {
+      "name": "loot-items-pending",
+      "description": "Items in the loot log that the item table doesn’t have and that are due to be looked up: never asked about, still missing or without an icon after 6 hours, or a month old. Up to 50, ones never asked about first. Read by the item sync.",
+      "tier": "officer",
+      "mutation": false,
+      "destructive": false,
+      "systemOnly": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "loot-items-record",
+      "description": "Record what Blizzard or Wowhead says about items in the loot log: name, quality, slot, tooltip lines, and icon. An item neither has is recorded as unknown and asked about again later; it never replaces what was found before. Run by the item sync.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "systemOnly": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "items": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "items"
+        ]
       }
     },
     {

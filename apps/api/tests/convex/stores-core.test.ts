@@ -664,6 +664,30 @@ parity('lootStore Gargul awards and tiers', createMemoryLootStore, lootStore, (s
     });
   });
 
+  it('replaces a looked-up item by id and keeps guilds apart', async () => {
+    const { run } = await setup();
+    await run(async (s) => {
+      const item = {
+        itemId: 278678,
+        name: 'Drazhuul, Harvester of Empires',
+        quality: 'epic' as const,
+        itemLevel: 70,
+        slot: 'two-hand' as const,
+        lines: ['Two-Hand\tPolearm'],
+        iconUrl: null,
+        droppedBy: null,
+        source: 'wowhead' as const,
+        checkedAt: 1,
+      };
+      await s.putItems(GUILD_A, [item, { ...item, itemId: 277172, slot: null }]);
+      await s.putItems(GUILD_A, [{ ...item, checkedAt: 2 }]);
+      const items = await s.listItems(GUILD_A);
+      expect(items.map((i) => i.itemId).sort()).toEqual([277172, 278678]);
+      expect(items.find((i) => i.itemId === 278678)).toEqual({ ...item, checkedAt: 2 });
+      expect(await s.listItems(GUILD_B)).toEqual([]);
+    });
+  });
+
   it('lists tiers oldest first and updates only the guild’s own', async () => {
     const { run } = await setup();
     await run(async (s) => {

@@ -1,13 +1,14 @@
 import { bisLedger, tierAt, withFirstTier } from '../domain/bis-ledger';
 import type { LootStore } from '../store';
 import { isCorrected } from './gargul';
+import { loadItems } from './items';
 
 /**
  * The BIS wins of the tier running at `at`, and the awards officers corrected as Gargul has them,
  * for the addon import: the game's own record can't know about either.
  */
 export async function bisWinsAt(
-  deps: { loot: Pick<LootStore, 'listTiers' | 'listGargulAwards'> },
+  deps: { loot: Pick<LootStore, 'listTiers' | 'listGargulAwards' | 'listItems'> },
   guildId: string,
   at: number,
 ) {
@@ -18,9 +19,10 @@ export async function bisWinsAt(
     from: tier.startsAt,
     ...(to === undefined ? {} : { to }),
   });
+  const items = await loadItems(deps, guildId);
   return {
     tierStartsAt: tier.startsAt,
-    wins: [...bisLedger(awards).uses.values()].flat().map(({ slot, award }) => ({
+    wins: [...bisLedger(awards, items).uses.values()].flat().map(({ slot, award }) => ({
       name: award.winner ?? '',
       slot,
       itemId: award.itemId,

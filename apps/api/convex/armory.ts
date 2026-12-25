@@ -83,7 +83,7 @@ export const sweep = internalMutation({
 let client: { key: string; api: ForeverApi } | null = null;
 
 /** One client per deployment config, so its token is reused across fetches in this isolate. */
-function armoryClient(): ForeverApi | string {
+export function armoryClient(): ForeverApi | string {
   const clientId = process.env.BLIZZARD_CLIENT_ID;
   const clientSecret = process.env.BLIZZARD_CLIENT_SECRET;
   if (!clientId || !clientSecret) {

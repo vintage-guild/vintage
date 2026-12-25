@@ -10,9 +10,9 @@ methods, candidate ranking, awards, and history (#26). Pure method logic lives i
 |---|---|
 | `src/contract.ts` | Public types (`LootDrop`, `LootAward`, `LootImportedAward`, `LootMethodConfigRecord`, re-exported `libs/loot-core` contract types), command names, events. The only import other modules may use |
 | `src/store.ts` | `LootStore` and `LootRaidReader` ports, `LootDeps`, and `command = commandsFor<LootDeps>()` |
-| `src/commands/` | `loot-list` (member), `loot-methods-list` (member), `loot-method-configure` (officer), `loot-candidates` (leader), `loot-award` (officer, `destructive: true`), `loot-history` (member), `gargul-import` and `gargul-award-add/edit/remove/restore` (officer), `gargul-list` (raider; corrections, removed awards and issues only for officers), `bis-slots-get` and `loot-log-get` (raider), `loot-tier-start` and `loot-tier-update` (officer), exported as `lootCommands`; `bis-wins.ts` reads a tier's BIS wins for the addon import |
+| `src/commands/` | `loot-list` (member), `loot-methods-list` (member), `loot-method-configure` (officer), `loot-candidates` (leader), `loot-award` (officer, `destructive: true`), `loot-history` (member), `gargul-import` and `gargul-award-add/edit/remove/restore` (officer), `gargul-list` (raider; corrections, removed awards and issues only for officers), `bis-slots-get` and `loot-log-get` (raider), `loot-tier-start` and `loot-tier-update` (officer), exported as `lootCommands`; `loot-items-pending` and `loot-items-record` (system only) for the item lookup; `bis-wins.ts` reads a tier's BIS wins for the addon import |
 | `src/testing.ts` | Memory store and raid reader with the same behavior contract as the component |
-| `convex/` | The `loot` Convex component: `drops`, `methodConfigs`, `awards`, `importedAwards`, `gargulAwards`, and `tiers` tables |
+| `convex/` | The `loot` Convex component: `drops`, `methodConfigs`, `awards`, `importedAwards`, `gargulAwards`, `items`, and `tiers` tables |
 
 ## Rules
 
@@ -46,5 +46,9 @@ methods, candidate ranking, awards, and history (#26). Pure method logic lives i
 - **One BIS win per slot per tier.** `domain/bis-ledger.ts` replays a tier's awards oldest first
   through `libs/loot-core`'s `bisConflict`. A correction that would make a repeat is refused
   (`BIS_SLOT_USED`); a repeat in an import is kept and flagged. Used slots are never stored.
+- **An item not in `libs/loot-table` is looked up, not added by hand.** `domain/item-lookup.ts` reads
+  Blizzard's item or Wowhead's tooltip; `apps/api/convex/lootItems.ts` fetches and records them in
+  `items`. Pass `loadItems` to `slotOfItem` and `bisLedger`, or gear missing from the table never
+  uses a slot. A failed lookup never replaces a found item.
 - **Tiers are never cleared.** An award belongs to the tier its night falls in.
 - **Times are UTC epoch ms**. Nullable fields use `null`, not `undefined`.

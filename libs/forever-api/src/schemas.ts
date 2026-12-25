@@ -178,12 +178,14 @@ export const itemSchema = z.object({
   id: z.number().int(),
   name: z.string().optional(),
   quality: z.object({ type: z.string(), name: z.string().optional() }).optional(),
+  level: z.number().optional(),
   preview_item: z
     .object({
       binding: z.object({ name: z.string() }).optional(),
       item_subclass: z.object({ name: z.string() }).optional(),
       inventory_type: z.object({ type: z.string(), name: z.string() }).optional(),
       is_subclass_hidden: z.boolean().optional(),
+      unique_equipped: z.string().optional().catch(undefined),
       armor: z.object({ display }).optional(),
       weapon: z
         .object({
@@ -198,13 +200,21 @@ export const itemSchema = z.object({
         .object({
           level: z.object({ display_string: z.string().optional() }).optional(),
           skill: z.object({ display_string: z.string().optional() }).optional(),
+          playable_classes: display.catch(undefined),
         })
         .optional(),
+      durability: display.catch(undefined),
       description: z.string().optional(),
     })
     .optional(),
 });
 export type Item = z.infer<typeof itemSchema>;
+
+/** `/data/wow/media/item/{id}` (static): the item's icon is the asset keyed `icon`. */
+export const itemMediaSchema = z.object({
+  assets: z.array(z.object({ key: z.string(), value: z.string() })).default([]),
+});
+export type ItemMedia = z.infer<typeof itemMediaSchema>;
 
 /** `https://oauth.battle.net/token` with `grant_type=client_credentials` or `authorization_code`. */
 export const tokenSchema = z.object({

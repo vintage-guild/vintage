@@ -97,6 +97,55 @@ describe('the Loot tab', () => {
     expect(panel).toContain('Same as the export.');
   });
 
+  it('draws an item the table doesn’t have from what was looked up', async () => {
+    const { desk, root, row } = await openDesk();
+    const client = getCommandClient();
+    const read = client.read.bind(client);
+    const icon = 'https://wow.zamimg.com/images/wow/icons/large/inv_scroll_06.jpg';
+    client.read = (async (name: string, input: unknown) => {
+      const result = await read(name, input);
+      if (name !== 'gargul-list') return result;
+      const data = result.data as { awards: { itemId: number; itemName: string | null }[] };
+      const [first, second, ...rest] = data.awards;
+      const awards = [
+        { ...first, itemId: 279318, itemName: null },
+        { ...second, itemId: 999001, itemName: 'Strange Bag' },
+        ...rest,
+      ];
+      const items = [
+        {
+          itemId: 279318,
+          name: 'Pattern: Fel Cape',
+          quality: 'epic',
+          itemLevel: 60,
+          slot: null,
+          lines: ['Binds when picked up', '~Use: Teaches you how to sew a Fel Cape.'],
+          iconUrl: icon,
+          droppedBy: 'Umbrinoth',
+          source: 'wowhead',
+          checkedAt: 1,
+        },
+      ];
+      return { ...result, data: { ...data, awards, items } };
+    }) as typeof client.read;
+    await desk.load();
+    await flush();
+
+    const tip = () => clean(root.querySelector('#item-tip'));
+    const hover = (item: string) =>
+      row(item)
+        ?.querySelector('[data-item]')
+        ?.dispatchEvent(new Event('mouseover', { bubbles: true }));
+    expect(row('Pattern: Fel Cape')?.querySelector('.icon')?.getAttribute('style')).toContain(icon);
+    expect(row('Pattern: Fel Cape')?.querySelector('.item-name.epic')).not.toBeNull();
+    hover('Pattern: Fel Cape');
+    for (const text of ['Item Level 60', 'Use: Teaches you', 'Dropped by Umbrinoth']) {
+      expect(tip()).toContain(text);
+    }
+    hover('Strange Bag');
+    expect(tip()).toContain('No details for this item yet');
+  });
+
   it('filters by player, roll type, and slot, together and with the raid', async () => {
     const { desk, root, button } = await openDesk();
     const select = (label: string) =>

@@ -48,7 +48,15 @@ so Vintage extends it from outside.
   isn't live.
 - **Items.** `libs/loot-table` is written by `scripts/write-loot-table.mjs` from Blizzard's Forever
   item API, plus Wowhead's Forever tooltips for the 1,156 raid, tier, and dungeon drops that API
-  leaves out. The site never calls Wowhead while running.
+  leaves out. It is one snapshot of uncommon and better gear, so it has no recipes, boss shards, or
+  quest items, nor gear first looted after it was written (Forever's sources list a raid drop only
+  once someone has looted it).
+- **Items the table doesn't have** are looked up by the ids in the loot log (`apps/api/convex/lootItems.ts`):
+  after an import or a correction, and hourly. Blizzard's item API first, then Wowhead's Forever
+  tooltip, on the server and once per item. Name, quality, slot, tooltip, and icon address are kept
+  in the loot module's `items` table. One nobody knows, or without an icon, is asked about again
+  after 6 hours, the rest after 30 days. A slot found this way counts for BIS like any other. An
+  item still unknown says so in its tooltip and in the deployment's log.
 
 ## Decisions
 
@@ -65,11 +73,13 @@ so Vintage extends it from outside.
 | 2026-12-23 | Discord gets the import string as a `.txt` file, so it is never trimmed |
 | 2026-12-23 | An import carries everyone's BIS wins this tier, since a sub may come from the bench or the guild |
 | 2026-12-23 | Chat only answers a mistaken BIS roll; nothing is said when a roll starts. Raiders can whisper `bis-rolls` |
+| 2026-12-25 | Items the table lacks are looked up while running, on the server, once each. This replaces #420's rule that nothing comes from Wowhead at runtime |
 | 2026-12-22 | Gear lists copy from a Wowhead gear planner link, one way (TJ) |
 
 ## Not verified or not built
 
 - [ ] `/roll 101` recorded as BIS in a live raid, and the alert on a live client
 - [ ] BIS checks when I run loot, on a live client: the raid chat line, the award question, and the whisper
-- [ ] Some quest, crafted, and reputation items are missing from the item table
+- [ ] Looking items up on the live backend: whether Wowhead answers Convex's servers, and Blizzard's icon addresses for Forever items
+- [ ] Gear missing from the item table shows in the loot log, but can't be picked for a Gear list yet
 - [ ] Showing raiders' lists inside Gargul (its TMB import)

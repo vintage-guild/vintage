@@ -14,31 +14,32 @@ import type {
   GargulAwardFacts,
   GargulAwardView,
   GargulRoll,
+  LootItemDetails,
   LootTierView,
   RollType,
 } from '@vintage/loot/contract';
 import { bisConflict } from '@vintage/loot-core';
 import {
-  findGearItem,
   fitsGearSlot,
   GEAR_SLOT_LABELS,
   GEAR_SLOTS,
   type GearSlot,
   gearItems,
   type WornSlot,
-  wornSlot,
 } from '@vintage/loot-table';
 import { deskStyles, getCommandClient } from '@vintage/ui-kit';
 import { spellIconUrl } from '@vintage/wow-data';
 import { formatLongDate } from '../dates';
 import './bis-grid';
 import {
+  addItems,
   characterLink,
   classColor,
   installItemTips,
   itemIcon,
   itemName,
   itemQuality,
+  itemSlot,
   itemStyles,
   loadItemBook,
   nightLabel,
@@ -122,6 +123,7 @@ interface Listed {
   tiers: LootTierView[];
   nights: Night[];
   awards: GargulAwardView[];
+  items: LootItemDetails[];
   raiders: { name: string; class: string }[];
 }
 
@@ -1189,8 +1191,7 @@ export class LootDesk extends FASTElement {
         ? { text: 'No item by that name. Try its item ID.', blocked: true }
         : null;
     }
-    const known = findGearItem(draft.itemId);
-    const slot = known ? wornSlot(known.slot) : null;
+    const slot = itemSlot(draft.itemId);
     const before = this.awards.find((award) => award.ref === draft.ref);
     if (draft.rollType === 'bis' && slot && draft.winner && draft.winner !== DISENCHANTED) {
       const won = this.awards.flatMap((award) =>
@@ -1257,7 +1258,8 @@ export class LootDesk extends FASTElement {
       return;
     }
     this.error = '';
-    const { tier, tiers, nights, awards, raiders } = list.data;
+    const { tier, tiers, nights, awards, items, raiders } = list.data;
+    addItems(items);
     this.tiers = tiers;
     this.tierId = tier.id;
     this.nights = nights;

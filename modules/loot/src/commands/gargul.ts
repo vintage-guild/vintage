@@ -11,7 +11,13 @@ import {
   ROLL_TYPES,
   type RollType,
 } from '../contract';
-import { type BisLedger, bisLedger, slotOfItem, tierAt } from '../domain/bis-ledger';
+import {
+  type BisLedger,
+  bisLedger,
+  type LootItems,
+  slotOfItem,
+  tierAt,
+} from '../domain/bis-ledger';
 import { possibleDuplicates, retriedAwards } from '../domain/duplicates';
 import {
   MAX_EXPORTED_AWARDS,
@@ -21,6 +27,7 @@ import {
 } from '../domain/gargul-export';
 import { isNight, nightOf, nightStart } from '../domain/night';
 import { command, type LootDeps } from '../store';
+import { itemsOf, loadItems, lookUpItems } from './items';
 import { loadTier, loadTiers, type TierWindow, tierNotFound, tierViews } from './tiers';
 
 /** The same cap as a pasted raid export. A full night is around 40,000 characters. */
@@ -130,6 +137,7 @@ export const gargulImport = command({
         : award,
     );
     await deps.loot.saveGargulAwards(guildId, awards);
+    await lookUpItems(deps, guildId, awards);
     const duplicates = retried.size;
     const added = awards.filter(({ ref }) => !known.has(ref) && !retried.has(ref)).length;
     const corrected = [...known.values()].filter(isCorrected).length;
@@ -156,6 +164,7 @@ function issueOf(
   award: GargulAward,
   ledger: BisLedger,
   duplicates: ReadonlySet<string>,
+  items: LootItems,
 ): AwardIssue | null {
   if (award.removed || award.winner === null) return null;
   const used = ledger.repeats.get(award.ref);
@@ -178,7 +187,7 @@ function issueOf(
     const rolled = award.rolls.some((roll) => roll.type && nameKey(roll.player) === winner);
     return { kind: rolled ? 'several-rolls' : 'no-roll' };
   }
-  if (award.rollType === 'bis' && slotOfItem(award.itemId) === null) {
+  if (award.rollType === 'bis' && slotOfItem(award.itemId, items) === null) {
     return { kind: 'unknown-slot' };
   }
   return null;
@@ -189,6 +198,7 @@ function viewAward(
   ledger: BisLedger,
   duplicates: ReadonlySet<string>,
   people: { byName: Map<string, LootCharacter>; memberNames: Map<string, string> },
+  items: LootItems,
   zone: string,
 ): GargulAwardView {
   const { guildId: _g, recordedAt: _r, itemGuid: _i, ...rest } = award;
@@ -198,12 +208,12 @@ function viewAward(
   return {
     ...rest,
     night: nightOf(award.awardedAt, zone),
-    slot: slotOfItem(award.itemId),
+    slot: slotOfItem(award.itemId, items),
     characterId: character?.id ?? null,
     winnerClass: character?.class ?? own.find((roll) => roll.class)?.class ?? null,
     // A second roll of the same type doesn't count, so the first is the winner's.
     roll: own.find((roll) => roll.type !== null && roll.type === award.rollType)?.amount ?? null,
-    issue: issueOf(award, ledger, duplicates),
+    issue: issueOf(award, ledger, duplicates, items),
     changes: award.changes.map((change) => ({
       ...change,
       byName: people.memberNames.get(change.by) ?? null,
@@ -250,8 +260,9 @@ export const gargulList = command({
     'One raid tier’s awards from Gargul, with every roll, who won, what they won with, each ' +
     'officer’s corrections, and what needs a look: a BIS win for a slot the raider had already ' +
     'used (it isn’t counted), a possible duplicate, or a winner with no roll recorded. ' +
-    'Raiders get the awards and rolls only, without removed awards, corrections, or what needs a look. Defaults to the tier ' +
-    'running now.',
+    '`items` has what was looked up about items the item table doesn’t have. Raiders get the ' +
+    'awards and rolls only, without removed awards, corrections, or what needs a look. Defaults ' +
+    'to the tier running now.',
   tier: 'raider',
   input: z.object({ tierId: z.string().min(1).optional() }),
   handler: async ({ tierId }, { guildId, deps, now, brand, caller }) => {
@@ -259,11 +270,12 @@ export const gargulList = command({
     const zone = brand.defaultTimeZone;
     const loaded = await loadTier(deps, guildId, now(), tierId);
     if (!loaded) return tierNotFound(tierId);
-    const [awards, characters] = await Promise.all([
+    const [awards, characters, items] = await Promise.all([
       listInTier(deps, guildId, loaded.window),
       deps.lootPeople.listCharacters(guildId),
+      loadItems(deps, guildId),
     ]);
-    const ledger = bisLedger(awards);
+    const ledger = bisLedger(awards, items);
     const people = {
       byName: new Map(characters.map((c) => [nameKey(c.name), c])),
       memberNames: new Map(
@@ -273,7 +285,7 @@ export const gargulList = command({
       ),
     };
     const duplicates = possibleDuplicates(awards, (award) => nightOf(award.awardedAt, zone));
-    const all = awards.map((award) => viewAward(award, ledger, duplicates, people, zone));
+    const all = awards.map((award) => viewAward(award, ledger, duplicates, people, items, zone));
     const views = officer ? all : all.filter((view) => !view.removed).map(forRaiders);
     const nights = [...new Set(views.map((view) => view.night))].sort();
     const names = await nightNames(deps, guildId, nights, zone);
@@ -284,6 +296,7 @@ export const gargulList = command({
         tiers: tierViews(loaded.tiers, now()),
         nights: nights.map((night) => ({ night, name: names.get(night) ?? null })).reverse(),
         awards: views,
+        items: itemsOf(views, items),
         raiders: characters
           .filter((character) => character.raids)
           .map(({ name, class: cls }) => ({ name, class: cls }))
@@ -334,23 +347,23 @@ async function repeatFrom(
   const tiers = await loadTiers(deps, guildId);
   const tier = tierAt(tiers, next.awardedAt);
   const after = tiers[tiers.indexOf(tier) + 1];
-  const awards = await listInTier(deps, guildId, {
-    from: tier.startsAt,
-    to: after?.startsAt ?? null,
-  });
-  const old = bisLedger(awards).repeats;
-  const { repeats } = bisLedger([...awards.filter((award) => award.ref !== next.ref), next]);
+  const [awards, items] = await Promise.all([
+    listInTier(deps, guildId, { from: tier.startsAt, to: after?.startsAt ?? null }),
+    loadItems(deps, guildId),
+  ]);
+  const old = bisLedger(awards, items).repeats;
+  const { repeats } = bisLedger([...awards.filter((award) => award.ref !== next.ref), next], items);
   const broken = repeats.has(next.ref)
     ? next.ref
     : [...repeats.keys()].find((ref) => !old.has(ref));
   const used = broken && repeats.get(broken);
   if (!used) return null;
   const loser = broken === next.ref ? next : awards.find((award) => award.ref === broken);
-  const items = used.map(({ award }) => award.itemName ?? `item ${award.itemId}`).join(' and ');
+  const names = used.map(({ award }) => award.itemName ?? `item ${award.itemId}`).join(' and ');
   return error(
     'BIS_SLOT_USED',
     broken === next.ref
-      ? `${loser?.winner} already used BIS for that slot on ${items}.`
+      ? `${loser?.winner} already used BIS for that slot on ${names}.`
       : `${loser?.winner} later won ${loser?.itemName ?? `item ${loser?.itemId}`} with BIS for the same slot.`,
     { suggestion: 'Change the winner or the roll type', retryable: false },
   );
@@ -411,6 +424,7 @@ export const gargulAwardAdd = command({
     const refused = await repeatFrom(deps, guildId, award);
     if (refused) return refused;
     await deps.loot.saveGargulAwards(guildId, [award]);
+    await lookUpItems(deps, guildId, [award]);
     return saved(award, `Added ${itemLabel(facts)}`);
   },
 });
@@ -456,6 +470,7 @@ export const gargulAwardEdit = command({
     const refused = await repeatFrom(deps, guildId, next);
     if (refused) return refused;
     await deps.loot.saveGargulAwards(guildId, [next]);
+    await lookUpItems(deps, guildId, [next]);
     return saved(next, `Saved ${itemLabel(facts)}`);
   },
 });

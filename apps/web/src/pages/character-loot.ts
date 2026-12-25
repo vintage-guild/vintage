@@ -3,6 +3,7 @@ import { type Tier, tierAllows } from '@vintage/guild-kit';
 import type { LootLog, LootLogEntry } from '@vintage/loot/contract';
 import { getCommandClient } from '@vintage/ui-kit';
 import {
+  addItems,
   classColor,
   installItemTips,
   itemLabel,
@@ -175,6 +176,7 @@ export class Page extends FASTElement {
     const name = this.character;
     const result = await getCommandClient().read<LootLog>('loot-log-get', { name });
     if (name !== this.character) return;
+    addItems(result.data?.items);
     this.log = result.data ?? null;
     this.error = result.success ? '' : (result.error?.message ?? 'Could not load the loot.');
   }

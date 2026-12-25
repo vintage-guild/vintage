@@ -32,6 +32,7 @@ import type { Character, GuildRank, Member, RoleRankMap } from '@vintage/identit
 import { type InsightsDeps, type InsightsStore, ownersByName } from '@vintage/insights/commands';
 import type { InsightFinding, InsightRun } from '@vintage/insights/contract';
 import type { LootDeps, LootStore } from '@vintage/loot/commands';
+import type { LootItemDetails } from '@vintage/loot/contract';
 import type { PollsDeps, PollsEventSink, PollsStore } from '@vintage/polls/commands';
 import type { Poll } from '@vintage/polls/contract';
 import type { ProgressDeps, ProgressStore } from '@vintage/progress/commands';
@@ -318,6 +319,12 @@ export function lootStore(ctx: Ctx): LootStore {
       ctx.runQuery(loot.importedAwards.list, { guildId, ...filter }),
     replaceImportedAwards: (guildId, eventId, awards, subRaid = null) =>
       writable(ctx).runMutation(loot.importedAwards.replace, { guildId, eventId, subRaid, awards }),
+    // The component keeps slot names as plain text; loot-items-record only writes table slots.
+    listItems: async (guildId) =>
+      (await ctx.runQuery(loot.items.list, { guildId })) as LootItemDetails[],
+    putItems: async (guildId, items) => {
+      await writable(ctx).runMutation(loot.items.put, { guildId, items });
+    },
   };
 }
 
@@ -369,6 +376,8 @@ export function wishlistDeps(ctx: Ctx): WishlistDeps {
   };
 }
 
+const syncLootItems = makeFunctionReference<'action'>('lootItems:sync');
+
 export function lootDeps(ctx: Ctx): LootDeps {
   return {
     loot: lootStore(ctx),
@@ -377,6 +386,11 @@ export function lootDeps(ctx: Ctx): LootDeps {
       identity: identityStore(ctx),
     }),
     lootPeople: createLootPeople(identityStore(ctx), armoryStore(ctx), rosterStore(ctx)),
+    lootItems: {
+      lookUp: async () => {
+        await writable(ctx).scheduler.runAfter(0, syncLootItems, {});
+      },
+    },
     lootWishlist: createWishlistReader(wishlistStore(ctx)),
   };
 }

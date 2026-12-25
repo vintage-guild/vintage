@@ -288,10 +288,8 @@ export type AwardIssue =
   /** Won with BIS, but the item table doesn't say which slot it goes in. */
   | { kind: 'unknown-slot' };
 
-export interface GargulAwardView extends Omit<
-  GargulAward,
-  'guildId' | 'recordedAt' | 'changes' | 'itemGuid'
-> {
+export interface GargulAwardView
+  extends Omit<GargulAward, 'guildId' | 'recordedAt' | 'changes' | 'itemGuid'> {
   night: string;
   slot: WornSlot | null;
   /** The winner's registered character, when their name matches one. */

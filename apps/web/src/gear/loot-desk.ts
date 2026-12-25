@@ -539,7 +539,7 @@ const awardsView = html<LootDesk>`
           aria-label="Raid"
           @change="${(x, c) => x.selectNight((c.event.target as HTMLSelectElement).value)}"
         >
-          <option value="" :selected="${(x) => !x.night}">All of ${(x) => x.currentTier?.name}</option>
+          <option value="" :selected="${(x) => !x.night}">All events</option>
           ${repeat(
             (x) => x.nights,
             html<Night, LootDesk>`<option

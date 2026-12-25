@@ -58,7 +58,7 @@ describe('the Loot tab', () => {
     const raid = root.querySelector<HTMLSelectElement>('select[aria-label="Raid"]')!;
     const headings = () => [...root.querySelectorAll('.night .raid')].map(clean);
     expect([...raid.options].map(clean)).toEqual([
-      'All of Tier 1',
+      'All events',
       'Mon, Dec 14',
       'Barrow Deeps, first pull · Wed, Dec 9',
     ]);
@@ -141,7 +141,7 @@ describe('the Loot tab', () => {
       '',
     ]);
     expect(items()).toHaveLength(8);
-    await pick('Raid', 'All of Tier 1');
+    await pick('Raid', 'All events');
     await pick('Roll type', 'Offspec');
     expect(items()).toEqual(['Webwoven Sash']);
     await pick('Roll type', 'No roll');

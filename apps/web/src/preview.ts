@@ -10,7 +10,7 @@ import {
   setCommandClient,
   type Unsubscribe,
   watchCommand,
-} from '@vintage/ui-kit';
+} from '@vintage/ui-kit/client';
 import {
   canPreviewAs,
   currentPreview,

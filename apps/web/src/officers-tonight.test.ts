@@ -1,6 +1,7 @@
 // Tonight tab live roster subscriptions against the dev fixtures (#17).
 import { Updates } from '@lushly-dev/fast-element';
-import { type CommandClient, setCommandClient, type TonightSignup } from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
+import type { TonightSignup } from '@vintage/ui-kit/elements/tonight';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFixtureHost, createHostClient } from './fixtures/host';
 import { seedFixtures } from './fixtures/seed';

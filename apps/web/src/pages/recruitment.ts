@@ -7,7 +7,9 @@ import {
   STARTER_PROFILE,
   starterRecruiting,
 } from '@vintage/site/contract';
-import { getCommandClient, titleCase } from '@vintage/ui-kit';
+import '@vintage/ui-kit/elements/markdown-text';
+import { getCommandClient } from '@vintage/ui-kit/client';
+import { titleCase } from '@vintage/ui-kit/labels';
 import { classLabel } from '@vintage/wow-data';
 import { classIcon } from '../class-icons';
 import { GAME_FLAVOR } from '../game-flavor';

@@ -19,7 +19,8 @@ import type {
   RecipeRef,
   RosterListing,
 } from '@vintage/armory/contract';
-import { characterLabel, getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
+import { characterLabel } from '@vintage/ui-kit/flavor';
 import { wowheadUrl as wowhead } from '@vintage/wow-data';
 import { professionIcon } from '../class-icons';
 import { GAME_FLAVOR } from '../game-flavor';

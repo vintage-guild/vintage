@@ -1,5 +1,5 @@
 import { accessOf, type RaidEvent } from '@vintage/raids/contract';
-import type { CalendarRaid } from '@vintage/ui-kit';
+import type { CalendarRaid } from '@vintage/ui-kit/elements/calendar-shared';
 
 /** One row of `raid-list`, as far as the calendars read it. */
 export interface RaidListRow {

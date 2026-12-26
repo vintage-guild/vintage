@@ -1,6 +1,6 @@
 import { Updates } from '@lushly-dev/fast-element';
 import type { CommandResult } from '@vintage/guild-kit';
-import { type CommandClient, setCommandClient } from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PollGet } from '../polls';
 import { setSession } from '../session';

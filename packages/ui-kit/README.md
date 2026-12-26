@@ -57,7 +57,12 @@ schedule wording uses them too.
 - **Every element is in the Custom Elements Manifest.** Give the class a `@tagname` JSDoc tag.
   `pnpm --filter @vintage/ui-kit build` writes `dist/custom-elements.json` (with each element's
   `commands`) and `scripts/check-cem.mjs` fails on a missing element or command. CI runs it.
-- **Violet primitives are imported in one place** (`src/primitives.ts`): violet-elements has no
+- **Import elements by subpath.** Each element is exported at `@vintage/ui-kit/elements/<name>`
+  and non-element helpers at `@vintage/ui-kit/client`, `/brand`, `/flavor`, `/labels`, `/markdown`,
+  `/result`, `/theme`, and `/zoned`. App pages import only the elements they render so the entry
+  bundle stays lean; `@vintage/ui-kit` (the root barrel) is for tests and the dev-only gallery.
+- **Violet primitives are imported in one place** (`src/primitives.ts`, plus
+  `src/primitives-conversation.ts` for `vintage-agent-panel`): violet-elements has no
   per-component exports, so these are deep imports a FAST-AF re-sync may need to touch.
 - **Branching getters are `@volatile`.** FAST records what a getter reads on its first run. A
   getter that returns early or short-circuits (`if (!this.raid) return`, `a && this.b`) must be

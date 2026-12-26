@@ -1,6 +1,6 @@
 import { Updates } from '@lushly-dev/fast-element';
 import { findGearItem } from '@vintage/loot-table';
-import { getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installFixtures } from '../fixtures';
 import type { FixturePersona } from '../fixtures/persona';

@@ -1,13 +1,15 @@
+import '@vintage/ui-kit/elements/armory-card';
+import '@vintage/ui-kit/elements/battlenet-connect';
+import '@vintage/ui-kit/elements/character-form';
+import '@vintage/ui-kit/elements/raid-setup';
+import '@vintage/ui-kit/elements/sign-in-card';
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import type { Character } from '@vintage/identity/contract';
-import type {
-  ArmoryCardEntry,
-  BattleNetConnectLink,
-  ElementResult,
-  VintageArmoryCard,
-  VintageRaidSetup,
-} from '@vintage/ui-kit';
+import type { ArmoryCardEntry, VintageArmoryCard } from '@vintage/ui-kit/elements/armory-card';
+import type { BattleNetConnectLink } from '@vintage/ui-kit/elements/battlenet-connect';
+import type { VintageRaidSetup } from '@vintage/ui-kit/elements/raid-setup';
+import type { ElementResult } from '@vintage/ui-kit/result';
 import {
   ARMORY_POLL_MS,
   ARMORY_POLL_TRIES,

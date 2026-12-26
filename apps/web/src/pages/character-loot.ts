@@ -1,7 +1,8 @@
+import '@vintage/ui-kit/elements/sign-in-card';
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import { type Tier, tierAllows } from '@vintage/guild-kit';
 import type { LootLog, LootLogEntry } from '@vintage/loot/contract';
-import { getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
 import {
   addItems,
   classColor,

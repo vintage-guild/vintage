@@ -27,7 +27,8 @@ import {
   gearItems,
   type WornSlot,
 } from '@vintage/loot-table';
-import { deskStyles, getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
+import { deskStyles } from '@vintage/ui-kit/elements/desk-styles';
 import { spellIconUrl } from '@vintage/wow-data';
 import { formatLongDate } from '../dates';
 import './bis-grid';

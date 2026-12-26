@@ -1,3 +1,4 @@
+import '@vintage/ui-kit/elements/sign-in-card';
 import { css, FASTElement, html, when } from '@lushly-dev/fast-element';
 import { type Tier, tierAllows } from '@vintage/guild-kit';
 import '../gear/loot-desk';

@@ -2,7 +2,7 @@
 // title, facts and intro, the About page, the Discord invite, the contact email. Officers edit it
 // in the quarters' Guild tab.
 import { type GuildProfile, STARTER_PROFILE } from '@vintage/site/contract';
-import { getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
 
 /**
  * The profile, or the starter text when the server can't answer, so no page goes blank. A server

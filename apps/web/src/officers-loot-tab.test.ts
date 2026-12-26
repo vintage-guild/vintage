@@ -5,6 +5,8 @@ import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from './session';
 
+await import('./pages/officers');
+
 let restoreClient: CommandClient | undefined;
 afterEach(() => {
   document.body.innerHTML = '';
@@ -18,7 +20,6 @@ afterEach(() => {
 describe('officers Loot tab lazy registration', () => {
   it('waits until the Loot tab opens before registering vintage-loot-desk', async () => {
     vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({}) }));
-    await import('./pages/officers');
 
     restoreClient = setCommandClient({
       read: async () => ({ success: false, error: { code: 'STUB', message: 'stub' } }),

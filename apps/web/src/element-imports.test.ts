@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Window } from 'happy-dom';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
@@ -165,14 +166,20 @@ function hasBarrelImport(parsed: ParsedModule): boolean {
   );
 }
 
-/** Extract `<vintage-*>` tags from an HTML document, ignoring comments and `<style>` blocks. */
+/** Extract `<vintage-*>` element tag names from an HTML document using a real HTML parser. */
 function tagsInHtml(html: string): Set<string> {
-  const cleaned = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
-  const tags = new Set<string>();
-  for (const match of cleaned.matchAll(TAG_RE)) tags.add(match[1]!);
-  return tags;
+  const win = new Window();
+  try {
+    const doc = new win.DOMParser().parseFromString(html, 'text/html');
+    const tags = new Set<string>();
+    for (const el of doc.querySelectorAll('*')) {
+      const name = el.tagName.toLowerCase();
+      if (name.startsWith('vintage-')) tags.add(name);
+    }
+    return tags;
+  } finally {
+    win.close();
+  }
 }
 
 function walkTsFiles(dir: string): string[] {
@@ -330,6 +337,15 @@ describe('vintage-* element import checker (self-tests)', () => {
       const tpl = html\`<div>ok</div>\`;
     `;
     expect(missingTagsForSource(src, samplePage)).toEqual([]);
+  });
+
+  it('extracts vintage-* tags from HTML while ignoring comments and style blocks', () => {
+    const html = `
+      <!-- <vintage-comment-only></vintage-comment-only> -->
+      <style>vintage-logo-header:not(:defined) { visibility: hidden; }</style>
+      <vintage-logo-header><vintage-member-menu></vintage-member-menu></vintage-logo-header>
+    `;
+    expect([...tagsInHtml(html)].sort()).toEqual(['vintage-logo-header', 'vintage-member-menu']);
   });
 });
 

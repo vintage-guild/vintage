@@ -54,6 +54,7 @@ async function setupGuild() {
       getCharacter: (g: string, id: string) => identity.getCharacter(g, id),
       listCharacters: (g: string, memberId: string) => identity.listCharacters(g, { memberId }),
       getMember: (g: string, id: string) => identity.getMember(g, id),
+      getMembers: (g: string, ids: readonly string[]) => identity.getMembers(g, ids),
     },
     events: { emit: async () => {} },
     raidLoot: loot,

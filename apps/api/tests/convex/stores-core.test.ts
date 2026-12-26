@@ -77,6 +77,13 @@ parity('identityStore', createMemoryIdentityStore, identityStore, (setup) => {
       expect((await s.getMemberByDiscordId(GUILD_B, '100000000000000001'))?.id).toBe(bMember.id);
       expect((await s.listMembers(GUILD_A)).map((m) => m.id)).toEqual([aMember.id]);
       expect((await s.listMembers(GUILD_B)).map((m) => m.id)).toEqual([bMember.id]);
+      expect(
+        (await s.getMembers(GUILD_A, [aMember.id, aMember.id, bMember.id, 'not-a-member'])).map(
+          (m) => m.id,
+        ),
+      ).toEqual([aMember.id]);
+      expect(await s.getMembers(GUILD_A, [])).toEqual([]);
+      expect(await s.getMembers(GUILD_B, [aMember.id])).toEqual([]);
 
       const updatedPrefs = await s.setPrefs(GUILD_A, aMember.id, {
         dmOptOut: true,
@@ -222,6 +229,11 @@ parity('raidsStore', createMemoryRaidsStore, raidsStore, (setup) => {
       expect(await s.getEvent(GUILD_B, evA.id)).toBeNull();
       expect((await s.listEvents(GUILD_A)).map((e) => e.id)).toEqual([evA.id]);
       expect((await s.listEvents(GUILD_B)).map((e) => e.id)).toEqual([evB.id]);
+      expect(
+        (await s.getEvents(GUILD_A, [evA.id, evA.id, evB.id, 'not-an-event'])).map((e) => e.id),
+      ).toEqual([evA.id]);
+      expect(await s.getEvents(GUILD_A, [])).toEqual([]);
+      expect(await s.getEvents(GUILD_B, [evA.id])).toEqual([]);
       await expect(s.updateEvent(GUILD_B, evA.id, { status: 'locked' })).rejects.toThrow();
 
       // Signups & member history ordering

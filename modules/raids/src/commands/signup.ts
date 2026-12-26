@@ -383,14 +383,15 @@ async function seriesOf(
     deps.raids.listAttendanceByMember(guildId, memberId, HISTORY_LIMIT),
   ]);
   const eventIds = new Set<string>();
-  for (const s of recentSignups) eventIds.add(s.eventId);
+  for (const s of recentSignups) {
+    if (s.status !== 'declined' && s.eventId !== event.id) eventIds.add(s.eventId);
+  }
   for (const a of recentAttendance) {
-    if (a.characterId) eventIds.add(a.eventId);
+    if (a.characterId && a.eventId !== event.id) eventIds.add(a.eventId);
   }
-  const events = new Map<string, RaidEvent | null>();
-  for (const id of eventIds) {
-    events.set(id, await deps.raids.getEvent(guildId, id));
-  }
+  if (eventIds.size === 0) return [];
+  const loaded = await deps.raids.getEvents(guildId, [...eventIds]);
+  const events = new Map<string, RaidEvent | null>(loaded.map((e) => [e.id, e]));
   return seriesWindow(event, mergeHistory(recentSignups, recentAttendance, events));
 }
 

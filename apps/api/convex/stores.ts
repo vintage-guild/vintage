@@ -87,6 +87,13 @@ export function identityStore(ctx: Ctx): IdentityStore {
       const row = await ctx.runQuery(identity.members.get, { guildId, memberId });
       return row && asMember(row);
     },
+    getMembers: async (guildId, memberIds) => {
+      const ids = [...new Set(memberIds)];
+      if (ids.length === 0) return [];
+      return (await ctx.runQuery(identity.members.getMany, { guildId, memberIds: ids })).map(
+        asMember,
+      );
+    },
     getMemberByDiscordId: async (guildId, discordId) => {
       const row = await ctx.runQuery(identity.members.byDiscordId, { guildId, discordId });
       return row && asMember(row);
@@ -197,6 +204,11 @@ export function raidsStore(ctx: Ctx): RaidsStore {
     listEvents: (guildId, filter = {}) =>
       ctx.runQuery(raids.raidEvents.list, { guildId, ...filter }),
     getEvent: (guildId, eventId) => ctx.runQuery(raids.raidEvents.get, { guildId, eventId }),
+    getEvents: async (guildId, eventIds) => {
+      const ids = [...new Set(eventIds)];
+      if (ids.length === 0) return [];
+      return ctx.runQuery(raids.raidEvents.getMany, { guildId, eventIds: ids });
+    },
     getEventByShortCode: (guildId, shortCode) =>
       ctx.runQuery(raids.raidEvents.byShortCode, { guildId, shortCode }),
     insertEvent: (event) => writable(ctx).runMutation(raids.raidEvents.insert, event),
@@ -270,6 +282,7 @@ export function raidsDeps(ctx: Ctx, run: RunCommand): RaidsDeps {
       getCharacter: (guildId, characterId) => people.getCharacter(guildId, characterId),
       listCharacters: (guildId, memberId) => people.listCharacters(guildId, { memberId }),
       getMember: (guildId, memberId) => people.getMember(guildId, memberId),
+      getMembers: (guildId, memberIds) => people.getMembers(guildId, memberIds),
     },
     events: eventSink(),
     raidLoot: lootStore(ctx),

@@ -1,5 +1,6 @@
 import { groupSizeSchema, type RoleTargets, totalRoleTargets } from '@vintage/comp-solver';
 import { type Caller, error, tierAllows } from '@vintage/guild-kit';
+import type { GuildRank } from '@vintage/identity/contract';
 import {
   DEFAULT_GAME_FLAVOR,
   DIFFICULTY_LABELS,
@@ -408,6 +409,26 @@ export function targetsTooBig(size: number | null, targets: RoleTargets | null) 
     suggestion: 'Lower the role targets so they fit the size',
     retryable: false,
   });
+}
+
+/**
+ * Guild rank per signed-up member, loaded in one batched lookup (#595). Missing members resolve
+ * to null so comp priority treats them as unranked.
+ */
+export async function ranksForSignups(
+  deps: RaidsDeps,
+  guildId: string,
+  signups: readonly Signup[],
+): Promise<Map<string, GuildRank | null>> {
+  const memberIds = [...new Set(signups.map((s) => s.memberId))];
+  const ranks = new Map<string, GuildRank | null>();
+  if (memberIds.length === 0) return ranks;
+  const loaded = await deps.members.getMembers(guildId, memberIds);
+  const byId = new Map(loaded.map((m) => [m.id, m.rank]));
+  for (const memberId of memberIds) {
+    ranks.set(memberId, byId.get(memberId) ?? null);
+  }
+  return ranks;
 }
 
 /**

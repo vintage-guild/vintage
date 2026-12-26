@@ -30,6 +30,21 @@ export const get = query({
   },
 });
 
+export const getMany = query({
+  args: { guildId: v.string(), memberIds: v.array(v.string()) },
+  handler: async (ctx, { guildId, memberIds }) => {
+    const unique = [...new Set(memberIds)];
+    const docs = await Promise.all(
+      unique.map(async (memberId) => {
+        const id = ctx.db.normalizeId('members', memberId);
+        const doc = id ? await ctx.db.get(id) : null;
+        return doc && doc.guildId === guildId ? toMember(doc) : null;
+      }),
+    );
+    return docs.filter((m): m is ReturnType<typeof toMember> => m !== null);
+  },
+});
+
 export const byDiscordId = query({
   args: { guildId: v.string(), discordId: v.string() },
   handler: async (ctx, { guildId, discordId }) => {

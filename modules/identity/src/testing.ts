@@ -26,6 +26,14 @@ export function createMemoryIdentityStore(): IdentityStore & {
       const m = members.get(memberId);
       return m && m.guildId === guildId ? m : null;
     },
+    async getMembers(guildId, memberIds) {
+      const out: Member[] = [];
+      for (const memberId of new Set(memberIds)) {
+        const m = members.get(memberId);
+        if (m && m.guildId === guildId) out.push(m);
+      }
+      return out;
+    },
     async getMemberByDiscordId(guildId, discordId) {
       return (
         [...members.values()].find((m) => m.guildId === guildId && m.discordId === discordId) ??

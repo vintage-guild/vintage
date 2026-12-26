@@ -111,6 +111,14 @@ export function createMemoryRaidsStore(): RaidsStore & {
     async getEvent(guildId, eventId) {
       return inGuild(events.get(eventId), guildId);
     },
+    async getEvents(guildId, eventIds) {
+      const out: RaidEvent[] = [];
+      for (const eventId of new Set(eventIds)) {
+        const e = inGuild(events.get(eventId), guildId);
+        if (e) out.push(e);
+      }
+      return out;
+    },
     async getEventByShortCode(guildId, shortCode) {
       const normalized = normalizeShortCode(shortCode);
       if (!normalized) return null;
@@ -270,6 +278,14 @@ export function createMemoryRaidsMembers(
       characters.filter((c) => c.guildId === guildId && c.memberId === memberId),
     getMember: async (guildId, memberId) =>
       members.find((m) => m.guildId === guildId && m.id === memberId) ?? null,
+    getMembers: async (guildId, memberIds) => {
+      const out: Member[] = [];
+      for (const memberId of new Set(memberIds)) {
+        const m = members.find((x) => x.guildId === guildId && x.id === memberId);
+        if (m) out.push(m);
+      }
+      return out;
+    },
   };
 }
 

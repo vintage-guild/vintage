@@ -114,6 +114,21 @@ export const get = query({
   },
 });
 
+export const getMany = query({
+  args: { guildId: v.string(), eventIds: v.array(v.string()) },
+  handler: async (ctx, { guildId, eventIds }) => {
+    const unique = [...new Set(eventIds)];
+    const docs = await Promise.all(
+      unique.map(async (eventId) => {
+        const id = ctx.db.normalizeId('raidEvents', eventId);
+        const doc = id ? await ctx.db.get(id) : null;
+        return doc && doc.guildId === guildId ? toEvent(doc) : null;
+      }),
+    );
+    return docs.filter((e): e is ReturnType<typeof toEvent> => e !== null);
+  },
+});
+
 export const byShortCode = query({
   args: { guildId: v.string(), shortCode: v.string() },
   handler: async (ctx, { guildId, shortCode }) => {

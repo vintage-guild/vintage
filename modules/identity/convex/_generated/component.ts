@@ -99,6 +99,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         any,
         Name
       >;
+      getMany: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string; memberIds: Array<string> },
+        any,
+        Name
+      >;
       list: FunctionReference<
         "query",
         "internal",

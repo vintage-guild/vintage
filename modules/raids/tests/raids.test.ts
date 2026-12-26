@@ -1611,6 +1611,57 @@ describe('raids commands', () => {
       ).toHaveLength(1);
     });
 
+    describe('raid-get signup notes follow the signup-list rule', () => {
+      const notesFor = async (access: 'guild' | 'open', caller: Caller) => {
+        const raid = await createRaid({ access });
+        for (const id of ['aeryn', 'cade']) {
+          await ok(
+            'signup-set',
+            { eventId: raid.id, characterId: id, status: 'tentative', note: `note ${id}` },
+            as(id),
+          );
+        }
+        const got = await ok<{ signups: Signup[]; mine: Signup | null }>(
+          'raid-get',
+          { eventId: raid.id },
+          caller,
+        );
+        const listed = await ok<Signup[]>('signup-list', { eventId: raid.id }, caller);
+        const notes = (rows: Signup[]) =>
+          Object.fromEntries(rows.map((s) => [s.memberId, s.note]).sort());
+        expect(notes(got.signups)).toEqual(notes(listed));
+        return { notes: notes(got.signups), mine: got.mine?.note ?? null };
+      };
+
+      it('for a recruit on a guild raid', async () => {
+        expect(await notesFor('guild', as('dara', 'recruit'))).toEqual({
+          notes: { aeryn: null, cade: null },
+          mine: null,
+        });
+      });
+
+      it('for a friend on an open raid', async () => {
+        expect(await notesFor('open', as('bram', 'friend'))).toEqual({
+          notes: { aeryn: null, cade: null },
+          mine: null,
+        });
+      });
+
+      it('for a raider with their own note', async () => {
+        expect(await notesFor('guild', as('cade'))).toEqual({
+          notes: { aeryn: null, cade: 'note cade' },
+          mine: 'note cade',
+        });
+      });
+
+      it('for a leader', async () => {
+        expect(await notesFor('guild', leader)).toEqual({
+          notes: { aeryn: 'note aeryn', cade: 'note cade' },
+          mine: null,
+        });
+      });
+    });
+
     it('hides other members’ signup notes from non-leaders in signup-list', async () => {
       const raid = await createRaid();
       await ok(

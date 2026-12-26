@@ -20,7 +20,14 @@ import {
   seriesWindow,
 } from '../domain/guess';
 import { command, type RaidsDeps } from '../store';
-import { eventNotFound, isLeader, notSignedIn, raidClosed, withRemoved } from './shared';
+import {
+  eventNotFound,
+  isLeader,
+  notSignedIn,
+  raidClosed,
+  signupsFor,
+  withRemoved,
+} from './shared';
 
 const characterNotFound = () =>
   error('CHARACTER_NOT_FOUND', 'No such character, or it is not yours', {
@@ -464,14 +471,12 @@ export const signupList = command({
     if (!event) return eventNotFound();
     const denied = accessRefusal(caller, event);
     if (denied) return denied;
-    const leader = isLeader(caller);
-    const all = await deps.raids.listSignups(guildId, eventId);
+    const all = signupsFor(caller, await deps.raids.listSignups(guildId, eventId));
     const signups = all
       .filter((s) => !statuses || statuses.includes(s.status))
       .sort((a, b) => statusRank(a) - statusRank(b) || a.signedUpAt - b.signedUpAt)
       .map((s) => ({
         ...s,
-        note: leader || s.memberId === caller.memberId ? s.note : null,
         queuePosition: null,
       }));
     return success(signups);

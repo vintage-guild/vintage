@@ -33,6 +33,7 @@ import {
   type RaidPart,
   type RaidType,
   type RemovedMember,
+  type Signup,
   sizeFits,
   sizesText,
 } from '../contract';
@@ -301,6 +302,15 @@ export const raidClosed = (event: RaidEvent) =>
 
 /** Raid leaders and officers run the night: roster, schedules, overrides. */
 export const isLeader = (caller: Caller) => tierAllows(caller.tier, 'leader');
+
+/** Signups as the caller reads them: a note is for raid leaders and the member it belongs to. */
+export const signupsFor = (caller: Caller, signups: readonly Signup[]): Signup[] => {
+  const leader = isLeader(caller);
+  return signups.map((s) => ({
+    ...s,
+    note: leader || s.memberId === caller.memberId ? s.note : null,
+  }));
+};
 
 /** A raid that can still change (not cancelled or completed). */
 export const isLive = (event: RaidEvent) => event.status === 'open' || event.status === 'locked';

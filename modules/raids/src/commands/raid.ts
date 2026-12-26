@@ -41,6 +41,7 @@ import {
   raidTypeNotFound,
   resolveTyped,
   rosterApproved,
+  signupsFor,
   sizeForKind,
   targetsTooBig,
   withoutNoopClears,
@@ -714,7 +715,7 @@ export const raidGet = command({
       locksAt: locksAt(event, timingsFor(schedule)),
       counts: countByStatus(signups),
       mine,
-      ...(canSeeList ? { signups } : {}),
+      ...(canSeeList ? { signups: signupsFor(caller, signups) } : {}),
     });
   },
 });

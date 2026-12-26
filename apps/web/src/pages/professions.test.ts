@@ -11,7 +11,7 @@ vi.hoisted(() => {
 import { Updates } from '@lushly-dev/fast-element';
 import type { CharacterRecipes } from '@vintage/armory/contract';
 import type { CommandResult } from '@vintage/guild-kit';
-import { type CommandClient, setCommandClient } from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const character: CharacterRecipes = {

@@ -174,7 +174,7 @@ describe('site context', () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
   it("makes the header's action a section link, so Sign up reaches the shadowed raids section", async () => {
-    await import('@vintage/ui-kit');
+    await import('@vintage/ui-kit/elements/logo-header');
     document.body.innerHTML = `
       <vintage-logo-header></vintage-logo-header>
       <section id="top" data-section data-section-action="Sign up" data-section-href="/#raids"></section>

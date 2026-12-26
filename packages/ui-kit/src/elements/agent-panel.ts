@@ -10,7 +10,7 @@ import {
 } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { getCommandClient } from '../client';
-import '../primitives';
+import '../primitives-conversation';
 import { describeError, type ElementResult, toElementResult } from '../result';
 import {
   type AgentPanelConfirmation,

@@ -1,3 +1,4 @@
+import '@vintage/ui-kit/elements/sign-in-card';
 import {
   css,
   FASTElement,
@@ -19,7 +20,7 @@ import {
   type GearSlot,
   gearItems,
 } from '@vintage/loot-table';
-import { getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
 import type { GearPick } from '@vintage/wishlist/contract';
 import {
   dropsFrom,

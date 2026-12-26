@@ -1,7 +1,7 @@
 // The Recruitment page: the recruiting band officers edit, public, on its own page.
 import type { CommandResult } from '@vintage/guild-kit';
 import { type Recruiting, STARTER_PROFILE } from '@vintage/site/contract';
-import { type CommandClient, setCommandClient } from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, describe, expect, it } from 'vitest';
 
 let restore: CommandClient | undefined;

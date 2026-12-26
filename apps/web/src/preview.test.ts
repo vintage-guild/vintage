@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CommandResult } from '@vintage/guild-kit';
-import type { CommandClient } from '@vintage/ui-kit';
+import type { CommandClient } from '@vintage/ui-kit/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commandTiers, previewClient, previewFrom } from './preview';
 import {

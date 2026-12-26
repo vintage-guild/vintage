@@ -1,3 +1,4 @@
+import '@vintage/ui-kit/elements/sign-in-card';
 import { FASTElement, html, observable, when } from '@lushly-dev/fast-element';
 import { brand } from '@vintage/ui-kit/brand';
 import { oauth, oauthError } from '../oauth';

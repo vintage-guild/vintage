@@ -1,11 +1,10 @@
 import type { CommandResult } from '@vintage/guild-kit';
-import {
-  type CommandClient,
-  type RosterDeskMember,
-  type RosterDeskRoles,
-  setCommandClient,
-  type VintageRosterDesk,
-} from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
+import type {
+  RosterDeskMember,
+  RosterDeskRoles,
+  VintageRosterDesk,
+} from '@vintage/ui-kit/elements/roster-desk';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ROLE_IDS } from './fixtures/data';
 import { createFixtureHost, createHostClient } from './fixtures/host';

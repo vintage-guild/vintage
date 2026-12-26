@@ -1,6 +1,6 @@
 import { Updates } from '@lushly-dev/fast-element';
 import type { RaidEvent } from '@vintage/raids/contract';
-import { type CommandClient, setCommandClient } from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { monthWindow } from '../calendar';
 import { setSession } from '../session';

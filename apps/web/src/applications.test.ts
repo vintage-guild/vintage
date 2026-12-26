@@ -1,5 +1,5 @@
 import type { CommandResult } from '@vintage/guild-kit';
-import { type CommandClient, setCommandClient } from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setSession } from './session';
 

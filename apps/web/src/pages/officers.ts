@@ -22,32 +22,44 @@ import {
   targetsOf,
 } from '@vintage/raids/contract';
 import type { GuildProfile, GuildTheme, Recruiting } from '@vintage/site/contract';
+import '@vintage/ui-kit/elements/agent-panel';
+import '@vintage/ui-kit/elements/applications-desk';
+import '@vintage/ui-kit/elements/calendar-desk';
+import '@vintage/ui-kit/elements/calendar-forms';
+import '@vintage/ui-kit/elements/coordinator-desk';
+import '@vintage/ui-kit/elements/guild-profile-desk';
+import '@vintage/ui-kit/elements/guild-theme-desk';
+import '@vintage/ui-kit/elements/polls-desk';
+import '@vintage/ui-kit/elements/progress-desk';
+import '@vintage/ui-kit/elements/recruiting-desk';
+import '@vintage/ui-kit/elements/roster-desk';
+import '@vintage/ui-kit/elements/sign-in-card';
+import '@vintage/ui-kit/elements/tonight';
+import '@vintage/ui-kit/elements/weekly-plan';
+import { brand } from '@vintage/ui-kit/brand';
+import { getCommandClient, type Unsubscribe, watchCommand } from '@vintage/ui-kit/client';
 import {
   type AgentPanelContext,
-  type ApplicationsDeskRow,
-  type CalendarRaid,
-  type CalendarSchedule,
-  type CoordinatorDeskConfig,
-  type CoordinatorDeskEntry,
-  type CoordinatorDeskRaid,
-  getCommandClient,
-  type PlanWeekChoice,
-  type PollsDeskPoll,
-  type PollsDeskResults,
-  type RosterDeskMember,
-  type RosterDeskRoles,
   STARTER_PROMPTS,
-  type TonightBuff,
-  type TonightRaid,
-  type TonightRecentRaid,
-  type TonightSignup,
-  type TonightTargets,
-  type TonightWaiting,
-  type Unsubscribe,
-  type WeeklyPlanPreview,
-  watchCommand,
-} from '@vintage/ui-kit';
-import { brand } from '@vintage/ui-kit/brand';
+} from '@vintage/ui-kit/elements/agent-panel-model';
+import type { ApplicationsDeskRow } from '@vintage/ui-kit/elements/applications-desk';
+import type { CalendarRaid, CalendarSchedule } from '@vintage/ui-kit/elements/calendar-shared';
+import type {
+  CoordinatorDeskConfig,
+  CoordinatorDeskEntry,
+  CoordinatorDeskRaid,
+} from '@vintage/ui-kit/elements/coordinator-desk';
+import type { PollsDeskPoll, PollsDeskResults } from '@vintage/ui-kit/elements/polls-desk';
+import type { RosterDeskMember, RosterDeskRoles } from '@vintage/ui-kit/elements/roster-desk';
+import type {
+  TonightBuff,
+  TonightRaid,
+  TonightRecentRaid,
+  TonightSignup,
+  TonightTargets,
+  TonightWaiting,
+} from '@vintage/ui-kit/elements/tonight';
+import type { PlanWeekChoice, WeeklyPlanPreview } from '@vintage/ui-kit/elements/weekly-plan';
 import { calendarRaid, type RaidListRow } from '../calendar';
 import { formatDateTime, formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
 import { GAME_FLAVOR } from '../game-flavor';

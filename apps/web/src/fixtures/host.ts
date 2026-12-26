@@ -53,7 +53,8 @@ import { DEFAULT_TIMINGS, onDiscord, professionsByCharacterFrom } from '@vintage
 import { createMemoryRaidsStore, createRecordingEventSink } from '@vintage/raids/testing';
 import { type SiteDeps, siteCommands } from '@vintage/site/commands';
 import { createMemorySiteStore } from '@vintage/site/testing';
-import { type CommandClient, titleCase, type Unsubscribe } from '@vintage/ui-kit';
+import type { CommandClient, Unsubscribe } from '@vintage/ui-kit/client';
+import { titleCase } from '@vintage/ui-kit/labels';
 import { type WishlistDeps, wishlistCommands } from '@vintage/wishlist/commands';
 import { createMemoryWishlistStore, createWishlistReader } from '@vintage/wishlist/testing';
 import { createFixtureAgent } from './agent';

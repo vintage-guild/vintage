@@ -2,7 +2,7 @@
 // member chosen by the dev "view as" switch (persona.ts; Bloodfen by default). Installed by
 // main.ts in dev only; production waits on sign-in (#7) and the Convex client.
 import { publicCaller } from '@vintage/guild-kit';
-import { setCommandClient } from '@vintage/ui-kit';
+import { setCommandClient } from '@vintage/ui-kit/client';
 import { setOAuth } from '../oauth';
 import { type Session, setSession } from '../session';
 import { FIXTURE_TIMEZONE } from './data';

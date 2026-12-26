@@ -1,6 +1,7 @@
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import { type Progress, RAIDS_OPEN_AT } from '@vintage/progress/contract';
-import { type CommandClient, setCommandClient, type VintageProgressDesk } from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
+import type { VintageProgressDesk } from '@vintage/ui-kit/elements/progress-desk';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFixtureHost, createHostClient } from './fixtures/host';
 

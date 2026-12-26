@@ -13,7 +13,7 @@ import {
 } from '@vintage/design-tokens';
 import type { CommandResult } from '@vintage/guild-kit';
 import { type Recruiting, STARTER_PROFILE } from '@vintage/site/contract';
-import { type CommandClient, setCommandClient } from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { guildThemeCss } from './guild-theme';
 

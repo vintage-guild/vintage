@@ -1,8 +1,11 @@
+import '@vintage/ui-kit/elements/apply-form';
+import '@vintage/ui-kit/elements/sign-in-card';
 import { css, FASTElement, html, observable, when } from '@lushly-dev/fast-element';
 import type { ApplyCheck } from '@vintage/applications/contract';
 import { type Tier, tierAllows } from '@vintage/guild-kit';
-import { getCommandClient, type OwnApplication } from '@vintage/ui-kit';
 import { brand } from '@vintage/ui-kit/brand';
+import { getCommandClient } from '@vintage/ui-kit/client';
+import type { OwnApplication } from '@vintage/ui-kit/elements/apply-form';
 import { readGuildProfile } from '../guild-profile';
 import { canSignIn, currentSession } from '../session';
 import { pageStyles } from './page-styles';

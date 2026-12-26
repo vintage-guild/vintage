@@ -2,7 +2,8 @@
 // the fixtures' stand-in turn, and the real raids commands behind it.
 import type { Caller } from '@vintage/guild-kit';
 import type { RaidEvent } from '@vintage/raids/contract';
-import { type CommandClient, setCommandClient, type VintageAgentPanel } from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
+import type { VintageAgentPanel } from '@vintage/ui-kit/elements/agent-panel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFixtureHost, createHostClient } from './fixtures/host';
 import { seedFixtures } from './fixtures/seed';

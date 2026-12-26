@@ -3,13 +3,10 @@
 import { Updates } from '@lushly-dev/fast-element';
 import { type CommandEntry, CommandRegistry, success } from '@lushly-dev/fast-element/command.js';
 import type { Character } from '@vintage/identity/contract';
-import {
-  type ArmoryCardEntry,
-  type BattleNetConnectLink,
-  type CommandClient,
-  setCommandClient,
-  type VintageRaidSetup,
-} from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
+import type { ArmoryCardEntry } from '@vintage/ui-kit/elements/armory-card';
+import type { BattleNetConnectLink } from '@vintage/ui-kit/elements/battlenet-connect';
+import type { VintageRaidSetup } from '@vintage/ui-kit/elements/raid-setup';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { inFlight } from './armory';
 import { FIXTURE_NOW } from './fixtures/data';

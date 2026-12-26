@@ -3,7 +3,9 @@
 // the member's own Battle.net sign-in (armory-battlenet-get): no polling, since connecting it
 // always comes back through a full page load, not a fetch landing seconds later.
 import type { ArmoryEntry } from '@vintage/armory/contract';
-import { type ArmoryCardEntry, type BattleNetConnectLink, getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
+import type { ArmoryCardEntry } from '@vintage/ui-kit/elements/armory-card';
+import type { BattleNetConnectLink } from '@vintage/ui-kit/elements/battlenet-connect';
 
 /** Polls after a link or refresh: every 3 s, at most this many times (about half a minute). */
 export const ARMORY_POLL_MS = 3000;

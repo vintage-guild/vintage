@@ -13,7 +13,9 @@ import { classRoles, classSpecs, ROLES, type Role, roleFor } from '@vintage/wow-
 import { getCommandClient } from '../client';
 import { gameFlavor } from '../flavor';
 import { isRole, isWowClass, roleLabel, titleCase } from '../labels';
-import '../primitives';
+import '../primitives/checkbox';
+import '../primitives/option';
+import '../primitives/select';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
 /** The registered character a raid setup edits: the slice of `member-me`'s characters it needs. */

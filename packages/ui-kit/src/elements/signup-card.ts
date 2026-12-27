@@ -22,7 +22,8 @@ import {
 import { getCommandClient } from '../client';
 import { gameFlavor } from '../flavor';
 import { isRole, roleLabel, titleCase } from '../labels';
-import '../primitives';
+import '../primitives/option';
+import '../primitives/select';
 import { brand } from '../brand';
 import { describeError, type ElementResult, toElementResult } from '../result';
 

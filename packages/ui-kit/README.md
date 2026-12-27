@@ -61,9 +61,10 @@ schedule wording uses them too.
   and non-element helpers at `@vintage/ui-kit/client`, `/brand`, `/flavor`, `/labels`, `/markdown`,
   `/result`, `/theme`, and `/zoned`. App pages import only the elements they render so the entry
   bundle stays lean; `@vintage/ui-kit` (the root barrel) is for tests and the dev-only gallery.
-- **Violet primitives are imported in one place** (`src/primitives.ts`, plus
-  `src/primitives-conversation.ts` for `vintage-agent-panel`): violet-elements has no
-  per-component exports, so these are deep imports a FAST-AF re-sync may need to touch.
+- **Violet primitives live in one folder** (`src/primitives/`, one file per Violet element):
+  violet-elements has no per-component exports, so every deep import into its `dist/` stays in
+  `src/primitives/` for future FAST-AF re-syncs, and each `ui-kit` element imports only the
+  primitives it renders.
 - **Branching getters are `@volatile`.** FAST records what a getter reads on its first run. A
   getter that returns early or short-circuits (`if (!this.raid) return`, `a && this.b`) must be
   `@volatile`, or a property it reads only on a later branch never updates the view. The Tonight

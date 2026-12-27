@@ -1,5 +1,6 @@
 import { attr, css, FASTElement, html } from '@lushly-dev/fast-element';
-import '../primitives';
+import '../primitives/button';
+import '../primitives/card';
 
 const template = html<VintageSignInCard>`
   <violet-card appearance="outline" padding="large" part="card">

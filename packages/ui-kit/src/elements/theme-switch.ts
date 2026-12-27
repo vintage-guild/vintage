@@ -1,6 +1,6 @@
 import { attr, css, FASTElement, html, observable } from '@lushly-dev/fast-element';
 import { type CommandResult, command, success } from '@lushly-dev/fast-element/command.js';
-import '../primitives';
+import '../primitives/switch';
 import { applyTheme, currentTheme, type Theme } from '../theme';
 
 const template = html<VintageThemeSwitch>`

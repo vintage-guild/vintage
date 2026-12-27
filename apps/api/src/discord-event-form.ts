@@ -84,8 +84,8 @@ import {
   isRaidDifficulty,
   RAID_DIFFICULTIES,
   type RaidDifficulty,
-  raidDifficultySchema,
 } from '@vintage/wow-data';
+import { raidDifficultySchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import {
   commandOptions,

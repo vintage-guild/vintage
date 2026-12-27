@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { defaultTemplate } from './catalog';
+import { defaultTemplate, eventTemplate } from './catalog';
 import {
   AKind,
   compSize,
   defaultRoleTargets,
   EVENT_KINDS,
-  eventTemplate,
   instanceLabel,
   KIND_SIZES,
   kindInFlavor,

@@ -1,6 +1,7 @@
 import { characterRefSlug } from '@vintage/forever-api';
 import { type Caller, type CommandResult, error, success } from '@vintage/guild-kit';
-import { DEFAULT_GAME_FLAVOR, realmSchema, realmSlug } from '@vintage/wow-data';
+import { DEFAULT_GAME_FLAVOR, realmSlug } from '@vintage/wow-data';
+import { realmSchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import { ARMORY_REFRESH_COOLDOWN_MS, type ArmoryLink } from '../contract';
 import type { ArmoryCharacter, ArmoryDeps } from '../store';

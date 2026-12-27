@@ -6,7 +6,8 @@ import {
   type LootItem,
   type MethodContext,
 } from '@vintage/loot-core';
-import { classSchema, type Role, roleSchema, type WowClass } from '@vintage/wow-data';
+import type { Role, WowClass } from '@vintage/wow-data';
+import { classSchema, roleSchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import type { LootMethodConfigRecord } from '../contract';
 import type { LootDeps, LootRaidContext } from '../store';

@@ -8,7 +8,7 @@ import {
   when,
 } from '@lushly-dev/fast-element';
 import type { CoordinatorAction } from '@vintage/coordinator/contract';
-import { type Tier, tierAllows } from '@vintage/guild-kit';
+import { type Tier, tierAllows } from '@vintage/guild-kit/tiers';
 import type { KillLogEntry, Progress } from '@vintage/progress/contract';
 import {
   accessOf,

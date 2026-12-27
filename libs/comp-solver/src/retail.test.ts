@@ -5,6 +5,7 @@ import {
   BUFFS,
   buffsFor,
   defaultTemplate,
+  eventTemplate,
   RETAIL_BUFFS,
   RETAIL_REQUIREMENTS,
   raidTemplate,
@@ -12,7 +13,7 @@ import {
   retailRoleTargets,
 } from './catalog';
 import { groupDraft } from './groups';
-import { compSize, defaultRoleTargets, eventTemplate, targetsOf } from './kinds';
+import { compSize, defaultRoleTargets, targetsOf } from './kinds';
 import { DEFAULT_PARTY_PRIORITIES, needsFor, partyPrioritiesFor } from './needs';
 import { solveComp } from './solve';
 import { FLEX_RAID_SIZES, totalRoleTargets } from './types';

@@ -67,12 +67,8 @@ import {
   WEEKDAYS,
   type Weekday,
 } from '@vintage/raids/contract';
-import {
-  DIFFICULTY_LABELS,
-  isRaidDifficulty,
-  type RaidDifficulty,
-  raidDifficultySchema,
-} from '@vintage/wow-data';
+import { DIFFICULTY_LABELS, isRaidDifficulty, type RaidDifficulty } from '@vintage/wow-data';
+import { raidDifficultySchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import {
   commandOptions,

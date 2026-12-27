@@ -8,7 +8,7 @@ import {
   volatile,
   when,
 } from '@lushly-dev/fast-element';
-import { type Tier, tierAllows } from '@vintage/guild-kit';
+import { type Tier, tierAllows } from '@vintage/guild-kit/tiers';
 import type { Character } from '@vintage/identity/contract';
 import type { BisSlotUse, LootTierView } from '@vintage/loot/contract';
 import {

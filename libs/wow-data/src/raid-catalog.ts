@@ -1,12 +1,10 @@
 // Raid difficulties and the shape of a flavor's raid catalog. Retail's catalog is generated from
 // Blizzard's journal API (`retail-raids.generated.ts`, written by `pnpm raids:retail`); Forever's
 // launch raids stay in the progress module's contract, where they always were.
-import { z } from 'zod';
 
 /** Retail's raid difficulties, easiest first. Forever raids have none. */
 export const RAID_DIFFICULTIES = ['lfr', 'normal', 'heroic', 'mythic'] as const;
 export type RaidDifficulty = (typeof RAID_DIFFICULTIES)[number];
-export const raidDifficultySchema = z.enum(RAID_DIFFICULTIES);
 
 /** How the game writes a difficulty ("Raid Finder", "Mythic"). */
 export const DIFFICULTY_LABELS: Readonly<Record<RaidDifficulty, string>> = {

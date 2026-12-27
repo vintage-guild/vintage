@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   CLASS_NAMES,
-  characterNameSchema,
   classInFlavor,
   classLabel,
   classRoles,
-  classSchema,
   classSpecs,
   cleanAlsoRoles,
   flavorData,
@@ -15,13 +13,13 @@ import {
   PROFESSION_ICONS,
   parseGameFlavor,
   realmLabel,
-  realmSchema,
   realmSlug,
   roleFor,
   SPEC_ICONS,
   specIcon,
   wowheadUrl,
 } from './index';
+import { characterNameSchema, classSchema, realmSchema } from './schemas';
 
 describe('spec icons', () => {
   it('cover every spec of both games and no other, and fall back to the class icon', () => {

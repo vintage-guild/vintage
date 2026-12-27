@@ -5,13 +5,8 @@ import { roleFor } from '@vintage/wow-data';
 import { describe, expect, it } from 'vitest';
 import { defaultTemplate } from './catalog';
 import { type GroupDraftResult, type GroupMember, groupDraft } from './groups';
-import {
-  DEFAULT_PARTY_PRIORITIES,
-  type Need,
-  needRequirements,
-  needSchema,
-  needsFor,
-} from './needs';
+import { DEFAULT_PARTY_PRIORITIES, type Need, needRequirements, needsFor } from './needs';
+import { needSchema } from './schemas';
 import { solveComp } from './solve';
 import type { CompSignup } from './types';
 

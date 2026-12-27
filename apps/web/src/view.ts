@@ -1,4 +1,4 @@
-import { TIERS, type Tier, tierAllows } from '@vintage/guild-kit';
+import { TIERS, type Tier, tierAllows } from '@vintage/guild-kit/tiers';
 import { currentSession, type Session } from './session';
 
 /**

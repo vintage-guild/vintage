@@ -1,6 +1,9 @@
 // Turns a weekly schedule into concrete start times. Pure; uses Intl for time zones so a
 // "Tuesday 20:00 America/New_York" raid stays at 20:00 local across daylight-saving changes.
-import { type Recurrence, WEEKDAYS } from '../contract';
+import type { Recurrence } from '../contract';
+
+export const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;

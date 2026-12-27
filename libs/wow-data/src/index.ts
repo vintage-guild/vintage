@@ -1,17 +1,6 @@
-import { z } from 'zod';
 import { RETAIL_SPELLS } from './retail-spells.generated';
 import { SPELLS, type SpellTooltip } from './spells';
 
-export {
-  buildRaidCatalog,
-  expansionRaids,
-  type JournalInstance,
-  type JournalRef,
-  latestExpansion,
-  parseJournalEncounter,
-  parseJournalInstance,
-  renderRaidCatalogModule,
-} from './journal';
 export {
   type CatalogBoss,
   type CatalogRaid,
@@ -23,7 +12,6 @@ export {
   RAID_DIFFICULTIES,
   type RaidCatalog,
   type RaidDifficulty,
-  raidDifficultySchema,
 } from './raid-catalog';
 export { RETAIL_RAID_BUFFS, type RetailRaidBuff } from './retail-buffs';
 export { RETAIL_RAID_CATALOG } from './retail-raids.generated';
@@ -36,7 +24,6 @@ export { SPELLS, type SpellTooltip, spellIconUrl } from './spells';
  */
 export const GAME_FLAVORS = ['forever', 'retail'] as const;
 export type GameFlavor = (typeof GAME_FLAVORS)[number];
-export const gameFlavorSchema = z.enum(GAME_FLAVORS);
 /** Vintage's flavor, and what every flavor-aware helper assumes when it isn't told. */
 export const DEFAULT_GAME_FLAVOR: GameFlavor = 'forever';
 
@@ -58,7 +45,6 @@ export function parseGameFlavor(value: string | null | undefined): GameFlavor {
 /** Raid roles used for comp and signups. */
 export const ROLES = ['tank', 'healer', 'melee', 'ranged'] as const;
 export type Role = (typeof ROLES)[number];
-export const roleSchema = z.enum(ROLES);
 
 /**
  * Every class id in either flavor: Forever's nine launch-era classes in their usual order, then
@@ -66,7 +52,7 @@ export const roleSchema = z.enum(ROLES);
  * (`deathknight`), like Wowhead's `classicon_<class>` icons. New classes go at the end: Discord
  * custom ids store a class's index in this list.
  */
-const ALL_CLASSES = [
+export const ALL_CLASSES = [
   'warrior',
   'paladin',
   'hunter',
@@ -311,7 +297,6 @@ export function flavorData(flavor: GameFlavor = DEFAULT_GAME_FLAVOR): FlavorData
  * deployment. Handlers check a class against the deployment's flavor (`classInFlavor`).
  */
 export const CLASS_NAMES = [...ALL_CLASSES] as WowClass[];
-export const classSchema = z.enum(ALL_CLASSES);
 
 /** Whether `value` is a class id in either flavor (`warrior`, lowercase). */
 export function isWowClass(value: string): value is WowClass {
@@ -386,19 +371,6 @@ export function cleanAlsoRoles(
   };
 }
 
-/**
- * Character names on WoW: Forever: a first name of 2–12 letters and, since Forever gives
- * characters first and last names, an optional last name of 1–12 letters after one space
- * ("Bloodfen Il"). Capitalization is normalized by `normalizeCharacterName`.
- */
-export const characterNameSchema = z
-  .string()
-  .trim()
-  .regex(
-    /^\p{L}{2,12}( \p{L}{1,12})?$/u,
-    'a first name of 2–12 letters, then an optional last name',
-  );
-
 /** "bloodfen IL" → "Bloodfen Il": each part capitalized, the rest lowercase, one space. */
 export function normalizeCharacterName(name: string): string {
   return name
@@ -407,15 +379,6 @@ export function normalizeCharacterName(name: string): string {
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
     .join(' ');
 }
-
-/**
- * A retail realm as a member types it ("Area 52", "Kel'Thuzad") or as Blizzard slugs it
- * (`area-52`). WoW: Forever has no realms. Store it as `realmSlug`.
- */
-export const realmSchema = z
-  .string()
-  .trim()
-  .regex(/^[\p{L}\p{N}][\p{L}\p{N}'’ -]{0,47}$/u, 'a realm name, like Terenas or Area 52');
 
 /** A realm's slug, the way Blizzard builds them: `Area 52` → `area-52`, `Kel'Thuzad` → `kelthuzad`. */
 export function realmSlug(realm: string): string {

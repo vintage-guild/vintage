@@ -12,10 +12,9 @@ import {
   type GameFlavor,
   type RaidDifficulty,
 } from '@vintage/wow-data';
-import { z } from 'zod';
-import { raidTemplate } from './catalog';
+import type { z } from 'zod';
 import {
-  type CompTemplate,
+  defaultRaidTargets,
   FLEX_RAID_SIZE_MAX,
   FLEX_RAID_SIZE_MIN,
   FLEX_RAID_SIZES,
@@ -54,7 +53,6 @@ export function kindsFor(flavor: GameFlavor = DEFAULT_GAME_FLAVOR): EventKind[] 
 /** A Mythic+ keystone's level: +2 is the lowest key the game makes. */
 export const KEYSTONE_LEVEL_MIN = 2;
 export const KEYSTONE_LEVEL_MAX = 40;
-export const keystoneLevelSchema = z.number().int().min(KEYSTONE_LEVEL_MIN).max(KEYSTONE_LEVEL_MAX);
 
 /** The largest group any kind allows. */
 export const MAX_EVENT_SIZE = MAX_GROUP_SIZE;
@@ -210,8 +208,8 @@ export function defaultRoleTargets(
 ): RoleTargets {
   switch (kind) {
     case 'raid': {
-      const template = size === null ? null : raidTemplate(size, flavor, difficulty);
-      return template ? { ...template.targets } : { tank: 0, healer: 0, dps: 0 };
+      const targets = size === null ? null : defaultRaidTargets(size, flavor, difficulty);
+      return targets ?? { tank: 0, healer: 0, dps: 0 };
     }
     case 'dungeon':
     case 'mythic-plus':
@@ -226,7 +224,7 @@ export function defaultRoleTargets(
   }
 }
 
-interface Sized {
+export interface Sized {
   kind?: EventKind | null;
   /** Players; null is an open `other` event. */
   size: number | null;
@@ -254,20 +252,4 @@ export function compSize(
 ): number {
   if (event.size !== null) return event.size;
   return Math.max(totalRoleTargets(targetsOf(event, flavor)), going);
-}
-
-/**
- * The comp template for an event in the flavor: its targets, and the flavor's raid buffs only
- * for a raid of a size the flavor has (a dungeon missing Arcane Intellect isn't a gap).
- */
-export function eventTemplate(
-  event: Sized,
-  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
-): CompTemplate {
-  const targets = targetsOf(event, flavor);
-  const template =
-    kindOf(event) === 'raid' && event.size !== null
-      ? raidTemplate(event.size, flavor, event.difficulty ?? null)
-      : null;
-  return template ? { ...template, targets } : { targets, requirements: [] };
 }

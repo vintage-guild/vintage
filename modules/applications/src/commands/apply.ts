@@ -1,12 +1,11 @@
 import { error, success, tierAllows } from '@vintage/guild-kit';
 import {
-  characterNameSchema,
   classInFlavor,
-  classSchema,
   DEFAULT_GAME_FLAVOR,
   flavorData,
   normalizeCharacterName,
 } from '@vintage/wow-data';
+import { characterNameSchema, classSchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import {
   APPLICATION_LIMITS,

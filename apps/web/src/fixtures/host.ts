@@ -382,6 +382,7 @@ export function createFixtureHost(
       getCharacter: (g, id) => identity.getCharacter(g, id),
       listCharacters: (g, memberId) => identity.listCharacters(g, { memberId }),
       getMember: (g, id) => identity.getMember(g, id),
+      getMembers: (g, ids) => identity.getMembers(g, ids),
     },
     events: createRecordingEventSink(),
     loot,

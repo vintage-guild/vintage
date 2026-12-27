@@ -8,6 +8,8 @@ import type { Character, Member, MemberPrefs, RoleRankMap } from './contract';
  */
 export interface IdentityStore {
   getMember(guildId: string, memberId: string): Promise<Member | null>;
+  /** Batch-load members by id, omitting missing or other-guild ids. */
+  getMembers(guildId: string, memberIds: readonly string[]): Promise<Member[]>;
   getMemberByDiscordId(guildId: string, discordId: string): Promise<Member | null>;
   listMembers(guildId: string): Promise<Member[]>;
   /** Insert or update by (guildId, discordId); keeps existing prefs. Returns the stored member. */

@@ -1,9 +1,8 @@
 import { success } from '@vintage/guild-kit';
-import type { GuildRank } from '@vintage/identity/contract';
 import { z } from 'zod';
 import { solveEventComp } from '../contract';
 import { command } from '../store';
-import { eventNotFound, flavorOf } from './shared';
+import { eventNotFound, flavorOf, ranksForSignups } from './shared';
 
 export const compSuggest = command({
   name: 'comp-suggest',
@@ -16,10 +15,7 @@ export const compSuggest = command({
     const event = await deps.raids.getEvent(guildId, eventId);
     if (!event) return eventNotFound();
     const signups = await deps.raids.listSignups(guildId, eventId);
-    const ranks = new Map<string, GuildRank | null>();
-    for (const memberId of new Set(signups.map((s) => s.memberId))) {
-      ranks.set(memberId, (await deps.members.getMember(guildId, memberId))?.rank ?? null);
-    }
+    const ranks = await ranksForSignups(deps, guildId, signups);
     const result = solveEventComp(event, signups, ranks, {
       goingOnly: true,
       flavor: flavorOf(deps),

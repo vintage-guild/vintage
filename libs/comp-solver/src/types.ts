@@ -1,18 +1,14 @@
 import {
-  classSchema,
   DEFAULT_GAME_FLAVOR,
   type GameFlavor,
-  gameFlavorSchema,
   type RaidDifficulty,
   type Role,
-  roleSchema,
+  type WowClass,
 } from '@vintage/wow-data';
-import { z } from 'zod';
 
 /** WoW: Forever's raid sizes, which the solver's default comps and raid buffs are built for. */
 export const RAID_SIZES = [10, 20, 40] as const;
 export type RaidSize = (typeof RAID_SIZES)[number];
-export const raidSizeSchema = z.union([z.literal(10), z.literal(20), z.literal(40)]);
 
 /** Retail's flexible raids (Raid Finder, Normal, Heroic) seat 10 to 30 players. */
 export const FLEX_RAID_SIZE_MIN = 10;
@@ -23,7 +19,6 @@ export const FLEX_RAID_SIZES: readonly number[] = Array.from(
 );
 /** Retail's Mythic raids seat exactly 20. */
 export const MYTHIC_RAID_SIZE = 20;
-export const flexRaidSizeSchema = z.number().int().min(FLEX_RAID_SIZE_MIN).max(FLEX_RAID_SIZE_MAX);
 
 /**
  * The raid sizes a flavor allows: Forever's 10, 20 and 40; retail's 10 to 30, or exactly 20 for
@@ -48,11 +43,6 @@ export function raidSizeFits(
 
 /** The largest group the solver plans for. */
 export const MAX_GROUP_SIZE = 40;
-/**
- * Any group the solver can plan: a 5-player dungeon, a 15-player battleground, a raid. Which
- * sizes an event may use is the caller's rule (the raids module checks it per event kind).
- */
-export const groupSizeSchema = z.number().int().min(1).max(MAX_GROUP_SIZE);
 
 /**
  * How a member answered the signup post, best first. `declined` is never eligible;
@@ -60,7 +50,6 @@ export const groupSizeSchema = z.number().int().min(1).max(MAX_GROUP_SIZE);
  */
 export const SIGNUP_STATUSES = ['accepted', 'late', 'tentative', 'bench', 'declined'] as const;
 export type SignupStatus = (typeof SIGNUP_STATUSES)[number];
-export const signupStatusSchema = z.enum(SIGNUP_STATUSES);
 
 /** The legacy template buckets: melee and ranged both count as dps. */
 export const COMP_ROLES = ['tank', 'healer', 'dps'] as const;
@@ -78,34 +67,32 @@ export function compRoleOf(role: Role): CompRole {
  * One character signed up for one raid. The raids module maps its signups onto this.
  * `role` falls back to the class/spec's role from wow-data when omitted.
  */
-export const compSignupSchema = z.object({
+export interface CompSignup {
   /** Stable id, unique within one solve (the signup or character id). */
-  id: z.string().min(1),
+  id: string;
   /** Character name, shown in reasons and used as the last tie-break. */
-  name: z.string().min(1),
-  class: classSchema,
-  spec: z.string().min(1),
-  role: roleSchema.optional(),
-  status: signupStatusSchema,
+  name: string;
+  class: WowClass;
+  spec: string;
+  role?: Role;
+  status: SignupStatus;
   /** Higher goes first (e.g. raider over flex raider). Defaults to 0. */
-  priority: z.number().finite().optional(),
+  priority?: number;
   /** When they signed up, epoch ms. Earlier goes first. */
-  signedUpAt: z.number().finite(),
+  signedUpAt: number;
   /** Professions they have, for needs a profession covers (an Engineer). Unknown when omitted. */
-  professions: z.array(z.string().min(1)).optional(),
+  professions?: string[];
   /** Items they carry, for needs an item covers (fire resistance gear). Unknown when omitted. */
-  items: z.array(z.string().min(1)).optional(),
+  items?: string[];
   /** A leader put them on Standby: never pulled back in to cover a need (`pullStandby`). */
-  benchedByLeader: z.boolean().optional(),
-});
-export type CompSignup = z.infer<typeof compSignupSchema>;
+  benchedByLeader?: boolean;
+}
 
 /** Matches a signup by class, and by spec when given. */
-export const providerSchema = z.object({
-  class: classSchema,
-  spec: z.string().min(1).optional(),
-});
-export type Provider = z.infer<typeof providerSchema>;
+export interface Provider {
+  class: WowClass;
+  spec?: string;
+}
 
 /** What kind of ask an entry is: a standing buff, a debuff on the enemy, or situational utility
  * (e.g. Tremor Totem, resistance auras) a raid wants a provider for without needing it running
@@ -119,60 +106,56 @@ export const REQUIREMENT_SCOPES = ['raid', 'party'] as const;
 export type RequirementScope = (typeof REQUIREMENT_SCOPES)[number];
 
 /** Matches a signup by something they have rather than their class: a profession or an item. */
-export const holderSchema = z
-  .object({ profession: z.string().min(1).optional(), item: z.string().min(1).optional() })
-  .refine((h) => Boolean(h.profession || h.item), 'Give a profession or an item');
-export type Holder = z.infer<typeof holderSchema>;
+export interface Holder {
+  profession?: string;
+  item?: string;
+}
 
 /**
  * Something the raid needs from specific classes or specs (Mark of the Wild ⇒ a druid), or from
  * whoever has a profession or item (an Engineer, fire resistance gear). Any match counts.
  */
-export const requirementSchema = z.object({
-  id: z.string().min(1),
+export interface Requirement {
+  id: string;
   /** Shown in gaps: "no Mark of the Wild". */
-  label: z.string().min(1),
-  providers: z.array(providerSchema),
+  label: string;
+  providers: Provider[];
   /** Professions or items that also cover it; at least one provider or holder overall. */
-  holders: z.array(holderSchema).optional(),
+  holders?: Holder[];
   /** How many providers the raid needs. Defaults to 1. */
-  count: z.number().int().min(1).optional(),
+  count?: number;
   /**
    * A boss need (#421): with the input's `pullStandby`, someone who picked Standby can be seated
    * for it when nobody going covers it. Standing raid buffs leave it off.
    */
-  fromStandby: z.boolean().optional(),
+  fromStandby?: boolean;
   /** `'buff'` (defaults), `'debuff'`, or `'utility'`; read by surfaces that group them. */
-  category: z.enum(REQUIREMENT_CATEGORIES).optional(),
+  category?: RequirementCategory;
   /** `'raid'` (defaults) or `'party'`; read by surfaces, not by `solveComp`. */
-  scope: z.enum(REQUIREMENT_SCOPES).optional(),
+  scope?: RequirementScope;
   /**
    * What the provider gives up to supply it: entries sharing a slot compete for the same
    * provider, who runs one at a time (`'aura'`: a Paladin runs one aura). Read by surfaces.
    */
-  slot: z.string().min(1).optional(),
+  slot?: string;
   /** The max-rank spell in wow-data's `SPELLS` (Wowhead's Forever id), for its icon and tooltip. */
-  spellId: z.number().int().positive().optional(),
-});
-export type Requirement = z.infer<typeof requirementSchema>;
+  spellId?: number;
+}
 
-export const legacyRoleTargetsSchema = z.object({
-  tank: z.number().int().min(0),
-  healer: z.number().int().min(0),
-  dps: z.number().int().min(0),
-});
-export type LegacyRoleTargets = z.infer<typeof legacyRoleTargetsSchema>;
+export interface LegacyRoleTargets {
+  tank: number;
+  healer: number;
+  dps: number;
+}
 
-export const splitRoleTargetsSchema = z.object({
-  tank: z.number().int().min(0),
-  healer: z.number().int().min(0),
-  melee: z.number().int().min(0),
-  ranged: z.number().int().min(0),
-});
-export type SplitRoleTargets = z.infer<typeof splitRoleTargetsSchema>;
+export interface SplitRoleTargets {
+  tank: number;
+  healer: number;
+  melee: number;
+  ranged: number;
+}
 
-export const roleTargetsSchema = z.union([splitRoleTargetsSchema, legacyRoleTargetsSchema]);
-export type RoleTargets = z.infer<typeof roleTargetsSchema>;
+export type RoleTargets = SplitRoleTargets | LegacyRoleTargets;
 
 /** True when the targets split DPS into separate melee and ranged counts. */
 export function hasSplitDpsTargets(targets: RoleTargets): targets is SplitRoleTargets {
@@ -189,35 +172,67 @@ export function totalRoleTargets(targets: RoleTargets): number {
   return targets.tank + targets.healer + dpsTargetOf(targets);
 }
 
-export const compTemplateSchema = z.object({
-  targets: roleTargetsSchema,
-  /** Checked in order; earlier requirements pick first. */
-  requirements: z.array(requirementSchema).default([]),
-});
-export type CompTemplate = z.input<typeof compTemplateSchema>;
+const FOREVER_DEFAULT_TARGETS: Record<RaidSize, LegacyRoleTargets> = {
+  10: { tank: 2, healer: 3, dps: 5 },
+  20: { tank: 3, healer: 5, dps: 12 },
+  40: { tank: 4, healer: 10, dps: 26 },
+};
 
-export const compInputSchema = z
-  .object({
-    raidSize: groupSizeSchema,
-    template: compTemplateSchema,
-    signups: z.array(compSignupSchema),
-    /** When true, only accepted/late signups can be seated; bench stays benched, tentative is excluded. */
-    goingOnly: z.boolean().optional(),
-    /**
-     * With `goingOnly`: when no going signup can cover a `fromStandby` requirement, seat someone
-     * who picked Standby who can (#421). Never one a leader benched (`benchedByLeader`).
-     */
-    pullStandby: z.boolean().optional(),
-    /**
-     * The deployment's game, for the role of a signup without one (`roleFor`): retail's specs
-     * differ (a Survival Hunter is melee). Defaults to `forever`.
-     */
-    flavor: gameFlavorSchema.optional(),
-  })
-  .superRefine((input, ctx) => {
-    for (const issue of inputIssues(input)) ctx.addIssue({ code: 'custom', message: issue });
-  });
-export type CompInput = z.input<typeof compInputSchema>;
+/** Retail's Mythic raid: 20 players, 2 tanks, 4 healers. */
+const MYTHIC_TARGETS: LegacyRoleTargets = { tank: 2, healer: 4, dps: 14 };
+
+/**
+ * Retail's default role targets for a raid of `size` at `difficulty`, or null when the size
+ * doesn't fit (Mythic is exactly 20; the rest flex from 10 to 30). Flex raids take 2 tanks and
+ * a healer per 5 players, at least 2: 10 → 2/2/6, 20 → 2/4/14, 25 → 2/5/18, 30 → 2/6/22.
+ */
+export function retailRoleTargets(
+  size: number,
+  difficulty: RaidDifficulty | null = null,
+): LegacyRoleTargets | null {
+  if (!raidSizeFits(size, 'retail', difficulty)) return null;
+  if (difficulty === 'mythic' && size === MYTHIC_RAID_SIZE) return { ...MYTHIC_TARGETS };
+  const healer = Math.max(2, Math.round(size / 5));
+  return { tank: 2, healer, dps: size - 2 - healer };
+}
+
+/** Default role targets for a raid of `size` in `flavor` (and `difficulty`), or null. */
+export function defaultRaidTargets(
+  size: number,
+  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
+  difficulty: RaidDifficulty | null = null,
+): LegacyRoleTargets | null {
+  if (flavor === 'forever') {
+    return (RAID_SIZES as readonly number[]).includes(size)
+      ? { ...FOREVER_DEFAULT_TARGETS[size as RaidSize] }
+      : null;
+  }
+  return retailRoleTargets(size, difficulty);
+}
+
+export interface CompTemplate {
+  targets: RoleTargets;
+  /** Checked in order; earlier requirements pick first. */
+  requirements?: Requirement[];
+}
+
+export interface CompInput {
+  raidSize: number;
+  template: CompTemplate;
+  signups: CompSignup[];
+  /** When true, only accepted/late signups can be seated; bench stays benched, tentative is excluded. */
+  goingOnly?: boolean;
+  /**
+   * With `goingOnly`: when no going signup can cover a `fromStandby` requirement, seat someone
+   * who picked Standby who can (#421). Never one a leader benched (`benchedByLeader`).
+   */
+  pullStandby?: boolean;
+  /**
+   * The deployment's game, for the role of a signup without one (`roleFor`): retail's specs
+   * differ (a Survival Hunter is melee). Defaults to `forever`.
+   */
+  flavor?: GameFlavor;
+}
 
 /** Problems that make an input unsolvable. Empty when the input is fine. */
 export function inputIssues(input: CompInput): string[] {

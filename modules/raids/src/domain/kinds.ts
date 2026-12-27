@@ -1,5 +1,6 @@
 // Event kinds (#151). The rules live in @vintage/comp-solver so the coordinator card and the
 // site's forms use the same ones; raids re-exports them through its contract.
+export { eventTemplate } from '@vintage/comp-solver';
 export {
   AKind,
   aKind,
@@ -7,7 +8,6 @@ export {
   defaultRoleTargets,
   EVENT_KINDS,
   type EventKind,
-  eventTemplate,
   hasRoleTargets,
   instanceLabel,
   instanceOptional,
@@ -15,7 +15,6 @@ export {
   KEYSTONE_LEVEL_MIN,
   KIND_LABELS,
   KIND_SIZES,
-  keystoneLevelSchema,
   kindInFlavor,
   kindNoun,
   kindOf,
@@ -28,4 +27,4 @@ export {
   sizeOptional,
   sizesText,
   targetsOf,
-} from '@vintage/comp-solver';
+} from '@vintage/comp-solver/kinds';

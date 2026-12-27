@@ -1,13 +1,7 @@
 // Pure absence coverage math (absences.plan.md §1). Coverage is computed from a raid's
 // start time in the absence's stored time zone, never stored per raid.
-import {
-  type Absence,
-  type AbsenceCoverage,
-  type LateMinutes,
-  WEEKDAYS,
-  type Weekday,
-} from '../contract';
-import { wallClock } from './recurrence';
+import type { Absence, AbsenceCoverage, LateMinutes } from '../contract';
+import { WEEKDAYS, type Weekday, wallClock } from './recurrence';
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;

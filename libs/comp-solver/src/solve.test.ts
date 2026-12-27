@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   type CompSignup,
-  compInputSchema,
   defaultTemplate,
   groupDraft,
   inputIssues,
@@ -9,6 +8,7 @@ import {
   solveComp,
   totalRoleTargets,
 } from './index';
+import { compInputSchema } from './schemas';
 
 let clock = 0;
 function su(

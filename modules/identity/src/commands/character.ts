@@ -1,21 +1,23 @@
 import { type Caller, error, success, tierAllows } from '@vintage/guild-kit';
 import {
-  characterNameSchema,
   classInFlavor,
   classRoles,
-  classSchema,
   cleanAlsoRoles,
   DEFAULT_GAME_FLAVOR,
   flavorData,
   type GameFlavor,
   normalizeCharacterName,
   type Role,
-  realmSchema,
   realmSlug,
   roleFor,
-  roleSchema,
   type WowClass,
 } from '@vintage/wow-data';
+import {
+  characterNameSchema,
+  classSchema,
+  realmSchema,
+  roleSchema,
+} from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import type { Character } from '../contract';
 import { command, type IdentityDeps } from '../store';

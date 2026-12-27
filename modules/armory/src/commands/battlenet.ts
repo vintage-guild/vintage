@@ -5,7 +5,8 @@
 // the sign-in claims it from the signed-in site (`armory-battlenet-claim`, #454). No command
 // ever talks to Blizzard directly.
 import { type Caller, error, success } from '@vintage/guild-kit';
-import { DEFAULT_GAME_FLAVOR, type GameFlavor, roleSchema } from '@vintage/wow-data';
+import { DEFAULT_GAME_FLAVOR, type GameFlavor } from '@vintage/wow-data';
+import { roleSchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import {
   type BattleNetCharacter,

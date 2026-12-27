@@ -17,7 +17,7 @@ import {
   KIND_LABELS,
   kindNoun,
   SCHEDULE_AHEAD_DAYS,
-} from '@vintage/comp-solver';
+} from '@vintage/comp-solver/kinds';
 import { getCommandClient } from '../client';
 import { summarizeRules } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';

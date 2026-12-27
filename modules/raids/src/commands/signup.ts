@@ -1,4 +1,5 @@
-import { SIGNUP_STATUSES, type SignupStatus, signupStatusSchema } from '@vintage/comp-solver';
+import { signupStatusSchema } from '@vintage/comp-solver/schemas';
+import { SIGNUP_STATUSES, type SignupStatus } from '@vintage/comp-solver/types';
 import { type Caller, error, success, tierAllows } from '@vintage/guild-kit';
 import type { Character } from '@vintage/identity/contract';
 import {
@@ -8,8 +9,8 @@ import {
   type GameFlavor,
   type Role,
   roleFor,
-  roleSchema,
 } from '@vintage/wow-data';
+import { roleSchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import { accessOf, type LateMinutes, type RaidEvent, type Signup } from '../contract';
 import {

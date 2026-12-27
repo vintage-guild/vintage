@@ -1,6 +1,6 @@
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import { featureOn } from '@vintage/features';
-import { type Tier, tierAllows } from '@vintage/guild-kit';
+import { type Tier, tierAllows } from '@vintage/guild-kit/tiers';
 import type { Survey, SurveyResponse, SurveyResults } from '@vintage/polls/contract';
 import { SURVEY_LIMITS } from '@vintage/polls/contract';
 import '@vintage/ui-kit/elements/sign-in-card';

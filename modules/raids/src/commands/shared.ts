@@ -1,4 +1,5 @@
-import { groupSizeSchema, type RoleTargets, totalRoleTargets } from '@vintage/comp-solver';
+import { groupSizeSchema, keystoneLevelSchema } from '@vintage/comp-solver/schemas';
+import { type RoleTargets, totalRoleTargets } from '@vintage/comp-solver/types';
 import { type Caller, error, tierAllows } from '@vintage/guild-kit';
 import type { GuildRank } from '@vintage/identity/contract';
 import {
@@ -6,8 +7,8 @@ import {
   DIFFICULTY_LABELS,
   type GameFlavor,
   type RaidDifficulty,
-  raidDifficultySchema,
 } from '@vintage/wow-data';
+import { raidDifficultySchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import {
   AKind,
@@ -19,7 +20,6 @@ import {
   KEYSTONE_LEVEL_MAX,
   KEYSTONE_LEVEL_MIN,
   KIND_LABELS,
-  keystoneLevelSchema,
   kindInFlavor,
   kindRules,
   kindsFor,

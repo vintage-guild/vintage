@@ -12,8 +12,10 @@ const result = solveComp({ raidSize: 10, template: defaultTemplate(10), signups 
 result.gaps.map((g) => g.reason); // ['need 1 healer', 'no Mark of the Wild']
 ```
 
-`raidSize` is any group from 1 to 40 (`groupSizeSchema`). `RaidSize` (10, 20, 40) and
-`raidSizeSchema` stay for raids.
+`raidSize` is any group from 1 to 40 (`groupSizeSchema` from `@vintage/comp-solver/schemas`). `RaidSize` (10, 20, 40) and
+`raidSizeSchema` stay for raids. Zod schemas live on `@vintage/comp-solver/schemas`, and lightweight
+helpers without the solver live on `@vintage/comp-solver/types`, `@vintage/comp-solver/kinds`, and
+`@vintage/comp-solver/parts`.
 
 Two catalogs. `REQUIREMENTS` is what every raid template asks for (Mark of the Wild, Fortitude,
 Arcane Intellect, Tremor Totem): `solveComp` seats a provider for each and reports a gap without

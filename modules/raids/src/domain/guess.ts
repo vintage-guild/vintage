@@ -1,6 +1,6 @@
 // Which character a member is likely bringing (#148, character-choice §1). Pure: the command
 // reads the signup, the series history, and the characters, and this picks one with a reason.
-import { hasSplitDpsTargets } from '@vintage/comp-solver';
+import { hasSplitDpsTargets } from '@vintage/comp-solver/types';
 import type { Character } from '@vintage/identity/contract';
 import { DEFAULT_GAME_FLAVOR, type GameFlavor, type Role, roleFor } from '@vintage/wow-data';
 import type { RaidAttendance, RaidEvent, Signup } from '../contract';

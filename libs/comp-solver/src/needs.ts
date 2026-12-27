@@ -1,18 +1,12 @@
 // What a raid or a boss needs from its groups (#421, the comp-rules plan). A need names ranked
 // sources (a buff from `BUFFS`, a profession, or an item) and which groups want it. Guild defaults
 // only steer where providers sit; boss needs also seat providers (`seats`). Pure data and helpers.
-import { DEFAULT_GAME_FLAVOR, type GameFlavor, roleSchema } from '@vintage/wow-data';
-import { z } from 'zod';
+import { DEFAULT_GAME_FLAVOR, type GameFlavor, type Role } from '@vintage/wow-data';
 import { BUFFS } from './catalog';
 import type { Holder, Provider, Requirement } from './types';
 
 /** Where a need comes from, best first: a buff in `BUFFS`, a profession, or an item. */
-export const needSourceSchema = z.union([
-  z.object({ buff: z.string().min(1) }).strict(),
-  z.object({ profession: z.string().min(1) }).strict(),
-  z.object({ item: z.string().min(1) }).strict(),
-]);
-export type NeedSource = z.infer<typeof needSourceSchema>;
+export type NeedSource = { buff: string } | { profession: string } | { item: string };
 
 /**
  * Which groups want a need:
@@ -21,34 +15,23 @@ export type NeedSource = z.infer<typeof needSourceSchema>;
  * - roles, in order: groups holding those roles, the first role's groups first (`['tank']` is
  *   tank only; `['healer', 'ranged']` is healer groups, then ranged ones).
  */
-export const needGroupsSchema = z.union([
-  z.literal('raid'),
-  z.literal('every'),
-  z.array(roleSchema).min(1),
-]);
-export type NeedGroups = z.infer<typeof needGroupsSchema>;
+export type NeedGroups = 'raid' | 'every' | Role[];
 
-export const needSchema = z
-  .object({
-    id: z.string().min(1),
-    /** Shown in gaps and coverage: "Fire Resistance". */
-    label: z.string().min(1),
-    /** Ranked: the first source a group can get wins. They don't stack. */
-    sources: z.array(needSourceSchema).min(1),
-    groups: needGroupsSchema,
-    /** With `'raid'`, how many providers. Defaults to 1. */
-    count: z.number().int().min(1).optional(),
-    /**
-     * True for a boss need: the roster seats a provider for it, pulling from Standby when the
-     * caller allows. False (the default) only steers placement, like the guild defaults.
-     */
-    seats: z.boolean().optional(),
-  })
-  .refine(
-    (n) => n.groups === 'raid' || n.sources.every((s) => 'buff' in s),
-    'A profession or item need covers the whole raid (groups: "raid")',
-  );
-export type Need = z.infer<typeof needSchema>;
+export interface Need {
+  id: string;
+  /** Shown in gaps and coverage: "Fire Resistance". */
+  label: string;
+  /** Ranked: the first source a group can get wins. They don't stack. */
+  sources: NeedSource[];
+  groups: NeedGroups;
+  /** With `'raid'`, how many providers. Defaults to 1. */
+  count?: number;
+  /**
+   * True for a boss need: the roster seats a provider for it, pulling from Standby when the
+   * caller allows. False (the default) only steers placement, like the guild defaults.
+   */
+  seats?: boolean;
+}
 
 const buffSource = (buff: string): NeedSource => ({ buff });
 

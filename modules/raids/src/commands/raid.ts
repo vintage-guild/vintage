@@ -1,4 +1,5 @@
-import { roleTargetsSchema, type SignupStatus } from '@vintage/comp-solver';
+import { roleTargetsSchema } from '@vintage/comp-solver/schemas';
+import type { SignupStatus } from '@vintage/comp-solver/types';
 import { error, success, type Tier, tierAllows } from '@vintage/guild-kit';
 import type { GameFlavor, RaidDifficulty } from '@vintage/wow-data';
 import { z } from 'zod';

@@ -1,5 +1,5 @@
 import { attr, css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
-import { hasSplitDpsTargets, type RoleTargets } from '@vintage/comp-solver';
+import { hasSplitDpsTargets, type RoleTargets } from '@vintage/comp-solver/types';
 import { specIcon } from '@vintage/wow-data';
 import { titleCase } from '../labels';
 

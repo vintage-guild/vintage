@@ -1,6 +1,6 @@
 import '@vintage/ui-kit/elements/sign-in-card';
 import { css, FASTElement, html, when } from '@lushly-dev/fast-element';
-import { type Tier, tierAllows } from '@vintage/guild-kit';
+import { type Tier, tierAllows } from '@vintage/guild-kit/tiers';
 import '../gear/loot-desk';
 import { canSignIn, currentSession } from '../session';
 import { pageStyles } from './page-styles';

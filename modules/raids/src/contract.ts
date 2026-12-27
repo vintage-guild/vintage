@@ -1,28 +1,28 @@
 // Public surface of the raids module. Other modules import only this file.
 
-import type { RaidPart, RoleTargets, SignupStatus } from '@vintage/comp-solver';
+import type { RaidPart } from '@vintage/comp-solver/parts';
+import type { RoleTargets, SignupStatus } from '@vintage/comp-solver/types';
 import type { RaidId } from '@vintage/progress/contract';
 import type { RaidDifficulty, Role, WowClass } from '@vintage/wow-data';
 import { type EventKind, kindOf } from './domain/kinds';
+import type { Weekday } from './domain/recurrence';
 
 export {
   BUFFS,
   buffsFor,
-  type CompResult,
   DEFAULT_PARTY_PRIORITIES,
-  dpsTargetOf,
   type GroupDraftResult,
   type GroupMember,
   groupDraft,
-  hasSplitDpsTargets,
-  type LegacyRoleTargets,
   type Need,
   type NeedCoverage,
-  needSchema,
   needsFor,
+  type PartyGroup,
+} from '@vintage/comp-solver';
+export { SCHEDULE_AHEAD_DAYS } from '@vintage/comp-solver/kinds';
+export {
   PART_GROUPS,
   type PartGroups,
-  type PartyGroup,
   partLabel,
   partsInvalid,
   partsLabel,
@@ -30,14 +30,19 @@ export {
   partsSplit,
   RAID_PARTS_MAX,
   type RaidPart,
+} from '@vintage/comp-solver/parts';
+export {
+  type CompResult,
+  dpsTargetOf,
+  hasSplitDpsTargets,
+  type LegacyRoleTargets,
   type RaidSize,
   type RoleTargets,
-  SCHEDULE_AHEAD_DAYS,
   type SignupStatus,
   type SplitRoleTargets,
   type TargetRole,
   totalRoleTargets,
-} from '@vintage/comp-solver';
+} from '@vintage/comp-solver/types';
 export {
   absenceCovers,
   type CalendarDate,
@@ -99,7 +104,6 @@ export {
   KEYSTONE_LEVEL_MIN,
   KIND_LABELS,
   KIND_SIZES,
-  keystoneLevelSchema,
   kindInFlavor,
   kindNoun,
   kindOf,
@@ -127,7 +131,13 @@ export {
   raidTypeKey,
   raidTypeSizes,
 } from './domain/raid-types';
-export { nextOccurrence, type WallClock, zonedTime } from './domain/recurrence';
+export {
+  nextOccurrence,
+  type WallClock,
+  WEEKDAYS,
+  type Weekday,
+  zonedTime,
+} from './domain/recurrence';
 export {
   generateShortCode,
   isValidShortCode,
@@ -145,9 +155,6 @@ export {
   subRaidOfGroup,
   subRaidSplitInvalid,
 } from './domain/sub-raids';
-
-export const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
-export type Weekday = (typeof WEEKDAYS)[number];
 
 /** When a schedule's raids happen, in the schedule's own time zone (so DST is handled). */
 export interface Recurrence {

@@ -12,7 +12,6 @@ import {
   AKind,
   defaultRoleTargets,
   type EventKind,
-  hasSplitDpsTargets,
   instanceOptional,
   KEYSTONE_LEVEL_MAX,
   KEYSTONE_LEVEL_MIN,
@@ -21,6 +20,11 @@ import {
   kindSizes,
   kindsFor,
   MAX_EVENT_SIZE,
+  sizeFits,
+  sizeLabel,
+  sizesText,
+} from '@vintage/comp-solver/kinds';
+import {
   PART_GROUPS,
   type PartGroups,
   partsInvalid,
@@ -28,12 +32,8 @@ import {
   partsSeats,
   RAID_PARTS_MAX,
   type RaidPart,
-  type RoleTargets,
-  sizeFits,
-  sizeLabel,
-  sizesText,
-  totalRoleTargets,
-} from '@vintage/comp-solver';
+} from '@vintage/comp-solver/parts';
+import { hasSplitDpsTargets, type RoleTargets, totalRoleTargets } from '@vintage/comp-solver/types';
 import {
   DIFFICULTY_LABELS,
   isRaidDifficulty,

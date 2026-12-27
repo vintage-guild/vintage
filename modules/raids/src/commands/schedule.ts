@@ -1,4 +1,4 @@
-import { roleTargetsSchema } from '@vintage/comp-solver';
+import { roleTargetsSchema } from '@vintage/comp-solver/schemas';
 import { error, success } from '@vintage/guild-kit';
 import type { GameFlavor } from '@vintage/wow-data';
 import { z } from 'zod';

@@ -3,9 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "description": "Vintage policy layer over AFD: callers, permission tiers, guild context, dryRun/confirm, command manifest.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./tiers": "./src/tiers.ts"
   },
   "scripts": {
     "type-check": "tsc6 -p tsconfig.json --noEmit"

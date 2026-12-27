@@ -1,6 +1,11 @@
 // raid-night-poll (#64): offer a few start times for a raid, let members vote, and let the tick
 // turn the winner into the raid. The poll itself is made by polls' poll-create, run as this leader.
-import { groupSizeSchema, roleTargetsSchema, totalRoleTargets } from '@vintage/comp-solver';
+import { totalRoleTargets } from '@vintage/comp-solver';
+import {
+  groupSizeSchema,
+  keystoneLevelSchema,
+  roleTargetsSchema,
+} from '@vintage/comp-solver/schemas';
 import { error, success, TIERS, type Tier, tierAllows } from '@vintage/guild-kit';
 import {
   AKind,
@@ -8,7 +13,6 @@ import {
   KEYSTONE_LEVEL_MAX,
   KEYSTONE_LEVEL_MIN,
   KIND_LABELS,
-  keystoneLevelSchema,
   kindInFlavor,
   kindRules,
   kindsFor,
@@ -21,8 +25,8 @@ import {
   DIFFICULTY_LABELS,
   type GameFlavor,
   type RaidDifficulty,
-  raidDifficultySchema,
 } from '@vintage/wow-data';
+import { raidDifficultySchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import { RAID_NIGHT_KINDS, RAID_NIGHT_TAG } from '../contract';
 import { candidateLines, startLabel } from '../domain/raid-night';

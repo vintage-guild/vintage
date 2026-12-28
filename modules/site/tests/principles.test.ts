@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   GUIDING_PRINCIPLES,
   GUIDING_PRINCIPLES_MARKDOWN,
+  PROFILE_LIMITS,
   RECRUITING_LIMITS,
   STARTER_PROFILE,
   STARTER_RECRUITING,
@@ -33,6 +34,12 @@ describe('the guiding principles', () => {
     const about = STARTER_PROFILE.aboutSections.map((s) => `${s.heading}\n${s.body}`).join('\n');
     expect(about).not.toMatch(/guiding principles/i);
     for (const p of GUIDING_PRINCIPLES) expect(about).not.toContain(p.text);
+  });
+
+  it('leave each starter About section short enough to save again', () => {
+    for (const s of STARTER_PROFILE.aboutSections) {
+      expect(s.body.length).toBeLessThanOrEqual(PROFILE_LIMITS.body);
+    }
   });
 
   it('fit in the pitch with the text around them', () => {

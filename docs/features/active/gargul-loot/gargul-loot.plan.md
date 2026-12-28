@@ -93,6 +93,9 @@ isn't set up unless "Track all rolls" is on, so without the first row BIS rolls 
 | 2026-12-23 | An import carries everyone's BIS wins this tier, since a sub may come from the bench or the guild |
 | 2026-12-23 | Chat only answers a mistaken BIS roll; nothing is said when a roll starts. Raiders can whisper `bis-rolls` |
 | 2026-12-25 | Items the table lacks are looked up while running, on the server, once each. This replaces #420's rule that nothing comes from Wowhead at runtime |
+| 2026-12-28 | Rolls are the loot policy. Officers can loot council specific items, especially legendaries, and anything to help balance loot distribution (TJ) |
+| 2026-12-28 | A BIS list isn't required to roll BIS: raiders decide when the item drops (TJ) |
+| 2026-12-28 | Trials can't roll BIS until their trial is complete. Flex raiders need to have raided 2 of the last 4 weeks with the guild (TJ) |
 | 2026-12-23 | Item icons have a border in their rarity color (TJ) |
 | 2026-12-22 | Removed awards stay in the officers' tab, crossed out. Raiders don't see them (TJ) |
 | 2026-12-22 | The Loot tab opens on the whole tier, with each raid a choice (TJ) |
@@ -109,9 +112,11 @@ isn't set up unless "Track all rolls" is on, so without the first row BIS rolls 
 - [ ] Gear missing from the item table shows in the loot log, but can't be picked for a Gear list yet
 - [ ] Class colors on the Loot screens in the parchment theme: priests are white on cream
 - [ ] Showing raiders' lists inside Gargul (below)
+- [ ] Who may roll BIS (trials, and flex raiders who haven't raided enough) is policy only. Neither
+  the website nor the addon checks it
 
-**Open question for TJ:** do Gargul rolls replace loot council? The default loot policy text in
-`modules/site/src/contract.ts` still says RCLootCouncil.
+The About page shows the profile officers last saved, so changing the starter text in
+`modules/site/src/contract.ts` doesn't change the live policy.
 
 ### Raiders' lists inside Gargul
 

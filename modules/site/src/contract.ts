@@ -252,7 +252,7 @@ export const STARTER_PROFILE: GuildProfile = {
         "Officers import every roll and award after raid. Raiders can check them, and everyone's used BIS slots, in the [loot log](https://vintageguild.gg/loot).\n\n" +
         'Officers reserve the right to loot council specific items, especially legendaries, and anything to help balance loot distribution.\n\n' +
         '**How to roll**\n\n' +
-        "We use the [Gargul](https://www.curseforge.com/wow/addons/gargul) addon for loot. It makes rolling easier, but raiders don't need it.\n\n" +
+        "We use the [Gargul](https://www.curseforge.com/wow/addons/gargul) addon to hand out loot. It's optional for raiders, but we recommend it because it makes rolling easier.\n\n" +
         '- **BIS:** `/roll 101`\n' +
         '- **Mainspec:** `/roll 100`\n' +
         '- **Offspec:** `/roll 99`\n\n' +

@@ -1,6 +1,6 @@
 // Public surface of the loot module. Other modules import only this file.
 import type { LootAwardRecord } from '@vintage/loot-core';
-import type { GearSlot, WornSlot } from '@vintage/loot-table';
+import type { GearSlot, LootTableQuality, LootTableSlot, WornSlot } from '@vintage/loot-table';
 import type { WowClass } from '@vintage/wow-data';
 
 export {
@@ -233,6 +233,26 @@ export interface LootCharacter {
   raids: boolean;
 }
 
+/** Items one lookup asks about, and the most `loot-items-record` takes. */
+export const LOOT_ITEM_BATCH = 50;
+
+/** An item in the loot log that `libs/loot-table` doesn't have, looked up once and kept. */
+export interface LootItemDetails {
+  itemId: number;
+  /** Null, like the rest, when neither source has the item. */
+  name: string | null;
+  quality: LootTableQuality | null;
+  itemLevel: number | null;
+  /** Null for anything not worn: a recipe, a boss shard, a token. */
+  slot: LootTableSlot | null;
+  /** Tooltip lines; a tab puts the rest on the right, a leading `~` is effect text. */
+  lines: string[];
+  iconUrl: string | null;
+  droppedBy: string | null;
+  source: 'blizzard' | 'wowhead' | null;
+  checkedAt: number;
+}
+
 export const LOOT_COMMANDS = [
   'loot-list',
   'loot-methods-list',
@@ -250,6 +270,8 @@ export const LOOT_COMMANDS = [
   'loot-log-get',
   'loot-tier-start',
   'loot-tier-update',
+  'loot-items-pending',
+  'loot-items-record',
 ] as const;
 export type LootCommandName = (typeof LOOT_COMMANDS)[number];
 
@@ -313,6 +335,8 @@ export interface LootLog {
   name: string;
   class: string | null;
   tiers: { id: string; name: string; entries: LootLogEntry[] }[];
+  /** What was looked up about the items the item table doesn't have. */
+  items: LootItemDetails[];
 }
 
 /** One raider's used gear slots in a tier. A two-hander is in both hands. */

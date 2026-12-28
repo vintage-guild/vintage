@@ -1,7 +1,7 @@
 // Which gear slots each raider has used by winning with BIS, from the recorded Gargul awards.
 import { bisConflict } from '@vintage/loot-core';
 import { findGearItem, findTierToken, type WornSlot, wornSlot } from '@vintage/loot-table';
-import type { GargulAward, LootTier } from '../contract';
+import type { GargulAward, LootItemDetails, LootTier } from '../contract';
 import { nameKey } from './gargul-export';
 
 /** The tier everything belongs to until an officer starts another. */
@@ -23,9 +23,12 @@ export function tierAt(tiers: readonly LootTier[], at: number): LootTier {
   return tiers.filter((tier) => tier.startsAt <= at).at(-1) ?? tiers[0] ?? FIRST_TIER;
 }
 
-/** The slot an item uses: a tier token its set piece's, null when the table doesn't know it. */
-export function slotOfItem(itemId: number): WornSlot | null {
-  const slot = findTierToken(itemId)?.slot ?? findGearItem(itemId)?.slot;
+/** Items looked up because the table doesn't have them, by id. */
+export type LootItems = ReadonlyMap<number, Pick<LootItemDetails, 'slot'>>;
+
+/** The slot an item uses: a tier token its set piece's, null when it has none or nobody knows. */
+export function slotOfItem(itemId: number, items: LootItems): WornSlot | null {
+  const slot = findTierToken(itemId)?.slot ?? findGearItem(itemId)?.slot ?? items.get(itemId)?.slot;
   return slot ? wornSlot(slot) : null;
 }
 
@@ -53,12 +56,12 @@ export const oldestFirst = (
 ) => a.awardedAt - b.awardedAt || (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0);
 
 /** Goes through one tier's awards in order. The first BIS win for a slot counts; a later one can't. */
-export function bisLedger(awards: readonly GargulAward[]): BisLedger {
+export function bisLedger(awards: readonly GargulAward[], items: LootItems): BisLedger {
   const uses = new Map<string, SlotUse[]>();
   const repeats = new Map<string, SlotUse[]>();
   for (const award of [...awards].sort(oldestFirst)) {
     if (award.removed || award.rollType !== 'bis' || award.winner === null) continue;
-    const slot = slotOfItem(award.itemId);
+    const slot = slotOfItem(award.itemId, items);
     if (!slot) continue;
     const key = nameKey(award.winner);
     const won = uses.get(key) ?? [];

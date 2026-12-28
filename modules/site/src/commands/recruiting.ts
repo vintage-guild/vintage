@@ -1,11 +1,6 @@
 import { error, success } from '@vintage/guild-kit';
-import {
-  classInFlavor,
-  classRoles,
-  classSchema,
-  DEFAULT_GAME_FLAVOR,
-  flavorData,
-} from '@vintage/wow-data';
+import { classInFlavor, classRoles, DEFAULT_GAME_FLAVOR, flavorData } from '@vintage/wow-data';
+import { classSchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import {
   byNeed,

@@ -2,7 +2,7 @@
 // `vintage-poll-card`, built here from what `poll-get` answers. The server decides who may see
 // a poll and its tally (`resultsHidden`); this only turns that answer into the card's settings.
 import type { Poll, PollResults } from '@vintage/polls/contract';
-import type { PollCardMethod, PollCardOption } from '@vintage/ui-kit';
+import type { PollCardMethod, PollCardOption } from '@vintage/ui-kit/elements/poll-card';
 import { formatMonthDay, formatWeekday } from './dates';
 
 /** What `poll-get` answers: the poll (its tally only when the caller may see it) and my ballot. */

@@ -4,7 +4,7 @@
 // that surname only; a first name alone answers to any surname but "Unknown".
 import type { ArmoryClient } from '@vintage/armory/commands';
 import type { Character } from '@vintage/identity/contract';
-import { titleCase } from '@vintage/ui-kit';
+import { titleCase } from '@vintage/ui-kit/labels';
 
 const RACES: Record<string, string> = {
   warrior: 'Orc',

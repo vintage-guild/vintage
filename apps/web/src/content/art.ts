@@ -1,4 +1,4 @@
-import type { LedgerArt } from '@vintage/ui-kit';
+import type { LedgerArt } from '@vintage/ui-kit/elements/boss-ledger';
 import { brandFileUrl } from '../brand-env';
 import { SITE_BRAND } from '../brand-init';
 

@@ -93,11 +93,61 @@ const apiModules = Object.fromEntries(
   ),
 );
 
+export interface ComponentCall {
+  component: ComponentName;
+  module: string;
+  fn: string;
+}
+
+function wrapComponentModules(
+  component: ComponentName,
+  modules: ModuleGlob,
+  onCall: (call: ComponentCall) => void,
+): ModuleGlob {
+  return Object.fromEntries(
+    Object.entries(modules).map(([modulePath, load]) => [
+      modulePath,
+      async () => {
+        const mod = await load();
+        const wrapped: Record<string, unknown> = {};
+        for (const [fn, value] of Object.entries(mod)) {
+          if (
+            (typeof value === 'object' || typeof value === 'function') &&
+            value !== null &&
+            '_handler' in value &&
+            typeof (value as { _handler: unknown })._handler === 'function'
+          ) {
+            const origHandler = (value as { _handler: (...args: unknown[]) => unknown })._handler;
+            const wrappedHandler = (...args: unknown[]) => {
+              onCall({ component, module: modulePath, fn });
+              return origHandler(...args);
+            };
+            wrapped[fn] = new Proxy(value, {
+              get(target, prop, receiver) {
+                if (prop === '_handler') return wrappedHandler;
+                return Reflect.get(target, prop, receiver);
+              },
+            });
+          } else {
+            wrapped[fn] = value;
+          }
+        }
+        return wrapped;
+      },
+    ]),
+  );
+}
+
 /** Create a fresh convex-test backend with apps/api schema and all 11 module components registered. */
-export async function createConvexBackend() {
+export async function createConvexBackend(options?: {
+  onComponentCall?: (call: ComponentCall) => void;
+}) {
   const t = convexTest(schema, apiModules);
   for (const comp of await loadComponents()) {
-    t.registerComponent(comp.name, comp.schema, comp.modules);
+    const modules = options?.onComponentCall
+      ? wrapComponentModules(comp.name, comp.modules, options.onComponentCall)
+      : comp.modules;
+    t.registerComponent(comp.name, comp.schema, modules);
   }
   return t;
 }

@@ -6,6 +6,7 @@ import { nameKey } from '../domain/gargul-export';
 import { nightOf } from '../domain/night';
 import { command } from '../store';
 import { nightNames } from './gargul';
+import { itemsOf, loadItems } from './items';
 import { loadTiers } from './tiers';
 
 export const lootLogGet = command({
@@ -17,10 +18,11 @@ export const lootLogGet = command({
   input: z.object({ name: z.string().trim().min(2).max(48) }),
   handler: async ({ name }, { guildId, deps, brand }) => {
     const key = nameKey(name);
-    const [awards, characters, tiers] = await Promise.all([
+    const [awards, characters, tiers, items] = await Promise.all([
       deps.loot.listGargulAwards(guildId),
       deps.lootPeople.listCharacters(guildId),
       loadTiers(deps, guildId),
+      loadItems(deps, guildId),
     ]);
     const character = characters.find((c) => nameKey(c.name) === key);
     const won = awards
@@ -58,6 +60,7 @@ export const lootLogGet = command({
           });
         return entries.length ? [{ id: tier.id, name: tier.name, entries }] : [];
       }),
+      items: itemsOf(won, items),
     };
     return success(log, {
       reasoning: `${won.length} item${won.length === 1 ? '' : 's'} won by ${shownName}`,

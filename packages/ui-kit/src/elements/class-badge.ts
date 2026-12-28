@@ -1,5 +1,5 @@
 import { attr, FASTElement, html, when } from '@lushly-dev/fast-element';
-import '../primitives';
+import '../primitives/badge';
 import { isWowClass, titleCase } from '../labels';
 import { badgeStyles } from './badge-styles';
 

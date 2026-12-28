@@ -383,6 +383,34 @@ local registry = {
 		end,
 	},
 
+	-- Which slots someone can still roll BIS on, from the import and Gargul's awards.
+	["bis-status"] = {
+		run = function(params)
+			if type(params.name) ~= "string" or params.name == "" then
+				return Result.error("INVALID_PARAMS", "bis-status needs a name")
+			end
+			return ns.Gargul:Status(params.name)
+		end,
+	},
+
+	-- A line in raid chat, or a whisper to params.target, sent as the player.
+	["chat-send"] = {
+		run = function(params)
+			if type(params.text) ~= "string" or params.text == "" then
+				return Result.error("INVALID_PARAMS", "chat-send needs a text")
+			end
+			return ns.Game.Say(params.text, params.target)
+		end,
+	},
+
+	-- The answer to "award it with BIS anyway?": confirm = true goes on with the held award in
+	-- Gargul, anything else drops it.
+	["bis-award-answer"] = {
+		run = function(params)
+			return ns.GargulLoot:Answer(params.confirm == true)
+		end,
+	},
+
 	-- Whether a bench character stood by, for the export's standby list (the Export tab's checks).
 	["standby-set"] = {
 		changes = true,

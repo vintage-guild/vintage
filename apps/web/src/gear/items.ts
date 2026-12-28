@@ -1,9 +1,11 @@
 // Items as the loot pages draw them: icon, name, where it drops, and a tooltip with the item's
 // stats. The stats are one JSON file (scripts/write-loot-table.mjs), fetched on the first visit
-// to a page that needs them; icons are one image. Nothing comes from Wowhead at runtime (#420).
+// to a page that needs them; icons are one image. Items the table doesn't have (recipes, shards,
+// newly found gear) come with the loot log, already looked up on the server; only their icons load
+// from Blizzard's or Wowhead's image server.
 import { css, html, observable, when } from '@lushly-dev/fast-element';
-import type { LootTierView, RollType } from '@vintage/loot/contract';
-import { findGearItem } from '@vintage/loot-table';
+import type { LootItemDetails, LootTierView, RollType } from '@vintage/loot/contract';
+import { findGearItem, type WornSlot, wornSlot } from '@vintage/loot-table';
 import { formatLongDate } from '../dates';
 import detailsUrl from './item-details.json?url';
 import iconsUrl from './item-icons.webp?url';
@@ -17,6 +19,8 @@ const ICON_COLUMNS = 40;
 class BookState {
   /** Observable, so icons appear once they load. Empty until then, or when they can't be read. */
   @observable items: ItemBook = {};
+  /** Items the table doesn't have, by id. */
+  @observable lookedUp: ReadonlyMap<number, LootItemDetails> = new Map();
 }
 const book = new BookState();
 let loading: Promise<void> | undefined;
@@ -36,25 +40,47 @@ export function loadItemBook(): Promise<void> {
   return loading;
 }
 
-export const itemName = (itemId: number, name?: string | null): string =>
-  findGearItem(itemId)?.itemName ?? name ?? `Item ${itemId}`;
+/** Keeps what a loot command sent about items the table doesn't have. A backend that is a deploy
+ *  behind the site sends none. */
+export function addItems(items: readonly LootItemDetails[] | undefined): void {
+  if (!items?.length) return;
+  book.lookedUp = new Map([...book.lookedUp, ...items.map((item) => [item.itemId, item] as const)]);
+}
 
-/** The item's quality as a class name; `unknown` for one that isn't in the table. */
-export const itemQuality = (itemId: number): string => findGearItem(itemId)?.quality ?? 'unknown';
+export const itemName = (itemId: number, name?: string | null): string =>
+  findGearItem(itemId)?.itemName ?? book.lookedUp.get(itemId)?.name ?? name ?? `Item ${itemId}`;
+
+/** The item's quality as a class name; `unknown` for one nobody has details about. */
+export const itemQuality = (itemId: number): string =>
+  findGearItem(itemId)?.quality ?? book.lookedUp.get(itemId)?.quality ?? 'unknown';
+
+/** Where the item is worn; null for a recipe or a shard, and for an unknown item. */
+export function itemSlot(itemId: number): WornSlot | null {
+  const slot = findGearItem(itemId)?.slot ?? book.lookedUp.get(itemId)?.slot;
+  return slot ? wornSlot(slot) : null;
+}
 
 /** "Lady Eversong, Hyjal Summit", or the token and its boss for a tier piece. */
 export function dropsFrom(itemId: number): string {
   const item = findGearItem(itemId);
   const token = item?.fromToken ? findGearItem(item.fromToken) : undefined;
   if (token) return token.boss ? `${token.itemName}, ${token.boss}` : token.itemName;
-  if (!item?.instance) return 'No known drop location';
+  if (!item) {
+    const found = book.lookedUp.get(itemId);
+    if (!found) return 'No details for this item yet';
+    return found.droppedBy ? `Dropped by ${found.droppedBy}` : 'No known drop location';
+  }
+  if (!item.instance) return 'No known drop location';
   const boss = item.boss === 'Trash or shared' ? 'Trash' : item.boss;
   return boss ? `${boss}, ${item.instance}` : item.instance;
 }
 
 const iconStyle = (itemId: number): string => {
   const cell = book.items[itemId]?.[0] ?? -1;
-  if (cell < 0) return '';
+  if (cell < 0) {
+    const url = book.lookedUp.get(itemId)?.iconUrl;
+    return url ? `background: url("${url}") center / cover` : '';
+  }
   const [x, y] = [cell % ICON_COLUMNS, Math.floor(cell / ICON_COLUMNS)];
   return `background-image: url("${iconsUrl}"); --icon-x: ${x}; --icon-y: ${y}`;
 };
@@ -145,12 +171,14 @@ function tipLine(text: string, className = ''): HTMLElement {
 function tipContent({ item, itemName: name, won, wonItem }: DOMStringMap): HTMLElement[] {
   const itemId = Number(item);
   const known = findGearItem(itemId);
+  const found = book.lookedUp.get(itemId);
+  const level = known?.itemLevel ?? found?.itemLevel;
   const title = document.createElement('strong');
   title.className = itemQuality(itemId);
   title.textContent = itemName(itemId, name);
-  const [, ...stats] = book.items[itemId] ?? [-1];
+  const [, ...stats] = book.items[itemId] ?? [-1, ...(found?.lines ?? [])];
   const parts = [title];
-  if (known) parts.push(tipLine(`Item Level ${known.itemLevel}`, 'level'));
+  if (level) parts.push(tipLine(`Item Level ${level}`, 'level'));
   for (const text of stats) {
     parts.push(text.startsWith('~') ? tipLine(text.slice(1), 'effect-text') : tipLine(text));
   }

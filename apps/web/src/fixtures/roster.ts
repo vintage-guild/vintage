@@ -7,7 +7,7 @@ import type {
   RosterProfession,
   RosterRecipe,
 } from '@vintage/armory/contract';
-import { titleCase } from '@vintage/ui-kit';
+import { titleCase } from '@vintage/ui-kit/labels';
 import type { WowClass } from '@vintage/wow-data';
 import { type FixtureMember, MEMBERS } from './data';
 

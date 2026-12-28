@@ -612,8 +612,8 @@ describe('runTick', () => {
     const imported = discord.sent.find(
       (s) => s.to === OPS && s.message.content?.includes('Addon import'),
     );
-    const encoded = imported!.message.content!.split('```\n')[1]!.split('\n```')[0]!;
-    const decoded = decodeRaidImport(encoded);
+    expect(imported!.message.files?.map((f) => f.name)).toEqual(['addon-import.txt']);
+    const decoded = decodeRaidImport(imported!.message.files![0]!.text);
     expect(decoded.ok).toBe(true);
     if (decoded.ok) {
       expect(decoded.value.roster.map((r) => r.characterId)).toEqual(['char-aeryn', 'char-bram']);
@@ -767,6 +767,33 @@ describe('runTick', () => {
     expect(finals()).toHaveLength(1);
   });
 
+  it('posts the import string as text where the bot may not attach files', async () => {
+    event = {
+      ...event,
+      status: 'locked',
+      rosterApprovedAt: START - 10 * HOUR,
+      rosterApprovedBy: 'rook',
+    };
+    signups = [signup('aeryn', { roster: 'rostered', group: 1 })];
+    const post = discord.post;
+    discord.post = async (channelId, message) => {
+      if (message.files) {
+        throw new DiscordRestError('POST', `/channels/${channelId}/messages`, 403, {
+          code: 50013,
+          message: 'Missing Permissions',
+        });
+      }
+      return post(channelId, message);
+    };
+    await tick(START - 100 * HOUR);
+    await tick(START - 2 * HOUR);
+    const imports = discord.sent.filter((s) => s.message.content?.includes('Addon import'));
+    expect(imports).toHaveLength(1);
+    const encoded = imports[0]!.message.content!.split('```\n')[1]!.split('\n```')[0]!;
+    expect(decodeRaidImport(encoded).ok).toBe(true);
+    expect((await statuses())[`import-string|${OPS}`]).toBe('sent');
+  });
+
   it('posts a separate addon import string per sub-raid after lock, each naming its leader (#418)', async () => {
     event = {
       ...event,
@@ -789,6 +816,10 @@ describe('runTick', () => {
     expect(imports).toHaveLength(2);
     expect(imports.some((s) => s.message.content?.includes('Raid 1 of 2'))).toBe(true);
     expect(imports.some((s) => s.message.content?.includes('Raid 2 of 2'))).toBe(true);
+    expect(imports.map((s) => s.message.files?.[0]?.name).sort()).toEqual([
+      'addon-import-raid-1.txt',
+      'addon-import-raid-2.txt',
+    ]);
     expect((await statuses())[`import-string-1|${OPS}`]).toBe('sent');
     expect((await statuses())[`import-string-2|${OPS}`]).toBe('sent');
 

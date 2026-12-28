@@ -20,6 +20,7 @@ import type * as decisions from "../decisions.js";
 import type * as discord from "../discord.js";
 import type * as http from "../http.js";
 import type * as insights from "../insights.js";
+import type * as lootItems from "../lootItems.js";
 import type * as mcp from "../mcp.js";
 import type * as opsAlerts from "../opsAlerts.js";
 import type * as pollPosts from "../pollPosts.js";
@@ -47,6 +48,7 @@ declare const fullApi: ApiFromModules<{
   discord: typeof discord;
   http: typeof http;
   insights: typeof insights;
+  lootItems: typeof lootItems;
   mcp: typeof mcp;
   opsAlerts: typeof opsAlerts;
   pollPosts: typeof pollPosts;

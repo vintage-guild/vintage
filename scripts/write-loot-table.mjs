@@ -5,7 +5,9 @@
 // `items.json` is an array of { id, name, quality, ilvl, slot, type, icon, lines, place?, boss?,
 // token?, fromToken? }: Blizzard's Forever item API, with Wowhead's Forever tooltips for the raid,
 // tier and dungeon drops that API leaves out. `sprite.json` maps an icon name to its cell in
-// apps/web/src/gear/item-icons.webp (40 columns of 40px). Two files come out:
+// apps/web/src/gear/item-icons.webp (40 columns of 40px). Only uncommon or better gear is kept;
+// the loot log's other items are looked up as they drop (apps/api/convex/lootItems.ts). Two files
+// come out:
 //
 //   libs/loot-table/src/data.ts            what commands need: name, slot, quality, where it drops
 //   apps/web/src/gear/item-details.json    what only the site needs: icon cell and tooltip lines

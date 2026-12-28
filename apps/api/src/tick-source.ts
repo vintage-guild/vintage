@@ -116,7 +116,7 @@ export function createTickSource(stores: {
   raids: RaidsStore;
   identity: IdentityStore;
   coordinator: CoordinatorStore;
-  loot: Pick<LootStore, 'listDrops' | 'listTiers' | 'listGargulAwards'>;
+  loot: Pick<LootStore, 'listDrops' | 'listTiers' | 'listGargulAwards' | 'listItems'>;
 }): TickSource {
   const { raids, identity, coordinator, loot } = stores;
   /** Recently completed raids in the summary window, plus those with recorded exports (#221, #65). */

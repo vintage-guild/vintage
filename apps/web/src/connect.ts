@@ -1,7 +1,7 @@
 // The site's connection to the guild server: Discord sign-in and commands over Convex, through
 // @vintage/web-session (which keeps Better Auth and Convex out of page code).
 import type { GuildRank } from '@vintage/identity/contract';
-import { setCommandClient } from '@vintage/ui-kit';
+import { setCommandClient } from '@vintage/ui-kit/client';
 import { connectVintage, type WebSession } from '@vintage/web-session';
 import { setOAuth } from './oauth';
 import { type Session, setSession, setSignInHandlers } from './session';

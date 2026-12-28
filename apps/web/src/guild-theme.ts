@@ -3,7 +3,7 @@
 // after Vintage's tokens. The last theme is kept in localStorage so public/first-paint.js can
 // apply it before the first paint, and a later visit never flashes Vintage's colors.
 import type { GuildTheme } from '@vintage/site/contract';
-import { getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
 
 /** localStorage key; public/first-paint.js reads it (and keeps its own copy of these rules). */
 export const GUILD_THEME_STORAGE_KEY = 'vintage-guild-theme';

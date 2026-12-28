@@ -2,7 +2,7 @@ import { Updates } from '@lushly-dev/fast-element';
 import type { ApplyCheck } from '@vintage/applications/contract';
 import type { CommandResult } from '@vintage/guild-kit';
 import { STARTER_PROFILE } from '@vintage/site/contract';
-import { type CommandClient, setCommandClient } from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '../session';
 

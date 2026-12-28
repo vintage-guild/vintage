@@ -58,6 +58,8 @@ Load.BRIDGE = {
 	"Bridge/LootWindow.lua",
 	"Bridge/RCLootCouncil.lua",
 	"Bridge/Gargul.lua",
+	"Bridge/GargulLoot.lua",
+	"Bridge/BisWhisper.lua",
 	"Bridge/Executor.lua",
 }
 

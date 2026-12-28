@@ -1,5 +1,8 @@
+import '@vintage/ui-kit/elements/calendar-desk';
+import '@vintage/ui-kit/elements/sign-in-card';
 import { css, FASTElement, html, observable, when } from '@lushly-dev/fast-element';
-import { type CalendarRaid, getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
+import type { CalendarRaid } from '@vintage/ui-kit/elements/calendar-shared';
 import { calendarRaid, monthWindow, type RaidListRow } from '../calendar';
 import { preferredTimeZone } from '../dates';
 import { canSignIn, currentSession } from '../session';

@@ -1,4 +1,4 @@
-import { type Tier, tierAllows } from '@vintage/guild-kit';
+import { type Tier, tierAllows } from '@vintage/guild-kit/tiers';
 import { OFFICER_SECTIONS } from './officer-sections';
 import type { Session } from './session';
 import { viewFor } from './view';

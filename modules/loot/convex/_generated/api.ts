@@ -13,6 +13,7 @@ import type * as configs from "../configs.js";
 import type * as drops from "../drops.js";
 import type * as gargulAwards from "../gargulAwards.js";
 import type * as importedAwards from "../importedAwards.js";
+import type * as items from "../items.js";
 import type * as tiers from "../tiers.js";
 
 import type {
@@ -28,6 +29,7 @@ const fullApi: ApiFromModules<{
   drops: typeof drops;
   gargulAwards: typeof gargulAwards;
   importedAwards: typeof importedAwards;
+  items: typeof items;
   tiers: typeof tiers;
 }> = anyApi as any;
 

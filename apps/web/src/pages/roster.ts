@@ -13,7 +13,8 @@ import {
   type RosterProfession,
   type RosterRole,
 } from '@vintage/armory/contract';
-import { characterLabel, getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
+import { characterLabel } from '@vintage/ui-kit/flavor';
 import {
   classInFlavor,
   classLabel,

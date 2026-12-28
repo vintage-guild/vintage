@@ -1,6 +1,8 @@
+import '@vintage/ui-kit/elements/poll-card';
+import '@vintage/ui-kit/elements/sign-in-card';
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
-import { getCommandClient } from '@vintage/ui-kit';
 import { slash } from '@vintage/ui-kit/brand';
+import { getCommandClient } from '@vintage/ui-kit/client';
 import { type PollCardModel, type PollGet, pollCardModel } from '../polls';
 import { canSignIn } from '../session';
 import { currentView } from '../view';

@@ -8,7 +8,7 @@ import {
   RAIDS_OPEN_ON,
 } from '@vintage/progress/contract';
 import { type GuildProfile, STARTER_PROFILE } from '@vintage/site/contract';
-import { type CommandClient, setCommandClient } from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setSession } from './session';
 

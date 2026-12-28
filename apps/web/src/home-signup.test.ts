@@ -1,7 +1,7 @@
 // The home page's signup card gets signup-suggest's guess and the "needed" hints (#148).
 import type { CommandResult } from '@vintage/guild-kit';
 import type { RaidEvent, Signup } from '@vintage/raids/contract';
-import { type CommandClient, setCommandClient } from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setSession } from './session';
 

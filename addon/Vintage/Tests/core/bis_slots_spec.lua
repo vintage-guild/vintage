@@ -277,3 +277,57 @@ describe("Core.BisSlots", function()
 		assert.is_false(BisSlots.TracksBis(nil))
 	end)
 end)
+
+describe("which slots are left", function()
+	local function names(entries)
+		local out = {}
+		for index, entry in ipairs(entries) do
+			out[index] = entry.slot .. (entry.left and ":" .. entry.left or "")
+		end
+		return table.concat(out, " ")
+	end
+	local function status(...)
+		local won = {}
+		for index, slot in ipairs({ ... }) do
+			won[index] = { slot = slot }
+		end
+		local result = BisSlots.Status(won)
+		return names(result.open), names(result.used)
+	end
+
+	it("lists every slot as open for someone who has won nothing", function()
+		local open, used = status()
+		assert.are.equal("head neck shoulder back chest wrist hands waist legs feet finger trinket weapon ranged", open)
+		assert.are.equal("", used)
+	end)
+
+	it("counts what is left of a pair", function()
+		local open, used = status("head", "finger", "trinket", "trinket")
+		assert.are.equal("neck shoulder back chest wrist hands waist legs feet finger:1 weapon ranged", open)
+		assert.are.equal("head trinket", used)
+	end)
+
+	it("names the weapon slots only while some are used", function()
+		local open, used = status("main-hand")
+		assert.matches("feet finger trinket off%-hand one%-hand ranged$", open)
+		assert.are.equal("main-hand two-hand", used)
+		open, used = status("two-hand")
+		assert.are.equal("weapon", used)
+		assert.matches("trinket ranged$", open)
+		open, used = status("one-hand")
+		assert.matches("main%-hand off%-hand one%-hand ranged$", open)
+		assert.are.equal("two-hand", used)
+	end)
+end)
+
+describe("a bis-rolls whisper", function()
+	it("is the question in any spelling, and nothing else", function()
+		for _, text in ipairs({ "bis-rolls", "BIS Rolls", "!bis", "bis rolls?", "Bis-Slots", "my bis", "bisroll" }) do
+			assert.is_true(BisSlots.IsQuestion(text), text)
+		end
+		for _, text in ipairs({ "", "is this bis for me?", "bis rolls are broken", "rolls", string.rep("b", 300) }) do
+			assert.is_false(BisSlots.IsQuestion(text), text)
+		end
+		assert.is_false(BisSlots.IsQuestion(nil))
+	end)
+end)

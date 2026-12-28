@@ -7,6 +7,7 @@ import {
   buildImportString,
   dmDetail,
   reminderDetail,
+  renderImportFile,
   renderImportString,
   renderReminder,
   tidyDetail,
@@ -185,18 +186,46 @@ describe('BIS wins in the import', () => {
     return decoded.value;
   };
 
-  it("carries the raid's own characters' wins, however Gargul spells them", () => {
+  it("carries everyone's wins, the raid's own first, however Gargul spells them", () => {
     const bis = {
       tierStartsAt: NOW - 5000,
-      wins: [win('raider-ax', 'hands', 279036), win('Someone Else', 'head', 279033)],
+      wins: [
+        // Not signed up: may still be brought in.
+        win('Someone Else', 'head', 279033),
+        win('raider-ax', 'hands', 279036),
+        win('someone-else', 'neck', 279034),
+        // A name no import accepts must not cost the raid its string.
+        win('', 'head', 279033),
+      ],
       corrected: [{ itemId: 17011, at: NOW }],
     };
     const { encoded } = buildImportString(tick, [], 'guild-test', NOW, { bis });
     expect(read(encoded.ok ? encoded.value : '').bis).toEqual({
       tierStartsAt: (NOW - 5000) / 1000,
-      used: [{ name: 'Raider ax', wins: [{ slot: 'hands', itemId: 279036, at: NOW / 1000 }] }],
+      used: [
+        { name: 'Raider ax', wins: [{ slot: 'hands', itemId: 279036, at: NOW / 1000 }] },
+        {
+          name: 'Someone Else',
+          wins: [
+            { slot: 'head', itemId: 279033, at: NOW / 1000 },
+            { slot: 'neck', itemId: 279034, at: NOW / 1000 },
+          ],
+        },
+      ],
       corrected: [{ itemId: 17011, at: NOW / 1000 }],
     });
+  });
+
+  it("keeps the raid's own characters when the list is full", () => {
+    const wins = [
+      ...Array.from({ length: 200 }, (_, i) => win(`Guildie ${i}`, 'head', 279033)),
+      win('Raider ax', 'hands', 279036),
+    ];
+    const bis = { tierStartsAt: 0, wins, corrected: [] };
+    const { encoded } = buildImportString(tick, [], 'guild-test', NOW, { bis });
+    const used = read(encoded.ok ? encoded.value : '').bis?.used ?? [];
+    expect(used).toHaveLength(160);
+    expect(used[0]?.name).toBe('Raider ax');
   });
 
   it('leaves them out of a Discord message they would make too long', () => {
@@ -223,6 +252,11 @@ describe('BIS wins in the import', () => {
     expect(long).toContain('earlier BIS wins are left out');
     expect(string(long).bis).toBeUndefined();
     expect(string(long).roster).toHaveLength(20);
+
+    // The file has all of them.
+    const all = { tierStartsAt: 0, wins, corrected: [] };
+    const file = renderImportFile(tick, [], 'guild-test', NOW, null, all)?.files?.[0];
+    expect(read(file?.text ?? '').bis?.used).toHaveLength(20);
   });
 });
 

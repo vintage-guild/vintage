@@ -11,7 +11,7 @@ local L = LibStub("AceLocale-3.0"):GetLocale(ADDON_NAME)
 local BisAlert = {}
 ns.BisAlert = BisAlert
 
-local SLOT_NAMES = {
+BisAlert.SLOT_NAMES = {
 	head = L["head"],
 	neck = L["neck"],
 	shoulder = L["shoulders"],
@@ -30,15 +30,16 @@ local SLOT_NAMES = {
 	["one-hand"] = L["weapons"],
 	["two-hand"] = L["weapons"],
 }
+local SLOT_NAMES = BisAlert.SLOT_NAMES
 
-local function itemText(link, itemId)
+function BisAlert.ItemText(link, itemId)
 	return link or string.format(L["item %s"], tostring(itemId))
 end
 
-local function winsText(wins)
+function BisAlert.WinsText(wins)
 	local parts = {}
 	for index, win in ipairs(wins) do
-		local item = itemText(win.link, win.itemId)
+		local item = BisAlert.ItemText(win.link, win.itemId)
 		parts[index] = win.when and string.format("%s (%s)", item, win.when) or item
 	end
 	return table.concat(parts, ", ")
@@ -49,26 +50,29 @@ function BisAlert:Flag(data)
 		L["%s already used BIS for %s: %s"],
 		data.player,
 		SLOT_NAMES[data.slot] or data.slot,
-		winsText(data.wins)
+		BisAlert.WinsText(data.wins)
 	)
-	ns.Vintage:Print(text)
+	-- Raid chat already says it to whoever answers the rolls.
+	if not data.replied then
+		ns.Vintage:Print(text)
+	end
 	ns.Gargul:Notice(text)
 end
 
 function BisAlert:Repeat(data)
 	local text = string.format(
-		L["Undo this award: %s won %s with BIS, but already used BIS for %s: %s"],
+		L["Repeat BIS win: %s won %s with BIS, but already used BIS for %s: %s"],
 		data.player,
-		itemText(data.link, data.itemId),
+		BisAlert.ItemText(data.link, data.itemId),
 		SLOT_NAMES[data.slot] or data.slot,
-		winsText(data.wins)
+		BisAlert.WinsText(data.wins)
 	)
 	ns.Vintage:Print(text)
 	ns.Gargul:Notice(text)
 end
 
 function BisAlert:Summary(data)
-	local item = itemText(data.link, data.itemId)
+	local item = BisAlert.ItemText(data.link, data.itemId)
 	if data.slot == nil then
 		ns.Vintage:Print(string.format(L["Couldn't check BIS rolls on %s: the game doesn't know its slot yet."], item))
 		return

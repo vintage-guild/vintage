@@ -34,18 +34,18 @@ import {
   STARTER_PROFILE,
   starterRecruiting,
 } from '@vintage/site/contract';
-import {
-  type CoordinatorState,
-  EMPTY_COUNTS,
-  getCommandClient,
-  type LedgerKill,
-  type LedgerRaid,
-  ruleWords,
-  type SignupCounts,
-  type Unsubscribe,
-  watchCommand,
-} from '@vintage/ui-kit';
+import '@vintage/ui-kit/elements/boss-ledger';
+import '@vintage/ui-kit/elements/figure';
+import '@vintage/ui-kit/elements/hero';
+import '@vintage/ui-kit/elements/officer-strip';
+import '@vintage/ui-kit/elements/poll-card';
+import '@vintage/ui-kit/elements/raid-post';
 import { brand } from '@vintage/ui-kit/brand';
+import { getCommandClient, type Unsubscribe, watchCommand } from '@vintage/ui-kit/client';
+import type { LedgerKill, LedgerRaid } from '@vintage/ui-kit/elements/boss-ledger';
+import type { CoordinatorState } from '@vintage/ui-kit/elements/officer-strip';
+import { EMPTY_COUNTS, type SignupCounts } from '@vintage/ui-kit/elements/signup-card';
+import { ruleWords } from '@vintage/ui-kit/labels';
 import { characterLabel } from '../characters';
 import { ART, bossPortrait } from '../content/art';
 import { countdown, formatMonthDay, formatTime, formatWeekday, preferredTimeZone } from '../dates';

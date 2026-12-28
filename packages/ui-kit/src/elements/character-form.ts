@@ -10,7 +10,6 @@ import {
 } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import {
-  characterNameSchema,
   classLabel,
   classRoles,
   classSpecs,
@@ -18,15 +17,19 @@ import {
   ROLES,
   type Role,
   realmLabel,
-  realmSchema,
   realmSlug,
   roleFor,
   type WowClass,
 } from '@vintage/wow-data';
+import { characterNameSchema, realmSchema } from '@vintage/wow-data/schemas';
 import { getCommandClient } from '../client';
 import { flavorClasses, gameFlavor, hasRealms } from '../flavor';
 import { isRole, isWowClass, roleLabel, titleCase } from '../labels';
-import '../primitives';
+import '../primitives/button';
+import '../primitives/checkbox';
+import '../primitives/option';
+import '../primitives/select';
+import '../primitives/text-field';
 import { describeError, type ElementResult, toElementResult } from '../result';
 import './class-badge';
 import './role-badge';

@@ -12,7 +12,7 @@ import {
   volatile,
   when,
 } from '@lushly-dev/fast-element';
-import { RAID_SIZES } from '@vintage/comp-solver';
+import { RAID_SIZES } from '@vintage/comp-solver/types';
 import { getCommandClient } from '../client';
 import { describeError, toElementResult } from '../result';
 import { deskStyles } from './desk-styles';

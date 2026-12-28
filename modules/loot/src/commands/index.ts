@@ -10,13 +10,16 @@ import {
   gargulImport,
   gargulList,
 } from './gargul';
+import { lootItemsPending, lootItemsRecord } from './items';
 import { lootLogGet } from './loot-log';
 import { lootMethodConfigure, lootMethodsList } from './methods';
 import { bisSlotsGet, lootTierStart, lootTierUpdate } from './tiers';
 
+export { fetchItem, type ItemClients } from '../domain/item-lookup';
 export type {
   LootAwardFilter,
   LootDeps,
+  LootItemLookup,
   LootPeople,
   LootRaidContext,
   LootRaidReader,
@@ -63,4 +66,6 @@ export const lootCommands = [
   lootLogGet,
   lootTierStart,
   lootTierUpdate,
+  lootItemsPending,
+  lootItemsRecord,
 ] as const;

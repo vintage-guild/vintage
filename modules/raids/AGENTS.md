@@ -199,7 +199,7 @@ directly. Maturity: **core**.
   a schedule leaves raids already on Discord alone, and makes the ones nobody has seen yet again
   (see "Raids are made 90 days ahead"). Rows from before notes read as null (the field is
   optional in the schema; the mappers fill it). Surfaces split paragraphs on blank lines.
-- **Identity is read through `RaidsMembers`** (`getCharacter`, `listCharacters`, `getMember`),
+- **Identity is read through `RaidsMembers`** (`getCharacter`, `listCharacters`, `getMember`, `getMembers`),
   never its tables. Signups snapshot the character's name, class, spec, and role at signup time.
 - **A spec for one raid** (#148): `signup-set`'s optional `spec` must be one of the character's
   class's specs (`INVALID_SPEC`); the role follows it. It changes the signup's copy only, never

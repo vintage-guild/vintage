@@ -1,4 +1,5 @@
-import { SIGNUP_STATUSES, type SignupStatus, signupStatusSchema } from '@vintage/comp-solver';
+import { signupStatusSchema } from '@vintage/comp-solver/schemas';
+import { SIGNUP_STATUSES, type SignupStatus } from '@vintage/comp-solver/types';
 import { type Caller, error, success, tierAllows } from '@vintage/guild-kit';
 import type { Character } from '@vintage/identity/contract';
 import {
@@ -8,8 +9,8 @@ import {
   type GameFlavor,
   type Role,
   roleFor,
-  roleSchema,
 } from '@vintage/wow-data';
+import { roleSchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import { accessOf, type LateMinutes, type RaidEvent, type Signup } from '../contract';
 import {
@@ -20,7 +21,14 @@ import {
   seriesWindow,
 } from '../domain/guess';
 import { command, type RaidsDeps } from '../store';
-import { eventNotFound, isLeader, notSignedIn, raidClosed, withRemoved } from './shared';
+import {
+  eventNotFound,
+  isLeader,
+  notSignedIn,
+  raidClosed,
+  signupsFor,
+  withRemoved,
+} from './shared';
 
 const characterNotFound = () =>
   error('CHARACTER_NOT_FOUND', 'No such character, or it is not yours', {
@@ -376,14 +384,15 @@ async function seriesOf(
     deps.raids.listAttendanceByMember(guildId, memberId, HISTORY_LIMIT),
   ]);
   const eventIds = new Set<string>();
-  for (const s of recentSignups) eventIds.add(s.eventId);
+  for (const s of recentSignups) {
+    if (s.status !== 'declined' && s.eventId !== event.id) eventIds.add(s.eventId);
+  }
   for (const a of recentAttendance) {
-    if (a.characterId) eventIds.add(a.eventId);
+    if (a.characterId && a.eventId !== event.id) eventIds.add(a.eventId);
   }
-  const events = new Map<string, RaidEvent | null>();
-  for (const id of eventIds) {
-    events.set(id, await deps.raids.getEvent(guildId, id));
-  }
+  if (eventIds.size === 0) return [];
+  const loaded = await deps.raids.getEvents(guildId, [...eventIds]);
+  const events = new Map<string, RaidEvent | null>(loaded.map((e) => [e.id, e]));
   return seriesWindow(event, mergeHistory(recentSignups, recentAttendance, events));
 }
 
@@ -464,14 +473,12 @@ export const signupList = command({
     if (!event) return eventNotFound();
     const denied = accessRefusal(caller, event);
     if (denied) return denied;
-    const leader = isLeader(caller);
-    const all = await deps.raids.listSignups(guildId, eventId);
+    const all = signupsFor(caller, await deps.raids.listSignups(guildId, eventId));
     const signups = all
       .filter((s) => !statuses || statuses.includes(s.status))
       .sort((a, b) => statusRank(a) - statusRank(b) || a.signedUpAt - b.signedUpAt)
       .map((s) => ({
         ...s,
-        note: leader || s.memberId === caller.memberId ? s.note : null,
         queuePosition: null,
       }));
     return success(signups);

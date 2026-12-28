@@ -91,6 +91,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         any,
         Name
       >;
+      getMany: FunctionReference<
+        "query",
+        "internal",
+        { eventIds: Array<string>; guildId: string },
+        any,
+        Name
+      >;
       insert: FunctionReference<
         "mutation",
         "internal",

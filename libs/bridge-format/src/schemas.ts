@@ -6,7 +6,7 @@
 // - Every object has at least one required field: LibSerialize writes `{}` as an empty
 //   array, so an object that could be empty would not round-trip.
 // - Characters are referred to by `characterId` inside an import; the roster maps ids to names.
-import { classSchema, roleSchema } from '@vintage/wow-data';
+import { classSchema, roleSchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 
 /** Bump when a payload changes incompatibly; the addon and web refuse newer versions. */

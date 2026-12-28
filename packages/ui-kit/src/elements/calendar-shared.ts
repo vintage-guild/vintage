@@ -1,14 +1,9 @@
 // What the officers' calendar reads (the raids module's `RaidEvent` and `Schedule`, the slices
 // the elements use) and the wording they share. ui-kit can't import modules, so the shapes are
 // restated here; the page maps `raid-list` and `schedule-list` onto them.
-import {
-  type EventKind,
-  instanceLabel,
-  KIND_LABELS,
-  RAID_SIZES,
-  type RaidPart,
-  type RoleTargets,
-} from '@vintage/comp-solver';
+import { type EventKind, instanceLabel, KIND_LABELS } from '@vintage/comp-solver/kinds';
+import type { RaidPart } from '@vintage/comp-solver/parts';
+import { RAID_SIZES, type RoleTargets } from '@vintage/comp-solver/types';
 import type { RaidDifficulty } from '@vintage/wow-data';
 import { offsetMinutes, type WallWeekday, wallClock } from '../zoned';
 

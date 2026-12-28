@@ -9,7 +9,8 @@ import {
   type RaidEvent,
   type Signup,
 } from '@vintage/raids/contract';
-import type { RaidRosterComp, RaidRosterCounts, SignupCounts } from '@vintage/ui-kit';
+import type { RaidRosterComp, RaidRosterCounts } from '@vintage/ui-kit/elements/raid-roster';
+import type { SignupCounts } from '@vintage/ui-kit/elements/signup-card';
 import { formatDateTime } from './dates';
 
 /** What `raid-get` answers: the raid, counts by answer, my signup, and (recruits up) the list. */

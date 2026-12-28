@@ -24,4 +24,7 @@ crons.interval('armory-roster-sync', { minutes: 30 }, internal.armory.rosterSwee
 /** Every profession's recipe catalog from Blizzard's game data; it rarely changes (armory.ts). */
 crons.interval('armory-catalog-sync', { hours: 24 }, internal.armory.catalogSweep);
 
+/** Loot log items the item table doesn't have: icon, tooltip and slot (lootItems.ts). */
+crons.interval('loot-items-sync', { hours: 1 }, internal.lootItems.sync);
+
 export default crons;

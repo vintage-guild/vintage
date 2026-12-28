@@ -10,6 +10,7 @@ import type {
   LootDropInput,
   LootImportedAward,
   LootImportedAwardInput,
+  LootItemDetails,
   LootMethodConfigInput,
   LootMethodConfigRecord,
   LootTier,
@@ -69,6 +70,10 @@ export interface LootStore {
   listTiers(guildId: string): Promise<LootTier[]>;
   insertTier(guildId: string, tier: Omit<LootTier, 'id'>): Promise<LootTier>;
   updateTier(guildId: string, tier: LootTier): Promise<LootTier>;
+  /** Items looked up because the item table doesn't have them, in any order. */
+  listItems(guildId: string): Promise<LootItemDetails[]>;
+  /** Writes items whole, replacing any with the same id. */
+  putItems(guildId: string, items: LootItemDetails[]): Promise<void>;
 }
 
 /** Raid metadata and attendees needed by loot commands, read through a port (never raids tables). */
@@ -93,10 +98,17 @@ export interface LootPeople {
   listCharacters(guildId: string): Promise<LootCharacter[]>;
 }
 
+/** Looks up the loot log's unknown items after the command, outside its transaction. */
+export interface LootItemLookup {
+  lookUp(guildId: string): Promise<void>;
+}
+
 export interface LootDeps {
   loot: LootStore;
   lootRaids: LootRaidReader;
   lootPeople: LootPeople;
+  /** Absent where nothing can reach Blizzard or Wowhead: tests and the site's fixtures. */
+  lootItems?: LootItemLookup;
   /** Read-only wishlist contract port (`@vintage/wishlist/contract`), never wishlist tables (#27). */
   lootWishlist?: WishlistReader;
   /** Optional custom registry for tests or future plugins; defaults to `defaultLootMethods`. */

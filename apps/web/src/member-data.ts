@@ -1,5 +1,5 @@
 import type { Character, Member } from '@vintage/identity/contract';
-import { getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
 
 /** What Profile and Characters read: the signed-in member and their characters. */
 export interface MemberData {

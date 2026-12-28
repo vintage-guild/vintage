@@ -61,9 +61,10 @@ const template = html<Page>`
         <a href="https://vercel.com" rel="noopener">Vercel</a>, and sign-in, posts, and DMs go
         through <a href="https://discord.com" rel="noopener">Discord</a>. Each handles it under
         its own privacy policy; these services may store it outside your country.</p>
-      <p>Class and spell icons load from <a href="https://www.wowhead.com" rel="noopener">Wowhead</a>'s image
+      <p>Class, spell, and some item icons load from <a href="https://www.wowhead.com" rel="noopener">Wowhead</a>'s image
         server, so your browser fetches them from Wowhead like any image: it sees your IP address,
-        nothing about your account. Character portraits load the same way from Blizzard's.</p>
+        nothing about your account. Character portraits and
+        other item icons load the same way from Blizzard's.</p>
     </section>
 
     <section aria-labelledby="use">

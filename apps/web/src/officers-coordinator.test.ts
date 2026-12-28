@@ -1,14 +1,12 @@
 import type { CoordinatorAction } from '@vintage/coordinator/contract';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { RaidEvent } from '@vintage/raids/contract';
-import {
-  type CommandClient,
-  type CoordinatorDeskConfig,
-  setCommandClient,
-  type VintageCoordinatorDesk,
-  type VintageWeeklyPlan,
-  type WeeklyPlanPreview,
-} from '@vintage/ui-kit';
+import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
+import type {
+  CoordinatorDeskConfig,
+  VintageCoordinatorDesk,
+} from '@vintage/ui-kit/elements/coordinator-desk';
+import type { VintageWeeklyPlan, WeeklyPlanPreview } from '@vintage/ui-kit/elements/weekly-plan';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFixtureHost, createHostClient } from './fixtures/host';
 

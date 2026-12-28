@@ -1,10 +1,6 @@
 import { error, success } from '@vintage/guild-kit';
-import {
-  DEFAULT_GAME_FLAVOR,
-  DIFFICULTY_LABELS,
-  type GameFlavor,
-  raidDifficultySchema,
-} from '@vintage/wow-data';
+import { DEFAULT_GAME_FLAVOR, DIFFICULTY_LABELS, type GameFlavor } from '@vintage/wow-data';
+import { raidDifficultySchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import { type KillLogEntry, raidsFor } from '../contract';
 import { firstKills, ledgerKey } from '../domain/ledger';

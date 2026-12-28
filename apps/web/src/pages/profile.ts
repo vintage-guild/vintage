@@ -1,6 +1,10 @@
+import '@vintage/ui-kit/elements/absences-panel';
+import '@vintage/ui-kit/elements/member-prefs';
+import '@vintage/ui-kit/elements/sign-in-card';
 import { css, FASTElement, html, observable, when } from '@lushly-dev/fast-element';
 import type { Character, MemberPrefs } from '@vintage/identity/contract';
-import { type AbsenceRow, getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
+import type { AbsenceRow } from '@vintage/ui-kit/elements/absences-panel';
 import { characterLabel } from '../characters';
 import { readMember } from '../member-data';
 import { canSignIn, currentSession, refreshSession, setSession } from '../session';

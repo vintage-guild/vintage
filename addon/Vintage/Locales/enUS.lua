@@ -167,7 +167,7 @@ L["When loot is rolled in Gargul, say when someone rolls BIS for a slot they alr
 -- BIS alert (Gargul's rolls)
 L["%s already used BIS for %s: %s"] = true
 L["Can't win %s with BIS: %s"] = true
-L["Undo this award: %s won %s with BIS, but already used BIS for %s: %s"] = true
+L["Repeat BIS win: %s won %s with BIS, but already used BIS for %s: %s"] = true
 L["Couldn't check BIS rolls on %s: the game doesn't know its slot yet."] = true
 L["Gargul isn't tracking BIS rolls. In its Roll Tracking settings, add BIS with minimum 1 and maximum 101."] = true
 L["item %s"] = true
@@ -185,6 +185,34 @@ L["rings"] = true
 L["trinkets"] = true
 L["ranged"] = true
 L["weapons"] = true
+L["main hand"] = true
+L["off hand"] = true
+L["one-hand"] = true
+L["two-hand"] = true
+
+-- BIS checks for whoever runs the loot
+L["BIS checks when I run loot"] = true
+L["For whoever awards loot in Gargul: tell a raider in raid chat when their BIS roll is for a slot they already used, mark that roll in Gargul, ask before you award it, and answer raiders who whisper you bis-rolls. Import the raid first, so Vintage knows the earlier wins."] =
+	true
+L["BIS used"] = true
+L["[Vintage] %s already used BIS for %s on %s."] = true
+L["[Vintage] %s already used BIS for %s."] = true
+L["Please roll %s."] = true
+L[" or "] = true
+L["%s (%d left)"] = true
+L["[Vintage] You can roll BIS on: %s."] = true
+L["[Vintage] BIS already used: %s."] = true
+L["[Vintage] You haven't used BIS this tier. You can roll it on every slot."] = true
+L["[Vintage] You have used BIS on every slot this tier."] = true
+L["[Vintage] The website's BIS record isn't loaded, so earlier wins may be missing."] = true
+L["Couldn't say this in chat (%s): %s"] = true
+L["BIS wins from the website aren't loaded, so earlier wins may be missed. Import this raid's string."] = true
+L["This version of Gargul doesn't let Vintage ask before a repeat BIS award. The BIS alerts still work."] = true
+L["Already used BIS"] = true
+L["%s already used BIS for %s"] = true
+L["Won: %s"] = true
+L["Award %s to %s with BIS anyway?"] = true
+L["Award anyway"] = true
 
 -- Settings: About tab, and the Roster tab's button to it
 L["About"] = true
@@ -209,6 +237,8 @@ L["Set loot method (Loot tab): master loot to you, with the import's threshold, 
 L["Loot popup: beside the loot window, who the guild's priority list says gets each item, and why. Give always asks first."] =
 	true
 L["BIS alert: when loot is rolled in Gargul, whoever awards it, the raid leader and assistants, and the roller hear when a BIS roll (/roll 101) is for a slot already won with BIS. Two rings and two trinkets are allowed."] =
+	true
+L["BIS checks when I run loot (off until you turn it on in these settings): the person awarding loot in Gargul answers those rolls in raid chat, and is asked before awarding one. Raiders can whisper them bis-rolls to see which slots they can still roll BIS on."] =
 	true
 L["After the raid"] = true
 L["Stood by (Export tab): everyone on the bench is ticked. Untick anyone who didn't stand by; standing by counts as full attendance."] =

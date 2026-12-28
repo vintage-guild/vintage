@@ -1,8 +1,10 @@
+import '@vintage/ui-kit/elements/sign-in-card';
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
-import { type Tier, tierAllows } from '@vintage/guild-kit';
+import { type Tier, tierAllows } from '@vintage/guild-kit/tiers';
 import type { LootLog, LootLogEntry } from '@vintage/loot/contract';
-import { getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
 import {
+  addItems,
   classColor,
   installItemTips,
   itemLabel,
@@ -175,6 +177,7 @@ export class Page extends FASTElement {
     const name = this.character;
     const result = await getCommandClient().read<LootLog>('loot-log-get', { name });
     if (name !== this.character) return;
+    addItems(result.data?.items);
     this.log = result.data ?? null;
     this.error = result.success ? '' : (result.error?.message ?? 'Could not load the loot.');
   }

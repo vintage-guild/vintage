@@ -2,7 +2,7 @@
 ## Title: Vintage
 ## Notes: Forms the raid from the guild's import string, records attendance and loot, and shows loot priority.
 ## Author: Bloodfen
-## Version: 0.1.0-beta.3
+## Version: 0.1.0-beta.4
 ## IconTexture: Interface\AddOns\Vintage\Media\Icon
 ## X-Website: https://vintageguild.gg
 ## X-License: GPL-3.0
@@ -45,6 +45,8 @@ Bridge\Recorder.lua
 Bridge\LootWindow.lua
 Bridge\RCLootCouncil.lua
 Bridge\Gargul.lua
+Bridge\GargulLoot.lua
+Bridge\BisWhisper.lua
 Bridge\Executor.lua
 
 # Theme generated from libs/design-tokens (pnpm tokens:build)
@@ -60,6 +62,8 @@ View\Theme.lua
 View\RaidWindow.lua
 View\LootPopup.lua
 View\BisAlert.lua
+View\BisChat.lua
+View\BisConfirm.lua
 View\MinimapButton.lua
 
 # Mechanic integration (optional)

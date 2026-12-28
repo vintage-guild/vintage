@@ -27,15 +27,12 @@ import {
   takesImplicit,
   targetsOf,
 } from '@vintage/raids/contract';
-import {
-  EMPTY_COUNTS,
-  getCommandClient,
-  type RaidRosterComp,
-  type RaidRosterCounts,
-  type SignupCounts,
-  type Unsubscribe,
-  watchCommand,
-} from '@vintage/ui-kit';
+import '@vintage/ui-kit/elements/raid-post';
+import '@vintage/ui-kit/elements/raid-roster';
+import '@vintage/ui-kit/elements/sign-in-card';
+import { getCommandClient, type Unsubscribe, watchCommand } from '@vintage/ui-kit/client';
+import type { RaidRosterComp, RaidRosterCounts } from '@vintage/ui-kit/elements/raid-roster';
+import { EMPTY_COUNTS, type SignupCounts } from '@vintage/ui-kit/elements/signup-card';
 import { characterLabel } from '../characters';
 import { preferredTimeZone } from '../dates';
 import { GAME_FLAVOR } from '../game-flavor';

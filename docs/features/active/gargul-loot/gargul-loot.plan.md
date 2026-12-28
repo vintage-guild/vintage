@@ -1,23 +1,25 @@
 # Gargul loot: one BIS win per slot
 
-Status: the website is live and officers import real raids into it. The addon alert is merged but not
-in a release yet (the latest, `0.1.0-beta.3`, is older), and it hasn't been tried in the live game.
+Status: the website is live and officers import real raids into it. The addon's version is
+`0.1.0-beta.4`, the first with the BIS alert and checks, but it had no release tag on 2026-12-28.
+No test of either in the live game is recorded here yet.
 
 ## Why
 
 The guild rolls for loot in Gargul: `/roll 101` is BIS, `/roll 100` mainspec, `/roll 99` offspec.
 A raider may win one item per gear slot with a BIS roll in a raid tier. Nothing in Gargul knows
-that rule, so a second BIS win for a slot is easy to miss. Gargul itself can't be changed.
+that rule, so a second BIS win for a slot is easy to miss. Gargul's license doesn't allow a changed copy,
+so Vintage extends it from outside.
 
 ## How it works
 
 | Where | What |
 |---|---|
 | **Loot** tab under Events (officers) | Paste Gargul's Detailed (JSON) export; every award in the tier by raid, or one raid, with its rolls; correct, add, remove, and restore awards; what needs a look; raid tiers |
-| **Loot** (`/loot`, raiders and up) | In the header's raiders area with Gear. Opens on the **Loot log**: every award and its rolls, by raid. **BIS slots** there shows which slots each raider has used, with the item and when it was won, in any tier. Only raiders and flex raiders with loot in the tier are listed, with recruits and pugs who won loot in a collapsed table below; links to your own list on Gear. Importing and correcting stay with officers |
+| **Loot** (`/loot`, raiders and up) | In the header's raiders area with Gear. Opens on the **Loot log**: every award and its rolls, by raid, with filters for the winner, roll type and item slot; each raid's heading counts its loot and folds it. **BIS slots** there shows which slots each raider has used, with the item and when it was won, in any tier. Only raiders and flex raiders with loot in the tier are listed, with recruits and pugs who won loot in a collapsed table below; links to your own list on Gear. Importing and correcting stay with officers |
 | **Loot log** (`/loot/<character name>`, raiders and up) | Everything one character won, by tier. Names on both Loot screens link here |
 | **Gear** (`/gear`, `/gear/<character id>`) | A best-in-slot list per character, picked by hand or copied from a Wowhead gear planner link; used slots are marked. Replaces `/wishlist`, which redirects |
-| The addon | Says when someone rolls BIS for a used slot, and when an award is a repeat |
+| The addon | Says when someone rolls BIS for a used slot, and when an award is a repeat. With **BIS checks when I run loot** on, whoever awards loot in Gargul also answers those rolls in raid chat, sees them last in Gargul's list, is asked before awarding one, and answers `bis-rolls` whispers |
 
 - **The export.** Only Detailed (JSON) carries the rolls. The range decides the roll type, not
   Gargul's label or its `winningRollType`, which can be stale. Awards are matched by Gargul's
@@ -40,12 +42,25 @@ that rule, so a second BIS win for a slot is easy to miss. Gargul itself can't b
   gets the surname from its armory link. A renamed character's older awards stay under the old name.
 - **Tiers.** A tier starts on a raid night (nights run 6 am to 6 am in the guild's zone). The first
   tier always exists. Starting another archives the one before it and clears nothing.
-- **The addon import** carries `bis`: the wins of the raid's characters this tier, and the awards
-  officers corrected. The addon adds what Gargul has recorded since the tier started. In Discord it
-  is left out when the message would be too long; the website's import string always has it.
+- **The addon import** carries `bis`: everyone's wins this tier, signed up or not, and the awards
+  officers corrected. The addon adds what Gargul has recorded since the tier started. In Discord the
+  string is a text file, always whole. Without the bot's Attach Files permission it is posted as text,
+  and the wins are left out when they don't fit.
+- **BIS checks in Gargul.** Only whoever runs the loot has Gargul; raiders type `/roll 101`. So the
+  checks live on that one client, and raiders hear about them in chat, from that player. An award
+  is asked about, never refused. The addon's record is the last import plus Gargul's own awards: it
+  isn't live.
 - **Items.** `libs/loot-table` is written by `scripts/write-loot-table.mjs` from Blizzard's Forever
   item API, plus Wowhead's Forever tooltips for the 1,156 raid, tier, and dungeon drops that API
-  leaves out. The site never calls Wowhead while running.
+  leaves out. It is one snapshot of uncommon and better gear, so it has no recipes, boss shards, or
+  quest items, nor gear first looted after it was written (Forever's sources list a raid drop only
+  once someone has looted it).
+- **Items the table doesn't have** are looked up by the ids in the loot log (`apps/api/convex/lootItems.ts`):
+  after an import or a correction, and hourly. Blizzard's item API first, then Wowhead's Forever
+  tooltip, on the server and once per item. Name, quality, slot, tooltip, and icon address are kept
+  in the loot module's `items` table. One nobody knows, or without an icon, is asked about again
+  after 6 hours, the rest after 30 days. A slot found this way counts for BIS like any other. An
+  item still unknown says so in its tooltip and in the deployment's log.
 
 ## Gargul settings
 
@@ -73,6 +88,11 @@ isn't set up unless "Track all rolls" is on, so without the first row BIS rolls 
 | 2026-12-22 | BIS slots list only raiders and flex raiders who received loot (TJ) |
 | 2026-12-23 | Loot and Gear go in a raiders area of the header, and Loot opens on the log (TJ) |
 | 2026-12-23 | Recruits and pugs who won loot go in a separate collapsed table (TJ) |
+| 2026-12-23 | The loot master can still award a repeat BIS win: the addon warns, it doesn't refuse |
+| 2026-12-23 | Discord gets the import string as a `.txt` file, so it is never trimmed |
+| 2026-12-23 | An import carries everyone's BIS wins this tier, since a sub may come from the bench or the guild |
+| 2026-12-23 | Chat only answers a mistaken BIS roll; nothing is said when a roll starts. Raiders can whisper `bis-rolls` |
+| 2026-12-25 | Items the table lacks are looked up while running, on the server, once each. This replaces #420's rule that nothing comes from Wowhead at runtime |
 | 2026-12-23 | Item icons have a border in their rarity color (TJ) |
 | 2026-12-22 | Removed awards stay in the officers' tab, crossed out. Raiders don't see them (TJ) |
 | 2026-12-22 | The Loot tab opens on the whole tier, with each raid a choice (TJ) |
@@ -82,9 +102,11 @@ isn't set up unless "Track all rolls" is on, so without the first row BIS rolls 
 ## Not verified or not built
 
 - [x] `/roll 101` recorded as BIS in a real raid's export (2026-12-22)
-- [ ] An addon release with the BIS alert
-- [ ] The alert on a live client
-- [ ] Some quest, crafted, and reputation items are missing from the item table
+- [ ] The `addon-v0.1.0-beta.4` release
+- [ ] The BIS alert on a live client
+- [ ] BIS checks when I run loot, on a live client: the raid chat line, the award question, and the whisper
+- [ ] Looking items up on the live backend: whether Wowhead answers Convex's servers, and Blizzard's icon addresses for Forever items
+- [ ] Gear missing from the item table shows in the loot log, but can't be picked for a Gear list yet
 - [ ] Class colors on the Loot screens in the parchment theme: priests are white on cream
 - [ ] Showing raiders' lists inside Gargul (below)
 
@@ -104,7 +126,7 @@ shows who listed the item on its tooltip, and `Wish [1]` beside them in the roll
 raiders who used BIS for the slot would make a BIS roll without that mark not eligible.
 
 - The list is fixed at import, so a slot used earlier the same night still shows as free. The addon
-  alert covers that.
+  covers that.
 - A new import replaces the lists but keeps old notes, so write a note for every item, blank if none.
 - "Sort rolls by TMB wishlist status" and "Sort rolls by TMB/DFT prio status" must be off. With them
   on, a listed raider sorts above everyone else whatever they rolled.

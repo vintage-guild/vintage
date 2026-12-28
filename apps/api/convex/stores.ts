@@ -32,6 +32,7 @@ import type { Character, GuildRank, Member, RoleRankMap } from '@vintage/identit
 import { type InsightsDeps, type InsightsStore, ownersByName } from '@vintage/insights/commands';
 import type { InsightFinding, InsightRun } from '@vintage/insights/contract';
 import type { LootDeps, LootStore } from '@vintage/loot/commands';
+import type { LootItemDetails } from '@vintage/loot/contract';
 import type { PollsDeps, PollsEventSink, PollsStore } from '@vintage/polls/commands';
 import type { Poll } from '@vintage/polls/contract';
 import type { ProgressDeps, ProgressStore } from '@vintage/progress/commands';
@@ -85,6 +86,13 @@ export function identityStore(ctx: Ctx): IdentityStore {
     getMember: async (guildId, memberId) => {
       const row = await ctx.runQuery(identity.members.get, { guildId, memberId });
       return row && asMember(row);
+    },
+    getMembers: async (guildId, memberIds) => {
+      const ids = [...new Set(memberIds)];
+      if (ids.length === 0) return [];
+      return (await ctx.runQuery(identity.members.getMany, { guildId, memberIds: ids })).map(
+        asMember,
+      );
     },
     getMemberByDiscordId: async (guildId, discordId) => {
       const row = await ctx.runQuery(identity.members.byDiscordId, { guildId, discordId });
@@ -196,6 +204,11 @@ export function raidsStore(ctx: Ctx): RaidsStore {
     listEvents: (guildId, filter = {}) =>
       ctx.runQuery(raids.raidEvents.list, { guildId, ...filter }),
     getEvent: (guildId, eventId) => ctx.runQuery(raids.raidEvents.get, { guildId, eventId }),
+    getEvents: async (guildId, eventIds) => {
+      const ids = [...new Set(eventIds)];
+      if (ids.length === 0) return [];
+      return ctx.runQuery(raids.raidEvents.getMany, { guildId, eventIds: ids });
+    },
     getEventByShortCode: (guildId, shortCode) =>
       ctx.runQuery(raids.raidEvents.byShortCode, { guildId, shortCode }),
     insertEvent: (event) => writable(ctx).runMutation(raids.raidEvents.insert, event),
@@ -269,6 +282,7 @@ export function raidsDeps(ctx: Ctx, run: RunCommand): RaidsDeps {
       getCharacter: (guildId, characterId) => people.getCharacter(guildId, characterId),
       listCharacters: (guildId, memberId) => people.listCharacters(guildId, { memberId }),
       getMember: (guildId, memberId) => people.getMember(guildId, memberId),
+      getMembers: (guildId, memberIds) => people.getMembers(guildId, memberIds),
     },
     events: eventSink(),
     raidLoot: lootStore(ctx),
@@ -318,6 +332,12 @@ export function lootStore(ctx: Ctx): LootStore {
       ctx.runQuery(loot.importedAwards.list, { guildId, ...filter }),
     replaceImportedAwards: (guildId, eventId, awards, subRaid = null) =>
       writable(ctx).runMutation(loot.importedAwards.replace, { guildId, eventId, subRaid, awards }),
+    // The component keeps slot names as plain text; loot-items-record only writes table slots.
+    listItems: async (guildId) =>
+      (await ctx.runQuery(loot.items.list, { guildId })) as LootItemDetails[],
+    putItems: async (guildId, items) => {
+      await writable(ctx).runMutation(loot.items.put, { guildId, items });
+    },
   };
 }
 
@@ -369,6 +389,8 @@ export function wishlistDeps(ctx: Ctx): WishlistDeps {
   };
 }
 
+const syncLootItems = makeFunctionReference<'action'>('lootItems:sync');
+
 export function lootDeps(ctx: Ctx): LootDeps {
   return {
     loot: lootStore(ctx),
@@ -377,6 +399,11 @@ export function lootDeps(ctx: Ctx): LootDeps {
       identity: identityStore(ctx),
     }),
     lootPeople: createLootPeople(identityStore(ctx), armoryStore(ctx), rosterStore(ctx)),
+    lootItems: {
+      lookUp: async () => {
+        await writable(ctx).scheduler.runAfter(0, syncLootItems, {});
+      },
+    },
     lootWishlist: createWishlistReader(wishlistStore(ctx)),
   };
 }

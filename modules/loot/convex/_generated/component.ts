@@ -236,6 +236,43 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         Name
       >;
     };
+    items: {
+      list: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string },
+        any,
+        Name
+      >;
+      put: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          guildId: string;
+          items: Array<{
+            checkedAt: number;
+            droppedBy: string | null;
+            iconUrl: string | null;
+            itemId: number;
+            itemLevel: number | null;
+            lines: Array<string>;
+            name: string | null;
+            quality:
+              | "poor"
+              | "common"
+              | "uncommon"
+              | "rare"
+              | "epic"
+              | "legendary"
+              | null;
+            slot: string | null;
+            source: "blizzard" | "wowhead" | null;
+          }>;
+        },
+        null,
+        Name
+      >;
+    };
     tiers: {
       insert: FunctionReference<
         "mutation",

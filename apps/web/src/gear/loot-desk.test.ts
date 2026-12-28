@@ -1,6 +1,6 @@
 import { Updates } from '@lushly-dev/fast-element';
 import { findGearItem } from '@vintage/loot-table';
-import { getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installFixtures } from '../fixtures';
 import type { FixturePersona } from '../fixtures/persona';
@@ -56,9 +56,9 @@ describe('the Loot tab', () => {
   it('opens on the whole tier by raid, and narrows to one', async () => {
     const { desk, root } = await openDesk();
     const raid = root.querySelector<HTMLSelectElement>('select[aria-label="Raid"]')!;
-    const headings = () => [...root.querySelectorAll('.night')].map(clean);
+    const headings = () => [...root.querySelectorAll('.night .raid')].map(clean);
     expect([...raid.options].map(clean)).toEqual([
-      'All of Tier 1',
+      'All events',
       'Mon, Dec 14',
       'Barrow Deeps, first pull · Wed, Dec 9',
     ]);
@@ -95,6 +95,176 @@ describe('the Loot tab', () => {
     const panel = clean(root.querySelector('.panel'));
     expect(panel).toContain('47 Nimue BIS 12 Ysolde Mainspec');
     expect(panel).toContain('Same as the export.');
+  });
+
+  it('draws an item the table doesn’t have from what was looked up', async () => {
+    const { desk, root, row } = await openDesk();
+    const client = getCommandClient();
+    const read = client.read.bind(client);
+    const icon = 'https://wow.zamimg.com/images/wow/icons/large/inv_scroll_06.jpg';
+    client.read = (async (name: string, input: unknown) => {
+      const result = await read(name, input);
+      if (name !== 'gargul-list') return result;
+      const data = result.data as { awards: { itemId: number; itemName: string | null }[] };
+      const [first, second, ...rest] = data.awards;
+      const awards = [
+        { ...first, itemId: 279318, itemName: null },
+        { ...second, itemId: 999001, itemName: 'Strange Bag' },
+        ...rest,
+      ];
+      const items = [
+        {
+          itemId: 279318,
+          name: 'Pattern: Fel Cape',
+          quality: 'epic',
+          itemLevel: 60,
+          slot: null,
+          lines: ['Binds when picked up', '~Use: Teaches you how to sew a Fel Cape.'],
+          iconUrl: icon,
+          droppedBy: 'Umbrinoth',
+          source: 'wowhead',
+          checkedAt: 1,
+        },
+      ];
+      return { ...result, data: { ...data, awards, items } };
+    }) as typeof client.read;
+    await desk.load();
+    await flush();
+
+    const tip = () => clean(root.querySelector('#item-tip'));
+    const hover = (item: string) =>
+      row(item)
+        ?.querySelector('[data-item]')
+        ?.dispatchEvent(new Event('mouseover', { bubbles: true }));
+    expect(row('Pattern: Fel Cape')?.querySelector('.icon')?.getAttribute('style')).toContain(icon);
+    expect(row('Pattern: Fel Cape')?.querySelector('.item-name.epic')).not.toBeNull();
+    hover('Pattern: Fel Cape');
+    for (const text of ['Item Level 60', 'Use: Teaches you', 'Dropped by Umbrinoth']) {
+      expect(tip()).toContain(text);
+    }
+    hover('Strange Bag');
+    expect(tip()).toContain('No details for this item yet');
+  });
+
+  it('filters by player, roll type, and slot, together and with the raid', async () => {
+    const { desk, root, button } = await openDesk();
+    const select = (label: string) =>
+      root.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+    const pick = async (label: string, option: string) => {
+      const field = select(label);
+      field.value = [...field.options].find((o) => clean(o) === option)!.value;
+      field.dispatchEvent(new Event('change'));
+      await flush();
+    };
+    const items = () => [...root.querySelectorAll('.row .item-name')].map(clean);
+    const options = (label: string) => [...select(label).options].map(clean);
+
+    expect(options('Roll type')).toEqual([
+      'All roll types',
+      'BIS',
+      'Mainspec',
+      'Offspec',
+      'No roll',
+      'Disenchanted',
+    ]);
+    // Only winners: Tamsin rolled and won nothing.
+    expect(options('Player')).toContain('Kaelthir');
+    expect(options('Player')).not.toContain('Tamsin');
+    expect(options('Item slot')).toContain('Ring');
+    expect(options('Item slot')).not.toContain('Neck');
+    expect(button(root, 'Clear filters')).toBeUndefined();
+
+    await pick('Player', 'Kaelthir');
+    expect(items()).toHaveLength(4);
+    await pick('Item slot', 'Ring');
+    expect(items()).toEqual(['Ring of Feral Hunger', 'Band of Fallen Ambition']);
+    await pick('Raid', 'Mon, Dec 14');
+    expect(items()).toEqual([]);
+    expect(clean(root.querySelector('.list .note'))).toBe('No loot matches these filters.');
+
+    button(root, 'Clear filters').click();
+    await flush();
+    expect(['Player', 'Roll type', 'Item slot'].map((label) => select(label).value)).toEqual([
+      '',
+      '',
+      '',
+    ]);
+    expect(items()).toHaveLength(8);
+    await pick('Raid', 'All events');
+    await pick('Roll type', 'Offspec');
+    expect(items()).toEqual(['Webwoven Sash']);
+    await pick('Roll type', 'No roll');
+    expect(items()).toEqual(['Corrupted Helm of the Harbinger']);
+    await pick('Roll type', 'Disenchanted');
+    expect(items()).toEqual(['Earthshaker Sabatons']);
+
+    // A one-hander fits either hand; a two-hander is a main hand.
+    await pick('Roll type', 'All roll types');
+    await pick('Item slot', 'Main hand');
+    expect(items()).toEqual(['Parallax', 'Edge of Obsession', "Dream's Divide"]);
+    await pick('Item slot', 'Off hand');
+    expect(items()).toEqual(['Edge of Obsession', 'Barrow Bastion']);
+
+    await desk.selectTier('first');
+    await flush();
+    expect(select('Item slot').value).toBe('');
+    expect(items()).toHaveLength(16);
+  });
+
+  it('counts each raid’s loot in its heading, and folds the raid', async () => {
+    const { desk, root, button } = await openDesk();
+    const totals = () => [...root.querySelectorAll('.night .total')].map(clean);
+    const rows = () => root.querySelectorAll('.row:not(.head)').length;
+    const heading = () => root.querySelector<HTMLButtonElement>('.night button')!;
+    expect(totals()).toEqual(['8 items', '8 items']);
+
+    heading().click();
+    await flush();
+    expect(heading().getAttribute('aria-expanded')).toBe('false');
+    expect(rows()).toBe(8);
+    expect(totals()).toEqual(['8 items', '8 items']);
+
+    // A filter counts what it leaves, folded or not; the raid on its own always shows.
+    desk.filterBy('player', 'kaelthir');
+    await flush();
+    expect(totals()).toEqual(['1 of 8 items', '3 of 8 items']);
+    expect(rows()).toBe(3);
+    desk.selectNight('2026-12-14');
+    await flush();
+    expect(rows()).toBe(1);
+    desk.selectNight('');
+    button(root, 'Clear filters').click();
+    await flush();
+    expect(rows()).toBe(8);
+
+    heading().click();
+    await flush();
+    expect(heading().getAttribute('aria-expanded')).toBe('true');
+    expect(rows()).toBe(16);
+  });
+
+  it('unfolds a raid when an award is added to it', async () => {
+    const { desk, root, row } = await openDesk();
+    desk.toggleNight('2026-12-14');
+    desk.add();
+    desk.typeItem('Riftbite');
+    desk.change({ winner: 'Caddoc', rollType: 'ms', reason: 'Missing from the export' });
+    await desk.saveDraft(submit());
+    await flush();
+    expect(clean(row('Riftbite'))).toContain('Caddoc Added Mainspec');
+    expect(clean(root.querySelector('.night .total'))).toBe('9 items');
+  });
+
+  it('drops a player filter once a correction leaves them with no loot', async () => {
+    const { desk, root, row, button } = await openDesk();
+    desk.filterBy('player', 'elowen');
+    await flush();
+    button(row('Gemcutter')!, 'Edit').click();
+    desk.change({ winner: 'Oswyn', reason: 'Traded after the raid' });
+    await desk.saveDraft(submit());
+    await flush();
+    expect(desk.filtered).toBe(false);
+    expect(root.querySelectorAll('.row:not(.head)')).toHaveLength(16);
   });
 
   it('corrects an award, keeps the history, and goes back to the export', async () => {
@@ -330,7 +500,8 @@ describe('/loot', () => {
     async (persona) => {
       const root = await openPage(persona);
       const desk = root.querySelector('vintage-loot-desk')!.shadowRoot!;
-      const labels = () => [...desk.querySelectorAll('button')].map(clean);
+      const labels = () =>
+        [...desk.querySelectorAll('button')].filter((b) => !b.closest('.night')).map(clean);
       expect(desk.querySelectorAll('.row:not(.head)')).toHaveLength(16);
       expect(labels().slice(0, 2)).toEqual(['Loot log', 'BIS slots']);
       expect(new Set(labels())).toEqual(new Set(['BIS slots', 'Loot log', 'Rolls']));

@@ -38,6 +38,8 @@ export interface RaidsStore {
     filter?: { from?: number; to?: number; scheduleId?: string; statuses?: RaidStatus[] },
   ): Promise<RaidEvent[]>;
   getEvent(guildId: string, eventId: string): Promise<RaidEvent | null>;
+  /** Batch-load events by id, omitting missing or other-guild ids. */
+  getEvents(guildId: string, eventIds: readonly string[]): Promise<RaidEvent[]>;
   getEventByShortCode(guildId: string, shortCode: string): Promise<RaidEvent | null>;
   insertEvent(event: Omit<RaidEvent, 'id'>): Promise<RaidEvent>;
   updateEvent(
@@ -106,6 +108,8 @@ export interface RaidsMembers {
   /** One member's characters, in identity's order. */
   listCharacters(guildId: string, memberId: string): Promise<Character[]>;
   getMember(guildId: string, memberId: string): Promise<Member | null>;
+  /** Batch-load members by id, omitting missing or other-guild ids. */
+  getMembers(guildId: string, memberIds: readonly string[]): Promise<Member[]>;
 }
 
 /** Publishes raids events on the core bus. */

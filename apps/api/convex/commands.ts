@@ -7,6 +7,7 @@ import {
   createGuildRegistry,
   systemCaller,
 } from '@vintage/guild-kit';
+import type { RoleRankMap } from '@vintage/identity/contract';
 import { type Infer, v } from 'convex/values';
 import { hasAdminAccess } from '../src/admin-access';
 import { brand } from '../src/brand';
@@ -121,9 +122,42 @@ export const read = query({
 type RunArgs = Infer<typeof requestArgsValidator>;
 const requestArgsValidator = v.object(requestArgs);
 
-async function runAs(ctx: Ctx, caller: Caller, { name, input, confirmToken }: RunArgs) {
+interface CommandRuntime {
+  reg: ReturnType<typeof registry>;
+  deps: VintageDeps;
+}
+
+/**
+ * Cache `getRoleRankMap` per guild for a sync batch (#588). One Convex mutation is one
+ * transaction, and nothing in a sync batch writes `roleRanks`, so one read serves the batch.
+ */
+function withCachedRoleRankMap(base: VintageDeps): VintageDeps {
+  const cache = new Map<string, RoleRankMap>();
+  return {
+    ...base,
+    identity: {
+      ...base.identity,
+      getRoleRankMap: async (guildId) => {
+        const cached = cache.get(guildId);
+        if (cached) return { ...cached };
+        const map = await base.identity.getRoleRankMap(guildId);
+        cache.set(guildId, map);
+        return { ...map };
+      },
+    },
+  };
+}
+
+async function runAs(
+  ctx: Ctx,
+  caller: Caller,
+  { name, input, confirmToken }: RunArgs,
+  runtime?: CommandRuntime,
+) {
   const request = confirmToken ? { name, input, caller, confirmToken } : { name, input, caller };
-  const result = await registry().execute(request, deps(ctx));
+  const reg = runtime?.reg ?? registry();
+  const resolvedDeps = runtime?.deps ?? deps(ctx);
+  const result = await reg.execute(request, resolvedDeps);
   const isPreview =
     result.success &&
     typeof result.data === 'object' &&
@@ -202,20 +236,25 @@ const memberSyncInput = v.object({
 });
 
 /** member-sync, then onboarding if it promoted an accepted applicant (src/onboarding.ts). */
-async function runMemberSync(ctx: Ctx, input: Infer<typeof memberSyncInput>) {
+async function runMemberSync(
+  ctx: Ctx,
+  input: Infer<typeof memberSyncInput>,
+  runtime: CommandRuntime,
+  caller: Caller,
+) {
   const adminAccess = hasAdminAccess(input, process.env);
-  const result = await registry().execute(
+  const result = await runtime.reg.execute(
     {
       name: 'member-sync',
       input: adminAccess ? { ...input, adminAccess: true } : input,
-      caller: systemCaller(GUILD_ID),
+      caller,
     },
-    deps(ctx),
+    runtime.deps,
   );
   // Onboarding must never stop rank sync: a throw here would roll back the whole batch.
   try {
     await onboardAfterSync(result, (name, onboardInput) =>
-      runSystemCommand(ctx, name, onboardInput),
+      runAs(ctx, caller, { name, input: onboardInput }, runtime),
     );
   } catch (err) {
     console.error(`member-sync ${input.discordId}: onboarding failed: ${String(err)}`);
@@ -226,16 +265,25 @@ async function runMemberSync(ctx: Ctx, input: Infer<typeof memberSyncInput>) {
 /** System entry point for sign-in and the role-sync cron: runs `member-sync` as the system caller. */
 export const syncMember = internalMutation({
   args: memberSyncInput.fields,
-  handler: async (ctx, input) => toConvex(await runMemberSync(ctx, input)),
+  handler: async (ctx, input) =>
+    toConvex(
+      await runMemberSync(ctx, input, { reg: registry(), deps: deps(ctx) }, systemCaller(GUILD_ID)),
+    ),
 });
 
 /** A batch of `member-sync` calls in one transaction, for the role-sync cron (roleSync.ts). */
 export const syncMembers = internalMutation({
   args: { members: v.array(memberSyncInput) },
   handler: async (ctx, { members }) => {
+    if (members.length === 0) return { synced: 0, failed: [] };
+    const runtime: CommandRuntime = {
+      reg: registry(),
+      deps: withCachedRoleRankMap(deps(ctx)),
+    };
+    const caller = systemCaller(GUILD_ID);
     const failed: { discordId: string; code: string }[] = [];
     for (const input of members) {
-      const result = await runMemberSync(ctx, input);
+      const result = await runMemberSync(ctx, input, runtime, caller);
       if (!result.success) {
         failed.push({ discordId: input.discordId, code: result.error?.code ?? 'UNKNOWN' });
       }

@@ -1,4 +1,5 @@
-import { roleTargetsSchema, type SignupStatus } from '@vintage/comp-solver';
+import { roleTargetsSchema } from '@vintage/comp-solver/schemas';
+import type { SignupStatus } from '@vintage/comp-solver/types';
 import { error, success, type Tier, tierAllows } from '@vintage/guild-kit';
 import type { GameFlavor, RaidDifficulty } from '@vintage/wow-data';
 import { z } from 'zod';
@@ -41,6 +42,7 @@ import {
   raidTypeNotFound,
   resolveTyped,
   rosterApproved,
+  signupsFor,
   sizeForKind,
   targetsTooBig,
   withoutNoopClears,
@@ -714,7 +716,7 @@ export const raidGet = command({
       locksAt: locksAt(event, timingsFor(schedule)),
       counts: countByStatus(signups),
       mine,
-      ...(canSeeList ? { signups } : {}),
+      ...(canSeeList ? { signups: signupsFor(caller, signups) } : {}),
     });
   },
 });

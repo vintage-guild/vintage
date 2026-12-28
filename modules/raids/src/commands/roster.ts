@@ -1,5 +1,4 @@
 import { type Caller, error, success } from '@vintage/guild-kit';
-import type { GuildRank } from '@vintage/identity/contract';
 import {
   classSpecs,
   DEFAULT_GAME_FLAVOR,
@@ -28,7 +27,15 @@ import {
   takesImplicit,
 } from '../contract';
 import { command, type RaidsDeps } from '../store';
-import { eventNotFound, flavorOf, isLive, raidClosed, signupNotFound, withRemoved } from './shared';
+import {
+  eventNotFound,
+  flavorOf,
+  isLive,
+  raidClosed,
+  ranksForSignups,
+  signupNotFound,
+  withRemoved,
+} from './shared';
 
 const GROUP_SIZE = PARTY_SIZE;
 
@@ -78,10 +85,7 @@ async function resolveApprovalSeats(
       ),
     };
   }
-  const ranks = new Map<string, GuildRank | null>();
-  for (const memberId of new Set(signups.map((s) => s.memberId))) {
-    ranks.set(memberId, (await deps.members.getMember(guildId, memberId))?.rank ?? null);
-  }
+  const ranks = await ranksForSignups(deps, guildId, signups);
   const comp = solveEventComp(event, signups, ranks, { goingOnly: true, flavor: flavorOf(deps) });
   const byId = new Map(signups.map((s) => [s.id, s]));
   return {
@@ -217,10 +221,7 @@ export const rosterDraft = command({
     if (!event) return eventNotFound();
     if (!isLive(event)) return raidClosed(event);
     const signups = await deps.raids.listSignups(guildId, event.id);
-    const ranks = new Map<string, GuildRank | null>();
-    for (const memberId of new Set(signups.map((s) => s.memberId))) {
-      ranks.set(memberId, (await deps.members.getMember(guildId, memberId))?.rank ?? null);
-    }
+    const ranks = await ranksForSignups(deps, guildId, signups);
     // Guild party priorities for now; boss needs join when they're stored (#421).
     const flavor = flavorOf(deps);
     const needs = needsFor([], flavor);

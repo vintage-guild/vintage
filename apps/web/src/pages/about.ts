@@ -1,3 +1,4 @@
+import '@vintage/ui-kit/elements/markdown-text';
 import { FASTElement, html, observable, repeat } from '@lushly-dev/fast-element';
 import type { AboutSection, GuildProfile } from '@vintage/site/contract';
 import { readGuildProfile } from '../guild-profile';

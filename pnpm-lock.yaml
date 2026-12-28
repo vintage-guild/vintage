@@ -648,6 +648,9 @@ importers:
 
   modules/loot:
     dependencies:
+      '@vintage/forever-api':
+        specifier: workspace:*
+        version: link:../../libs/forever-api
       '@vintage/guild-kit':
         specifier: workspace:*
         version: link:../../packages/guild-kit

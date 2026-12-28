@@ -5,6 +5,7 @@ import type {
   LootCharacter,
   LootDrop,
   LootImportedAward,
+  LootItemDetails,
   LootMethodConfigRecord,
   LootTier,
 } from './contract';
@@ -24,6 +25,7 @@ export function createMemoryLootStore(): LootStore & {
   const importedAwards = new Map<string, LootImportedAward>();
   const gargulAwards = new Map<string, GargulAward>();
   const tiers = new Map<string, LootTier & { guildId: string }>();
+  const items = new Map<string, { guildId: string; item: LootItemDetails }>();
   let seq = 0;
 
   const forRaid = (guildId: string, eventId: string) =>
@@ -137,6 +139,12 @@ export function createMemoryLootStore(): LootStore & {
       if (tiers.get(tier.id)?.guildId !== guildId) throw new Error(`No tier ${tier.id}`);
       tiers.set(tier.id, { ...tier, guildId });
       return tier;
+    },
+    async listItems(guildId) {
+      return [...items.values()].filter((row) => row.guildId === guildId).map(({ item }) => item);
+    },
+    async putItems(guildId, list) {
+      for (const item of list) items.set(`${guildId}::${item.itemId}`, { guildId, item });
     },
   };
 }

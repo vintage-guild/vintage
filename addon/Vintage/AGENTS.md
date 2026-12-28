@@ -11,8 +11,8 @@ Load the `vintage-addon` skill before changing anything here.
 | Folder | Holds | Rule |
 |---|---|---|
 | `Core/` | Session reducer, migrations, actions returning ActionResult; `BridgeFormat/`: the `!VIN:1!` codec and payload schemas, the Lua twin of `libs/bridge-format`; `Hash` (SHA-256, the raid sync's fingerprint); `Share` (an import's `raid-share`, the members' view, as `libs/bridge-format`'s `raidShareFromImport` makes it); `Sync` (the raid sync's wire format and decisions: whom to ask, what to keep, what to answer; the Bridge supplies the clock, the sends, and who counts as an officer); `Tokens` (Forever's tier tokens and their slots); `Awards` (loot council awards for the export, from RCLootCouncil's history); `BisSlots` (one BIS win per slot, from the import's `bis` and Gargul's award history) | Pure Lua 5.1. No WoW API, no `LibStub`; runs in busted and Mechanic's sandbox |
-| `Bridge/` | `Secrets`, `BridgeStrings` (`ns.BridgeCodec` over the embedded LibSerialize and LibDeflate), `Context` (every game read), `Events`, `Executor` (the action registry), `Game` (every call that changes the group or the loot), `Forming` (the invite and arrange queue), `Recorder` (events into actions), `Items` (item data), `LootWindow` (whether a loot window is open), `RCLootCouncil` (its loot history, read for the export), `Gargul` (its roll-offs and award history, read for the BIS alert), `Diagnostics` (`/vintage names`: which name form each API returns on Forever, for [addon-for-members](../../docs/features/active/addon-for-members/addon-for-members.plan.md) Q6) | The only layer that calls WoW APIs. Every returned field passes `Secrets.Public` |
-| `View/` | FenUI raid window, loot popup, BIS alert, theme registration, minimap button | Calls `ns.Executor:Execute(name, params)`; never Core or WoW game state directly |
+| `Bridge/` | `Secrets`, `BridgeStrings` (`ns.BridgeCodec` over the embedded LibSerialize and LibDeflate), `Context` (every game read), `Events`, `Executor` (the action registry), `Game` (every call that changes the group or the loot), `Forming` (the invite and arrange queue), `Recorder` (events into actions), `Items` (item data), `LootWindow` (whether a loot window is open), `RCLootCouncil` (its loot history, read for the export), `Gargul` (its roll-offs and award history, read for the BIS alert), `GargulLoot` (wraps Gargul's roll list and award functions for BIS checks), `BisWhisper` (`bis-rolls` whispers), `Diagnostics` (`/vintage names`: which name form each API returns on Forever, for [addon-for-members](../../docs/features/active/addon-for-members/addon-for-members.plan.md) Q6) | The only layer that calls WoW APIs. Every returned field passes `Secrets.Public` |
+| `View/` | FenUI raid window, loot popup, BIS alert, BIS chat lines and the award question, theme registration, minimap button | Calls `ns.Executor:Execute(name, params)`; never Core or WoW game state directly |
 | `Theme/VintageTokens.lua` | FenUI theme generated from `libs/design-tokens` | Never edit; `pnpm tokens:build` writes it |
 | `Vintage.lua`, `Config.lua`, `Settings.lua` | AceAddon lifecycle and slash commands, AceDB (`VintageDB`), AceConfig | Slash commands are Executor actions plus a printed result |
 | `Mechanic.lua` | Optional MechanicLib registration: in-game tests, tools, debug log | A no-op without `!Mechanic` |
@@ -138,6 +138,14 @@ officers' corrections) and Gargul's award history on this client since the tier 
 an import it knows only that history: the raids this character was in, until it is cleared. A two-hander takes both hands; a
 one-hander takes whichever is free. A retried trade, which Gargul records as another award with the
 same rolls and no item id, counts once (`modules/loot/src/domain/duplicates.ts` is the twin).
+
+BIS checks (`profile.bisEnforce`, off by default) are for whoever runs the loot; the raid needs no
+addon. `Bridge/GargulLoot.lua` wraps `RollOff:buildSortedRollData`, `RollOff:award`,
+`Interface.Award:confirmAward`, and `AwardedLoot:editWinner` at login. Gargul documents none of
+these and releases often (checked against v8.1.9), so each wrapper checks the function exists and
+falls back to Gargul's own on any error: a fault must never stop loot. A repeat is held until
+`bis-award-answer`, never refused. Gargul is All Rights Reserved: hook it, never copy its code.
+Chat goes through `Game.Say` as the player, at most 255 bytes a line.
 
 Layout rules (`View/RaidWindow.lua` constants): 16px margins and one left edge for tabs,
 header, and content; 8px between related things, 12px between bands; section captions in

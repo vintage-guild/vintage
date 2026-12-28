@@ -3,9 +3,12 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "description": "Pure WoW reference data per game flavor (WoW: Forever, retail): classes, specs, roles, icons, professions, Forever's buff spells from Wowhead, and retail's raid catalog from Blizzard's journal.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./schemas": "./src/schemas.ts",
+    "./journal": "./src/journal.ts"
   },
   "scripts": {
     "type-check": "tsc6 -p tsconfig.json --noEmit"

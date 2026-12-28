@@ -10,10 +10,11 @@ import '@vintage/ui-kit/violet-bridge.css';
 import './styles.css';
 // Before the elements: they read the guild's name as they render.
 import './brand-init';
-import '@vintage/ui-kit';
+import '@vintage/ui-kit/elements/logo-header';
+import '@vintage/ui-kit/elements/member-menu';
 import { fastRouterRegistration } from '@microsoft/fast-router';
 import { featureOn } from '@vintage/features';
-import { setGameFlavor } from '@vintage/ui-kit';
+import { setGameFlavor } from '@vintage/ui-kit/flavor';
 import { GAME_FLAVOR } from './game-flavor';
 import { loadGuildTheme } from './guild-theme';
 import { addNavAreas, hasRaiderArea, navAreas } from './nav';

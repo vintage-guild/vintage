@@ -1,3 +1,4 @@
+import '@vintage/ui-kit/elements/sign-in-card';
 import {
   css,
   FASTElement,
@@ -7,7 +8,7 @@ import {
   volatile,
   when,
 } from '@lushly-dev/fast-element';
-import { type Tier, tierAllows } from '@vintage/guild-kit';
+import { type Tier, tierAllows } from '@vintage/guild-kit/tiers';
 import type { Character } from '@vintage/identity/contract';
 import type { BisSlotUse, LootTierView } from '@vintage/loot/contract';
 import {
@@ -19,7 +20,7 @@ import {
   type GearSlot,
   gearItems,
 } from '@vintage/loot-table';
-import { getCommandClient } from '@vintage/ui-kit';
+import { getCommandClient } from '@vintage/ui-kit/client';
 import type { GearPick } from '@vintage/wishlist/contract';
 import {
   dropsFrom,

@@ -1,12 +1,14 @@
-import { groupSizeSchema, type RoleTargets, totalRoleTargets } from '@vintage/comp-solver';
+import { groupSizeSchema, keystoneLevelSchema } from '@vintage/comp-solver/schemas';
+import { type RoleTargets, totalRoleTargets } from '@vintage/comp-solver/types';
 import { type Caller, error, tierAllows } from '@vintage/guild-kit';
+import type { GuildRank } from '@vintage/identity/contract';
 import {
   DEFAULT_GAME_FLAVOR,
   DIFFICULTY_LABELS,
   type GameFlavor,
   type RaidDifficulty,
-  raidDifficultySchema,
 } from '@vintage/wow-data';
+import { raidDifficultySchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import {
   AKind,
@@ -18,7 +20,6 @@ import {
   KEYSTONE_LEVEL_MAX,
   KEYSTONE_LEVEL_MIN,
   KIND_LABELS,
-  keystoneLevelSchema,
   kindInFlavor,
   kindRules,
   kindsFor,
@@ -33,6 +34,7 @@ import {
   type RaidPart,
   type RaidType,
   type RemovedMember,
+  type Signup,
   sizeFits,
   sizesText,
 } from '../contract';
@@ -302,6 +304,15 @@ export const raidClosed = (event: RaidEvent) =>
 /** Raid leaders and officers run the night: roster, schedules, overrides. */
 export const isLeader = (caller: Caller) => tierAllows(caller.tier, 'leader');
 
+/** Signups as the caller reads them: a note is for raid leaders and the member it belongs to. */
+export const signupsFor = (caller: Caller, signups: readonly Signup[]): Signup[] => {
+  const leader = isLeader(caller);
+  return signups.map((s) => ({
+    ...s,
+    note: leader || s.memberId === caller.memberId ? s.note : null,
+  }));
+};
+
 /** A raid that can still change (not cancelled or completed). */
 export const isLive = (event: RaidEvent) => event.status === 'open' || event.status === 'locked';
 
@@ -398,6 +409,26 @@ export function targetsTooBig(size: number | null, targets: RoleTargets | null) 
     suggestion: 'Lower the role targets so they fit the size',
     retryable: false,
   });
+}
+
+/**
+ * Guild rank per signed-up member, loaded in one batched lookup (#595). Missing members resolve
+ * to null so comp priority treats them as unranked.
+ */
+export async function ranksForSignups(
+  deps: RaidsDeps,
+  guildId: string,
+  signups: readonly Signup[],
+): Promise<Map<string, GuildRank | null>> {
+  const memberIds = [...new Set(signups.map((s) => s.memberId))];
+  const ranks = new Map<string, GuildRank | null>();
+  if (memberIds.length === 0) return ranks;
+  const loaded = await deps.members.getMembers(guildId, memberIds);
+  const byId = new Map(loaded.map((m) => [m.id, m.rank]));
+  for (const memberId of memberIds) {
+    ranks.set(memberId, byId.get(memberId) ?? null);
+  }
+  return ranks;
 }
 
 /**

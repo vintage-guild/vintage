@@ -2,7 +2,8 @@
 // data the host read itself, so no member may run them (guild-kit's systemOnly).
 import { characterRefSlug } from '@vintage/forever-api';
 import { success } from '@vintage/guild-kit';
-import { realmSchema, realmSlug } from '@vintage/wow-data';
+import { realmSlug } from '@vintage/wow-data';
+import { realmSchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import {
   ARMORY_REFRESH_COOLDOWN_MS,

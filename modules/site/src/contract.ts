@@ -248,19 +248,23 @@ export const STARTER_PROFILE: GuildProfile = {
     {
       heading: 'Loot',
       body:
-        'We use Loot Council via ' +
-        '[RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil) for loot ' +
-        'distribution. This is used in all organized guild raids across rare, epic, and ' +
-        'legendary items. This also includes recipes and crafting materials.\n\n' +
-        'Awarding an item will be determined by the following:\n\n' +
-        "- **Upgrade:** Whether it's BIS for their main spec, measured against what they're " +
-        'replacing\n' +
-        "- **History:** How long it's been since they last won a piece of gear\n" +
-        '- **Attendance:** Signup reliability, being on time, and presence across the full raid\n' +
-        '- **Preparedness:** Enchants, gems, consumables, and knowing the encounters\n\n' +
-        'We want upgrades to go to the players they benefit most, loot to spread across our ' +
-        "team, and consistent attendance and preparation to be rewarded. We'll track loot " +
-        'history and attendance through the addon and website, so decisions are backed by data.',
+        "A BIS roll means an item is best in slot for your main spec, and it's the one you want in that slot for the rest of the raid tier. BIS rolls win over everything else, but you only get one win per slot each raid tier, so save it for the right item.\n\n" +
+        "Officers import every roll and award after raid. Raiders can check them, and everyone's used BIS slots, in the [loot log](https://vintageguild.gg/loot).\n\n" +
+        'Officers reserve the right to loot council specific items, especially legendaries, and anything to help balance loot distribution.\n\n' +
+        '**How to roll**\n\n' +
+        "We use the [Gargul](https://www.curseforge.com/wow/addons/gargul) addon to hand out loot. It's optional for raiders, but we recommend it because it makes rolling easier.\n\n" +
+        '- **BIS:** `/roll 101`\n' +
+        '- **Mainspec:** `/roll 100`\n' +
+        '- **Offspec:** `/roll 99`\n\n' +
+        'Any BIS roll beats any mainspec roll, and any mainspec roll beats any offspec roll.\n\n' +
+        '**One BIS win per slot each raid tier**\n\n' +
+        "- You win a helm with BIS. **You can't roll BIS on helms again this raid tier.**\n" +
+        '- You roll BIS on a chest and lose. Your chest slot is still open, so you can roll BIS on the next one.\n' +
+        '- Rings and trinkets get two BIS wins each.\n' +
+        '- A two-hander uses both your main hand and off hand.\n\n' +
+        '**Who can roll BIS**\n\n' +
+        "- Trials can't roll BIS until their trial is complete.\n" +
+        "- Flex raiders can't roll BIS unless they've raided with us in 2 of the last 4 weeks.",
     },
   ],
   discordInvite: null,

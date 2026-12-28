@@ -176,7 +176,7 @@ known yet. A test keeps the TS and Lua copies the same.
 | Q4 | From which quality does a round start? | Epic, the loot popup's threshold, unless the import says otherwise |
 | Q5 | How long do raiders have to answer? | 60 seconds, then "no answer"; the master looter can award before |
 | Q6 | ~~How does an outside run's export land on the site when there's no guild event?~~ | **Decided (LC9)** |
-| Q7 | When does the About page's loot policy (from TJ) change? | After the live verification, by the officers; this plan doesn't change it |
+| Q7 | ~~When does the About page's loot policy (from TJ) change?~~ | **Decided** (TJ, 2026-12-28): the policy is rolls, with council for specific items ([gargul-loot](../gargul-loot/gargul-loot.plan.md)) |
 | Q8 | ~~An RCLC award with no matching game drop: keep or drop?~~ | **Decided (LC8)** |
 
 ## Work breakdown

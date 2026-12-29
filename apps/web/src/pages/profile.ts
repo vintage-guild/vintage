@@ -137,10 +137,8 @@ export class Page extends FASTElement {
 
   async loadAbsences(): Promise<void> {
     try {
-      const res = await getCommandClient().read('absence-list', {});
-      if (res.success && Array.isArray(res.data)) {
-        this.absences = res.data as AbsenceRow[];
-      }
+      const res = await getCommandClient().read<{ absences: AbsenceRow[] }>('absence-list', {});
+      if (res.success) this.absences = res.data?.absences ?? [];
     } catch {
       // Members below Recruit tier or offline stubs leave absences empty.
     }

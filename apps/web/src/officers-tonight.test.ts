@@ -2,13 +2,17 @@
 import { Updates } from '@lushly-dev/fast-element';
 import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import type { TonightSignup } from '@vintage/ui-kit/elements/tonight';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installFixtures } from './fixtures';
+import { RAIDS } from './fixtures/data';
 import { createFixtureHost, createHostClient } from './fixtures/host';
 import { seedFixtures } from './fixtures/seed';
 import { setSession } from './session';
 
 let restore: CommandClient | undefined;
 afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   if (restore) setCommandClient(restore);
   restore = undefined;
   setSession(null);
@@ -23,6 +27,49 @@ async function until(done: () => boolean): Promise<void> {
   }
   await Updates.next();
 }
+
+async function openTonight(index: number) {
+  const { host } = await installFixtures('officer');
+  const list = await host.run<{ event: { id: string } }[]>(host.system, 'raid-list', {
+    to: Date.parse('2027-01-01'),
+  });
+  const ids = list.data!.map((row) => row.event.id);
+  history.replaceState(null, '', `/officers/events/${ids[index]}`);
+  const { Page } = await import('./pages/officers');
+  const page = new Page();
+  document.body.append(page);
+  await until(() => page.loaded);
+  return { page, ids };
+}
+
+describe('Tonight event links', () => {
+  it('opens a raid 45 days ahead', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(RAIDS[2]!.startsAt) - 45 * 86_400_000);
+    const { page, ids } = await openTonight(2);
+    expect(page.raid?.id).toBe(ids[2]);
+  });
+
+  it('clears the Move event form and error on a raid switch', async () => {
+    const { page, ids } = await openTonight(0);
+    page.editSelectedEvent();
+    expect(page.editingEvent).toBeTruthy();
+    page.eventActionError = 'Move failed';
+    page.pick(ids[1]!);
+    expect(page.editingEvent).toBeNull();
+    expect(page.eventActionError).toBe('');
+  });
+
+  it('selects the next open raid after cancelling a linked raid', async () => {
+    const { page, ids } = await openTonight(0);
+    vi.stubGlobal('confirm', () => true);
+    page.editSelectedEvent();
+    await page.cancelSelectedEvent();
+    expect(page.selectedId).toBe(ids[1]);
+    expect(page.raid?.id).toBe(ids[1]);
+    expect(location.pathname).toBe(`/officers/events/${ids[1]}`);
+    expect(page.editingEvent).toBeNull();
+  });
+});
 
 type OfficersPage = HTMLElement & {
   loaded: boolean;

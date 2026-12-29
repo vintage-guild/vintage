@@ -904,6 +904,7 @@ export class Page extends FASTElement {
   }
   private stopWatching: (() => void) | null = null;
   private raidListSub: Unsubscribe | null = null;
+  private attendanceSub: Unsubscribe | null = null;
   private absenceSub: Unsubscribe | null = null;
   private nextRaidSubs: Unsubscribe[] = [];
   private watchedNextId: string | null = null;
@@ -1132,6 +1133,8 @@ export class Page extends FASTElement {
   private stopWatchingRaids(): void {
     this.raidListSub?.();
     this.raidListSub = null;
+    this.attendanceSub?.();
+    this.attendanceSub = null;
     this.absenceSub?.();
     this.absenceSub = null;
     this.stopWatchingNextRaid();
@@ -1159,6 +1162,17 @@ export class Page extends FASTElement {
     const client = getCommandClient();
     const to = Date.now() + CALENDAR_DAYS * DAY_MS;
     let firstList = true;
+    this.attendanceSub = watchCommand<{ attendance: string }>(
+      client,
+      'coordinator-attendance-get',
+      {},
+      (result) => {
+        this.guildAttendance = attendanceOf(result);
+      },
+      () => {
+        this.guildAttendance = 'signup';
+      },
+    );
     if (canSignUp(currentSession(), 'guild')) {
       this.absenceSub = watchCommand<{ absences: Absence[] }>(
         client,

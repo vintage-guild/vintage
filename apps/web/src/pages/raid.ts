@@ -879,6 +879,17 @@ export class Page extends FASTElement {
     };
 
     const subs: Unsubscribe[] = [
+      watchCommand<{ attendance: string }>(
+        client,
+        'coordinator-attendance-get',
+        {},
+        (result) => {
+          this.guildAttendance = attendanceOf(result);
+        },
+        () => {
+          this.guildAttendance = 'signup';
+        },
+      ),
       watchCommand<RaidGet>(
         client,
         'raid-get',

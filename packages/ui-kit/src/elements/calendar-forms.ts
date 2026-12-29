@@ -1353,12 +1353,19 @@ export class VintageRaidForm extends KindedForm {
       this.problem = 'Use a time zone from the list, like America/Chicago.';
       return;
     }
-    const startsAt = instantFromInputs(this.date, this.time, zone);
+    const saved = this.raid?.startsAt;
+    // The inputs still showing the saved start keep it exactly: a time that happens twice when the
+    // clocks go back would otherwise move to the first one.
+    const kept =
+      saved !== undefined &&
+      this.date === dayKey(saved, zone) &&
+      this.time === timeOfDay(saved, zone);
+    const startsAt = kept ? saved : instantFromInputs(this.date, this.time, zone);
     if (startsAt === null) {
       this.problem = 'Pick a date and a start time.';
       return;
     }
-    const moved = !this.raid || startsAt !== this.raid.startsAt;
+    const moved = startsAt !== saved;
     if (moved && startsAt <= this.now) {
       this.problem = 'That time has already passed. Pick a future one.';
       return;

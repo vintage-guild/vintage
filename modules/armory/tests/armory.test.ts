@@ -51,7 +51,7 @@ const ok = async <T>(name: string, input: unknown, caller: Caller): Promise<T> =
 const code = (result: Awaited<ReturnType<typeof run>>) =>
   result.success ? 'OK' : result.error?.code;
 
-const FOUND: ArmoryFetchResult = {
+const FOUND = {
   status: 'found',
   profile: {
     blizzardId: 3889172,
@@ -70,7 +70,7 @@ const FOUND: ArmoryFetchResult = {
   },
   equipment: [{ slot: 'HEAD', itemId: 2017, name: 'Helm', quality: 'rare', itemLevel: 38 }],
   avatarUrl: 'https://render.worldofwarcraft.com/us/character/judy-avatar.jpg',
-};
+} satisfies ArmoryFetchResult;
 
 const link = (characterId = 'c-judy', surname = 'Judy', caller = alice) =>
   ok<ArmoryLink>('armory-link', { characterId, surname }, caller);
@@ -513,7 +513,50 @@ describe('fetchArmory', () => {
     ).toEqual({ status: 'not-found' });
   });
 
-  it('records the profile when only the gear or portrait fails', async () => {
+  it('keeps saved gear, portrait, and spec when their requests fail', async () => {
+    const linked = await link();
+    expect((await record(linked, FOUND_FROM_API)).success).toBe(true);
+    const down = async () => {
+      throw new ForeverApiError('http', '/equipment', 503, 'Blizzard: 503');
+    };
+    const result = await fetchArmory(
+      client({
+        characterProfile: async () => ({ ...PROFILE, level: 42 }),
+        characterEquipment: down,
+        characterMedia: down,
+        characterSpecializations: down,
+      }),
+      linked,
+    );
+    expect((await record(linked, result)).success).toBe(true);
+    expect(await deps.armory.getLink(GUILD, linked.id)).toMatchObject({
+      status: 'found',
+      profile: { level: 42, activeSpec: 'Retribution' },
+      equipment: FOUND_FROM_API.equipment,
+      avatarUrl: FOUND_FROM_API.avatarUrl,
+    });
+  });
+
+  it('clears saved gear, portrait, and spec on successful empty answers', async () => {
+    const linked = await link();
+    expect((await record(linked, FOUND_FROM_API)).success).toBe(true);
+    const result = await fetchArmory(
+      client({
+        characterEquipment: async () => ({ equipped_items: [] }),
+        characterMedia: async () => null,
+        characterSpecializations: async () => ({ specialization_groups: [] }),
+      }),
+      linked,
+    );
+    expect((await record(linked, result)).success).toBe(true);
+    expect(await deps.armory.getLink(GUILD, linked.id)).toMatchObject({
+      profile: { activeSpec: null },
+      equipment: [],
+      avatarUrl: null,
+    });
+  });
+
+  it('omits failed gear but records an empty portrait', async () => {
     const result = await fetchArmory(
       client({
         characterEquipment: async () => {
@@ -523,7 +566,8 @@ describe('fetchArmory', () => {
       }),
       { name: 'Judgement', surname: 'Judy' },
     );
-    expect(result).toMatchObject({ status: 'found', equipment: [], avatarUrl: null });
+    expect(result).toMatchObject({ status: 'found', avatarUrl: null });
+    expect(result).not.toHaveProperty('equipment');
   });
 
   it('turns a failed profile into an error result instead of throwing', async () => {
@@ -568,12 +612,13 @@ describe('fetchArmory', () => {
       }),
       { name: 'Judgement', surname: 'Judy' },
     );
-    expect(failing).toMatchObject({ status: 'found', profile: { activeSpec: null } });
+    expect(failing).toMatchObject({ status: 'found', profile: { level: 41 } });
+    expect(failing).not.toHaveProperty('profile.activeSpec');
   });
 
   const FOUND_FROM_API = {
     ...FOUND,
-    profile: { ...(FOUND as { profile: object }).profile, activeSpec: 'Retribution' },
+    profile: { ...FOUND.profile, activeSpec: 'Retribution' },
     avatarUrl: 'https://render.example/avatar.jpg',
-  } as ArmoryFetchResult;
+  } satisfies ArmoryFetchResult;
 });

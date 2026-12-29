@@ -90,7 +90,7 @@ export const toAvatar = (m: CharacterMedia | null): string | null => {
 
 /**
  * Ask the armory about one character: by surname on Forever, by realm on retail. Never throws:
- * a failure is an `error` result.
+ * a failed profile returns `error`, while failed extras are omitted.
  */
 export async function fetchArmory(
   client: ArmoryClient,
@@ -104,16 +104,23 @@ export async function fetchArmory(
   }
   if (!profile) return { status: 'not-found' };
   const [equipment, media, specs] = await Promise.all([
-    client.characterEquipment(ref).catch(() => null),
-    client.characterMedia(ref).catch(() => null),
-    client.characterSpecializations(ref).catch(() => null),
+    client.characterEquipment(ref).catch(() => undefined),
+    client.characterMedia(ref).catch(() => undefined),
+    client.characterSpecializations(ref).catch(() => undefined),
   ]);
-  const mapped = toProfile(profile, ref.surname ?? '', ref.realm);
+  const { activeSpec, ...mapped } = toProfile(profile, ref.surname ?? '', ref.realm);
   return {
     status: 'found',
-    profile: { ...mapped, activeSpec: mapped.activeSpec ?? toActiveSpec(specs) },
-    equipment: toItems(equipment),
-    avatarUrl: toAvatar(media),
+    profile: {
+      ...mapped,
+      ...(activeSpec !== null
+        ? { activeSpec }
+        : specs === undefined
+          ? {}
+          : { activeSpec: toActiveSpec(specs) }),
+    },
+    ...(equipment === undefined ? {} : { equipment: toItems(equipment) }),
+    ...(media === undefined ? {} : { avatarUrl: toAvatar(media) }),
   };
 }
 

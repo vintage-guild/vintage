@@ -43,7 +43,9 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
 - **Commands never call Blizzard.** They save the link and ask `ArmoryEffects.fetch`; apps/api's
   `armory:refresh` action fetches and records each result through `armory-record` (system only).
   A result for a slug the link no longer has is dropped, so a surname change mid-fetch is safe.
-- **Found replaces, everything else keeps.** `found` overwrites profile, gear, and portrait;
+- **Keep the last successful answer for each request.** `found` updates the profile. A failed
+  gear, portrait, or spec request omits its field and preserves the saved value. A successful
+  empty answer clears it. A spec reported by the profile takes precedence over talent trees.
   `not-found` and `error` only set the status and `checkedAt`, keeping the last good data
   (Blizzard 404s new characters until level 10 and a logout, and EU 404s were seen at launch).
 - **The sweep paces Blizzard.** Hourly, up to `ARMORY_SWEEP_BATCH` (25) links whose last check is

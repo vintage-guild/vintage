@@ -95,7 +95,13 @@ export interface ArmoryEntry extends ArmoryLink {
 
 /** What one fetch found, as `armory-record` takes it. */
 export type ArmoryFetchResult =
-  | { status: 'found'; profile: ArmoryProfile; equipment: ArmoryItem[]; avatarUrl: string | null }
+  | {
+      status: 'found';
+      /** Omitted fields keep their saved values when a secondary request fails. */
+      profile: Omit<ArmoryProfile, 'activeSpec'> & { activeSpec?: string | null };
+      equipment?: ArmoryItem[];
+      avatarUrl?: string | null;
+    }
   | { status: 'not-found' }
   | { status: 'error'; error: string };
 

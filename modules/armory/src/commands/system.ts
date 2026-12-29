@@ -75,7 +75,7 @@ const profileSchema = z.object({
   faction: nullableText(24),
   guildName: nullableText(64),
   guildSlug: nullableText(96),
-  activeSpec: nullableText(48),
+  activeSpec: nullableText(48).optional(),
   equippedItemLevel: nullableNumber,
   averageItemLevel: nullableNumber,
   lastLoginAt: nullableNumber,
@@ -93,11 +93,12 @@ const resultSchema = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('found'),
     profile: profileSchema,
-    equipment: z.array(itemSchema).max(MAX_EQUIPPED),
+    equipment: z.array(itemSchema).max(MAX_EQUIPPED).optional(),
     avatarUrl: z
       .url({ protocol: /^https$/ })
       .max(500)
-      .nullable(),
+      .nullable()
+      .optional(),
   }),
   z.object({ status: z.literal('not-found') }),
   z.object({ status: z.literal('error'), error: text(MAX_ERROR) }),
@@ -129,16 +130,24 @@ async function foundPatch(
   at: number,
 ): Promise<Partial<ArmoryLink>> {
   const character = await deps.armoryCharacters.getCharacter(guildId, link.characterId);
-  const { realm: rawProfileRealm, ...profileRest } = result.profile;
+  const {
+    realm: rawProfileRealm,
+    activeSpec = link.profile?.activeSpec ?? null,
+    ...profileRest
+  } = result.profile;
   const reportedRealm = !link.surname && rawProfileRealm ? realmSlug(rawProfileRealm) : undefined;
-  const profile = reportedRealm ? { ...profileRest, realm: reportedRealm } : profileRest;
+  const profile = {
+    ...profileRest,
+    activeSpec,
+    ...(reportedRealm ? { realm: reportedRealm } : {}),
+  };
   const realmPatch = await reportedRealmPatch(deps, guildId, link, reportedRealm);
   return {
     ...realmPatch,
     status: 'found',
     profile,
-    equipment: result.equipment,
-    avatarUrl: result.avatarUrl,
+    ...(result.equipment === undefined ? {} : { equipment: result.equipment }),
+    ...(result.avatarUrl === undefined ? {} : { avatarUrl: result.avatarUrl }),
     classMismatch: character ? classDiffers(character.class, result.profile.className) : false,
     error: null,
     checkedAt: at,
@@ -150,8 +159,8 @@ export const armoryRecord = command({
   name: 'armory-record',
   description:
     'Record what one armory fetch found for a link. Run by the fetch job; a fetch for a ' +
-    'surname that has since changed (another slug) is ignored. Found replaces the profile, ' +
-    'gear, and portrait; not-found and error keep the last ones.',
+    'surname that has since changed (another slug) is ignored. A found profile updates gear, ' +
+    'portrait, and spec only when supplied. Errors and missing profiles keep the last data.',
   tier: 'officer',
   systemOnly: true,
   mutation: true,

@@ -802,7 +802,7 @@ describe('runTick', () => {
       (s) => s.to === OPS && s.message.embeds?.[0]?.title?.startsWith('Party draft'),
     );
     expect(draft).toBeDefined();
-    // Leader approves the roster, which locks the raid: the final roster goes to SIGNUPS.
+    // Leader approves the roster (approval never locks the raid): the final roster goes to SIGNUPS.
     event = {
       ...event,
       status: 'locked',

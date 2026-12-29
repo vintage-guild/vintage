@@ -14,6 +14,7 @@ export const RANK_GROUPS: readonly [rank: string, label: string][] = [
   ['officer', 'Officers'],
   ['raid-leader', 'Raid leaders'],
   ['raider', 'Raiders'],
+  ['ono-raider', 'OnO raiders'],
   ['flex-raider', 'Flex raiders'],
   ['recruit', 'Recruits'],
   ['member', 'Members'],

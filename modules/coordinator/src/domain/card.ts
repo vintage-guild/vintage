@@ -156,7 +156,7 @@ function byClassThenName(a: Signup, b: Signup): number {
   return a.class.localeCompare(b.class) || a.characterName.localeCompare(b.characterName);
 }
 
-/** Sort Standby by rank priority (Raider > Recruit > Flex Raider > Member > Friend), then name. */
+/** Sort Standby by rank priority (Raider > OnO Raider > Recruit > Flex Raider > Member > Friend), then name. */
 function byStandbyOrder(ranks: ReadonlyMap<string, GuildRank | null>) {
   return (a: Signup, b: Signup) => {
     const ra = ranks.get(a.memberId);

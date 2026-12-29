@@ -27,7 +27,10 @@ export interface RosterAuditPorts extends MemberPorts {
   run(caller: Caller, name: string, input: unknown): Promise<CommandResult<unknown>>;
 }
 
-const formatRank = (rank: string | null) => (rank ? titleCase(rank) : 'No guild role');
+const formatRank = (rank: string | null) => {
+  if (rank === 'ono-raider') return 'OnO Raider';
+  return rank ? titleCase(rank) : 'No guild role';
+};
 
 function appendSection(blocks: string[], heading: string, lines: string[], maxLines: number): void {
   if (lines.length === 0) return;

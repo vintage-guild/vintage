@@ -16,13 +16,14 @@ import { compSize, eventTemplate, MAX_EVENT_SIZE } from './kinds';
 
 /**
  * Comp and Standby priority by guild rank (signup-improvements §3): raiders and above first,
- * then recruits, then flex raiders, then members, then friends. `GUILD_RANKS` in identity is
- * unchanged.
+ * then OnO raiders, recruits, flex raiders, members, and friends. `GUILD_RANKS` in identity keeps
+ * the guild's own order, with flex raiders above recruits.
  */
 export const RANK_PRIORITY: Record<GuildRank, number> = {
-  officer: 4,
-  'raid-leader': 4,
-  raider: 4,
+  officer: 5,
+  'raid-leader': 5,
+  raider: 5,
+  'ono-raider': 4,
   recruit: 3,
   'flex-raider': 2,
   member: 1,

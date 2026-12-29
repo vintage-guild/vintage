@@ -93,7 +93,12 @@ export function createLootRaidReader(stores: {
 }
 
 /** The in-game ranks that raid. */
-const RAIDING_RANKS: ReadonlySet<string> = new Set(['officer', 'raider', 'flex-raider']);
+const RAIDING_RANKS: ReadonlySet<string> = new Set([
+  'officer',
+  'raider',
+  'ono-raider',
+  'flex-raider',
+]);
 
 const fullName = (c: { name: string; surname: string }) => [c.name, c.surname].join(' ').trim();
 const nameKey = (name: string) => name.trim().toLowerCase();

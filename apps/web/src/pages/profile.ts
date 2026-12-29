@@ -5,15 +5,11 @@ import { css, FASTElement, html, observable, when } from '@lushly-dev/fast-eleme
 import type { Character, MemberPrefs } from '@vintage/identity/contract';
 import { getCommandClient } from '@vintage/ui-kit/client';
 import type { AbsenceRow } from '@vintage/ui-kit/elements/absences-panel';
+import { rankLabel } from '@vintage/ui-kit/labels';
 import { characterLabel } from '../characters';
 import { readMember } from '../member-data';
 import { canSignIn, currentSession, refreshSession, setSession } from '../session';
 import { pageStyles } from './page-styles';
-
-const rankWords = (rank: string | null | undefined) => {
-  const words = (rank ?? 'member').replace('-', ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
 
 const template = html<Page>`
   <div class="page">
@@ -114,7 +110,7 @@ export class Page extends FASTElement {
 
   /** "Flex raider · Bloodfen Il · Warrior · Tank", or the rank alone without a main. */
   get standing(): string {
-    const rank = rankWords(currentSession()?.rank);
+    const rank = rankLabel(currentSession()?.rank ?? 'member');
     const main = this.characters.find((c) => c.isMain);
     return main ? `${rank} · main ${characterLabel(main)}` : rank;
   }

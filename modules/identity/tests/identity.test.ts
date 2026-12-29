@@ -41,6 +41,7 @@ describe('resolveRank / tierForRank', () => {
     expect(tierForRank('officer')).toBe('officer');
     expect(tierForRank('raid-leader')).toBe('leader');
     expect(tierForRank('raider')).toBe('raider');
+    expect(tierForRank('ono-raider')).toBe('raider');
     expect(tierForRank('flex-raider')).toBe('raider');
     expect(tierForRank('recruit')).toBe('recruit');
     expect(tierForRank('member')).toBe('member');

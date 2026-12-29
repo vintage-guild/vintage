@@ -92,6 +92,7 @@ const RANK_CHOICES: readonly { rank: string; label: string }[] = [
   { rank: 'officer', label: 'Officers' },
   { rank: 'raid-leader', label: 'Raid leaders' },
   { rank: 'raider', label: 'Raiders' },
+  { rank: 'ono-raider', label: 'OnO raiders' },
   { rank: 'flex-raider', label: 'Flex raiders' },
   { rank: 'recruit', label: 'Recruits' },
   { rank: 'member', label: 'Members' },

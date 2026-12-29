@@ -50,8 +50,8 @@ Members, characters, and Discord roles → guild rank → permission tier (PLAN 
   flag (from Convex's `VINTAGE_ADMIN_ROLE_IDS` or `VINTAGE_ADMIN_DISCORD_IDS` env vars) that grants
   `officer` tier while keeping the member's real guild `rank`, so developers can use `/officers`
   without displaying as an Officer on the site.
-- Rank and tier are separate on purpose: Raider and Flex Raider share the `raider` tier, but the
-  coordinator gives Raiders priority.
+- Rank and tier are separate on purpose: Raider, OnO Raider, and Flex Raider share the `raider`
+  tier, but the coordinator gives Raiders priority.
 - A member's first character becomes their main; setting a new main clears the old one. The main
   is the default character everywhere (signup guesses, Discord); there's no separate default
   pref (`prefs.defaultCharacterId` was removed in #149). The schema still allows it on stored

@@ -36,6 +36,7 @@ export const ROSTER_RANKS: readonly { rank: string; label: string }[] = [
   { rank: 'officer', label: 'Officer' },
   { rank: 'raid-leader', label: 'Raid leader' },
   { rank: 'raider', label: 'Raider' },
+  { rank: 'ono-raider', label: 'OnO raider' },
   { rank: 'flex-raider', label: 'Flex raider' },
   { rank: 'recruit', label: 'Recruit' },
   { rank: 'member', label: 'Member' },

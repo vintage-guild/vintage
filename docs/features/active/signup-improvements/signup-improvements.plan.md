@@ -229,6 +229,7 @@ How it works:
   Members, then Friends (TJ, 2026-11-20). Within a rank, people the comp needs most come first.
   Leaders seat whoever fits the comp.
 - **Rank order:** `RANK_PRIORITY` puts Recruit above Flex Raider for seating and Standby only.
+  OnO Raider (2026-12-29) sits between Raider and Recruit.
   The guild's rank list in identity (`GUILD_RANKS`) doesn't change (TJ, 2026-11-20).
 - **Why am I on Standby?** (TJ, 2026-11-20): once a real decision has put them there, the private
   reply and the site's signup card tell the person why, using the reason `comp-solver` already

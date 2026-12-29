@@ -90,6 +90,7 @@ export const DEFAULT_EXPECTED_RANKS: GuildRank[] = [
   'officer',
   'raid-leader',
   'raider',
+  'ono-raider',
   'flex-raider',
 ];
 

@@ -230,8 +230,8 @@ describe('vintage-coordinator-desk', () => {
     const el = await desk();
     typeInto($<HTMLInputElement>(el, '#ops'), '');
     const ranks = $$(el, '.ranks input') as HTMLInputElement[];
-    ranks[4]!.checked = true; // recruits
-    ranks[4]!.dispatchEvent(new Event('change'));
+    ranks[5]!.checked = true; // recruits
+    ranks[5]!.dispatchEvent(new Event('change'));
     await settle();
     button(el, 'Save settings')?.click();
     await vi.waitFor(() => expect(client.run).toHaveBeenCalled());

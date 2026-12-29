@@ -604,11 +604,25 @@ function diffSchedulePatch(
 const done = (content: string) =>
   updateMessage({ content, embeds: [], components: [], allowed_mentions: { parse: [] } });
 
-/** What schedule-delete's preview counts mean, for the ask and the confirm both. */
-function deleteWhat(raids: number, pastRaids: number, deletePastRaids: boolean): string {
-  const cancel = raids
-    ? `${raids} upcoming raid${raids === 1 ? '' : 's'} will be cancelled; their signups stay for history.`
-    : 'It has no upcoming raids.';
+/** The raids a schedule-delete cancels, by name and date; past five, the rest are counted. */
+function cancelWhat(raids: { name: string; startsAt: number }[]): string {
+  const [first] = raids;
+  if (!first) return 'It has no upcoming raids.';
+  if (raids.length === 1) {
+    return `This cancels **${first.name}** on ${when(first.startsAt)}.`;
+  }
+  const lines = raids.slice(0, 5).map((r) => `• **${r.name}** on ${when(r.startsAt)}`);
+  if (raids.length > 5) lines.push(`• and ${raids.length - 5} more`);
+  return `This cancels ${raids.length} upcoming raids.\n${lines.join('\n')}\n`;
+}
+
+/** What schedule-delete's preview means, in words. */
+function deleteWhat(
+  willCancel: { name: string; startsAt: number }[],
+  pastRaids: number,
+  deletePastRaids: boolean,
+): string {
+  const cancel = cancelWhat(willCancel);
   if (!pastRaids) return cancel;
   const past = deletePastRaids
     ? `${pastRaids} past raid${pastRaids === 1 ? '' : 's'} will be deleted too, signups and all.`
@@ -616,7 +630,7 @@ function deleteWhat(raids: number, pastRaids: number, deletePastRaids: boolean):
   return `${cancel} ${past}`;
 }
 
-/** Delete, step one: schedule-delete's preview (upcoming and past raid counts), with a confirm. */
+/** Delete, step one: schedule-delete's preview (the raids it cancels, past raid count), with a confirm. */
 async function deleteAsk(
   ports: SchedulePorts,
   caller: Caller,
@@ -628,12 +642,17 @@ async function deleteAsk(
     deletePastRaids,
   });
   if (!preview.success) return ephemeral(failureText(preview, NEEDS_LEADER_SCHEDULE));
-  const data = (preview.data as { preview?: { raids?: number; pastRaids?: number } } | undefined)
-    ?.preview;
-  const what = deleteWhat(data?.raids ?? 0, data?.pastRaids ?? 0, deletePastRaids);
+  const data = (
+    preview.data as
+      | {
+          preview?: { willCancel?: { name: string; startsAt: number }[]; pastRaids?: number };
+        }
+      | undefined
+  )?.preview;
+  const what = deleteWhat(data?.willCancel ?? [], data?.pastRaids ?? 0, deletePastRaids);
   return reply(
     {
-      content: `Delete **${schedule.name}**? ${what} This can’t be undone.`,
+      content: `Delete **${schedule.name}**? ${what} You can’t undo this.`,
       components: [
         actionRow(
           button(

@@ -92,7 +92,9 @@ one.
 
 Pasted strings are untrusted. `DEFAULT_DECODE_LIMITS` caps the string length (1M chars), the
 inflated size (2 MiB, enforced while inflating), table nesting (32), and values after expanding
-repeated table references (200k), and rejects cyclic tables.
+repeated table references (200k), and rejects cyclic tables. Both schema-checked encoders enforce these limits before returning
+a paste string. If an import or share exceeds a limit, shorten the candidate list and try again.
+The encoders return `TOO_LARGE` without truncating the list.
 
 ## Fixtures
 

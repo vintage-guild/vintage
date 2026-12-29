@@ -1,7 +1,7 @@
 import { deflateSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { decodeBridge, decodeRaidExport, decodeRaidImport, encodeBridge } from './bridge';
-import { DEFAULT_DECODE_LIMITS, encodeValue, PREFIX } from './envelope';
+import { DEFAULT_DECODE_LIMITS, encodePayload, encodeValue, PREFIX } from './envelope';
 import type { BridgeErrorCode, BridgeResult } from './errors';
 import { FIXTURES } from './fixtures';
 import { serialize } from './libserialize';
@@ -25,6 +25,46 @@ function encoded<T>(result: BridgeResult<T>): T {
 }
 
 describe('encode and decode', () => {
+  function largeImport(items: number): RaidImport {
+    const roster = Array.from({ length: 80 }, (_, i) => ({
+      characterId: String(i),
+      name: `Player${i}`,
+      class: 'warrior' as const,
+      role: 'tank' as const,
+    }));
+    const ranked = roster.map(({ characterId }) => ({ characterId, reason: 'Main spec' }));
+    const candidates = Array.from({ length: items }, (_, i) => ({ itemId: i + 1, ranked }));
+    return { ...raidImport, roster, groups: [], candidates };
+  }
+
+  it('reads back all 490 items with 80 ranked characters at default limits', () => {
+    const payload = largeImport(490);
+    expect(encoded(decodeRaidImport(encoded(encodeBridge(payload))))).toEqual(payload);
+  });
+
+  it('refuses 500 items with 80 ranked characters before issuing a paste', () => {
+    expect(encodeBridge(largeImport(500))).toMatchObject({
+      ok: false,
+      error: { code: 'TOO_LARGE', suggestion: expect.stringMatching(/candidate list/i) },
+    });
+  });
+
+  it('accepts the exact limits and refuses any overrun, counting repeated tables in full', () => {
+    const row = { id: 1 };
+    const rows = [row, row];
+    const text = encodeValue(rows);
+    const limits = {
+      maxNodes: 7,
+      maxDepth: 2,
+      maxSerializedBytes: serialize(rows).length,
+      maxEncodedLength: text.length,
+    };
+    expect(encodePayload(rows, limits)).toBe(text);
+    for (const [key, limit] of Object.entries(limits)) {
+      expect(encodePayload(rows, { ...limits, [key]: limit - 1 })).toBeUndefined();
+    }
+  });
+
   it('round-trips both kinds', () => {
     expect(decodeBridge(encoded(encodeBridge(raidImport)))).toEqual({
       ok: true,

@@ -29,7 +29,31 @@ export const DEFAULT_DECODE_LIMITS: DecodeLimits = {
 
 /** Wrap any serializable value. Payload validation happens a layer up. */
 export function encodeValue(value: LuaValue): string {
-  return PREFIX + encodeForPrint(deflateSync(serialize(value), { level: 9 }));
+  return wrap(serialize(value));
+}
+
+function wrap(bytes: Uint8Array): string {
+  return PREFIX + encodeForPrint(deflateSync(bytes, { level: 9 }));
+}
+
+/** Count map keys and values, expanding repeated references just like the reader. */
+export function encodePayload(value: LuaValue, limits: DecodeLimits): string | undefined {
+  let nodes = 0;
+  function fits(current: LuaValue, depth: number): boolean {
+    if (++nodes > limits.maxNodes) return false;
+    if (current === null || typeof current !== 'object') return true;
+    if (depth > limits.maxDepth) return false;
+    if (Array.isArray(current)) return current.every((child) => fits(child, depth + 1));
+    // LibSerialize omits nil fields.
+    return Object.entries(current).every(
+      ([key, child]) => child == null || (fits(key, depth + 1) && fits(child, depth + 1)),
+    );
+  }
+  if (!fits(value, 1)) return undefined;
+  const bytes = serialize(value);
+  if (bytes.length > limits.maxSerializedBytes) return undefined;
+  const text = wrap(bytes);
+  return text.length <= limits.maxEncodedLength ? text : undefined;
 }
 
 /** Unwrap a pasted string to its raw value, without checking it against a schema. */

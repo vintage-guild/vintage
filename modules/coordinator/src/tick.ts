@@ -1521,14 +1521,16 @@ async function nudgeSurveyMember(
     return { ...key, status: 'skipped', detail: 'opted out of DMs' };
   }
   try {
-    const sent = await ports.discord.dm(member.discordId, buildSurveyNudgeMessage(survey, url));
+    const done = await dmMember(ports, member, buildSurveyNudgeMessage(survey, url), '');
     await ports.store.completeAction(
       guildId,
       claimed.action.id,
-      { status: 'sent', discordMessageId: sent.id },
+      done.status === 'sent'
+        ? { status: 'sent', discordMessageId: done.messageId }
+        : { status: 'skipped', detail: done.detail },
       now,
     );
-    return { ...key, status: 'sent' };
+    return { ...key, status: done.status, ...(done.detail ? { detail: done.detail } : {}) };
   } catch (err) {
     const detail = describe(err);
     await ports.store.completeAction(guildId, claimed.action.id, { status: 'failed', detail }, now);

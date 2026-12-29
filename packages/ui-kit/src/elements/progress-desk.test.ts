@@ -83,6 +83,13 @@ const choose = (select: HTMLSelectElement, value: string) => {
 };
 
 describe('vintage-progress-desk', () => {
+  it('uses the browser zone when the viewer zone is unknown', async () => {
+    const el = await desk();
+    el.timeZone = 'Not/A_Zone';
+    await settle();
+    expect(el.zoneNote).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
   it('says when the raids unlock and keeps the form closed until then', async () => {
     const client = useClient();
     const el = await desk({ open: false });

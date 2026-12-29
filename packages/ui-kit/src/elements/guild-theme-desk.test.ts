@@ -49,6 +49,24 @@ const button = (el: Element, text: string) =>
   );
 
 describe('vintage-guild-theme-desk', () => {
+  it.each(['America/New_York', 'Asia/Tokyo', 'Not/A_Zone'])(
+    'shows the time for %s with browser fallback',
+    async (zone) => {
+      const el = await desk();
+      el.timeZone = zone;
+      const ms = Date.UTC(2026, 11, 10, 19);
+      const label = new Date(ms).toLocaleString(undefined, {
+        timeZone: zone === 'Not/A_Zone' ? undefined : zone,
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        year: 'numeric',
+      });
+      expect(el.metaLine()).toBe(`Last saved ${label}.`);
+    },
+  );
+
   it("shows the guild's colors, and the default where it has none", async () => {
     const el = await desk();
     expect($<HTMLInputElement>(el, '#dark-accent').value).toBe('#d19a55');

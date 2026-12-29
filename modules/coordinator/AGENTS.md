@@ -72,6 +72,7 @@ and posts the final roster and addon import string. Maturity: **core**.
   schedule (`leadDays`, `reminderHours`, `lockHours`); channels, expected ranks, and DMs from
   `coordinator-config-set`.
 - **Non-responders** are members whose rank is in `expectedRanks` and who have no signup.
+  OnO raiders aren't in the default `expectedRanks`.
 - **Opt-out attendance** (`attendance: 'opt-out'`, default `signup`;
   [opt-out-attendance](../../docs/features/active/opt-out-attendance/opt-out-attendance.plan.md)).
   Before planning, the tick runs raids' `signup-implicit-sync` as the system for every upcoming

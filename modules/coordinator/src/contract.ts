@@ -86,11 +86,11 @@ export type AttendanceMode = (typeof ATTENDANCE_MODES)[number];
 export const isOptOut = (config: Pick<CoordinatorConfig, 'attendance'>): boolean =>
   config.attendance === 'opt-out';
 
+/** OnO (One Night Only) raiders are left out: they sign up without reminders (TJ, 2026-12-29). */
 export const DEFAULT_EXPECTED_RANKS: GuildRank[] = [
   'officer',
   'raid-leader',
   'raider',
-  'ono-raider',
   'flex-raider',
 ];
 

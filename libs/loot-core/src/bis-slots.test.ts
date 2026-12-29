@@ -60,4 +60,17 @@ describe('placeBisWins', () => {
   it('leaves out a win with no slot left', () => {
     expect(at('hands', 'hands')).toEqual({ hands: 0 });
   });
+
+  it('places a two-hander in both hands or neither', () => {
+    expect(at('main-hand', 'two-hand')).toEqual({ 'main-hand': 0 });
+    expect(at('off-hand', 'two-hand')).toEqual({ 'off-hand': 0 });
+    expect(at('main-hand', 'two-hand', 'off-hand')).toEqual({ 'main-hand': 0, 'off-hand': 2 });
+    expect(at('off-hand', 'two-hand', 'main-hand')).toEqual({ 'main-hand': 2, 'off-hand': 0 });
+  });
+
+  it('keeps an earlier one-hander when a later two-hander does not fit', () => {
+    expect(at('one-hand', 'two-hand')).toEqual({ 'main-hand': 0 });
+    expect(at('one-hand', 'two-hand', 'main-hand')).toEqual({ 'main-hand': 2, 'off-hand': 0 });
+    expect(at('one-hand', 'two-hand', 'off-hand')).toEqual({ 'main-hand': 0, 'off-hand': 2 });
+  });
 });

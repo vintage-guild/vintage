@@ -36,25 +36,39 @@ export function bisConflict<W extends BisWin>(won: readonly W[], slot: WornSlot)
   return fits ? null : same;
 }
 
+/** Keeps the wins that fit in order, setting repeats aside. */
+function countedBisWins<W extends BisWin>(won: readonly W[]): W[] {
+  const counted: W[] = [];
+  for (const win of won) {
+    if (!bisConflict(counted, win.slot)) counted.push(win);
+  }
+  return counted;
+}
+
 /**
- * Which gear slot each of one raider's BIS wins used, oldest first. A two-hander is in both
- * hands; a one-hander takes whichever hand the others leave. A win that no longer fits (a repeat
- * that got past everyone in game) isn't placed.
+ * Which gear slot each of one raider's BIS wins used, oldest first. A two-hander takes both
+ * hands or neither; a one-hander takes whichever hand the others leave. A win that no longer
+ * fits (a repeat that got past everyone in game) isn't placed.
  */
 export function placeBisWins<W extends BisWin>(won: readonly W[]): Partial<Record<GearSlot, W>> {
+  const counted = countedBisWins(won);
   const placed: Partial<Record<GearSlot, W>> = {};
   const put = (win: W, ...slots: GearSlot[]) => {
     const free = slots.find((slot) => !placed[slot]);
     if (free) placed[free] = win;
   };
-  for (const win of won) {
+  const putBoth = (win: W, first: GearSlot, second: GearSlot) => {
+    if (!placed[first] && !placed[second]) {
+      placed[first] = win;
+      placed[second] = win;
+    }
+  };
+  for (const win of counted) {
     if (win.slot === 'finger') put(win, 'finger-1', 'finger-2');
     else if (win.slot === 'trinket') put(win, 'trinket-1', 'trinket-2');
-    else if (win.slot === 'two-hand') {
-      put(win, 'main-hand');
-      put(win, 'off-hand');
-    } else if (win.slot !== 'one-hand') put(win, win.slot);
+    else if (win.slot === 'two-hand') putBoth(win, 'main-hand', 'off-hand');
+    else if (win.slot !== 'one-hand') put(win, win.slot);
   }
-  for (const win of won) if (win.slot === 'one-hand') put(win, 'main-hand', 'off-hand');
+  for (const win of counted) if (win.slot === 'one-hand') put(win, 'main-hand', 'off-hand');
   return placed;
 }

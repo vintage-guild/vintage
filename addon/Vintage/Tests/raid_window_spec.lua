@@ -408,6 +408,40 @@ describe("The Export tab", function()
 		assert.are.same({}, host.errors)
 	end)
 
+	local warning = "Export created with 100 snapshots. The current group could not be added because the snapshot limit was reached."
+
+	local function fullRaid()
+		local attendance = ns.db.char.session.attendance
+		for i = 1, 100 do
+			attendance[i] = {
+				at = 1793060000 + i,
+				label = "boss",
+				members = { { name = "Aeryn", group = 1, class = "warrior", online = true } },
+			}
+		end
+		inRaid({ { name = "Brann", group = 1, class = "PRIEST", online = true } })
+	end
+
+	it("shows the snapshot limit warning with the copyable string", function()
+		fullRaid()
+		local result = window:MakeExport()
+		assert.is_true(result.success)
+		assert.are.equal(warning, window:GetStatusText())
+		assert.is_true(window.pages.export.exportBox:IsShown())
+		assert.are.equal(result.data.exportString, window.pages.export.exportBox:GetText())
+	end)
+
+	it("/vintage export prints the warning and opens the string for copying", function()
+		fullRaid()
+		window:Hide()
+		assert.is_true(host:Slash("/vintage export"))
+		assert.is_truthy(host:TakePrinted():find(warning, 1, true))
+		assert.is_true(window:IsShown())
+		assert.is_true(window.pages.export:IsShown())
+		assert.matches("^!VIN:1!", window.pages.export.exportBox:GetText())
+		assert.are.equal(warning, window:GetStatusText())
+	end)
+
 	it("shows the last export again when the window reopens", function()
 		window:TakeSnapshot()
 		local made = window:MakeExport().data.exportString

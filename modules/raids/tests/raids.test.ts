@@ -1189,7 +1189,7 @@ describe('raids commands', () => {
         expect(split2).toMatchObject({ subRaidCount: 2 });
         expect(split2.raidTypeChange).toMatchObject({
           name: "Onyxia's Lair",
-          size: 40,
+          size: 20,
           raidsCount: 2,
         });
 
@@ -1198,12 +1198,16 @@ describe('raids commands', () => {
           { eventId: forty.id, subRaidCount: 4 },
           leader,
         );
-        expect(split4).toMatchObject({ subRaidCount: 4 });
+        expect(split4).toMatchObject({
+          size: 40,
+          subRaidCount: 4,
+          raidTypeChange: { size: 10, raidsCount: 4 },
+        });
 
         const twenty = await createRaid({ instance: 'Hyjal Summit', size: 20 });
         expect(
           await ok<RaidEvent>('raid-split', { eventId: twenty.id, subRaidCount: 2 }, leader),
-        ).toMatchObject({ subRaidCount: 2 });
+        ).toMatchObject({ subRaidCount: 2, raidTypeChange: { size: 10, raidsCount: 2 } });
       });
 
       it('refuses a split that doesn’t land on a raid size', async () => {
@@ -1236,7 +1240,11 @@ describe('raids commands', () => {
           { eventId: raid.id, subRaidCount: null },
           leader,
         );
-        expect(unsplit).toMatchObject({ subRaidCount: null, subRaidLeaders: null });
+        expect(unsplit).toMatchObject({
+          subRaidCount: null,
+          subRaidLeaders: null,
+          raidTypeChange: { size: 40, raidsCount: 1 },
+        });
       });
 
       it('refuses once the roster is approved and posted', async () => {
@@ -1252,6 +1260,59 @@ describe('raids commands', () => {
         expect(
           await run('raid-split', { eventId: raid.id, subRaidCount: 2 }, as('aeryn')),
         ).toMatchObject({ error: { code: 'COMMAND_NOT_FOUND' } });
+      });
+    });
+
+    describe('a split made with raid-split (#620)', () => {
+      /** A 40 split four ways, with Aeryn leading its first sub-raid. */
+      const splitForty = async () => {
+        const raid = await createRaid({ instance: "Onyxia's Lair", size: 40 });
+        await ok('raid-split', { eventId: raid.id, subRaidCount: 4 }, leader);
+        await ok(
+          'signup-set',
+          { eventId: raid.id, characterId: 'aeryn', status: 'accepted' },
+          as('aeryn'),
+        );
+        return ok<RaidEvent>(
+          'raid-subraid-leader',
+          { eventId: raid.id, subRaid: 1, memberId: 'aeryn' },
+          leader,
+        );
+      };
+
+      it.each([
+        ['raid-convert', { raidTypeId: 'barrow-deeps' }],
+        ['raid-update', { raidTypeId: 'barrow-deeps' }],
+        ['raid-update', { size: 10 }],
+        ['raid-update', { instance: 'Molten Core' }],
+      ])('%s %o clears it and its leaders', async (name, change) => {
+        const raid = await splitForty();
+        expect(raid).toMatchObject({ subRaidCount: 4, subRaidLeaders: [{ subRaid: 1 }] });
+        expect(await ok<RaidEvent>(name, { eventId: raid.id, ...change }, leader)).toMatchObject({
+          subRaidCount: null,
+          subRaidLeaders: null,
+        });
+      });
+
+      it.each(['raid-convert', 'raid-update'])(
+        '%s to a new type tells the channel',
+        async (name) => {
+          const raid = await splitForty();
+          expect(
+            await ok<RaidEvent>(name, { eventId: raid.id, raidTypeId: 'barrow-deeps' }, leader),
+          ).toMatchObject({ raidTypeChange: { name: 'Barrow Deeps', size: 10, raidsCount: 1 } });
+        },
+      );
+
+      it('stays when raid-update changes neither type, instance, nor size', async () => {
+        const raid = await splitForty();
+        expect(
+          await ok<RaidEvent>('raid-update', { eventId: raid.id, name: 'Late night' }, leader),
+        ).toMatchObject({
+          name: 'Late night',
+          subRaidCount: 4,
+          subRaidLeaders: [{ subRaid: 1, memberId: 'aeryn' }],
+        });
       });
     });
 
@@ -1549,6 +1610,32 @@ describe('raids commands', () => {
         leader,
       );
       expect(typed).toMatchObject({ instance: 'Molten Core', parts: null });
+    });
+
+    it.each([
+      ['other', { kind: 'other' }],
+      ['battleground', { kind: 'battleground' }],
+    ])('schedule-update drops the raids when the kind becomes %s (#620)', async (kind, change) => {
+      const schedule = await ok<Schedule>(
+        'schedule-create',
+        {
+          name: 'Wednesday',
+          parts: [{ raidTypeId: 'barrow-deeps', groups: 4 }],
+          weekdays: ['wed'],
+          time: '20:00',
+          timeZone: 'America/New_York',
+        },
+        leader,
+      );
+      const renamed = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, name: 'Late Wednesday' },
+        leader,
+      );
+      expect(renamed.parts).toMatchObject([{ groups: 4 }]);
+      expect(
+        await ok<Schedule>('schedule-update', { scheduleId: schedule.id, ...change }, leader),
+      ).toMatchObject({ kind, size: 40, parts: null });
     });
   });
 

@@ -6,6 +6,23 @@ import * as zoned from '@vintage/guild-kit/zoned';
 
 export { isTimeZone, offsetMinutes } from '@vintage/guild-kit/zoned';
 
+/** Format display fields in the viewer's zone, falling back to browser time if unsupported. */
+export function formatZoned(
+  ms: number,
+  timeZone: string | undefined,
+  options: Intl.DateTimeFormatOptions,
+): string {
+  const date = new Date(ms);
+  if (timeZone) {
+    try {
+      return date.toLocaleString(undefined, { ...options, timeZone });
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+    }
+  }
+  return date.toLocaleString(undefined, options);
+}
+
 export type WallWeekday = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
 
 export interface WallClock {
@@ -77,4 +94,9 @@ export function instantFromInputs(date: string, time: string, timeZone: string):
 /** The zone the browser runs in. */
 export function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+/** Day grouping needs a supported zone even before any date labels are drawn. */
+export function viewerTimeZone(timeZone: string): string {
+  return timeZone && zoned.isTimeZone(timeZone) ? timeZone : browserTimeZone();
 }

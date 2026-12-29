@@ -12,6 +12,7 @@ import {
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { getCommandClient } from '../client';
 import { describeError, type ElementResult, toElementResult } from '../result';
+import { formatZoned } from '../zoned';
 
 /** A tally as polls reports it (`PollResults`), the slice the desk reads. */
 export interface PollsDeskResults {
@@ -488,21 +489,13 @@ export class VintagePollsDesk extends FASTElement {
 
   when(ms: number | null): string {
     if (ms === null) return '';
-    const options: Intl.DateTimeFormatOptions = {
+    return formatZoned(ms, this.timeZone, {
       weekday: 'short',
       month: 'short',
       day: 'numeric',
       hour: 'numeric',
       minute: '2-digit',
-    };
-    try {
-      return new Date(ms).toLocaleString(undefined, {
-        ...options,
-        ...(this.timeZone ? { timeZone: this.timeZone } : {}),
-      });
-    } catch {
-      return new Date(ms).toLocaleString(undefined, options);
-    }
+    });
   }
 
   /** "pick one · raiders and up · anonymous · 7 ballots · closes Fri, Oct 30, 8:00 PM". */

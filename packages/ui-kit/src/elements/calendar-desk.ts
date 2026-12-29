@@ -21,7 +21,7 @@ import {
 import { getCommandClient } from '../client';
 import { summarizeRules } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
-import { browserTimeZone, dayKey } from '../zoned';
+import { dayKey, viewerTimeZone } from '../zoned';
 import './calendar-forms';
 import type { CalendarFormSubmit } from './calendar-forms';
 import {
@@ -821,7 +821,7 @@ export class VintageCalendarDesk extends FASTElement {
   @observable statusKind: 'idle' | 'error' | 'success' = 'idle';
 
   get viewerZone(): string {
-    return this.timeZone || browserTimeZone();
+    return viewerTimeZone(this.timeZone);
   }
 
   get viewerZoneName(): string {

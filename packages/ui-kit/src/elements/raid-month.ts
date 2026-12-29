@@ -8,7 +8,7 @@ import {
   volatile,
   when,
 } from '@lushly-dev/fast-element';
-import { browserTimeZone, dayKey } from '../zoned';
+import { dayKey, viewerTimeZone } from '../zoned';
 import { type CalendarRaid, formatClock, isLive, STATUS_LABEL, WEEK } from './calendar-shared';
 
 /** One day of the grid; `key` is empty for the blanks before the 1st and after the last day. */
@@ -486,7 +486,7 @@ export class VintageRaidMonth extends FASTElement {
   @observable now = Date.now();
 
   get zone(): string {
-    return this.timeZone || browserTimeZone();
+    return viewerTimeZone(this.timeZone);
   }
 
   @volatile

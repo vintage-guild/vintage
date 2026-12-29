@@ -2,6 +2,7 @@ import { attr, css, FASTElement, html, observable, repeat, when } from '@lushly-
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { getCommandClient } from '../client';
 import { describeError, type ElementResult, toElementResult } from '../result';
+import { deskMetaLine } from './desk-meta';
 import { deskStyles } from './desk-styles';
 
 /** One titled part of the About page (the site module's `AboutSection`). */
@@ -246,24 +247,13 @@ export class VintageGuildProfileDesk extends FASTElement {
   }
 
   metaLine(): string {
-    if (!this.profile) return this.error ? '' : 'Loading the profile…';
-    const at = this.profile.updatedAt;
-    if (at == null) return 'Showing the starter text. Nobody has saved the profile yet.';
-    const options: Intl.DateTimeFormatOptions = {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    };
-    try {
-      return `Last saved ${new Date(at).toLocaleString(undefined, {
-        ...options,
-        ...(this.timeZone ? { timeZone: this.timeZone } : {}),
-      })}.`;
-    } catch {
-      return `Last saved ${new Date(at).toLocaleString(undefined, options)}.`;
-    }
+    return deskMetaLine(
+      this.profile,
+      this.error,
+      this.timeZone,
+      'Loading the profile…',
+      'Showing the starter text. Nobody has saved the profile yet.',
+    );
   }
 
   edit(

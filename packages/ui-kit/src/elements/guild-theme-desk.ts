@@ -13,6 +13,7 @@ import {
 } from '@vintage/design-tokens';
 import { getCommandClient } from '../client';
 import { describeError, type ElementResult, toElementResult } from '../result';
+import { deskMetaLine } from './desk-meta';
 import { deskStyles } from './desk-styles';
 
 /** The themes a guild colors, as officers name them, and the `data-theme` each one is. */
@@ -320,24 +321,13 @@ export class VintageGuildThemeDesk extends FASTElement {
   }
 
   metaLine(): string {
-    if (!this.theme) return this.error ? '' : 'Loading the colors…';
-    const at = this.theme.updatedAt;
-    if (at == null) return 'Showing the default colors. Nobody has saved the guild’s colors yet.';
-    const options: Intl.DateTimeFormatOptions = {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    };
-    try {
-      return `Last saved ${new Date(at).toLocaleString(undefined, {
-        ...options,
-        ...(this.timeZone ? { timeZone: this.timeZone } : {}),
-      })}.`;
-    } catch {
-      return `Last saved ${new Date(at).toLocaleString(undefined, options)}.`;
-    }
+    return deskMetaLine(
+      this.theme,
+      this.error,
+      this.timeZone,
+      'Loading the colors…',
+      'Showing the default colors. Nobody has saved the guild’s colors yet.',
+    );
   }
 
   submit(event: Event): void {

@@ -4,6 +4,7 @@ import { classInFlavor, classLabel, classRoles, type Role, type WowClass } from 
 import { getCommandClient } from '../client';
 import { flavorClasses, gameFlavor } from '../flavor';
 import { describeError, type ElementResult, toElementResult } from '../result';
+import { deskMetaLine } from './desk-meta';
 import { deskStyles } from './desk-styles';
 
 /** How much the guild wants a class, as `recruiting-get` says it. */
@@ -318,26 +319,13 @@ export class VintageRecruitingDesk extends FASTElement {
   }
 
   metaLine(): string {
-    const at = this.recruiting?.updatedAt;
-    if (!this.recruiting) return this.error ? '' : 'Loading the band…';
-    if (at == null) return 'Showing the starter text. Nobody has saved the band yet.';
-    const options: Intl.DateTimeFormatOptions = {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    };
-    let when: string;
-    try {
-      when = new Date(at).toLocaleString(undefined, {
-        ...options,
-        ...(this.timeZone ? { timeZone: this.timeZone } : {}),
-      });
-    } catch {
-      when = new Date(at).toLocaleString(undefined, options);
-    }
-    return `Last saved ${when}.`;
+    return deskMetaLine(
+      this.recruiting,
+      this.error,
+      this.timeZone,
+      'Loading the band…',
+      'Showing the starter text. Nobody has saved the band yet.',
+    );
   }
 
   edit(field: 'headline' | 'pitch', value: string): void {

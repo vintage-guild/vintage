@@ -201,6 +201,46 @@ describe('run-import and insights-get', () => {
 });
 
 describe('insights-send', () => {
+  it('previews one DM with the top two findings across a member’s characters and counts them once', async () => {
+    harness = createMemoryInsightsDeps({ Kol: 'm-kol', Pip: 'm-kol', Bram: 'm-bram' });
+    // Pip's damage wins the tie with Kol's deaths when Pip comes first in the roster.
+    const raid = summary();
+    raid.roster.reverse();
+    const { runId } = data<{ runId: string }>(
+      await run('run-import', { upload: upload(raid) }, kol),
+    );
+    await run('insights-optin-set', { dms: true }, kol);
+    const { preview, result } = await previewAndConfirm(
+      registry,
+      { name: 'insights-send', input: { runId }, caller: officer },
+      harness.deps,
+    );
+    const { preview: shown } = data<{
+      preview: { wouldMessage: string[]; messages: { character: string; text: string }[] };
+    }>(preview);
+    expect(shown.wouldMessage).toEqual(['Kol, Pip']);
+    expect(shown.messages).toHaveLength(1);
+    expect(shown.messages[0]?.character).toBe('Kol, Pip');
+    expect(shown.messages[0]?.text.match(/^• .+$/gm)).toEqual([
+      expect.stringContaining('Lava Burst'),
+      expect.stringContaining('60,000 damage taken'),
+    ]);
+    expect(data<{ recipients: number }>(result).recipients).toBe(1);
+  });
+
+  it('refuses a run already sent at epoch zero', async () => {
+    registry = testRegistry<InsightsDeps>([...insightsCommands], fixedClock(0));
+    const { runId } = data<{ runId: string }>(await run('run-import', { upload: upload() }, kol));
+    await run('insights-optin-set', { dms: true }, kol);
+    const { result } = await previewAndConfirm(
+      registry,
+      { name: 'insights-send', input: { runId }, caller: officer },
+      harness.deps,
+    );
+    expect(data<{ run: { sentAt: number } }>(result).run.sentAt).toBe(0);
+    expect(code(await run('insights-send', { runId }, officer))).toBe('ALREADY_SENT');
+  });
+
   it('previews who opted in, then sends once', async () => {
     const { runId } = data<{ runId: string }>(await run('run-import', { upload: upload() }, kol));
     await run('insights-optin-set', { dms: true }, kol);

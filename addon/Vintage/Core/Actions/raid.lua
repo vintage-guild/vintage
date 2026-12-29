@@ -66,10 +66,15 @@ end
 ---@param attendance table[]|nil
 ---@return function attended(name) → boolean
 local function attendedLookup(attendance)
-	local names = {}
+	-- Only distinct full names should make a short name ambiguous across snapshots.
+	local names, seen = {}, {}
 	for _, snapshot in ipairs(attendance or {}) do
 		for _, member in ipairs(snapshot.members or {}) do
-			names[#names + 1] = member.name
+			local key = member.name and string.lower(member.name)
+			if key and not seen[key] then
+				seen[key] = true
+				names[#names + 1] = member.name
+			end
 		end
 	end
 	return Roster.GroupLookup(names)

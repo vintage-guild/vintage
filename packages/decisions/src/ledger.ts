@@ -1,11 +1,11 @@
-// A DecisionsPort that checks a budget before each call and records each call after. The host
+// A DecisionsPort that reserves budget before each call and records each call after. The host
 // supplies both (apps/api: the agent module's pause switch, monthly cap, and run ledger), so a
 // paused agent or a spent cap reads to every consumer as a failed call, and they fall back.
 import type { DecisionsPort } from './types';
 
 export interface DecisionLedger {
-  /** Null to go ahead, or why not (paused, over the cap). */
-  refuse(): Promise<string | null>;
+  /** Atomically count an allowed call and return null, or return a reason without charging. */
+  reserve(): Promise<string | null>;
   record(entry: {
     inputTokens: number | null;
     model: string | null;
@@ -23,7 +23,7 @@ export class DecisionRefused extends Error {
 export function withLedger(port: DecisionsPort, ledger: DecisionLedger): DecisionsPort {
   return {
     async ask(request) {
-      const reason = await ledger.refuse();
+      const reason = await ledger.reserve();
       if (reason) throw new DecisionRefused(reason);
       try {
         const result = await port.ask(request);

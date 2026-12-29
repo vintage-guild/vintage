@@ -9,8 +9,9 @@ gets a label with a probability. The module's own rule decides what to do with i
 1. **Ask only from a Convex action.** Decisions calls are HTTP; mutations can't make them. A
    command that needs one schedules an action. In apps/api use `decisionsFor(ctx, label)`
    (`apps/api/convex/decisions.ts`), which returns null when no key is set and goes through the
-   agent ledger: the pause switch and the monthly cap refuse a call, and every call is a
-   `decision` run labeled with what it was for.
+   agent ledger. One mutation checks the pause switch and monthly cap and counts an allowed
+   call before sending it. Failed and interrupted calls keep their count. Recording the outcome
+   as a labeled `decision` run does not charge again.
 2. **Read answers through the threshold helpers.** `predicateAtLeast`, `choiceAtLeast`, and
    `scoreAtLeast` treat a refusal, a missing answer, or low confidence as no decision.
 3. **Pick thresholds from labeled examples.** Keep a fixture of real inputs with the answer a

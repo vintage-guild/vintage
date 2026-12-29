@@ -36,8 +36,9 @@ member to confirm. This module owns the agent's data and commands; the runtime l
 - **Caps count questions, not dollars.** The Agents API returns null token usage, so
   `agent-ask` refuses with `AGENT_PAUSED`, `AGENT_BUSY` (a question of yours queued or running in
   the last 5 minutes), `AGENT_DAILY_LIMIT` (per member, UTC day), or `AGENT_MONTHLY_LIMIT` (per
-  guild, UTC month). Decisions calls have their own monthly cap, checked in apps/api; the call
-  that reaches 80% of it, and the one that reaches it, each post one note to the officers' ops
+  guild, UTC month). Decisions calls have their own monthly cap. Before sending a call,
+  apps/api checks the cap and counts the call in one mutation. At 80% and 100% of the cap,
+  the agent schedules a note to the officers' ops
   channel (`decisionsBudgetAlert`, `decisions:budgetAlert`), since labels and triage stop
   quietly once it is used up (#145).
 - **Pause stops everything AI.** `agent-pause` refuses new questions, makes a queued run fail
@@ -74,6 +75,7 @@ member to confirm. This module owns the agent's data and commands; the runtime l
 - **Stop is the asker's.** `agent-cancel` cancels a queued run outright and flags a running one;
   the action checks the flag on every poll, cancels the turn upstream, and ends the run
   `cancelled`. Its session is dropped like a failed one's. Officers can stop anyone's question.
-- **Everything is in the ledger.** Every question, wording job, and Decisions call is a run
-  with its tool calls and confirmations (`agent-runs`). Prompts are visible to officers.
+- **Run history.** Questions, wording jobs, and Decisions outcomes appear in
+  `agent-runs`. An interrupted Decisions call can count toward the cap without a run.
+  Prompts are visible to officers.
 - **`guildId` on every row**, read through guild-scoped indexes.

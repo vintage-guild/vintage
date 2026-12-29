@@ -13,12 +13,7 @@ import {
   renderAgentReply,
   routeQuestion,
 } from '@vintage/agent/commands';
-import {
-  type AgentDelivery,
-  isAgentCommand,
-  SESSION_REUSE_MS,
-  toConfirmationView,
-} from '@vintage/agent/contract';
+import { type AgentDelivery, isAgentCommand, SESSION_REUSE_MS } from '@vintage/agent/contract';
 import {
   type AgentRuntime,
   createOpenAIAgents,
@@ -33,6 +28,7 @@ import { createDiscordRest } from '@vintage/discord-kit';
 import type { Caller } from '@vintage/guild-kit';
 import { v } from 'convex/values';
 import { brand } from '../src/brand';
+import { discordConfirmations, refreshAgentReply } from '../src/discord-agent';
 import { internal } from './_generated/api';
 import {
   type ActionCtx,
@@ -320,7 +316,10 @@ export const view = internalQuery({
     const store = agentStore(ctx);
     const run = await store.getRun(GUILD_ID, runId);
     if (!run) return null;
-    const confirmations = (await store.listConfirmations(GUILD_ID, runId)).map(toConfirmationView);
+    const confirmations = discordConfirmations(
+      await store.listConfirmations(GUILD_ID, runId),
+      Date.now(),
+    );
     return { status: run.status, answer: run.answer, error: run.error, confirmations };
   },
 });
@@ -345,6 +344,17 @@ const deliveryArg = v.object({
   kind: v.literal('discord'),
   applicationId: v.string(),
   token: v.string(),
+});
+
+export const refreshReply = internalAction({
+  args: { runId: v.string(), delivery: deliveryArg },
+  handler: async (ctx, { runId, delivery }): Promise<void> => {
+    const discord = createDiscordRest();
+    await refreshAgentReply(
+      () => ctx.runQuery(internal.agent.view, { runId }),
+      (message) => discord.editOriginalResponse(delivery.applicationId, delivery.token, message),
+    );
+  },
 });
 
 /**

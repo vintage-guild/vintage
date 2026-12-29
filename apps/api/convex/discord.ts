@@ -37,6 +37,7 @@ import { internalMutation, internalQuery, type MutationCtx } from './_generated/
 import { askAs, GUILD_ID, runCommandAs, runSystemCommand } from './commands';
 import { REFRESH_DELAY_MS } from './pollPosts';
 import {
+  agentStore,
   catalogStore,
   coordinatorScheduler,
   coordinatorStore,
@@ -141,6 +142,11 @@ export const interaction = internalMutation({
         discordGuildId,
         guildId: GUILD_ID,
         memberByDiscordId,
+        agent: agentStore(ctx),
+        refresh: async (runId, delivery) => {
+          // Allow Discord to acknowledge the deferred component update first.
+          await ctx.scheduler.runAfter(1000, internal.agent.refreshReply, { runId, delivery });
+        },
         ask: (caller, input, delivery) => askAs(ctx, caller, input, delivery),
         run: (caller, name, input) => runCommandAs(ctx, caller, name, input),
       }));

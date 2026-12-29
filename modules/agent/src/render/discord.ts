@@ -47,42 +47,51 @@ export function renderAgentReply(view: ReplyView): MessageData {
       allowed_mentions: { parse: [] },
     };
   }
-  const pending = view.confirmations.filter((c) => c.status === 'pending');
-  const shown = pending.slice(0, MAX_CHANGES_SHOWN);
-  const lines = shown.map((c, i) => `**Change ${i + 1}:** ${c.summary}`);
-  if (pending.length > shown.length) {
-    lines.push(`(${pending.length - shown.length} more; ask again with fewer changes at once.)`);
+  const shown = view.confirmations.slice(0, MAX_CHANGES_SHOWN);
+  const lines = shown.map((c, i) => {
+    const note = outcome(c);
+    // Reserve space for all five outcomes, numbering, overflow notice and answer.
+    return `**Change ${i + 1}:** ${truncate(c.summary, 320 - note.length)}${note}`;
+  });
+  if (view.confirmations.length > shown.length) {
+    lines.push(
+      `(${view.confirmations.length - shown.length} more; ask again with fewer changes at once.)`,
+    );
   }
   const tail = lines.length ? `\n\n${lines.join('\n')}` : '';
   const answer = truncate(view.answer ?? '', MAX_CONTENT - tail.length);
   return {
     content: `${answer}${tail}`,
-    components: shown.map((c, i) =>
-      actionRow(
-        button(agentCustomId('ok', c.id), `Confirm change ${i + 1}`, ButtonStyle.SUCCESS),
-        button(agentCustomId('no', c.id), 'Drop', ButtonStyle.SECONDARY),
-      ),
+    components: shown.flatMap((c, i) =>
+      c.status !== 'pending'
+        ? []
+        : [
+            actionRow(
+              button(agentCustomId('ok', c.id), `Confirm change ${i + 1}`, ButtonStyle.SUCCESS),
+              button(agentCustomId('no', c.id), 'Drop', ButtonStyle.SECONDARY),
+            ),
+          ],
     ),
     allowed_mentions: { parse: [] },
   };
 }
 
-/** What a Confirm or Drop click answers, replacing the buttons on that message. */
-export function renderChangeResult(
-  kind: AgentButton,
-  result: CommandResult<unknown>,
-  previous: string,
-): MessageData {
-  const note = (() => {
-    if (!result.success) {
-      const suggestion = result.error?.suggestion ? ` ${result.error.suggestion}.` : '';
-      return `Not done: ${result.error?.message ?? 'it failed'}.${suggestion}`;
+function outcome(change: ConfirmationView): string {
+  switch (change.status) {
+    case 'pending':
+      return '';
+    case 'done':
+      return ' — Done.';
+    case 'declined':
+      return ' — Dropped.';
+    case 'expired':
+      return ' — Not done: expired. Ask again for a fresh change.';
+    case 'failed': {
+      const error = (change.result as CommandResult<unknown> | null)?.error;
+      return truncate(
+        ` — Not done: ${error?.message ?? 'the command failed'}.${error?.suggestion ? ` ${error.suggestion}` : ''}`,
+        160,
+      );
     }
-    return kind === 'ok' ? 'Done.' : 'Dropped; nothing changed.';
-  })();
-  return {
-    content: truncate(`${previous}\n\n${note}`, MAX_CONTENT),
-    components: [],
-    allowed_mentions: { parse: [] },
-  };
+  }
 }

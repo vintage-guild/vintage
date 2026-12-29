@@ -106,22 +106,93 @@ describe('Guild agent', () => {
     const before = await g.host.ok<Signup | null>(g.aeryn, 'signup-get', { eventId: g.raid.id });
     expect(before).toBeNull();
 
+    const execute = vi.spyOn(g.host.deps.agentRunner, 'run');
     // Someone else's click does nothing; Aeryn's runs it.
     const officerClick = await g.host.agentUi.click(
       '500000000000000001',
       confirm!.custom_id,
       reply.content!,
     );
-    expect(content(officerClick)).toMatch(/Not done: No pending change/);
+    expect(officerClick).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect(content(officerClick)).toMatch(/No pending change/);
     const done = await g.host.agentUi.click(AERYN, confirm!.custom_id, reply.content!);
     expect(content(done)).toMatch(/Done\.$/);
     const after = await g.host.ok<Signup>(g.aeryn, 'signup-get', { eventId: g.raid.id });
     expect(after.status).toBe('tentative');
 
-    // A second press is refused; the change ran once.
+    // A replay displays the stored outcome without repeating the command.
     expect(content(await g.host.agentUi.click(AERYN, confirm!.custom_id, reply.content!))).toMatch(
-      /Not done: That change is already done/,
+      /Done\.$/,
     );
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['done', 'expired', 'failed'])(
+    'J26 · keeps change 2 usable after change 1 is %s',
+    async (outcome) => {
+      const { agentUi, clock } = g.host;
+      await agentUi.ask(AERYN, 'prepare two changes');
+      const { runId } = agentUi.queued[0]!;
+      const [main] = await g.host.ok<{ id: string }[]>(g.aeryn, 'character-list');
+      const reply = await agentUi.answer(
+        runId,
+        ['Aeryn', 'Vela'].map((name, i) => ({
+          tool: 'afd-call',
+          args:
+            i === 0 && outcome === 'expired'
+              ? { name: 'character-remove', input: { characterId: main!.id } }
+              : {
+                  name: 'character-add',
+                  input: {
+                    name: i === 0 && outcome !== 'failed' ? 'Lumi' : name,
+                    class: 'priest',
+                    spec: 'holy',
+                  },
+                },
+        })),
+        'Two changes.',
+      );
+      const rows = reply.components as { components: { custom_id: string }[] }[];
+      expect(rows).toHaveLength(2);
+      if (outcome === 'expired') clock.advance(6 * 60_000);
+      const first = await agentUi.click(AERYN, rows[0]!.components[0]!.custom_id, 'stale');
+      expect(content(first)).toContain('Two changes.');
+      const expected = {
+        done: 'Done.',
+        expired: 'Not done: expired',
+        failed: 'Not done: Aeryn is already',
+      };
+      expect(content(first)).toContain(expected[outcome as keyof typeof expected]);
+      const remaining = (first as { data: { components: typeof rows } }).data.components;
+      expect(remaining).toEqual([rows[1]]);
+      const last = await agentUi.click(
+        AERYN,
+        remaining[0]!.components[1]!.custom_id,
+        content(first),
+      );
+      expect(content(last)).toContain('Dropped');
+      expect(content(last)).toContain(outcome === 'done' ? 'Done.' : 'Not done:');
+      expect(last).toMatchObject({ data: { components: [] } });
+    },
+  );
+
+  it('J26 · removes an overdue sibling even before the expiry sweep', async () => {
+    const { agentUi, clock } = g.host;
+    await agentUi.ask(AERYN, 'prepare two changes');
+    const { runId } = agentUi.queued[0]!;
+    const reply = await agentUi.answer(
+      runId,
+      ['Lumi', 'Vela'].map((name) => ({
+        tool: 'afd-call',
+        args: { name: 'character-add', input: { name, class: 'priest', spec: 'holy' } },
+      })),
+      'Two changes.',
+    );
+    const [first] = reply.components as { components: { custom_id: string }[] }[];
+    clock.advance(DAY);
+    const expired = await agentUi.click(AERYN, first!.components[0]!.custom_id, reply.content!);
+    expect(content(expired).match(/Not done: expired/g)).toHaveLength(2);
+    expect(expired).toMatchObject({ data: { components: [] } });
   });
 
   it('J33 · Ask Random beside the work and confirm its changes', async () => {

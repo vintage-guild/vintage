@@ -46,6 +46,10 @@ describe('auditRosterRanks (#353)', () => {
     expect(ranksCompatible('raid-leader', 1)).toBe(true);
     expect(ranksCompatible('raid-leader', 7)).toBe(false);
     expect(ranksCompatible('recruit', 3)).toBe(false);
+    // An officer who raids as OnO stays Officer in game; a plain OnO raider there is a mismatch.
+    expect(ranksCompatible('ono-raider', 1, 'officer')).toBe(true);
+    expect(ranksCompatible('ono-raider', 1, 'raider')).toBe(false);
+    expect(ranksCompatible('ono-raider', 3, 'officer')).toBe(false);
   });
 
   it('picks highest-standing character across alts (Recruit beats Members & Alts) and separates all four buckets', () => {

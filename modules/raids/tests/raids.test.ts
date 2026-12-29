@@ -229,6 +229,46 @@ describe('raids commands', () => {
       ).toEqual([]);
     });
 
+    it('reads signups only for posted raids when requested, with one schedule lookup', async () => {
+      const template = await createRaid();
+      deps.raids.events.clear();
+      for (let day = 1; day <= 4; day++) {
+        const schedule = await ok<Schedule>(
+          'schedule-create',
+          { ...tueThu, name: `Night ${day}` },
+          leader,
+        );
+        for (let week = 0; week < 7; week++) {
+          const id = `raid-${day}-${week}`;
+          deps.raids.events.set(id, {
+            ...template,
+            id,
+            scheduleId: schedule.id,
+            startsAt: clock.now() + (day + 7 * week) * DAY,
+          });
+        }
+      }
+      const reads = [
+        'listEvents',
+        'listAbsences',
+        'listSchedules',
+        'getSchedule',
+        'listSignups',
+      ] as const;
+      const spies = reads.map((method) => vi.spyOn(deps.raids, method));
+      const window = { to: clock.now() + 91 * DAY };
+      const list = (input: typeof window & { postedOnly?: boolean }) =>
+        ok<{ event: RaidEvent; posted: boolean }[]>('raid-list', input, as('aeryn', 'member'));
+      const all = await list(window);
+      const posted = all.filter((row) => row.posted);
+      expect(all).toHaveLength(28);
+      expect(posted).toHaveLength(4);
+      for (const spy of spies) spy.mockClear();
+      const result = await list({ ...window, postedOnly: true });
+      expect(result).toEqual(posted);
+      expect(spies.map((s) => s.mock.calls.length)).toEqual([1, 1, 1, 0, 4]);
+    });
+
     it('says which signups Vintage has posted: a recurring raid from leadDays out, a one-off at once', async () => {
       await ok<Schedule>('schedule-create', { ...tueThu, leadDays: 3 }, leader);
       const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);

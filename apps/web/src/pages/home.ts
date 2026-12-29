@@ -1197,7 +1197,7 @@ export class Page extends FASTElement {
     this.raidListSub = watchCommand<RaidRow[]>(
       client,
       'raid-list',
-      { to },
+      { to, postedOnly: true },
       (list) => {
         this.raids = list.success ? postedOnly(list.data ?? []) : [];
         this.raidsFailed = !list.success;
@@ -1427,6 +1427,7 @@ export class Page extends FASTElement {
     const client = getCommandClient();
     const list = await client.read<RaidRow[]>('raid-list', {
       to: Date.now() + CALENDAR_DAYS * DAY_MS,
+      postedOnly: true,
     });
     this.raids = list.success ? postedOnly(list.data ?? []) : [];
     this.raidsFailed = !list.success;

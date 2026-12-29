@@ -13,7 +13,6 @@ import {
   type RaidAccess,
   type RaidEvent,
   type RaidType,
-  type Schedule,
   type Signup,
   sizeLabel,
 } from '../contract';
@@ -737,9 +736,16 @@ export const raidList = command({
     from: instantSchema.optional(),
     to: instantSchema.optional(),
     statuses: z.array(z.enum(RAID_STATUSES)).min(1).default(['open', 'locked']),
+    postedOnly: z
+      .boolean()
+      .optional()
+      .describe('Only include raids whose signup is posted on Discord'),
     scheduleId: z.string().min(1).optional(),
   }),
-  handler: async ({ from, to, statuses, scheduleId }, { caller, guildId, deps, now }) => {
+  handler: async (
+    { from, to, statuses, scheduleId, postedOnly },
+    { caller, guildId, deps, now },
+  ) => {
     const start = from ?? now();
     const allEvents = await deps.raids.listEvents(guildId, {
       from: start,
@@ -750,24 +756,23 @@ export const raidList = command({
     const events = tierAllows(caller.tier, 'member')
       ? allEvents
       : allEvents.filter((e) => accessOf(e) === 'open');
-    // Each schedule once, however many of its raids are in the window.
-    const schedules = new Map<string, Promise<Schedule | null>>();
-    const scheduleOf = (id: string | null) => {
-      if (!id) return Promise.resolve(null);
-      if (!schedules.has(id)) schedules.set(id, deps.raids.getSchedule(guildId, id));
-      return schedules.get(id) ?? Promise.resolve(null);
-    };
+    const schedules = events.some((event) => event.scheduleId)
+      ? await deps.raids.listSchedules(guildId)
+      : [];
+    const byId = new Map(schedules.map((schedule) => [schedule.id, schedule]));
+    const at = now();
+    const visible = events.flatMap((event) => {
+      const timings = timingsFor(event.scheduleId ? (byId.get(event.scheduleId) ?? null) : null);
+      const posted = onDiscord(event, timings, at);
+      return postedOnly && !posted ? [] : [{ event, timings, posted }];
+    });
     const myAbsences = caller.memberId
       ? await deps.raids.listAbsences(guildId, { memberId: caller.memberId, activeOnly: true })
       : [];
     const withCounts = await Promise.all(
-      events.map(async (event) => {
-        const [signups, schedule] = await Promise.all([
-          deps.raids.listSignups(guildId, event.id),
-          scheduleOf(event.scheduleId),
-        ]);
+      visible.map(async ({ event, timings, posted }) => {
+        const signups = await deps.raids.listSignups(guildId, event.id);
         const mine = signups.find((s) => s.memberId === caller.memberId);
-        const timings = timingsFor(schedule);
         return {
           event,
           counts: countByStatus(signups),
@@ -777,12 +782,12 @@ export const raidList = command({
           myAway: resolveAbsenceCoverage(myAbsences, event.startsAt).coverage === 'away',
           locksAt: locksAt(event, timings),
           postsAt: postsAt(event, timings),
-          posted: onDiscord(event, timings, now()),
+          posted,
         };
       }),
     );
     return success(withCounts, {
-      reasoning: `${events.length} raid${events.length === 1 ? '' : 's'}`,
+      reasoning: `${withCounts.length} raid${withCounts.length === 1 ? '' : 's'}`,
     });
   },
 });

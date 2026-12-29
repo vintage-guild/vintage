@@ -161,8 +161,10 @@ describe('the home signup card', () => {
     const later = { ...event, id: 'r2', startsAt: event.startsAt + 7 * 86_400_000 };
     const farOut = { ...event, id: 'r3', startsAt: event.startsAt + 30 * 86_400_000 };
     const counts = { accepted: 0, late: 0, tentative: 0, bench: 0, declined: 0 };
-    client((name) =>
-      name === 'raid-list'
+    let listInput: unknown;
+    client((name, input) => {
+      if (name === 'raid-list') listInput = input;
+      return name === 'raid-list'
         ? {
             success: true,
             data: [
@@ -171,14 +173,15 @@ describe('the home signup card', () => {
               { event: farOut, counts, myStatus: null, posted: true },
             ],
           }
-        : reader(name),
-    );
+        : reader(name);
+    });
     setSession({ memberId: 'm1', tier: 'raider', rank: 'raider' } as never);
     const page = document.createElement('vintage-home-page') as HomePage & {
       raids: { event: RaidEvent }[];
       raidsNote: string;
     };
     await page.loadRaids();
+    expect(listInput).toMatchObject({ postedOnly: true });
     expect(page.raids.map((r) => r.event.id)).toEqual(['r1', 'r3']);
     expect(page.raidsNote).toBe('2 raids posted');
   });
@@ -273,13 +276,15 @@ describe('the home signup card on raid day', () => {
   });
 
   it('updates upcoming raids and next-raid counts live, and unsubscribes on remove (#17)', async () => {
+    let listInput: unknown;
     const watchers = new Map<string, (r: CommandResult) => void>();
     const unsubs: (() => void)[] = [];
     let unsubCount = 0;
     restore = setCommandClient({
       read: (async (name: string) => reader(name)) as CommandClient['read'],
       run: async () => ({ success: true }),
-      watch: ((name: string, _input: unknown, onUpdate: (r: CommandResult) => void) => {
+      watch: ((name: string, input: unknown, onUpdate: (r: CommandResult) => void) => {
+        if (name === 'raid-list') listInput = input;
         watchers.set(name, onUpdate);
         onUpdate(reader(name));
         const stop = () => {
@@ -296,6 +301,7 @@ describe('the home signup card on raid day', () => {
     document.body.append(page);
     try {
       await new Promise((r) => setTimeout(r, 20));
+      expect(listInput).toMatchObject({ postedOnly: true });
       expect(page.nextCounts.accepted).toBe(2);
       expect(page.nextCounts.tentative).toBe(0);
 

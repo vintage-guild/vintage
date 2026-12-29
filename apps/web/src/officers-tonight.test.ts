@@ -3,8 +3,7 @@ import { Updates } from '@lushly-dev/fast-element';
 import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import type { TonightSignup } from '@vintage/ui-kit/elements/tonight';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installFixtures } from './fixtures';
-import { RAIDS } from './fixtures/data';
+import { FIXTURE_NOW, RAIDS } from './fixtures/data';
 import { createFixtureHost, createHostClient } from './fixtures/host';
 import { seedFixtures } from './fixtures/seed';
 import { setSession } from './session';
@@ -28,12 +27,19 @@ async function until(done: () => boolean): Promise<void> {
   await Updates.next();
 }
 
-async function openTonight(index: number) {
-  const { host } = await installFixtures('officer');
+async function openTonight(index: number, now = FIXTURE_NOW) {
+  let clock = FIXTURE_NOW;
+  const host = createFixtureHost(undefined, { now: () => clock });
+  await seedFixtures(host);
+  const me = (await host.member('Aeryn'))!;
+  restore = setCommandClient(createHostClient(host, host.callerFor(me)));
+  setSession({ memberId: me.id, displayName: me.displayName, tier: me.tier, rank: me.rank });
   const list = await host.run<{ event: { id: string } }[]>(host.system, 'raid-list', {
     to: Date.parse('2027-01-01'),
   });
   const ids = list.data!.map((row) => row.event.id);
+  clock = now;
+  vi.spyOn(Date, 'now').mockReturnValue(now);
   history.replaceState(null, '', `/officers/events/${ids[index]}`);
   const { Page } = await import('./pages/officers');
   const page = new Page();
@@ -44,9 +50,19 @@ async function openTonight(index: number) {
 
 describe('Tonight event links', () => {
   it('opens a raid 45 days ahead', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(RAIDS[2]!.startsAt) - 45 * 86_400_000);
-    const { page, ids } = await openTonight(2);
+    const { page, ids } = await openTonight(2, Date.parse(RAIDS[2]!.startsAt) - 45 * 86_400_000);
     expect(page.raid?.id).toBe(ids[2]);
+  });
+
+  it.each([
+    ['already started', 0, Date.parse(RAIDS[0]!.startsAt) + 60_000],
+    ['beyond the schedule window', 2, Date.parse(RAIDS[2]!.startsAt) - 120 * 86_400_000],
+  ] as const)('keeps a linked open raid %s', async (_, index, now) => {
+    const { page, ids } = await openTonight(index, now);
+    expect(page.raid?.id).toBe(ids[index]);
+    await page.load();
+    expect(page.raid?.id).toBe(ids[index]);
+    expect(location.pathname).toBe(`/officers/events/${ids[index]}`);
   });
 
   it('clears the Move event form and error on a raid switch', async () => {

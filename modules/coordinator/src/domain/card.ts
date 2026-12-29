@@ -7,7 +7,7 @@
 // - Tentative names without public reasons (reasons stay leader-only in the digest and quarters);
 //   Missing going-only + subtext if tentative or standby would change it; Absent names below Missing.
 // - T-24h party draft in #leads (Approve and post / Edit on the website) and approved party
-//   post, which is the Final Roster once approving locks the raid.
+//   post, which is the Final Roster once the roster is approved.
 // Pure: data in, MessageData out.
 import {
   type CompGap,

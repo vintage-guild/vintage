@@ -38,6 +38,11 @@ const FIXTURE_ALSO: Record<string, ('tank' | 'healer' | 'melee' | 'ranged')[]> =
 
 const fixtureAlsoRoles = (cls: string, spec: string) => FIXTURE_ALSO[`${cls}:${spec}`] ?? [];
 
+const fixtureRoleIds = (m: (typeof MEMBERS)[number]) => [
+  ROLE_IDS[m.rank],
+  ...(m.raidsAsOno ? [ROLE_IDS['ono-raider']] : []),
+];
+
 export async function seedFixtures(host: FixtureHost): Promise<void> {
   const members = new Map<string, Member>();
   const characters = new Map<string, string>();
@@ -53,7 +58,7 @@ export async function seedFixtures(host: FixtureHost): Promise<void> {
         discordId: discordIdOf(m),
         displayName: m.name,
         inServer: true,
-        roleIds: [ROLE_IDS[m.rank]],
+        roleIds: fixtureRoleIds(m),
       }),
     );
     const member = await host.member(m.name);

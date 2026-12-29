@@ -116,6 +116,7 @@ exactly what the Google Sheet already shows anyone in Discord).
 | 2026-11-30 | In-game ranks 5 and 6 swapped: index 5 is now Recruit, index 6 is now Members & Alts | TJ swapped the two ranks' order in-game; `RANK_NAMES`/`IN_GAME_RANK_NAMES`, `RECRUIT_RANK`, and the audit module's Discord-rank mapping were updated to match, and the standing-order override in `audit.ts` is now the identity order since the in-game order already puts Recruit above Members & Alts |
 | 2026-12-29 | OnO Raider added at in-game index 4; Flex Raider, Recruit, and Members & Alts move down to 5, 6, and 7 | TJ added the rank in-game between Raider and Flex Raider. It is a full guild rank (`ono-raider`, raider tier) for Discord roles too, seated after Raiders and before Recruits (`RANK_PRIORITY`) |
 | 2026-12-29 | Composition charts never combine Raiders and OnO Raiders: OnO has its own chart view, and raid + flex & recruits leaves it out. The page says OnO means One Night Only | TJ |
+| 2026-12-29 | The OnO Raider Discord role wins over Officer, Raid Leader, and Raider for `rank`; `tier` still comes from the highest role. `raidsAsOno` moves that member's Guild Master, Officer, and Raider characters to the OnO group | TJ: an officer can raid One Night Only. They leave the core signups and reminders and keep officer permissions, and their in-game rank stays Officer |
 
 ## Tasks
 

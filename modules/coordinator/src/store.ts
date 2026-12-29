@@ -1,6 +1,6 @@
 import type { DecisionsPort } from '@vintage/decisions';
 import type { MessageData, ScheduledEventData } from '@vintage/discord-kit';
-import { type Caller, type CommandResult, commandsFor } from '@vintage/guild-kit';
+import { type Caller, type CommandResult, commandsFor, type Tier } from '@vintage/guild-kit';
 import type { GuildRank } from '@vintage/identity/contract';
 import type { Poll, Survey } from '@vintage/polls/contract';
 import type {
@@ -100,6 +100,8 @@ export interface TickMember {
   discordId: string;
   displayName: string;
   rank: GuildRank | null;
+  /** Permission tier; can be above the rank's own (an officer who raids as OnO). */
+  tier?: Tier;
   dmOptOut: boolean;
 }
 

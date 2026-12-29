@@ -54,6 +54,9 @@ const RECRUIT_RANK = 6;
 /** The wider chart pool. OnO raiders are never charted together with raiders (TJ, 2026-12-29). */
 const POOL_RANKS: ReadonlySet<number> = new Set([...RAID_RANKS, FLEX_RANK, RECRUIT_RANK]);
 
+/** The rank a character raids at: its in-game rank, or OnO when its member raids as OnO. */
+const raidRank = (e: RosterListing) => (e.raidsAsOno ? ONO_RANK : e.guildRank);
+
 /** Blizzard's armory hides characters below this level, so the roster leaves them out. */
 const MIN_LEVEL = 10;
 
@@ -1921,17 +1924,17 @@ export class Page extends FASTElement {
 
   /** Core raid roster (GM, Officer, Raider) for composition charts. */
   get raidPool(): RosterListing[] {
-    return this.listed.filter((e) => RAID_RANKS.has(e.guildRank));
+    return this.listed.filter((e) => RAID_RANKS.has(raidRank(e)));
   }
 
   /** Raid roster plus flex raiders and recruits for full-pool composition charts. */
   get fullRaidPool(): RosterListing[] {
-    return this.listed.filter((e) => POOL_RANKS.has(e.guildRank));
+    return this.listed.filter((e) => POOL_RANKS.has(raidRank(e)));
   }
 
   /** OnO raiders, charted on their own. */
   get onoPool(): RosterListing[] {
-    return this.listed.filter((e) => e.guildRank === ONO_RANK);
+    return this.listed.filter((e) => raidRank(e) === ONO_RANK);
   }
 
   /** Characters currently summarized by the composition charts. */
@@ -2110,11 +2113,11 @@ export class Page extends FASTElement {
   }
 
   get raiders(): RosterListing[] {
-    return this.visible.filter((e) => RAID_RANKS.has(e.guildRank));
+    return this.visible.filter((e) => RAID_RANKS.has(raidRank(e)));
   }
 
   get ono(): RosterListing[] {
-    return this.visible.filter((e) => e.guildRank === ONO_RANK);
+    return this.visible.filter((e) => raidRank(e) === ONO_RANK);
   }
 
   get flex(): RosterListing[] {
@@ -2126,7 +2129,7 @@ export class Page extends FASTElement {
   }
 
   get others(): RosterListing[] {
-    return this.visible.filter((e) => !POOL_RANKS.has(e.guildRank) && e.guildRank !== ONO_RANK);
+    return this.visible.filter((e) => !POOL_RANKS.has(raidRank(e)) && raidRank(e) !== ONO_RANK);
   }
 }
 

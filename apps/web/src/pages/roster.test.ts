@@ -27,6 +27,7 @@ const entry = (
   characterId: null,
   preferredRole: null,
   alsoRoles: [],
+  raidsAsOno: false,
   ...overrides,
 });
 
@@ -218,6 +219,27 @@ describe('/roster', () => {
       'Recruits 1',
       'Members & alts 2',
     ]);
+  });
+
+  it('groups an officer who raids as OnO with OnO raiders, still ranked Officer', async () => {
+    restore = useClient([
+      entry({ id: 'r1', name: 'Core', guildRank: 1 }),
+      entry({ id: 'r2', name: 'Onenight', guildRank: 1, raidsAsOno: true }),
+    ]).restore;
+    await import('./roster');
+    document.body.innerHTML = '<vintage-roster-page></vintage-roster-page>';
+    await flush();
+
+    const root = document.querySelector('vintage-roster-page')!.shadowRoot!;
+    const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
+    expect([...root.querySelectorAll('section > h2, section > h3')].map(text)).toEqual([
+      'Raid roster 1',
+      'OnO raiders 1',
+      'Flex raiders 0',
+      'Recruits 0',
+      'Members & alts 0',
+    ]);
+    expect([...root.querySelectorAll('.rank')].map(text)).toEqual(['Officer', 'Officer']);
   });
 
   it('charts OnO raiders on their own, never with raiders, and says what OnO means', async () => {

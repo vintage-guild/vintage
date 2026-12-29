@@ -1564,7 +1564,7 @@ async function nudgeSurveyNonResponders(
   const url = surveyLinkFor(ports.links?.siteUrl, survey.id);
   const outcomes: TickOutcome[] = [];
   for (const m of state.members) {
-    const memberTier = m.rank ? RANK_TIER[m.rank] : 'public';
+    const memberTier = m.tier ?? (m.rank ? RANK_TIER[m.rank] : 'public');
     if (!tierAllows(memberTier, survey.eligibleTier) || answered.has(m.memberId)) continue;
     const outcome = await nudgeSurveyMember(ports, state.guildId, survey, m, url, now);
     if (outcome) outcomes.push(outcome);

@@ -289,6 +289,11 @@ export interface RosterListing extends RosterEntry {
   characterId: string | null;
   preferredRole: RosterRole | null;
   alsoRoles: RosterRole[];
+  /**
+   * Its member raids as OnO by Discord role while the character's in-game rank is Guild Master,
+   * Officer, or Raider: the roster groups it with OnO raiders.
+   */
+  raidsAsOno: boolean;
 }
 
 /** A roster character who can craft a recipe, with its skill in that profession. */

@@ -111,13 +111,21 @@ async function materializeApprovedRoster(
 
   for (const s of selected) {
     const group = groupBySignup.get(s.id) ?? s.group;
-    if (s.roster !== 'rostered' || s.group !== group) {
-      await deps.raids.updateSignup(guildId, s.id, { roster: 'rostered', group });
+    if (s.roster !== 'rostered' || s.group !== group || s.rosterDrafted) {
+      await deps.raids.updateSignup(guildId, s.id, {
+        roster: 'rostered',
+        group,
+        rosterDrafted: false,
+      });
     }
   }
   for (const s of bench) {
-    if (s.roster !== 'benched' || s.group !== null) {
-      await deps.raids.updateSignup(guildId, s.id, { roster: 'benched', group: null });
+    if (s.roster !== 'benched' || s.group !== null || s.rosterDrafted) {
+      await deps.raids.updateSignup(guildId, s.id, {
+        roster: 'benched',
+        group: null,
+        rosterDrafted: false,
+      });
     }
   }
 }

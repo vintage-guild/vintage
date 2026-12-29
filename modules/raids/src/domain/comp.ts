@@ -138,13 +138,14 @@ export function hasRosterDecision(
   event: Pick<RaidEvent, 'size' | 'rosterApprovedAt'>,
   signups: readonly Signup[],
 ): boolean {
-  // Seats the bot's party draft placed are a suggestion, not a decision (#416).
-  const rostered = rosteredSignups(signups).filter((s) => !s.rosterDrafted);
+  const seated = rosteredSignups(signups);
+  // Older approvals can still carry bot draft marks on every seat.
+  if (event.rosterApprovedAt !== null) return seated.length > 0;
+  const rostered = seated.filter((s) => !s.rosterDrafted);
   if (!rostered.length) return false;
   const pendingGoing = signups.some((s) => s.roster === 'pending' && GOING.has(s.status));
-  const approved = event.rosterApprovedAt !== null;
   const fullByRoster = event.size !== null && rostered.length >= event.size;
-  return approved || !pendingGoing || fullByRoster;
+  return !pendingGoing || fullByRoster;
 }
 
 /** A profession's need id: Blizzard's "Engineering" is `engineering`, "First Aid" `first-aid`. */

@@ -5,7 +5,7 @@ import { type EventKind, instanceLabel, KIND_LABELS } from '@vintage/comp-solver
 import type { RaidPart } from '@vintage/comp-solver/parts';
 import { RAID_SIZES, type RoleTargets } from '@vintage/comp-solver/types';
 import type { RaidDifficulty } from '@vintage/wow-data';
-import { offsetMinutes, type WallWeekday, wallClock } from '../zoned';
+import { formatZoned, offsetMinutes, type WallWeekday, wallClock } from '../zoned';
 
 export type CalendarRaidStatus = 'open' | 'locked' | 'cancelled' | 'completed';
 /** Guild raid or open to pugs (Friends and Members can sign up). */
@@ -108,49 +108,31 @@ export const STATUS_LABEL: Record<CalendarRaidStatus, string> = {
 /** Open and locked raids can still change; cancelled and completed ones are history. */
 export const isLive = (r: CalendarRaid) => r.status === 'open' || r.status === 'locked';
 
-const withZone = (options: Intl.DateTimeFormatOptions, timeZone: string) =>
-  timeZone ? { ...options, timeZone } : options;
-
 /** "8:00 PM EST". */
 export function formatClock(ms: number, timeZone: string): string {
-  return new Date(ms).toLocaleTimeString(
-    undefined,
-    withZone({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }, timeZone),
-  );
+  return formatZoned(ms, timeZone, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 }
 
 /** "Wednesday, November 4". */
 export function formatDay(ms: number, timeZone: string): string {
-  return new Date(ms).toLocaleDateString(
-    undefined,
-    withZone({ weekday: 'long', month: 'long', day: 'numeric' }, timeZone),
-  );
+  return formatZoned(ms, timeZone, { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
 /** "Wed, Nov 4". */
 export function formatShortDay(ms: number, timeZone: string): string {
-  return new Date(ms).toLocaleDateString(
-    undefined,
-    withZone({ weekday: 'short', month: 'short', day: 'numeric' }, timeZone),
-  );
+  return formatZoned(ms, timeZone, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 /** "Wed, Nov 4, 8:00 PM EST". */
 export function formatWhen(ms: number, timeZone: string): string {
-  return new Date(ms).toLocaleString(
-    undefined,
-    withZone(
-      {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZoneName: 'short',
-      },
-      timeZone,
-    ),
-  );
+  return formatZoned(ms, timeZone, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  });
 }
 
 /** "3h", "2h 30m". */

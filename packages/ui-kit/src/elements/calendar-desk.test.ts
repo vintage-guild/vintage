@@ -9,6 +9,10 @@ import {
   type CalendarRaid,
   type CalendarSchedule,
   describeScheduleTimings,
+  formatClock,
+  formatDay,
+  formatShortDay,
+  formatWhen,
 } from './calendar-shared';
 import type { CoordinatorDeskRaid } from './coordinator-desk';
 import './calendar-desk';
@@ -1312,5 +1316,46 @@ describe('clockShift', () => {
     expect(shift(at(2026, 10, 12))).toBeNull();
     expect(shift(at(2027, 5, 10))).toBeNull();
     expect(clockShift(at(2026, 9, 29), 'America/New_York', 'America/New_York')).toBeNull();
+  });
+});
+
+describe('calendar time zone display', () => {
+  const ms = Date.UTC(2026, 10, 5, 1);
+  const date = new Date(ms);
+  const clock = { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } as const;
+  const shortDay = { weekday: 'short', month: 'short', day: 'numeric' } as const;
+
+  it('groups raids in browser time when the viewer zone is unknown', async () => {
+    const el = await desk({ zone: 'Not/A_Zone' });
+    expect(el.viewerZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(shadowText(el)).toContain(formatClock(raid().startsAt, ''));
+  });
+
+  it.each(Object.entries({ formatClock, formatDay, formatShortDay, formatWhen }))(
+    '%s falls back to browser time for an unknown zone',
+    (_, format) => {
+      expect(format(ms, 'Not/A_Zone')).toBe(format(ms, ''));
+    },
+  );
+
+  it.each(['America/New_York', ''])('preserves native formatting for "%s"', (timeZone) => {
+    const zone = timeZone ? { timeZone } : {};
+    expect(formatClock(ms, timeZone)).toBe(
+      date.toLocaleTimeString(undefined, { ...clock, ...zone }),
+    );
+    expect(formatDay(ms, timeZone)).toBe(
+      date.toLocaleDateString(undefined, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        ...zone,
+      }),
+    );
+    expect(formatShortDay(ms, timeZone)).toBe(
+      date.toLocaleDateString(undefined, { ...shortDay, ...zone }),
+    );
+    expect(formatWhen(ms, timeZone)).toBe(
+      date.toLocaleString(undefined, { ...shortDay, ...clock, ...zone }),
+    );
   });
 });

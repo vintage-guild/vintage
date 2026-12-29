@@ -23,6 +23,7 @@ import {
 import { getCommandClient } from '../client';
 import { flavorClasses, gameFlavor } from '../flavor';
 import { roleLabel } from '../labels';
+import { formatZoned } from '../zoned';
 import type { RaidTypePicked } from './raid-type-select';
 import './raid-type-select';
 import { brand } from '../brand';
@@ -2491,22 +2492,14 @@ export class VintageTonight extends FASTElement {
   }
 
   private formatTime(at: number, extra: Intl.DateTimeFormatOptions): string {
-    const options: Intl.DateTimeFormatOptions = {
+    return formatZoned(at, this.timeZone, {
       weekday: 'short',
       month: 'short',
       day: 'numeric',
       hour: 'numeric',
       minute: '2-digit',
       ...extra,
-    };
-    try {
-      return new Date(at).toLocaleString(undefined, {
-        ...options,
-        ...(this.timeZone ? { timeZone: this.timeZone } : {}),
-      });
-    } catch {
-      return new Date(at).toLocaleString(undefined, options);
-    }
+    });
   }
 
   @volatile

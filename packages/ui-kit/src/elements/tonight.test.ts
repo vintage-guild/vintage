@@ -79,6 +79,25 @@ const text = (el: Element, part: string) =>
   el.shadowRoot!.querySelector(`[part="${part}"]`)!.textContent!.replace(/\s+/g, ' ').trim();
 
 describe('vintage-tonight', () => {
+  it.each(['America/New_York', 'Asia/Tokyo', 'Not/A_Zone'])(
+    'shows the time for %s with browser fallback',
+    async (zone) => {
+      const el = await tonight();
+      el.timeZone = zone;
+      const ms = Date.UTC(2026, 10, 5, 1);
+      const label = new Date(ms).toLocaleString(undefined, {
+        timeZone: zone === 'Not/A_Zone' ? undefined : zone,
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        weekday: 'short',
+        timeZoneName: 'short',
+      });
+      expect(el.startsLabel).toBe(label);
+    },
+  );
+
   it('shows the raid, counts, comp, who is waiting, and signups by role', async () => {
     const el = await tonight();
     expect(text(el, 'header')).toContain('Launch night');

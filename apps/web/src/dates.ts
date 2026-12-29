@@ -1,3 +1,4 @@
+import { formatZoned, isTimeZone } from '@vintage/ui-kit/zoned';
 import { currentSession } from './session';
 
 /** The dates the guild is counting toward (Blizzard's Forever roadmap), midnight Eastern. */
@@ -39,59 +40,35 @@ export function countdown(
  */
 export function preferredTimeZone(): string | undefined {
   const zone = currentSession()?.timezone;
-  if (!zone) return undefined;
-  try {
-    new Intl.DateTimeFormat(undefined, { timeZone: zone });
-    return zone;
-  } catch {
-    return undefined;
-  }
+  return zone && isTimeZone(zone) ? zone : undefined;
 }
-
-const withZone = (options: Intl.DateTimeFormatOptions, timeZone?: string) =>
-  timeZone ? { ...options, timeZone } : options;
 
 /** "8:00 PM EST": always with the zone, so a time never reads as the wrong evening. */
 export function formatTime(ms: number, timeZone = preferredTimeZone()): string {
-  return new Date(ms).toLocaleTimeString(
-    undefined,
-    withZone({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }, timeZone),
-  );
+  return formatZoned(ms, timeZone, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 }
 
 /** "Wed, Nov 4, 8:00 PM EST". */
 export function formatDateTime(ms: number, timeZone = preferredTimeZone()): string {
-  return new Date(ms).toLocaleString(
-    undefined,
-    withZone(
-      {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZoneName: 'short',
-      },
-      timeZone,
-    ),
-  );
+  return formatZoned(ms, timeZone, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  });
 }
 
 export function formatWeekday(ms: number, timeZone = preferredTimeZone()): string {
-  return new Date(ms).toLocaleDateString(undefined, withZone({ weekday: 'short' }, timeZone));
+  return formatZoned(ms, timeZone, { weekday: 'short' });
 }
 
 export function formatMonthDay(ms: number, timeZone = preferredTimeZone()): string {
-  return new Date(ms).toLocaleDateString(
-    undefined,
-    withZone({ month: 'short', day: 'numeric' }, timeZone),
-  );
+  return formatZoned(ms, timeZone, { month: 'short', day: 'numeric' });
 }
 
 /** "December 16, 2026". */
 export function formatLongDate(ms: number, timeZone = preferredTimeZone()): string {
-  return new Date(ms).toLocaleDateString(
-    undefined,
-    withZone({ year: 'numeric', month: 'long', day: 'numeric' }, timeZone),
-  );
+  return formatZoned(ms, timeZone, { year: 'numeric', month: 'long', day: 'numeric' });
 }

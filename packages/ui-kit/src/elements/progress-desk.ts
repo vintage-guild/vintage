@@ -13,7 +13,7 @@ import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { DIFFICULTY_LABELS, type RaidDifficulty } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
 import { describeError, type ElementResult, toElementResult } from '../result';
-import { browserTimeZone, dayKey, instantFromInputs, timeOfDay } from '../zoned';
+import { dayKey, formatZoned, instantFromInputs, timeOfDay, viewerTimeZone } from '../zoned';
 import type { LedgerBoss, LedgerKill, LedgerRaid } from './boss-ledger';
 import './boss-ledger';
 import { formatWhen } from './calendar-shared';
@@ -87,7 +87,7 @@ const nextBoss = (raid: LedgerRaid | undefined): LedgerBoss | undefined =>
   raid?.bosses.find((b) => b.firstKillAt === null);
 
 const shortDay = (ms: number, timeZone: string) =>
-  new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone });
+  formatZoned(ms, timeZone, { month: 'short', day: 'numeric' });
 
 const dropRow = html<DropRow, VintageProgressDesk>`
   <li class="drop">
@@ -543,7 +543,7 @@ export class VintageProgressDesk extends FASTElement {
   }
 
   private get zone(): string {
-    return this.timeZone || browserTimeZone();
+    return viewerTimeZone(this.timeZone);
   }
 
   @volatile

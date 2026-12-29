@@ -76,6 +76,13 @@ describe('vintage-raid-month', () => {
   }
   const $ = (el: Element, s: string) => el.shadowRoot?.querySelector(s) as HTMLElement;
 
+  it('uses the browser zone when the viewer zone is unknown', async () => {
+    const el = await month();
+    el.timeZone = 'Not/A_Zone';
+    await settle();
+    expect(el.zone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
   it('captions the month, marks today, and names cancelled raids', async () => {
     const el = await month();
     expect($(el, '.title').textContent).toBe('November 2026');

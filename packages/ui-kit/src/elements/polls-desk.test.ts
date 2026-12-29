@@ -96,6 +96,24 @@ async function mountDesk(polls: PollsDeskPoll[] = [OPEN, CLOSED]) {
 }
 
 describe('vintage-polls-desk', () => {
+  it.each(['America/New_York', 'Asia/Tokyo', 'Not/A_Zone'])(
+    'shows the time for %s with browser fallback',
+    async (zone) => {
+      const el = await mountDesk();
+      el.timeZone = zone;
+      const ms = Date.UTC(2026, 10, 5, 1);
+      const label = new Date(ms).toLocaleString(undefined, {
+        timeZone: zone === 'Not/A_Zone' ? undefined : zone,
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        weekday: 'short',
+      });
+      expect(el.when(ms)).toBe(label);
+    },
+  );
+
   it('shows open polls with the live tally and closed ones with their result', async () => {
     const el = await mountDesk();
     const text = shadowText(el);

@@ -64,8 +64,9 @@ directly. Maturity: **core**.
   date) that already has one of its raids, including a cancelled one, and any date in
   `Recurrence.skipDates`, so cancelling a night or rescheduling its raid sticks. A raid holds
   only the date it currently starts on, so when `raid-update` reschedules a recurring raid to
-  another day, it adds the original date to `skipDates`. The raid still exists, on its new day;
-  call it rescheduled, never skipped. Keep it that way: the coordinator runs it on a cron.
+  another day, it adds the date it left to `skipDates` unless another raid of the same schedule
+  holds that date. The raid still exists on its new day.
+  Call it rescheduled, never skipped. Keep it that way: the coordinator runs it on a cron.
 - **Raids are made 90 days ahead; Discord sees them at `leadDays`** (TJ, 2026-12-04).
   `schedule-materialize` creates each schedule's raids `SCHEDULE_AHEAD_DAYS` (90,
   comp-solver) ahead so the calendar shows them. Discord must not change: `onDiscord` (contract)
@@ -74,7 +75,7 @@ directly. Maturity: **core**.
   by it, so the coordinator posts, reminds, and lists exactly what it did when raids were made
   `leadDays` ahead. A raid nobody has seen yet (after `leadDays`, no signups, no `updatedAt`) is
   made again from the schedule by `schedule-update`, and removed outright
-  by `schedule-delete`, which cancels only the rest.
+  by `schedule-delete`, which cancels only the remaining upcoming raids.
 - **No pausing** (TJ, 2026-12-05): a schedule is stopped with an `endDate` or deleted, and one
   night with `raid-cancel`. The component's `active` field is legacy and optional: the
   coordinator's `materialize` runs `schedules.endPaused` first, which ends a schedule still paused
@@ -91,8 +92,9 @@ directly. Maturity: **core**.
   `cancelOutside: true`, which cancels them with signups kept, and the calendar asks first.
 - **Deleting a schedule vs. one raid** (leader, destructive): `raid-cancel` deletes a single
   occurrence (cancels it; signups stay for history; `schedule-materialize` never recreates it).
-  `schedule-delete` deletes the recurring schedule itself, which `endDate` only tapers: it cancels the schedule's own open or locked raids
-  (`isLive`) that haven't ended, naming them in the preview's `willCancel` (and the unseen ones it removes in `willRemove`), then removes the schedule row (`deps.raids.deleteSchedule`). By default, raids
+  `schedule-delete` removes the schedule and cancels only its open or locked raids that haven't
+  started. The preview names those raids in `willCancel` and the unseen ones it removes in
+  `willRemove`. Running raids stay open or locked so officers can finish them. By default, raids
   already completed, cancelled, or ended without being marked done, and their records, stay for history and keep the now-gone
   `scheduleId` (same as a one-off raid's `scheduleId: null`, which every reader already
   handles). `deletePastRaids: true` also hard-deletes those past raids themselves

@@ -1,24 +1,33 @@
 // What the home page says about raid nights and signup timings, from the guild's real schedules
 // (`schedule-list`), not from copy: change a schedule and the sentence follows.
+import { wallClock, zonedTime } from '@vintage/guild-kit/zoned';
 import {
   DEFAULT_TIMINGS,
   localDateOf,
   type Schedule,
   type ScheduleTimings,
+  WEEKDAYS,
   type Weekday,
 } from '@vintage/raids/contract';
-import { wallClock, zonedInstant } from '@vintage/ui-kit/zoned';
-
-const DAY_MS = 86_400_000;
 
 /** The next start of a schedule's night on `weekday`, after `now`. */
 export function nextNight(weekday: Weekday, schedule: Schedule, now: number): number {
   const { time, timeZone } = schedule.recurrence;
   const [hour = 0, minute = 0] = time.split(':').map(Number);
+  const today = wallClock(now, timeZone);
   for (let i = 0; i < 8; i++) {
-    const day = wallClock(now + i * DAY_MS, timeZone);
-    if (day.weekday !== weekday) continue;
-    const at = zonedInstant(day.year, day.month, day.day, hour, minute, timeZone);
+    const date = new Date(Date.UTC(today.year, today.month - 1, today.day + i));
+    if (WEEKDAYS[date.getUTCDay()] !== weekday) continue;
+    const at = zonedTime(
+      {
+        year: date.getUTCFullYear(),
+        month: date.getUTCMonth() + 1,
+        day: date.getUTCDate(),
+        hour,
+        minute,
+      },
+      timeZone,
+    );
     if (at > now) return at;
   }
   return now;

@@ -197,7 +197,9 @@ function weeklyModal(current: Absence | undefined): InteractionResponse {
   const awayDays = (current?.nights ?? []).filter((n) => n.type === 'away').map((n) => n.day);
   const lateNights = (current?.nights ?? []).filter((n) => n.type === 'late');
   const lateDays = lateNights.map((n) => n.day);
-  const minsDefault = lateNights[0]?.lateMinutes ?? null;
+  // Nights that differ leave the select unpicked: one value can't show them all.
+  const differ = new Set(lateNights.map((n) => n.lateMinutes)).size > 1;
+  const minsDefault = differ ? null : (lateNights[0]?.lateMinutes ?? null);
   const lateMinuteOpts: SelectOption[] = LATE_MINUTES.map((m) => ({
     label: `${m} minutes`,
     value: String(m),
@@ -234,7 +236,9 @@ function weeklyModal(current: Absence | undefined): InteractionResponse {
         max_values: 1,
         required: false,
       }),
-      'Needed for late nights. Later than 30 min? Pick Absent.',
+      differ
+        ? 'Leave empty to keep each night’s minutes. A pick sets every late night; a new night needs one.'
+        : 'Needed for late nights. Later than 30 min? Pick Absent.',
     ),
     label(
       'Reason for absent nights',
@@ -288,7 +292,7 @@ function packEventIds(prefix: string, events: readonly StillSignedUpRaid[]): str
 
 function formatStillSignedUp(
   events: readonly StillSignedUpRaid[],
-  mode: 'absent' | { lateMinutes: LateMinutes },
+  mode: 'absent' | { lateMinutes: LateMinutes; showMinutes?: boolean },
 ): { line: string; button: ReturnType<typeof button> } | null {
   const prefix =
     mode === 'absent' ? 'absence-mark:absent:' : `absence-mark:late-${mode.lateMinutes}:`;
@@ -310,7 +314,8 @@ function formatStillSignedUp(
       button: button(`${prefix}${ids}`, label, ButtonStyle.DANGER),
     };
   }
-  const label = countLabel ? `Mark ${countLabel} late` : 'Mark late';
+  const minutes = mode.showMinutes ? ` (${mode.lateMinutes} min)` : '';
+  const label = `${countLabel ? `Mark ${countLabel} late` : 'Mark late'}${minutes}`;
   const note = truncated ? ` (next ${packed.length} here; update the rest on their posts)` : '';
   return {
     line: `You're on time for ${names}.${note}`,
@@ -362,6 +367,7 @@ function parseDaysList(
 function parseWeeklyInput(
   vals: Record<string, string | undefined>,
   selections: Record<string, string[] | undefined>,
+  current: Absence | undefined,
 ):
   | { nights: WeeklyNight[]; awayCount: number; lateMinutes: LateMinutes | null; reason?: string }
   | { error: string } {
@@ -380,21 +386,38 @@ function parseWeeklyInput(
   const overlap = parsedAway.days.find((d) => parsedLate.days.includes(d));
   if (overlap)
     return { error: `Pick ${DAY_FULL[overlap].slice(0, -1)} as absent or late, not both.` };
-  let lateMinutes: LateMinutes | null = null;
-  if (parsedLate.days.length) {
-    const rawMins = selections.late_minutes?.[0] ?? vals.late_minutes ?? '';
-    const m = Number(rawMins.trim());
-    if (!(LATE_MINUTES as readonly number[]).includes(m)) {
+  // A picked value covers every late night; unpicked, each night keeps its saved minutes.
+  const rawMins = (selections.late_minutes?.[0] ?? vals.late_minutes ?? '').trim();
+  const lateMinutes = LATE_MINUTES.find((m) => String(m) === rawMins) ?? null;
+  const lateNights: WeeklyNight[] = [];
+  for (const day of parsedLate.days) {
+    const saved = current?.nights?.find((n) => n.day === day && n.type === 'late')?.lateMinutes;
+    const minutes = rawMins ? lateMinutes : saved;
+    if (!minutes) {
       return { error: 'Pick how late: 5, 15, or 30 minutes (more than 30 is absent).' };
     }
-    lateMinutes = m as LateMinutes;
+    lateNights.push({ day, type: 'late', lateMinutes: minutes });
   }
   const nights: WeeklyNight[] = [
     ...parsedAway.days.map((day): WeeklyNight => ({ day, type: 'away', lateMinutes: null })),
-    ...parsedLate.days.map((day): WeeklyNight => ({ day, type: 'late', lateMinutes })),
+    ...lateNights,
   ];
   const reason = vals.reason?.trim() || undefined;
   return { nights, awayCount: parsedAway.days.length, lateMinutes, reason };
+}
+
+/** One group per late time, so Mark late gives each raid its own night's minutes. */
+function groupByLateMinutes(
+  raids: readonly StillSignedUpRaid[],
+  fallback: LateMinutes | null,
+): Map<LateMinutes, StillSignedUpRaid[]> {
+  const groups = new Map<LateMinutes, StillSignedUpRaid[]>();
+  for (const raid of raids) {
+    const cov = raid.coverage;
+    const minutes = (cov && cov !== 'away' ? cov.lateMinutes : fallback) ?? 15;
+    groups.set(minutes, [...(groups.get(minutes) ?? []), raid]);
+  }
+  return groups;
 }
 
 function weeklyStillSignedUpReply(
@@ -420,12 +443,13 @@ function weeklyStillSignedUpReply(
     }
   }
   if (fallbackLate.length) {
-    const first = fallbackLate[0]?.coverage;
-    const mins = (first && first !== 'away' ? first.lateMinutes : defaultLateMinutes) ?? 15;
-    const prompt = formatStillSignedUp(fallbackLate, { lateMinutes: mins });
-    if (prompt) {
-      lines.push(prompt.line);
-      buttons.push(prompt.button);
+    const byMinutes = groupByLateMinutes(fallbackLate, defaultLateMinutes);
+    for (const [lateMinutes, raids] of byMinutes) {
+      const prompt = formatStillSignedUp(raids, { lateMinutes, showMinutes: byMinutes.size > 1 });
+      if (prompt) {
+        lines.push(prompt.line);
+        buttons.push(prompt.button);
+      }
     }
   }
   if (!buttons.length) return ephemeral(head);
@@ -435,12 +459,20 @@ function weeklyStillSignedUpReply(
   );
 }
 
+const weeklyRule = async (ports: AbsencePorts, memberId: string) =>
+  (await ports.absences(memberId)).find((a) => a.kind === 'weekly');
+
 async function handleWeeklySubmit(
   ports: AbsencePorts,
+  member: Member,
   caller: Caller,
   interaction: Interaction,
 ): Promise<InteractionResponse> {
-  const parsed = parseWeeklyInput(modalValues(interaction), modalSelections(interaction));
+  const parsed = parseWeeklyInput(
+    modalValues(interaction),
+    modalSelections(interaction),
+    await weeklyRule(ports, member.id),
+  );
   if ('error' in parsed) return ephemeral(parsed.error);
   const res = (await ports.run(caller, 'absence-weekly-set', {
     nights: parsed.nights,
@@ -571,8 +603,7 @@ async function handleSlash(
   const opts = commandOptions(interaction);
   if (sub === 'add') return handleSlashAdd(ports, member, caller, opts);
   if (sub === 'weekly') {
-    const existing = (await ports.absences(member.id)).find((a) => a.kind === 'weekly');
-    return weeklyModal(existing);
+    return weeklyModal(await weeklyRule(ports, member.id));
   }
   if (sub === 'list') return handleSlashList(ports, caller);
   if (sub === 'remove') return handleSlashRemove(ports, caller, opts);
@@ -610,10 +641,13 @@ function classifyAbsenceInteraction(
 function handleAbsenceModal(
   interaction: Interaction,
   ports: AbsencePorts,
+  member: Member,
   caller: Caller,
   customId: string,
 ): Promise<InteractionResponse> {
-  if (customId === 'absence-weekly-modal') return handleWeeklySubmit(ports, caller, interaction);
+  if (customId === 'absence-weekly-modal') {
+    return handleWeeklySubmit(ports, member, caller, interaction);
+  }
   const [, targetMemberId] = customId.split(':');
   const vals = modalValues(interaction);
   const picked = modalSelections(interaction);
@@ -635,7 +669,9 @@ export async function handleAbsenceInteraction(
   if ('refusal' in who) return who.refusal;
   if (kind === 'slash') return handleSlash(interaction, ports, who.member, who.caller);
   const customId = interaction.data?.custom_id ?? '';
-  if (kind === 'modal') return handleAbsenceModal(interaction, ports, who.caller, customId);
+  if (kind === 'modal') {
+    return handleAbsenceModal(interaction, ports, who.member, who.caller, customId);
+  }
   if (customId === 'absence-more-days') {
     const zone = await absenceZone(ports, who.caller);
     return absenceAddModal(zone, (ports.now ?? Date.now)());

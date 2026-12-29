@@ -397,6 +397,116 @@ describe('discord schedules (/vintage schedule)', () => {
     });
   });
 
+  const openEdit = async (id: string) =>
+    dataOf(await handleScheduleInteraction(slash('rook', 'edit', { schedule: id }), ports));
+  const save = (preview: ReplyData) =>
+    handleScheduleInteraction(click('rook', SCHED_FORM_IDS.save, preview), ports);
+  const rolesOf = (id: string) => deps.raids.schedules.get(id)?.roleTargets;
+  const insertFarm = async () => {
+    const res = await ports.run(makeCaller('leader', { guildId: GUILD }), 'schedule-create', {
+      name: 'Farm',
+      instance: '',
+      kind: 'other',
+      size: null,
+      weekdays: ['mon'],
+      time: '20:00',
+      timeZone: 'America/New_York',
+      roleTargets: { tank: 1, healer: 1, dps: 3 },
+    });
+    return res.data as Schedule;
+  };
+
+  it('editing length preserves a saved combined DPS count on a raid and on an open event', async () => {
+    const raid = await insertMcNight({ tank: 4, healer: 10, dps: 20 });
+    for (const existing of [raid, await insertFarm()]) {
+      const longer = await handleScheduleInteraction(
+        selectHours('rook', '4', await openEdit(existing.id)),
+        ports,
+      );
+      await save(dataOf(longer));
+      expect(deps.raids.schedules.get(existing.id)?.durationMinutes).toBe(240);
+      expect(rolesOf(existing.id)).toEqual(existing.roleTargets);
+    }
+  });
+
+  it.each([
+    ['unchanged', '40', '10', { tank: 4, healer: 10, dps: 20 }],
+    ['with another healer count', '40', '8', { tank: 4, healer: 8, dps: 28 }],
+    ['with another size', '20', '10', { tank: 4, healer: 10, dps: 6 }],
+  ])(
+    'submitting the comp form %s keeps or refills the saved DPS count',
+    async (_, size, healers, want) => {
+      const existing = await insertMcNight({ tank: 4, healer: 10, dps: 20 });
+      const comp = await handleScheduleInteraction(
+        modalSubmit(
+          'rook',
+          `${SCHED_FORM_IDS.kind}:raid`,
+          { select: { size: [size] }, text: { tanks: '4', healers, melee: '', ranged: '' } },
+          await openEdit(existing.id),
+        ),
+        ports,
+      );
+      await save(dataOf(comp));
+      expect(rolesOf(existing.id)).toEqual(want);
+    },
+  );
+
+  it('keeps the saved DPS count when only the name changes, and drops it with the kind', async () => {
+    const existing = await insertMcNight({ tank: 4, healer: 10, dps: 20 });
+    const details = async (kind: string) =>
+      dataOf(
+        await handleScheduleInteraction(
+          modalSubmit(
+            'rook',
+            SCHED_FORM_IDS.details,
+            {
+              text: { name: 'Renamed', where: 'Molten Core' },
+              select: { kind: [kind], weekdays: ['mon'], time: ['20:00'] },
+            },
+            await openEdit(existing.id),
+          ),
+          ports,
+        ),
+      );
+    const roles = (preview: ReplyData) =>
+      preview.embeds?.[0]?.fields?.find((f) => f.name === 'Roles')?.value;
+    expect(roles(await details('dungeon'))).toContain('the usual comp');
+    await save(await details('raid'));
+    expect(deps.raids.schedules.get(existing.id)?.name).toBe('Renamed');
+    expect(rolesOf(existing.id)).toEqual({ tank: 4, healer: 10, dps: 20 });
+  });
+
+  it('keeps a battleground DPS count when its comp form is submitted unchanged', async () => {
+    const existing = await deps.raids.insertSchedule({
+      ...(await insertMcNight({ tank: 0, healer: 3, dps: 5 })),
+      kind: 'battleground',
+      size: 10,
+    });
+    const comp = await handleScheduleInteraction(
+      modalSubmit(
+        'rook',
+        `${SCHED_FORM_IDS.kind}:battleground`,
+        { select: { size: ['10'] }, text: { healers: '3', melee: '', ranged: '' } },
+        await openEdit(existing.id),
+      ),
+      ports,
+    );
+    expect(dataOf(await save(dataOf(comp))).content).toBe('No changes to save for **MC Night**.');
+  });
+
+  it.each(['s1.', 's2.'])(
+    'says an older %s draft expired and how to open the form again',
+    async (tag) => {
+      const res = await save({
+        embeds: [{ footer: { text: `Only you can see this draft. ${tag}e30` } }],
+      });
+      expect(dataOf(res).content).toBe(OLD_SCHEDULE_DRAFT());
+      expect(OLD_SCHEDULE_DRAFT()).toBe(
+        'That draft expired. Run `/vintage schedule create` or `/vintage schedule edit` to open the form again. Nothing was saved.',
+      );
+    },
+  );
+
   it('opens schedule edit directly at preview step 2, preserves unshown fields, and supports cancel', async () => {
     const existing = await insertMcNight(null);
 

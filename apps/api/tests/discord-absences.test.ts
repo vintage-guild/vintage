@@ -5,7 +5,10 @@ import {
 } from '@vintage/discord-kit';
 import { success } from '@vintage/guild-kit';
 import type { Character, Member } from '@vintage/identity/contract';
+import { raidsCommands } from '@vintage/raids/commands';
 import type { Absence, RaidEvent, Signup } from '@vintage/raids/contract';
+import { createMemoryRaidsDeps } from '@vintage/raids/testing';
+import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
 import { describe, expect, it } from 'vitest';
 import {
   type AbsencePorts,
@@ -463,6 +466,111 @@ describe('discord-absences (/vintage absence, Mark absent, autocomplete)', () =>
     );
     expect(ran.at(-1)).toEqual({ name: 'absence-weekly-set', input: { nights: [] } });
     expect(replyText(cleared)).toBe('No weekly nights set.');
+  });
+
+  describe('weekly form with late nights that differ (#617)', () => {
+    /** Real raids commands over the memory store, with the rule Tue 5 and Thu 30 saved. */
+    async function weeklyPorts() {
+      const deps = createMemoryRaidsDeps([RAIDER]);
+      const registry = testRegistry(raidsCommands, fixedClock(Date.UTC(2026, 11, 1, 16)));
+      const { ports } = makePorts();
+      ports.absences = (memberId) => deps.raids.listAbsences('g1', { memberId, activeOnly: true });
+      ports.run = (caller, name, input) => registry.execute({ name, input, caller }, deps);
+      const caller = makeCaller('raider', { guildId: 'g1', memberId: RAIDER.id });
+      const set = await ports.run(caller, 'absence-weekly-set', {
+        nights: [
+          { day: 'tue', type: 'late', lateMinutes: 5 },
+          { day: 'thu', type: 'late', lateMinutes: 30 },
+        ],
+      });
+      expect(set.success).toBe(true);
+      const saved = async () => {
+        const [rule] = await ports.absences(RAIDER.id);
+        return Object.fromEntries((rule?.nights ?? []).map((n) => [n.day, n.lateMinutes]));
+      };
+      return { ports, saved };
+    }
+
+    const submit = (late: string[], minutes: string[]): Interaction => ({
+      ...slash('weekly', []),
+      type: InteractionType.MODAL_SUBMIT,
+      data: {
+        custom_id: 'absence-weekly-modal',
+        components: [
+          { type: 18, component: { type: 3, custom_id: 'absent_days', values: [] } },
+          { type: 18, component: { type: 3, custom_id: 'late_days', values: late } },
+          { type: 18, component: { type: 3, custom_id: 'late_minutes', values: minutes } },
+          { type: 18, component: { type: 4, custom_id: 'reason', value: '' } },
+        ],
+      },
+    });
+
+    it('weekly modal leaves late minutes unpicked when nights differ and keeps each night on save', async () => {
+      const { ports, saved } = await weeklyPorts();
+      const opened = (await handleAbsenceInteraction(slash('weekly', []), ports)) as {
+        data: {
+          components: {
+            description?: string;
+            component: { custom_id: string; options?: { value: string; default?: boolean }[] };
+          }[];
+        };
+      };
+      const picked = (id: string) =>
+        opened.data.components
+          .find((f) => f.component.custom_id === id)!
+          .component.options!.filter((o) => o.default)
+          .map((o) => o.value);
+      const minutes = opened.data.components.find((f) => f.component.custom_id === 'late_minutes');
+      expect(picked('late_minutes')).toEqual([]);
+      expect(minutes?.description).toContain('Leave empty to keep each night’s minutes');
+      expect(minutes?.description?.length).toBeLessThanOrEqual(100);
+
+      // Submit exactly what the form shows.
+      await handleAbsenceInteraction(submit(picked('late_days'), picked('late_minutes')), ports);
+      expect(await saved()).toEqual({ tue: 5, thu: 30 });
+    });
+
+    it('a picked value applies to every late night, and an unpicked one survives removing a night', async () => {
+      const { ports, saved } = await weeklyPorts();
+      await handleAbsenceInteraction(submit(['thu'], []), ports);
+      expect(await saved()).toEqual({ thu: 30 });
+      await handleAbsenceInteraction(submit(['tue', 'thu'], ['15']), ports);
+      expect(await saved()).toEqual({ tue: 15, thu: 15 });
+    });
+
+    it('refuses a newly added late night without minutes and saves nothing', async () => {
+      const { ports, saved } = await weeklyPorts();
+      const res = await handleAbsenceInteraction(submit(['tue', 'thu', 'sat'], []), ports);
+      expect(replyText(res)).toContain('Pick how late: 5, 15, or 30 minutes');
+      expect(await saved()).toEqual({ tue: 5, thu: 30 });
+    });
+
+    it('offers Mark late with each raid’s own minutes', async () => {
+      const { ports } = await weeklyPorts();
+      const run = ports.run;
+      ports.run = async (caller, name, input) => {
+        const res = await run(caller, name, input);
+        const { absence } = res.data as { absence: Absence };
+        return success({
+          absence,
+          stillSignedUp: ([5, 30, 5] as const).map((lateMinutes, i) => ({
+            eventId: `evt_${i}`,
+            name: `Raid ${i}`,
+            startsAt: EVENT.startsAt,
+            status: 'accepted',
+            coverage: { type: 'late', lateMinutes },
+          })),
+        });
+      };
+      const res = await handleAbsenceInteraction(submit(['tue', 'thu'], []), ports);
+      const [row] = (
+        res as { data: { components: { components: { custom_id: string; label: string }[] }[] } }
+      ).data.components;
+      expect(row!.components.map((b) => [b.custom_id, b.label])).toEqual([
+        ['absence-mark:late-5:evt_0,evt_2', 'Mark all 2 late (5 min)'],
+        ['absence-mark:late-30:evt_1', 'Mark late (30 min)'],
+      ]);
+    });
   });
 
   it('keeps Mark absent button custom_id within 100 chars and labels honestly when truncated (#321)', async () => {

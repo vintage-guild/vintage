@@ -123,9 +123,9 @@ export const NO_SCHEDULES = () =>
   `No schedules yet. Use \`/${slashCommand()} schedule create\` to add one.`;
 export const SCHEDULE_CANCELLED = 'Cancelled, nothing was saved.';
 export const OLD_SCHEDULE_DRAFT = () =>
-  `That draft is from an older version; run \`/${slashCommand()} schedule create\` again. Nothing was saved.`;
+  `That draft expired. Run \`/${slashCommand()} schedule create\` or \`/${slashCommand()} schedule edit\` to open the form again. Nothing was saved.`;
 
-const DRAFT_TAG = 's2.';
+const DRAFT_TAG = 's3.';
 const MAX = { name: 60, where: 60, hours: 4, count: 2 } as const;
 const COUNTS = ['tanks', 'healers', 'melee', 'ranged'] as const;
 type Count = (typeof COUNTS)[number];
@@ -185,6 +185,8 @@ const scheduleDraftSchema = z
     healers: z.string().max(MAX.count),
     melee: z.string().max(MAX.count),
     ranged: z.string().max(MAX.count),
+    /** A saved combined DPS count, kept until the kind, size or counts change; no form asks for it. */
+    dps: z.string().max(MAX.count),
     difficulty: z.union([raidDifficultySchema, z.literal('')]),
     keystone: z.string().max(MAX.count),
     step: z.union([z.literal(1), z.literal(2)]),
@@ -219,7 +221,7 @@ export const encodeScheduleDraft = (draft: ScheduleDraft) =>
   `${DRAFT_TAG}${toBase64Url(JSON.stringify(draft))}`;
 
 export function decodeScheduleDraft(footer: string | undefined): ScheduleDraft | null {
-  const match = /(?:^|\s)s2\.([A-Za-z0-9_-]{1,1500})$/.exec(footer ?? '');
+  const match = /(?:^|\s)s3\.([A-Za-z0-9_-]{1,1500})$/.exec(footer ?? '');
   if (!match) return null;
   try {
     const parsed = scheduleDraftSchema.safeParse(JSON.parse(fromBase64Url(match[1]!)));
@@ -230,7 +232,7 @@ export function decodeScheduleDraft(footer: string | undefined): ScheduleDraft |
 }
 
 export const isOldScheduleDraft = (footer: string | undefined) =>
-  /(?:^|\s)s1\.[A-Za-z0-9_-]{1,1500}$/.test(footer ?? '');
+  /(?:^|\s)s[12]\.[A-Za-z0-9_-]{1,1500}$/.test(footer ?? '');
 
 const footerOf = (interaction: Interaction) => interaction.message?.embeds?.[0]?.footer?.text;
 const draftOf = (interaction: Interaction) => decodeScheduleDraft(footerOf(interaction));
@@ -287,6 +289,7 @@ function countValues(draft: ScheduleDraft, size: number | null): OptionValues {
     const typed = draft[c].trim();
     if (isWhole(typed)) values[c] = Number(typed);
   }
+  if (isWhole(draft.dps)) values.dps = Number(draft.dps);
   return values;
 }
 
@@ -429,6 +432,7 @@ export function draftFromSchedule(user: string, schedule: Schedule): ScheduleDra
     healers: saved ? String(saved.healer) : '',
     melee: split ? String(saved.melee) : '',
     ranged: split ? String(saved.ranged) : '',
+    dps: saved && !split ? String(saved.dps) : '',
     difficulty: schedule.difficulty ?? '',
     keystone: schedule.keystoneLevel != null ? String(schedule.keystoneLevel) : '',
     step: 2,
@@ -622,13 +626,30 @@ function readDetailsForm(
           healers: earlier.healers,
           melee: earlier.melee,
           ranged: earlier.ranged,
+          dps: earlier.dps,
           difficulty: earlier.difficulty,
           keystone: earlier.keystone,
         }
-      : { size: '', tanks: '', healers: '', melee: '', ranged: '', difficulty: '', keystone: '' }),
+      : {
+          size: '',
+          tanks: '',
+          healers: '',
+          melee: '',
+          ranged: '',
+          dps: '',
+          difficulty: '',
+          keystone: '',
+        }),
     step: same ? earlier.step : earlier?.scheduleId ? 2 : 1,
   });
   return parsed.success ? parsed.data : null;
+}
+
+/** A saved DPS count goes with its size and tanks (a battleground drops those); else it refills. */
+function withFittingDps(before: ScheduleDraft, next: ScheduleDraft): ScheduleDraft {
+  const same =
+    Object.is(sizeOf(before), sizeOf(next)) && Number(before.tanks) === Number(next.tanks);
+  return same ? next : { ...next, dps: '' };
 }
 
 function readKindForm(draft: ScheduleDraft, interaction: Interaction): ScheduleDraft {
@@ -655,7 +676,7 @@ function readKindForm(draft: ScheduleDraft, interaction: Interaction): ScheduleD
     if (!asked.includes(c)) next[c] = '';
     else next[c] = touched ? typed(c) : draft[c];
   }
-  return next;
+  return touched ? { ...next, dps: '' } : withFittingDps(draft, next);
 }
 
 function previewSizeText(draft: ScheduleDraft, size: number | null): string {

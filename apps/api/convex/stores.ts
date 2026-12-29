@@ -24,7 +24,7 @@ import type {
   RosterStore,
 } from '@vintage/armory/commands';
 import type { ProfessionCatalog, RosterListing } from '@vintage/armory/contract';
-import type { CoordinatorDeps, CoordinatorStore, TickSource } from '@vintage/coordinator/commands';
+import type { CoordinatorDeps, CoordinatorStore } from '@vintage/coordinator/commands';
 import { type CoordinatorConfig, defaultConfig } from '@vintage/coordinator/contract';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { IdentityDeps, IdentityStore } from '@vintage/identity/commands';
@@ -752,7 +752,7 @@ export function coordinatorStore(ctx: Ctx): CoordinatorStore {
 }
 
 /** Reads raids, identity, and the action log for one tick (or coordinator-status). */
-export function tickSource(ctx: Ctx): TickSource {
+export function tickSource(ctx: Ctx) {
   return createTickSource({
     raids: raidsStore(ctx),
     identity: identityStore(ctx),

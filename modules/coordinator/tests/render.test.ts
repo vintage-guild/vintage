@@ -6,6 +6,7 @@ import {
   benchReason,
   buildImportString,
   dmDetail,
+  finalRoster,
   reminderDetail,
   renderImportFile,
   renderImportString,
@@ -349,4 +350,23 @@ describe('reminder notes and replies', () => {
     expect(message.message_reference).toBeUndefined();
     expect(message.content).toContain('Answer on the signup post.');
   });
+});
+
+it('finalRoster keeps a late signup on standby after approval of a bot draft', () => {
+  const seated = signup('warrior', 'protection', 'tank', {
+    roster: 'rostered',
+    group: 1,
+    rosterDrafted: true,
+  });
+  const late = signup('priest', 'holy', 'healer', { signedUpAt: NOW + 1 });
+  const roster = finalRoster(
+    {
+      event: { ...event, rosterApprovedAt: NOW, rosterApprovedBy: 'leader' },
+      timings: DEFAULT_TIMINGS,
+      signups: [seated, late],
+    },
+    [],
+  );
+  expect(roster.going).toEqual([seated]);
+  expect(roster.bench).toEqual([late]);
 });

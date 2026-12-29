@@ -434,9 +434,8 @@ export const raidUpdate = command({
     // A recurring raid rescheduled to another day still holds its original night.
     if (startsAt !== undefined) await holdNight(deps, guildId, event, startsAt);
 
-    // Before approval, shrinking a raid clears manual group numbers above the new group count.
-    // After approval, seats and groups stay for leaders to move or bench.
-    if (event.rosterApprovedAt === null && size !== undefined && nextSize !== null) {
+    // Moving reopens the raid, so a simultaneous shrink must clear invalid groups too.
+    if (updated.rosterApprovedAt === null && size !== undefined && nextSize !== null) {
       await clearOutOfRangeGroups(deps, guildId, eventId, nextSize);
     }
 

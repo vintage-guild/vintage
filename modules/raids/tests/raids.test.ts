@@ -896,6 +896,24 @@ describe('raids commands', () => {
       expect(untouched.instance).toBe('Blackwing Lair');
     });
 
+    it('clears out-of-range groups when moving and shrinking an approved raid together', async () => {
+      const raid = await createRaid({ size: 20 });
+      const eventId = raid.id;
+      const tank = await ok<Signup>(
+        'signup-set',
+        { eventId, characterId: 'aeryn', status: 'accepted' },
+        as('aeryn'),
+      );
+      await ok('roster-move', { signupId: tank.id, group: 4 }, leader);
+      await ok('roster-approve', { eventId }, leader);
+      expect(deps.raids.signups.get(tank.id)?.group).toBe(4);
+
+      await ok('raid-update', { eventId, startsAt: raid.startsAt + HOUR, size: 10 }, leader);
+      expect.soft(deps.raids.signups.get(tank.id)?.group).toBeNull();
+      await ok('roster-approve', { eventId }, leader);
+      expect(deps.raids.signups.get(tank.id)?.group).toBeLessThanOrEqual(2);
+    });
+
     it('updates size and roleTargets (including after start), clears out-of-range groups before approval, and preserves seats after approval', async () => {
       const raid = await createRaid({ size: 40 });
       // Invalid size for raid and targets exceeding size are refused.
@@ -2065,6 +2083,23 @@ describe('raids commands', () => {
       expect(seat(shaman.id)).toMatchObject({ roster: 'rostered', group: 1 });
       expect(deps.raids.events.get(raid.id)?.rosterApprovedAt).toBeNull();
       expect(deps.events.emitted.some((e) => e.type === 'roster-approved')).toBe(false);
+    });
+
+    it('roster-approve adopts every seat in an untouched bot draft', async () => {
+      const input = { eventId: raid.id };
+      const system = makeCaller('officer', { surface: 'system', memberId: undefined });
+      await signupFor('aeryn', 'aeryn');
+      await signupFor('cade', 'cade');
+      await ok('roster-draft', input, system);
+      const drafted = await ok<Signup[]>('signup-list', input, leader);
+      expect(drafted.map((s) => s.rosterDrafted)).toEqual([true, true]);
+
+      const approved = await ok<RaidEvent>('roster-approve', input, leader);
+      const seats = await ok<Signup[]>('signup-list', input, leader);
+      expect.soft(seats.map((s) => s.rosterDrafted)).toEqual([false, false]);
+      expect.soft(hasRosterDecision(approved, seats)).toBe(true);
+      // Older approvals can still carry the original bot marks.
+      expect(hasRosterDecision(approved, drafted)).toBe(true);
     });
 
     it("the bot's draft seats a suggestion, not a decision, until a leader makes it theirs (#416)", async () => {

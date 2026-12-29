@@ -3,6 +3,12 @@
 All notable changes to the Vintage addon. The version is the `## Version` line in
 `Vintage.toc`; releases are tagged `addon-vX.Y.Z` (a beta `addon-vX.Y.Z-beta.N`).
 
+## [Unreleased]
+
+- `/vintage export` opens the Export tab with the string ready to copy.
+- The Export tab and `/vintage export` now warn when the 100-snapshot limit prevents
+  adding the current group. The export still includes all saved snapshots.
+
 ## [0.1.0-beta.4] - 2026-12-23
 
 ### Added

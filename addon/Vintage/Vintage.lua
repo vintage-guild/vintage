@@ -135,6 +135,7 @@ function commands.help(self)
 	self:Print(L["Commands:"])
 	self:Print("  /vintage - " .. L["Open or close the raid window"])
 	self:Print("  /vintage status - " .. L["Show the current raid session"])
+	self:Print("  /vintage export - " .. L["Make export string"])
 	self:Print("  /vintage clear - " .. L["Start an empty raid session (asks to confirm)"])
 	self:Print("  /vintage settings - " .. L["Open settings"])
 	self:Print("  /vintage about - " .. L["What Vintage does on a raid night, and where"])
@@ -143,6 +144,10 @@ end
 
 function commands.status(self)
 	self:PrintResult(ns.Executor:Execute("session-get"))
+end
+
+function commands.export(self)
+	self:PrintResult(ns.RaidWindow:ShowExport())
 end
 
 function commands.clear(self, rest)

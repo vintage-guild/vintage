@@ -82,7 +82,12 @@ function merged(
   at: number,
 ): LootItemDetails {
   if (next.source === null && before?.source) return { ...before, checkedAt: at };
-  return { ...next, iconUrl: next.iconUrl ?? before?.iconUrl ?? null, checkedAt: at };
+  return {
+    ...next,
+    iconUrl: next.iconUrl ?? before?.iconUrl ?? null,
+    droppedBy: next.droppedBy ?? before?.droppedBy ?? null,
+    checkedAt: at,
+  };
 }
 
 export const lootItemsRecord = command({

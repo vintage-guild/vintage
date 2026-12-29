@@ -589,7 +589,7 @@ const apply = (flavor: GameFlavor) => ({
       name: 'character',
       description: 'Your character name',
       required: true,
-      max_length: 12,
+      max_length: 25,
     },
     {
       type: T.STRING,

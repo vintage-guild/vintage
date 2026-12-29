@@ -7,6 +7,7 @@ import { applicationsCommands } from '../src/commands';
 import { DEFAULT_ONBOARDING } from '../src/contract';
 import {
   applyFullModal,
+  applyModal,
   renderAcceptReply,
   renderOnboardingDm,
   renderRecruitingPost,
@@ -47,6 +48,13 @@ describe('applications for a brand', () => {
     expect((applyFullModal('raider', long) as { data: { title: string } }).data.title).toBe(
       'Apply to raid with us',
     );
+    const short = (brand: typeof MWM) =>
+      applyModal(
+        { wowClass: 'shaman', role: 'raider', characterName: 'Kol', spec: 'restoration' },
+        brand,
+      ) as { data: { title: string } };
+    expect(short(MWM).data.title).toBe('Apply to Mistakes Were Made');
+    expect(short(long).data.title).toBe('Apply to raid');
     const accepted = renderAcceptReply(
       { characterName: 'Kol', discordId: 'd1' } as Parameters<typeof renderAcceptReply>[0],
       { roleId: 'r1' } as Parameters<typeof renderAcceptReply>[1],

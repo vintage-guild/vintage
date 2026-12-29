@@ -2,8 +2,28 @@ import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
 import { cleanup, mount, settle, shadowText } from '../test-helpers';
-import type { OwnApplication, VintageApplyForm } from './apply-form';
+import type { ApplyQuestion, OwnApplication, VintageApplyForm } from './apply-form';
 import './apply-form';
+
+const QUESTIONS: ApplyQuestion[] = [
+  { id: 'about', prompt: 'About you', hint: null, kind: 'long', required: true, options: [] },
+  {
+    id: 'nights',
+    prompt: 'Which nights',
+    hint: 'Server time',
+    kind: 'multi',
+    required: false,
+    options: ['Wed', 'Thu'],
+  },
+  {
+    id: 'loot',
+    prompt: 'Loot council OK?',
+    hint: null,
+    kind: 'single',
+    required: true,
+    options: ['Yes', 'No'],
+  },
+];
 
 let restore: CommandClient | undefined;
 afterEach(() => {
@@ -52,9 +72,11 @@ describe('vintage-apply-form', () => {
     el.set('characterName', ' Kol ');
     el.set('wowClass', 'shaman');
     el.set('spec', 'restoration');
-    el.set('about', 'Healer.');
-    el.set('experience', 'MC.');
-    el.set('availability', 'Tue');
+    el.questions = QUESTIONS;
+    el.answer('about', [' Healer. ']);
+    el.pick(QUESTIONS[1]!, 'Thu', true);
+    el.pick(QUESTIONS[1]!, 'Wed', true);
+    el.answer('gone', ['a question taken off the form']);
     await el.send();
     expect(calls[0]).toEqual({
       name: 'application-submit',
@@ -63,9 +85,10 @@ describe('vintage-apply-form', () => {
         wowClass: 'shaman',
         spec: 'restoration',
         role: 'raider',
-        about: 'Healer.',
-        experience: 'MC.',
-        availability: 'Tue',
+        answers: [
+          { questionId: 'about', values: ['Healer.'] },
+          { questionId: 'nights', values: ['Wed', 'Thu'] },
+        ],
         applicantName: 'Kol',
       },
     });
@@ -83,6 +106,42 @@ describe('vintage-apply-form', () => {
     await settle();
     expect(shadowText(el)).toContain('You withdrew it.');
     expect(el.shadowRoot?.querySelector('form')).not.toBeNull(); // closed: may apply again
+  });
+
+  it('draws each question by its type and collects what is typed and picked', async () => {
+    useClient(() => ({ success: true, data: mine('new') }));
+    const el = await form();
+    el.questions = QUESTIONS;
+    await settle();
+    const root = el.shadowRoot!;
+    const text = shadowText(el);
+    expect(text).toContain('Which nights (optional)');
+    expect(text).toContain('Server time');
+    const about = root.querySelector<HTMLTextAreaElement>('#q-about')!;
+    expect(about.required).toBe(true);
+    about.value = 'Healer';
+    about.dispatchEvent(new Event('input'));
+    const boxes = [...root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    expect(boxes.map((b) => b.value)).toEqual(['Wed', 'Thu']);
+    boxes[0]!.click();
+    const radios = [...root.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    radios[0]!.click();
+    radios[1]!.click();
+    expect(el.answers).toEqual({ about: ['Healer'], nights: ['Wed'], loot: ['No'] });
+  });
+
+  it('asks the page for the new questions when they changed, keeping what is typed', async () => {
+    useClient(() => ({
+      success: false,
+      error: { code: 'APPLICATION_FORM_CHANGED', message: 'changed', retryable: false },
+    }));
+    const el = await form();
+    const changed = vi.fn();
+    el.addEventListener('form-changed', changed);
+    el.answer('about', ['Healer']);
+    await el.send();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(el.text('about')).toBe('Healer');
   });
 
   it('says why a submit was refused', async () => {

@@ -5,11 +5,32 @@ import type { Doc } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import { applicationFields, configFields, labels, status } from './schema';
 
+/** The three questions every application answered before officers could edit them. */
+const legacyAnswers = (doc: Doc<'applications'>) =>
+  [
+    { questionId: 'about', prompt: 'A few words about you', value: doc.about },
+    { questionId: 'experience', prompt: 'Your raiding experience', value: doc.experience },
+    {
+      questionId: 'availability',
+      prompt: 'Which nights and times you can raid',
+      value: doc.availability,
+    },
+  ].flatMap(({ value, ...rest }) => (value ? [{ ...rest, values: [value] }] : []));
+
 const toApplication = (doc: Doc<'applications'>) => {
-  const { _id, _creationTime, onboardedAt, ...rest } = doc;
+  const {
+    _id,
+    _creationTime,
+    onboardedAt,
+    answers = legacyAnswers(doc),
+    about: _about,
+    experience: _experience,
+    availability: _availability,
+    ...rest
+  } = doc;
   // Applications accepted before #135 got the onboarding DM at accept time: count them as onboarded.
   const legacy = onboardedAt === undefined && doc.status === 'accepted' ? doc.reviewedAt : null;
-  return { id: _id as string, ...rest, onboardedAt: onboardedAt ?? legacy };
+  return { id: _id as string, ...rest, answers, onboardedAt: onboardedAt ?? legacy };
 };
 
 export const insert = mutation({

@@ -9,10 +9,11 @@ Applications tab (`vintage-applications-desk`). Maturity: **official**.
 
 | Path | Holds |
 |---|---|
-| `src/contract.ts` | `Application` (with `onboardedAt`), `ApplicationLabels`, statuses (`OPEN_STATUSES`), `APPLY_ROLES` (raider, flex-raider), limits, `OwnApplicationView` / `toOwnView`, `GiveRole` / `AcceptedApplication`, `ApplicationsConfig` with the default onboarding note and the rolling limit, `ApplyCheck` / `ApplyBlock` |
+| `src/contract.ts` | `Application` (with `onboardedAt`), `ApplicationLabels`, statuses (`OPEN_STATUSES`), `APPLY_ROLES` (raider, flex-raider), limits, `OwnApplicationView` / `toOwnView`, `GiveRole` / `AcceptedApplication`, `ApplicationsConfig` with the default onboarding note and the rolling limit, `ApplyCheck` / `ApplyBlock`, `ApplicationQuestion` / `ApplicationAnswer`, `DEFAULT_QUESTIONS`, `QUESTION_LIMITS` |
 | `src/store.ts` | `ApplicationsStore` port, `ApplicationEffects` (submitted, accepted, onboard, replied, changed, limitReached), `ApplicationRoles` (the recruit role id), `ApplicationMembers` (in the Vintage server, from identity), `ApplicationsDeps`, `command` |
-| `src/commands/` | `application-check`, `application-submit`, `application-get`, `application-withdraw` (public, own); `application-list`, `application-review`, `application-decline` (destructive), `application-config-get`, `application-config-set` (officer); `application-onboard` (system only) |
+| `src/commands/` | `application-check`, `application-submit`, `application-get`, `application-withdraw` (public, own), `application-form-get` (public); `application-list`, `application-review`, `application-decline` (destructive), `application-config-get`, `application-config-set`, `application-form-set` (officer); `application-onboard` (system only) |
 | `src/domain/eligibility.ts` | `checkApply`: who may apply now, in order, and `BLOCKS` (each refusal's code and words); `guildLimit` |
+| `src/domain/answers.ts` | `readAnswers`: what was sent, checked against the form as it is now |
 | `src/domain/labels.ts` | The Decisions request (role it reads as, complete, fit to the open needs) and `LABEL_THRESHOLDS` |
 | `src/render/discord.ts` | The apply modals (the slash command's, and the full one behind the recruiting post's Apply buttons, `app:start:<role>` → `app:open:<role>`), the review post with Accept / Ask more / Decline, the decline preview, the officer's accept reply, DMs, the `/vintage recruiting` post; custom ids `app:<action>:<id>` |
 | `src/testing.ts` | Memory store and deps (recording effects) |
@@ -38,6 +39,16 @@ Applications tab (`vintage-applications-desk`). Maturity: **official**.
   told when to try again, so a flood has to keep coming back. Officers set both with
   `application-config-set`. The first refusal in a window (`limitAlertedAt`) posts one note
   to the recruitment channel (`applications:limitAlert`).
+- **Officers own the questions.** `application-form-set` replaces the list (1-10: short, long,
+  single, multi) after the fixed character, class, spec, and role; the site
+  (`vintage-application-questions` edits it, `vintage-apply-form` draws it) and Discord both read
+  `application-form-get`. An application stores each answer with its question's wording, so editing
+  the form never changes one already sent. Rows from before this hold `about`, `experience`, and
+  `availability`; the component reads them as answers. `application-submit` still takes those three
+  by name. Answers to a question or option that is gone get `APPLICATION_FORM_CHANGED`.
+- **Discord asks everything or nothing.** A modal holds five fields and two are taken, so past
+  three questions (`fitsDiscord`) Apply and `/vintage apply` answer with the site's `/apply` link.
+  Prompt, hint, and option lengths are Discord's label limits.
 - **Applicants see only their own status and reply** (`toOwnView`): never the labels or who
   reviewed. Someone else's id answers `APPLICATION_NOT_FOUND`.
 - **Labels inform, never decide.** One Decisions request after submit (`applications:afterSubmit`)
@@ -63,7 +74,7 @@ Applications tab (`vintage-applications-desk`). Maturity: **official**.
   count as onboarded (they got the DM at accept time); accepting now writes `onboardedAt: null`,
   so an older row accepted later still onboards. Without a bot token the mark is still set and the
   DM is lost. A failing onboard is logged and never stops member-sync.
-- **The class comes from free text behind the Apply button.** Modals hold five text inputs, so
+- **The class comes from free text behind the Apply button.** Modals hold five fields, so
   the button's form asks "Spec and class" and `parseClassSpec` finds the class word; with none,
   the applicant is asked again.
 - **Effects run outside the command's transaction** as scheduled functions

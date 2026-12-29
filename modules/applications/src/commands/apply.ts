@@ -13,8 +13,10 @@ import {
   type Application,
   type ApplyCheck,
   OPEN_STATUSES,
+  QUESTION_LIMITS,
   toOwnView,
 } from '../contract';
+import { readAnswers } from '../domain/answers';
 import { blocksFor, checkApply, SUBMIT_LIMIT } from '../domain/eligibility';
 import { command } from '../store';
 
@@ -38,8 +40,8 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 export const applicationSubmit = command({
   name: 'application-submit',
   description:
-    'Apply to raid with the guild as a raider or flex raider: your character, what you play, a few ' +
-    'words about you, your raiding experience, and when you can raid. Needs a Discord account ' +
+    'Apply to raid with the guild as a raider or flex raider: your character, what you play, and ' +
+    'your answers to the questions in application-form-get, by id. Needs a Discord account ' +
     '(apply from Discord, or sign in with Discord on the site). Officers answer in Discord.',
   tier: 'public',
   mutation: true,
@@ -48,9 +50,22 @@ export const applicationSubmit = command({
     wowClass: classSchema,
     spec: text(APPLICATION_LIMITS.spec),
     role: z.enum(APPLY_ROLES),
-    about: text(APPLICATION_LIMITS.about),
-    experience: text(APPLICATION_LIMITS.experience),
-    availability: text(APPLICATION_LIMITS.availability),
+    /** By question id: one value for text and pick-one questions, any number for pick-any. */
+    answers: z
+      .array(
+        z.object({
+          questionId: z.string().min(1).max(40),
+          values: z
+            .array(z.string().trim().max(QUESTION_LIMITS.longAnswer))
+            .max(QUESTION_LIMITS.maxOptions),
+        }),
+      )
+      .max(QUESTION_LIMITS.questions)
+      .default([]),
+    /** The answers to the questions with these ids, as sent before the form could be edited. */
+    about: text(QUESTION_LIMITS.longAnswer).optional(),
+    experience: text(QUESTION_LIMITS.longAnswer).optional(),
+    availability: text(QUESTION_LIMITS.shortAnswer).optional(),
     /** How officers see you; the Discord display name when you apply from Discord. */
     applicantName: z.string().trim().min(1).max(64).optional(),
   }),
@@ -74,6 +89,15 @@ export const applicationSubmit = command({
         ...(check.retryAt ? { details: { retryAt: check.retryAt } } : {}),
       });
     }
+    const { questions } = await deps.applications.getConfig(guildId);
+    const named = (['about', 'experience', 'availability'] as const).flatMap((id) =>
+      input[id] ? [{ questionId: id, values: [input[id]] }] : [],
+    );
+    const read = readAnswers(questions, [...named, ...input.answers]);
+    if ('problem' in read) {
+      const { code, message, suggestion } = read.problem;
+      return error(code, message, { suggestion, retryable: false });
+    }
     const saved = await deps.applications.insert({
       guildId,
       discordId: caller.discordId,
@@ -82,9 +106,7 @@ export const applicationSubmit = command({
       wowClass: input.wowClass,
       spec: input.spec,
       role: input.role,
-      about: input.about,
-      experience: input.experience,
-      availability: input.availability,
+      answers: read.answers,
       status: 'new',
       labels: null,
       reply: null,

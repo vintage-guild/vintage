@@ -1,5 +1,5 @@
 import { Updates } from '@lushly-dev/fast-element';
-import type { ApplyCheck } from '@vintage/applications/contract';
+import { type ApplyCheck, DEFAULT_QUESTIONS } from '@vintage/applications/contract';
 import type { CommandResult } from '@vintage/guild-kit';
 import { STARTER_PROFILE } from '@vintage/site/contract';
 import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
@@ -27,6 +27,9 @@ function useClient(checks: (ApplyCheck | null)[], own: unknown = null) {
   const queue = [...checks];
   const read = vi.fn(async (name: string): Promise<CommandResult<unknown>> => {
     if (name === 'application-get') return { success: true, data: own };
+    if (name === 'application-form-get') {
+      return { success: true, data: { questions: DEFAULT_QUESTIONS } };
+    }
     if (name === 'application-check') {
       const next = queue.length > 1 ? queue.shift() : queue[0];
       return next

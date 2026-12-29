@@ -3,7 +3,12 @@ import type { Caller, CommandResult } from '@vintage/guild-kit';
 import { fixedClock, makeCaller, previewAndConfirm, testRegistry } from '@vintage/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { applicationsCommands } from '../src/commands';
-import type { AcceptedApplication, Application } from '../src/contract';
+import {
+  type AcceptedApplication,
+  type Application,
+  type ApplicationQuestion,
+  DEFAULT_QUESTIONS,
+} from '../src/contract';
 import { labelApplication, labelRequest, readLabels } from '../src/domain/labels';
 import {
   applicationCustomId,
@@ -114,6 +119,72 @@ describe('application-submit', () => {
   });
 });
 
+describe('application-form-get and application-form-set', () => {
+  const nights = {
+    prompt: 'Which nights',
+    kind: 'multi',
+    options: ['Wed', 'Thu'],
+    required: false,
+  };
+  const about = { id: 'about', prompt: 'Who are you?', kind: 'long' };
+  const { about: _a, experience: _e, availability: _v, ...bare } = form;
+  const questions = async () =>
+    data<{ questions: ApplicationQuestion[] }>(await run('application-form-get', {}, guest))
+      .questions;
+  const save = (list: unknown[], caller = officer) =>
+    run('application-form-set', { questions: list }, caller);
+  const send = (answers: unknown[], caller = guest) =>
+    run('application-submit', { ...bare, answers }, caller);
+
+  it('starts with the default questions, and only officers change them', async () => {
+    expect(await questions()).toEqual(DEFAULT_QUESTIONS);
+    expect(code(await save([about], raider))).toBe('COMMAND_NOT_FOUND');
+    expect(code(await save([about, nights]))).toBe('OK');
+    const [first, second] = await questions();
+    expect(first).toMatchObject({ id: 'about', prompt: 'Who are you?', required: true });
+    expect(second).toMatchObject({ kind: 'multi', options: ['Wed', 'Thu'], required: false });
+    expect(second!.id).not.toBe('about');
+  });
+
+  it('refuses a form that could not be answered or that lost its place', async () => {
+    expect(code(await save([]))).toBe('VALIDATION_ERROR');
+    expect(code(await save([{ ...nights, options: ['Wed'] }]))).toBe('OPTIONS_REQUIRED');
+    expect(code(await save([{ ...nights, options: ['Wed', 'Wed'] }]))).toBe('DUPLICATE_OPTION');
+    expect(code(await save([{ ...about, id: 'gone' }]))).toBe('QUESTION_NOT_FOUND');
+    expect(code(await save([about, about]))).toBe('QUESTION_NOT_FOUND');
+    expect(await questions()).toEqual(DEFAULT_QUESTIONS);
+  });
+
+  it('checks answers against the form, and keeps each question as it read then', async () => {
+    await save([about, nights]);
+    const id = (await questions())[1]!.id;
+    const me = { questionId: 'about', values: ['A healer'] };
+    expect(code(await send([]))).toBe('ANSWER_REQUIRED');
+    expect(code(await send([{ questionId: 'about', values: ['  '] }]))).toBe('ANSWER_REQUIRED');
+    expect(code(await send([me, { questionId: 'gone', values: ['x'] }]))).toBe(
+      'APPLICATION_FORM_CHANGED',
+    );
+    expect(code(await send([me, { questionId: id, values: ['Mon'] }]))).toBe(
+      'APPLICATION_FORM_CHANGED',
+    );
+    expect(code(await send([{ questionId: 'about', values: ['a', 'b'] }]))).toBe('ANSWER_INVALID');
+    expect(harness.deps.applications.rows.size).toBe(0);
+    expect(code(await send([me, { questionId: id, values: ['Wed', 'Thu'] }]))).toBe('OK');
+    await save([{ ...about, prompt: 'Reworded' }]);
+    expect([...harness.deps.applications.rows.values()][0]!.answers).toEqual([
+      { questionId: 'about', prompt: 'Who are you?', values: ['A healer'] },
+      { questionId: id, prompt: 'Which nights', values: ['Wed', 'Thu'] },
+    ]);
+  });
+
+  it('holds a short answer to one line’s length', async () => {
+    await save([{ ...about, kind: 'short' }]);
+    expect(code(await send([{ questionId: 'about', values: ['x'.repeat(401)] }]))).toBe(
+      'ANSWER_TOO_LONG',
+    );
+  });
+});
+
 describe('who may apply (#145)', () => {
   const MINUTE = 60_000;
   const web = (discordId: string) => makeCaller('public', { discordId, surface: 'web' });
@@ -205,7 +276,7 @@ describe('reading applications', () => {
     );
     expect(
       data<Application>(await run('application-get', { applicationId: id }, officer)),
-    ).toHaveProperty('about');
+    ).toHaveProperty('answers');
     expect(code(await run('application-list', {}, raider))).toBe('COMMAND_NOT_FOUND');
     expect(
       data<Application[]>(await run('application-list', { statuses: ['new'] }, officer)),
@@ -344,9 +415,7 @@ const sample = (overrides: Partial<Application> = {}): Application => ({
   wowClass: 'shaman',
   spec: 'restoration',
   role: 'raider',
-  about: 'a',
-  experience: 'b',
-  availability: 'c',
+  answers: [{ questionId: 'about', prompt: 'A few words about you', values: ['a'] }],
   status: 'new',
   labels: null,
   reply: null,
@@ -439,11 +508,31 @@ describe('Discord rendering', () => {
   });
 
   it('takes a first and last name in the recruiting post’s form', () => {
-    const { data } = applyFullModal('raider') as {
-      data: { components: { components: { custom_id: string; max_length?: number }[] }[] };
+    const { data } = applyFullModal('raider', DEFAULT_QUESTIONS) as {
+      data: { components: { component: { custom_id: string; max_length?: number } }[] };
     };
-    const inputs = data.components.flatMap((row) => row.components);
+    const inputs = data.components.map((field) => field.component);
     expect(inputs.find((i) => i.custom_id === 'character')?.max_length).toBe(25);
+  });
+
+  it('keeps the longest possible form inside an embed’s 6000 characters', () => {
+    const [post] = renderApplicationPost(
+      sample({
+        applicantName: 'n'.repeat(64),
+        reply: 'r'.repeat(1500),
+        answers: Array.from({ length: 10 }, (_, i) => ({
+          questionId: `q${i}`,
+          prompt: 'p'.repeat(45),
+          values: ['v'.repeat(1000)],
+        })),
+      }),
+    ).embeds!;
+    const size =
+      post!.title!.length +
+      post!.footer!.text.length +
+      post!.fields!.reduce((n, f) => n + f.name.length + f.value.length, 0);
+    expect(post!.fields!.length).toBeGreaterThanOrEqual(14);
+    expect(size).toBeLessThanOrEqual(6000);
   });
 
   it('round-trips custom ids, including the apply form', () => {

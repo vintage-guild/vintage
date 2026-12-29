@@ -293,9 +293,7 @@ parity('applicationsStore', createMemoryApplicationsStore, applicationsStore, (s
         wowClass: 'rogue',
         spec: 'combat',
         role: 'raider',
-        about: 'Long-time raider',
-        experience: 'Cleared MC',
-        availability: 'Wed/Thu',
+        answers: [{ questionId: 'about', prompt: 'About you', values: ['Long-time raider'] }],
         status: 'new',
         labels: null,
         reply: null,
@@ -318,6 +316,56 @@ parity('applicationsStore', createMemoryApplicationsStore, applicationsStore, (s
       await s.setConfig(GUILD_A, { channelId: 'ch-rec' }, 2000);
       expect((await s.getConfig(GUILD_A)).channelId).toBe('ch-rec');
       expect((await s.getConfig(GUILD_B)).channelId).toBeNull();
+
+      const questions = [
+        {
+          id: 'nights',
+          prompt: 'Which nights',
+          hint: null,
+          kind: 'multi' as const,
+          required: false,
+          options: ['Wed', 'Thu'],
+        },
+      ];
+      await s.setConfig(GUILD_A, { questions }, 3000);
+      expect(await s.getConfig(GUILD_A)).toMatchObject({ questions, channelId: 'ch-rec' });
+      expect((await s.getConfig(GUILD_B)).questions).toHaveLength(3);
+    });
+  });
+});
+
+describe('applications saved before officers could edit the questions', () => {
+  it('read their three answers under the questions they were asked', async () => {
+    const t = await createConvexBackend();
+    await t.run(async (ctx) => {
+      await ctx.runMutation(components.applications.applications.insert, {
+        guildId: GUILD_A,
+        discordId: '500000000000000001',
+        applicantName: 'Dara',
+        characterName: 'Daralis',
+        wowClass: 'rogue',
+        spec: 'combat',
+        role: 'raider',
+        about: 'Long-time raider',
+        experience: 'Cleared MC',
+        availability: 'Wed/Thu',
+        status: 'new',
+        labels: null,
+        reply: null,
+        reviewedBy: null,
+        reviewedAt: null,
+        postChannelId: null,
+        postMessageId: null,
+        createdAt: 1000,
+        updatedAt: 1000,
+      });
+      const [read] = await applicationsStore(ctx).list(GUILD_A);
+      expect(read!.answers.map((a) => [a.prompt, a.values])).toEqual([
+        ['A few words about you', ['Long-time raider']],
+        ['Your raiding experience', ['Cleared MC']],
+        ['Which nights and times you can raid', ['Wed/Thu']],
+      ]);
+      expect(read).not.toHaveProperty('about');
     });
   });
 });

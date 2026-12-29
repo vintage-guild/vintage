@@ -4,7 +4,7 @@ import { brandFromEnv, type CommandResult } from '@vintage/guild-kit';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
 import { describe, expect, it } from 'vitest';
 import { applicationsCommands } from '../src/commands';
-import { DEFAULT_ONBOARDING } from '../src/contract';
+import { DEFAULT_ONBOARDING, DEFAULT_QUESTIONS } from '../src/contract';
 import {
   applyFullModal,
   applyModal,
@@ -41,16 +41,17 @@ describe('applications for a brand', () => {
     expect(renderRecruitingPost('Hi', [], null, MWM).embeds?.[0]?.title).toBe(
       'Mistakes Were Made is recruiting',
     );
-    const modal = applyFullModal('raider', MWM) as { data: { title: string } };
+    const modal = applyFullModal('raider', DEFAULT_QUESTIONS, MWM) as { data: { title: string } };
     expect(modal.data.title).toBe('Apply to raid with Mistakes Were Made');
     // Discord refuses a modal title over 45 characters, so a long name gets the short title.
     const long = { ...MWM, guildName: 'The Exceptionally Long Guild Name Society' };
-    expect((applyFullModal('raider', long) as { data: { title: string } }).data.title).toBe(
-      'Apply to raid with us',
-    );
+    expect(
+      (applyFullModal('raider', DEFAULT_QUESTIONS, long) as { data: { title: string } }).data.title,
+    ).toBe('Apply to raid with us');
     const short = (brand: typeof MWM) =>
       applyModal(
         { wowClass: 'shaman', role: 'raider', characterName: 'Kol', spec: 'restoration' },
+        DEFAULT_QUESTIONS,
         brand,
       ) as { data: { title: string } };
     expect(short(MWM).data.title).toBe('Apply to Mistakes Were Made');

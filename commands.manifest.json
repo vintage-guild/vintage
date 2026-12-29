@@ -544,6 +544,93 @@
       }
     },
     {
+      "name": "application-form-get",
+      "description": "The questions the guild’s application asks after the character, class, spec, and role, in order. Answer them by id in application-submit.",
+      "tier": "public",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "application-form-set",
+      "description": "Replace the questions the application asks, in order: 1 to 10, each short (one line), long (a paragraph), single (pick one option) or multi (pick any), with 2 to 10 options for the last two. Send every question to keep, with its id; one left out comes off the form. Applications already sent keep their questions and answers. Discord’s form fits three; with more, Discord sends applicants to the website.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "questions": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 45
+                },
+                "hint": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "short",
+                    "long",
+                    "single",
+                    "multi"
+                  ]
+                },
+                "required": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "options": {
+                  "default": [],
+                  "maxItems": 10,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                }
+              },
+              "required": [
+                "prompt",
+                "kind"
+              ]
+            }
+          }
+        },
+        "required": [
+          "questions"
+        ]
+      }
+    },
+    {
       "name": "application-get",
       "description": "Your latest application and where it stands (no id), or one application by id. Officers see the whole application with its labels; applicants see their own status and the reply.",
       "tier": "public",
@@ -652,7 +739,7 @@
     },
     {
       "name": "application-submit",
-      "description": "Apply to raid with the guild as a raider or flex raider: your character, what you play, a few words about you, your raiding experience, and when you can raid. Needs a Discord account (apply from Discord, or sign in with Discord on the site). Officers answer in Discord.",
+      "description": "Apply to raid with the guild as a raider or flex raider: your character, what you play, and your answers to the questions in application-form-get, by id. Needs a Discord account (apply from Discord, or sign in with Discord on the site). Officers answer in Discord.",
       "tier": "public",
       "mutation": true,
       "destructive": false,
@@ -694,6 +781,33 @@
               "flex-raider"
             ]
           },
+          "answers": {
+            "default": [],
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "questionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "values": {
+                  "maxItems": 10,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              },
+              "required": [
+                "questionId",
+                "values"
+              ]
+            }
+          },
           "about": {
             "type": "string",
             "minLength": 1,
@@ -719,10 +833,7 @@
           "characterName",
           "wowClass",
           "spec",
-          "role",
-          "about",
-          "experience",
-          "availability"
+          "role"
         ]
       }
     },

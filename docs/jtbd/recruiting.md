@@ -91,6 +91,12 @@ Live checklist:
       status and the officers' reply; officers see it in the quarters' Applications tab, where
       Decline asks for a second click.
 
+- [ ] In the Applications tab, Ana rewords a question, adds a "Pick one" question in place of
+      another, and saves; `/apply` and the Discord form both ask the new ones. An application sent
+      before the change still shows the old wording.
+- [ ] With four questions saved, Discord's Apply buttons and `/vintage apply` answer with a link
+      to `/apply` instead of a form.
+
 ### J42 · Join the Discord, then apply on the site
 
 When I find Vintage on the website, I want to be told to join the Discord before I fill in an

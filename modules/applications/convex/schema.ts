@@ -35,6 +35,20 @@ export const labels = v.union(
   v.null(),
 );
 
+export const answer = v.object({
+  questionId: v.string(),
+  prompt: v.string(),
+  values: v.array(v.string()),
+});
+export const question = v.object({
+  id: v.string(),
+  prompt: v.string(),
+  hint: v.union(v.string(), v.null()),
+  kind: v.union(v.literal('short'), v.literal('long'), v.literal('single'), v.literal('multi')),
+  required: v.boolean(),
+  options: v.array(v.string()),
+});
+
 export const applicationFields = {
   guildId: v.string(),
   discordId: v.string(),
@@ -43,9 +57,12 @@ export const applicationFields = {
   wowClass,
   spec: v.string(),
   role: applyRole,
-  about: v.string(),
-  experience: v.string(),
-  availability: v.string(),
+  answers: v.optional(v.array(answer)),
+  // Rows from before officers could edit the questions hold these three instead of `answers`;
+  // see toApplication.
+  about: v.optional(v.string()),
+  experience: v.optional(v.string()),
+  availability: v.optional(v.string()),
   status,
   labels,
   reply: v.union(v.string(), v.null()),
@@ -68,6 +85,8 @@ export const configFields = {
   limitCount: v.optional(v.number()),
   limitWindowMinutes: v.optional(v.number()),
   limitAlertedAt: v.optional(v.union(v.number(), v.null())),
+  // Optional for the same reason: the default questions until officers save their own.
+  questions: v.optional(v.array(question)),
   updatedAt: v.number(),
 };
 

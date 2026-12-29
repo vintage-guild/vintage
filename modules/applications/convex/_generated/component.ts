@@ -42,13 +42,18 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "mutation",
         "internal",
         {
-          about: string;
+          about?: string;
+          answers?: Array<{
+            prompt: string;
+            questionId: string;
+            values: Array<string>;
+          }>;
           applicantName: string;
-          availability: string;
+          availability?: string;
           characterName: string;
           createdAt: number;
           discordId: string;
-          experience: string;
+          experience?: string;
           guildId: string;
           labels: {
             complete: boolean | null;
@@ -109,6 +114,14 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           limitCount?: number;
           limitWindowMinutes?: number;
           onboarding: string;
+          questions?: Array<{
+            hint: string | null;
+            id: string;
+            kind: "short" | "long" | "single" | "multi";
+            options: Array<string>;
+            prompt: string;
+            required: boolean;
+          }>;
           updatedAt: number;
         },
         any,

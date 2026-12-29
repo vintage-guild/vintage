@@ -14,8 +14,13 @@ import {
   type Embed,
   embed,
   type InteractionResponse,
+  type Label,
+  label,
+  labelledTextInput,
   type MessageData,
   modal,
+  radioGroup,
+  stringSelect,
   TextInputStyle,
   textInput,
   truncate,
@@ -27,10 +32,12 @@ import {
   APPLY_ROLES,
   type Application,
   type ApplicationLabels,
+  type ApplicationQuestion,
   type ApplyRole,
   FIT_LEVELS,
   type GiveRole,
   OPEN_STATUSES,
+  QUESTION_LIMITS,
 } from '../contract';
 
 /** The names a renderer shows: the guild's and the bot's (Vintage's by default). */
@@ -100,11 +107,44 @@ export function parseApplicationCustomId(customId: string | undefined): ParsedAp
   return { action, applicationId: parts[2] };
 }
 
-export const APPLY_FIELDS = {
-  about: 'about',
-  experience: 'experience',
-  availability: 'availability',
-};
+/** One question as a modal field; its id is the field's. */
+function questionField(q: ApplicationQuestion): Label {
+  const { required } = q;
+  const options = q.options.map((o) => ({ label: o, value: o }));
+  const field =
+    q.kind === 'single'
+      ? radioGroup(q.id, options, { required })
+      : q.kind === 'multi'
+        ? stringSelect(q.id, options, {
+            required,
+            min_values: required ? 1 : 0,
+            max_values: options.length,
+          })
+        : labelledTextInput(q.id, {
+            style: q.kind === 'long' ? TextInputStyle.PARAGRAPH : TextInputStyle.SHORT,
+            max_length:
+              q.kind === 'long' ? QUESTION_LIMITS.longAnswer : QUESTION_LIMITS.shortAnswer,
+            required,
+          });
+  return label(q.prompt, field, q.hint ?? undefined);
+}
+
+/** Whether Discord's form has room for every question. */
+export const fitsDiscord = (questions: readonly ApplicationQuestion[]) =>
+  questions.length <= QUESTION_LIMITS.inDiscord;
+
+/** The answer to Apply when the form is too long for Discord: the website has all of it. */
+export function renderTooManyQuestions(
+  siteUrl: string | null,
+  brand: BrandNames = DEFAULT_BRAND,
+): MessageData {
+  return {
+    content: siteUrl
+      ? `Apply on the website: ${withoutTrailingSlashes(siteUrl)}/apply`
+      : `Apply on the ${brand.guildName} website.`,
+    allowed_mentions: { parse: [] },
+  };
+}
 
 /** Discord caps a modal title at 45 characters; a long guild name falls back to a shorter title. */
 const modalTitle = (title: string, fallback: string) => (title.length <= 45 ? title : fallback);
@@ -112,6 +152,7 @@ const modalTitle = (title: string, fallback: string) => (title.length <= 45 ? ti
 /** The long answers' form, or null when its id can't carry the short ones: refuse those instead. */
 export function applyModal(
   form: ApplyForm,
+  questions: readonly ApplicationQuestion[],
   brand: BrandNames = DEFAULT_BRAND,
 ): InteractionResponse | null {
   const customId = applyFormCustomId(form);
@@ -119,21 +160,7 @@ export function applyModal(
   return modal(
     customId,
     modalTitle(`Apply to ${brand.guildName}`, 'Apply to raid'),
-    textInput(APPLY_FIELDS.about, 'A few words about you', {
-      style: TextInputStyle.PARAGRAPH,
-      max_length: APPLICATION_LIMITS.about,
-      required: true,
-    }),
-    textInput(APPLY_FIELDS.experience, 'Your raiding experience', {
-      style: TextInputStyle.PARAGRAPH,
-      max_length: APPLICATION_LIMITS.experience,
-      required: true,
-    }),
-    textInput(APPLY_FIELDS.availability, 'Which nights and times you can raid', {
-      style: TextInputStyle.SHORT,
-      max_length: APPLICATION_LIMITS.availability,
-      required: true,
-    }),
+    ...questions.map(questionField),
   );
 }
 
@@ -143,6 +170,7 @@ export const START_FIELDS = { character: 'character', classSpec: 'class-spec' };
 /** The whole application in one modal (five inputs, Discord's limit), opened from the recruiting post. */
 export function applyFullModal(
   role: ApplyRole,
+  questions: readonly ApplicationQuestion[],
   brand: BrandNames = DEFAULT_BRAND,
 ): InteractionResponse {
   return modal(
@@ -150,31 +178,12 @@ export function applyFullModal(
     role === 'raider'
       ? modalTitle(`Apply to raid with ${brand.guildName}`, 'Apply to raid with us')
       : 'Apply as a flex raider',
-    textInput(START_FIELDS.character, 'Your character', {
-      style: TextInputStyle.SHORT,
-      max_length: NAME_MAX,
-      required: true,
-    }),
-    textInput(START_FIELDS.classSpec, 'Spec and class (e.g. Restoration Shaman)', {
-      style: TextInputStyle.SHORT,
-      max_length: 60,
-      required: true,
-    }),
-    textInput(APPLY_FIELDS.about, 'A few words about you', {
-      style: TextInputStyle.PARAGRAPH,
-      max_length: APPLICATION_LIMITS.about,
-      required: true,
-    }),
-    textInput(APPLY_FIELDS.experience, 'Your raiding experience', {
-      style: TextInputStyle.PARAGRAPH,
-      max_length: APPLICATION_LIMITS.experience,
-      required: true,
-    }),
-    textInput(APPLY_FIELDS.availability, 'Which nights and times you can raid', {
-      style: TextInputStyle.SHORT,
-      max_length: APPLICATION_LIMITS.availability,
-      required: true,
-    }),
+    label('Your character', labelledTextInput(START_FIELDS.character, { max_length: NAME_MAX })),
+    label(
+      'Spec and class (e.g. Restoration Shaman)',
+      labelledTextInput(START_FIELDS.classSpec, { max_length: 60 }),
+    ),
+    ...questions.map(questionField),
   );
 }
 
@@ -239,9 +248,13 @@ const STATUS_LINE: Record<Application['status'], string> = {
   withdrawn: 'Withdrawn by the applicant',
 };
 
+const ANSWER_ROOM = 3800;
+
 /** The review post in the recruitment channel; buttons only while the application is open. */
 export function renderApplicationPost(application: Application): MessageData {
   const open = OPEN_STATUSES.includes(application.status);
+  // An embed holds 6000 characters in all, so a long form's answers share what the rest leaves.
+  const room = Math.floor(ANSWER_ROOM / Math.max(1, application.answers.length));
   const fields = [
     {
       name: 'Applicant',
@@ -250,9 +263,10 @@ export function renderApplicationPost(application: Application): MessageData {
     },
     { name: 'Wants', value: title(application.role.replace('-', ' ')), inline: true },
     { name: 'Labels', value: labelsLine(application.labels) },
-    { name: 'About', value: application.about },
-    { name: 'Raiding experience', value: application.experience },
-    { name: 'Availability', value: application.availability },
+    ...application.answers.map((a) => ({
+      name: a.prompt,
+      value: truncate(a.values.join('\n'), room),
+    })),
     ...(application.reply ? [{ name: 'Officers replied', value: application.reply }] : []),
   ];
   const post: Embed = embed({

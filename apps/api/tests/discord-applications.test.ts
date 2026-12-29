@@ -141,7 +141,11 @@ describe('/vintage apply', () => {
       characterName: 'Kol',
       wowClass: 'shaman',
       role: 'raider',
-      about: 'Healer since vanilla.',
+      answers: [
+        { questionId: 'about', values: ['Healer since vanilla.'] },
+        { questionId: 'experience', values: ['MC and BWL.'] },
+        { questionId: 'availability', values: ['Tue and Thu'] },
+      ],
     });
     expect(effects).toEqual([{ effect: 'submitted', applicationId: only().id }]);
   });
@@ -283,6 +287,84 @@ describe('Apply buttons on the recruiting post', () => {
       content(await handleApplicationInteraction(component('d-guest', 'app:start:0'), ports)),
     ).toMatch(/still with the officers/);
   });
+});
+
+describe('the officers’ own questions', () => {
+  const setForm = (questions: unknown[]) =>
+    ports.run(
+      { surface: 'system', guildId: GUILD, tier: 'officer' } as Caller,
+      'application-form-set',
+      {
+        questions,
+      },
+    );
+  const choice = (prompt: string, kind: string, required = true) => ({
+    prompt,
+    kind,
+    required,
+    options: ['Yes', 'No'],
+  });
+
+  it('asks each by its type and saves what was picked', async () => {
+    await setForm([
+      { id: 'about', prompt: 'Who are you?', hint: 'A line or two', kind: 'long' },
+      choice('Loot council OK?', 'single'),
+      choice('Alts?', 'multi', false),
+    ]);
+    const opened = (await handleApplicationInteraction(
+      component('d-guest', 'app:start:0'),
+      ports,
+    )) as unknown as {
+      data: {
+        components: { label: string; description?: string; component: Record<string, unknown> }[];
+      };
+    };
+    const [, , about, loot, alts] = opened.data.components;
+    expect(about).toMatchObject({ label: 'Who are you?', description: 'A line or two' });
+    expect(loot!.component).toMatchObject({ type: 21, required: true });
+    expect(alts!.component).toMatchObject({
+      type: 3,
+      required: false,
+      min_values: 0,
+      max_values: 2,
+    });
+    const field = (component: object) => ({ type: 18, component });
+    const sent = await handleApplicationInteraction(
+      {
+        ...base('d-guest'),
+        type: InteractionType.MODAL_SUBMIT,
+        data: {
+          custom_id: 'app:open:0',
+          components: [
+            field({ type: 4, custom_id: 'character', value: 'Kol' }),
+            field({ type: 4, custom_id: 'class-spec', value: 'Resto Shaman' }),
+            field({ type: 4, custom_id: 'about', value: 'Healer' }),
+            field({ type: 21, custom_id: loot!.component.custom_id, value: 'Yes' }),
+            field({ type: 3, custom_id: alts!.component.custom_id, values: [] }),
+          ],
+        },
+      } as unknown as Interaction,
+      ports,
+    );
+    expect(content(sent)).toMatch(/Your application is with the officers/);
+    expect(only().answers.map((a) => [a.prompt, a.values])).toEqual([
+      ['Who are you?', ['Healer']],
+      ['Loot council OK?', ['Yes']],
+    ]);
+  });
+
+  it('sends applicants to the website when there are more than Discord fits', async () => {
+    await setForm(['a', 'b', 'c', 'd'].map((prompt) => ({ prompt, kind: 'short' })));
+    const link = /https:\/\/vintageguild\.gg\/apply/;
+    const pressed = await handleApplicationInteraction(component('d-guest', 'app:start:0'), ports);
+    expect(content(pressed)).toMatch(link);
+    expect(content(await typed())).toMatch(link);
+  });
+  const typed = () =>
+    handleApplicationInteraction(
+      slash('d-guest', 'apply', { character: 'Kol', class: 'shaman', spec: 'restoration' }),
+      ports,
+    );
 });
 
 describe('officer buttons', () => {

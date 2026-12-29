@@ -47,9 +47,7 @@ export function labelRequest(
     '',
     `Character: ${application.characterName}, ${application.spec} ${application.wowClass}`,
     `Applying as: ${application.role}`,
-    `About: ${application.about}`,
-    `Raiding experience: ${application.experience}`,
-    `Availability: ${application.availability}`,
+    ...application.answers.map((a) => `${a.prompt}: ${a.values.join('; ')}`),
   ].join('\n');
   return {
     input,

@@ -125,6 +125,19 @@ it('uses 20 store calls on an idle tick and edits a corrected summary', async ()
   expect(calls).not.toContain('getSchedule');
   expect(calls).not.toContain('listAttendance');
   expect(calls).not.toContain('listDrops');
+  const state = await source.load(guildId, now + 5 * minute);
+  expect(state.completed).toHaveLength(2);
+  expect(state.recorded).toHaveLength(0);
+
+  // The export began before the posting tick but committed after its state read.
+  await raids.putRecord(
+    { ...record, eventId, exportKey: 'overlap', exporter: 'Cy', recordedAt: now - 1 },
+    [],
+  );
+  expect((await runTick(ports, guildId, now + 6 * minute)).outcomes).toMatchObject([
+    { eventId, rule: 'summary-update', status: 'edited' },
+  ]);
+
   await raids.putRecord(
     { ...record, eventId, exportKey: 'replacement', exporter: 'Bo', recordedAt: now + 6 * minute },
     [],

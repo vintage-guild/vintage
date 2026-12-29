@@ -187,8 +187,9 @@ and posts the final roster and addon import string. Maturity: **core**.
   in seconds.
 - **The raid summary (#221).** The tick source reads completed raids from the last 7 days that
   have a record. For a sent summary, apps/api skips attendance and loot when the record and
-  raid edits predate the posting tick. Newer or same-time records still go through the render
-  hash (`TickState.recorded`). Feedback surveys keep the full completed list. The embed's description leads with **Bosses: 6/8, 14 wipes, 2h 41m**
+  raid edits predate the posting tick by more than 30 seconds. This leaves time for an export
+  in flight. Other records still go through the render hash (`TickState.recorded`). Feedback
+  surveys keep the full completed list. The embed's description leads with **Bosses: 6/8, 14 wipes, 2h 41m**
   (`bossesLine`: killed out of the matched launch raid, or "3 killed" with none; from the first
   pull to the end of the last attempt), left out for an export without attempts, then the night
   and whose export it was; fields list who came (up to `CAME_CAP`) and the loot (up to

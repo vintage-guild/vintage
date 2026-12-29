@@ -33,6 +33,10 @@ import {
 /** How far ahead the coordinator looks; longer than any schedule's lead window (28 days max). */
 export const LOOKAHEAD_MS = 29 * 24 * 60 * 60 * 1000;
 
+// Export timestamps can precede commit. Keep checking records near the posting tick
+// in case the export was still in flight when that tick read the previous record.
+const SUMMARY_OVERLAP_MS = 30_000;
+
 /**
  * A recorded raid's attendance for its summary post: who came, and who stood by and was credited
  * for it (#222), apart.
@@ -127,12 +131,10 @@ export function createTickSource(stores: {
       const summary = actions.find(
         (a) => a.eventId === event.id && a.rule === 'raid-summary' && a.status === 'sent',
       );
-      // claimedAt is the posting tick's start, before it loaded the record. A correction
-      // during that tick (or in the same millisecond) must still reach the render hash.
       if (
         summary?.renderHash &&
         summary.discordMessageId &&
-        Math.max(record.recordedAt, event.updatedAt ?? 0) < summary.claimedAt
+        Math.max(record.recordedAt, event.updatedAt ?? 0) < summary.claimedAt - SUMMARY_OVERLAP_MS
       )
         continue;
       const [attendance, drops] = await Promise.all([

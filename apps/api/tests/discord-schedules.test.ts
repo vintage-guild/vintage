@@ -12,8 +12,9 @@ import { raidsCommands } from '@vintage/raids/commands';
 import { onDiscord, type RaidEvent, type Schedule } from '@vintage/raids/contract';
 import { createMemoryRaidsDeps } from '@vintage/raids/testing';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  draftFromSchedule,
   handleScheduleAutocomplete,
   handleScheduleInteraction,
   NEEDS_LEADER_SCHEDULE,
@@ -23,6 +24,7 @@ import {
   SCHED_FORM_IDS,
   SCHEDULE_CANCELLED,
   type SchedulePorts,
+  schedulePreviewMessage,
 } from '../src/discord-schedules';
 
 const GUILD = 'guild-test';
@@ -337,8 +339,8 @@ describe('discord schedules (/vintage schedule)', () => {
     expect((raiderAuto as { data: { choices: unknown[] } }).data.choices).toEqual([]);
   });
 
-  it('opens schedule edit directly at preview step 2, preserves unshown fields, and supports cancel', async () => {
-    const existing = await deps.raids.insertSchedule({
+  const insertMcNight = (roleTargets: Schedule['roleTargets']) =>
+    deps.raids.insertSchedule({
       guildId: GUILD,
       name: 'MC Night',
       instance: 'Molten Core',
@@ -348,11 +350,55 @@ describe('discord schedules (/vintage schedule)', () => {
       recurrence: { weekdays: ['mon'], time: '20:00', timeZone: 'Europe/London' },
       durationMinutes: 180,
       timings: { leadDays: 10, reminderHours: [48], digestHours: 12, lockHours: 3 },
-      roleTargets: null,
+      roleTargets,
       lootMethodId: 'loot-1',
       notes: 'Bring fire resist.',
       configVersion: 1,
     });
+
+  const combined = { dps: 25, healer: 11, tank: 4 };
+  const split = { ranged: 12, melee: 13, healer: 11, tank: 4 };
+
+  it.each([
+    ['combined DPS in another key order', combined],
+    ['split DPS in another key order', split],
+    ['no targets on either side', null],
+  ] as const)('skips a schedule update for unchanged roles: %s', async (_, targets) => {
+    const existing = await insertMcNight(targets);
+    const run = vi.spyOn(ports, 'run');
+    const opened = await handleScheduleInteraction(
+      slash('rook', 'edit', { schedule: existing.id }),
+      ports,
+    );
+    const saved = await handleScheduleInteraction(
+      click('rook', SCHED_FORM_IDS.save, dataOf(opened)),
+      ports,
+    );
+    expect(dataOf(saved).content).toBe('No changes to save for **MC Night**.');
+    expect(run.mock.calls.map(([, name]) => name)).not.toContain('schedule-update');
+  });
+
+  it.each([
+    ['one DPS count differs', { ...combined, dps: 24 }, combined],
+    ['one ranged count differs', { ...split, ranged: 11 }, split],
+    ['targets are added', null, combined],
+    ['targets are cleared', combined, null],
+  ] as const)('updates schedule roles when %s', async (_, stored, desired) => {
+    const existing = await insertMcNight(stored);
+    const run = vi.spyOn(ports, 'run');
+    const draft = draftFromSchedule('d-rook', { ...existing, roleTargets: desired });
+    await handleScheduleInteraction(
+      click('rook', SCHED_FORM_IDS.save, schedulePreviewMessage(draft)),
+      ports,
+    );
+    expect(run).toHaveBeenCalledWith(expect.anything(), 'schedule-update', {
+      scheduleId: existing.id,
+      roleTargets: desired,
+    });
+  });
+
+  it('opens schedule edit directly at preview step 2, preserves unshown fields, and supports cancel', async () => {
+    const existing = await insertMcNight(null);
 
     // Edit opens straight to step 2 preview with Save schedule.
     const opened = await handleScheduleInteraction(

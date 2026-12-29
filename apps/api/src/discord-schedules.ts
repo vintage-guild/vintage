@@ -296,8 +296,14 @@ function targetsOfDraft(draft: ScheduleDraft, size: number | null): RoleTargets 
   return roleTargetsFrom(countValues(draft, size), draft.kind, diff) ?? usual;
 }
 
-const sameTargets = (a: RoleTargets | null, b: RoleTargets | null) =>
-  JSON.stringify(a) === JSON.stringify(b);
+const sameTargets = (a: RoleTargets | null, b: RoleTargets | null) => {
+  if (a === null || b === null) return a === b;
+  if (a.tank !== b.tank || a.healer !== b.healer) return false;
+  if (hasSplitDpsTargets(a) && hasSplitDpsTargets(b)) {
+    return a.melee === b.melee && a.ranged === b.ranged;
+  }
+  return !hasSplitDpsTargets(a) && !hasSplitDpsTargets(b) && a.dps === b.dps;
+};
 
 export interface ScheduleDraftCheck {
   problems: string[];

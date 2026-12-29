@@ -183,14 +183,12 @@ idempotent, logged.
    type 6 (deferred update) within 3 s, resolves the caller from the Discord user id, runs
    `vote-cast`, and follows up with an ephemeral "You voted for *Thursday*" (that is fine even
    for anonymous polls: it's only shown to the voter).
-4. **Refresh.** `vote-cast` → the poster schedules one message edit a few seconds out if none is
-   pending for that post (debounce), re-renders from `poll-results`, and skips the edit when
-   `renderedVersion` is unchanged. Counts render as a text bar per option and a footer with
-   votes cast, eligible count, and `<t:…:R>` for the close time. `after-close` and `officers`
-   visibility hide the bars until close.
-5. **Close.** `poll-sweep` on a cron (every 5 minutes, same pattern as materialize) closes due
-   polls; `poll-closed` does the final render, disables the components, and marks the winner.
-   Officers can `/vintage poll close` early.
+4. **Refresh.** Votes, retractions, edits and explicit opens schedule a refresh after three
+   seconds. The poster rebuilds the card and skips posts whose rendered key still matches.
+   A failed refresh gets one retry five minutes later, including for a poll that just closed.
+5. **Close.** Every five minutes, `poll-sweep` opens due drafts and closes due polls and surveys.
+   Each transition queues a refresh. At the top of the hour the same sweep also reconciles
+   every open poll and survey invite (#594). Discord's close button requests its own final edit.
 
 The bot needs no new permissions for this (Send Messages, Embed Links, Read Message History are
 already in the invite). It would need **Send Polls** only for the native mirror below.
@@ -263,7 +261,7 @@ them; only #2 is costly to change once votes exist.
 - [x] Commands with the destructive confirm flow for `poll-close` / `poll-cancel` (#60)
 - [x] Convex component (`polls`, `votes`, `pollPosts`), adapters in `apps/api`, register the commands and write the manifest, `poll-sweep` cron (#61)
 - [x] `render/discord.ts` with tests; `/vintage poll create` (slash options, no modal), vote buttons, select, close with confirm (#62)
-- [x] Poster in `apps/api/convex/pollPosts.ts`: post, debounced refresh, final render; the sweep also refreshes open posts (#62)
+- [x] Poster in `apps/api/convex/pollPosts.ts`: post, delayed refresh, final render and hourly reconciliation (#62, #594)
 - [x] `ui-kit` poll card (pick one, pick any, ranked, hidden results) + `/polls` and `/polls/<id>`, home card by role view, officers' Polls tab (#63)
 - [x] Raid-night picker in the coordinator: `raid-night-poll`, settled by the tick (#64)
 - [x] Restrict `leader` and `officer` polls to configured leads/officer channels when posting to Discord (#82)

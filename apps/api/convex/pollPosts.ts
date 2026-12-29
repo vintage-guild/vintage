@@ -20,8 +20,10 @@ import { GUILD_ID } from './commands';
 import { reportCronFailure } from './opsAlerts';
 import { identityStore, pollsStore } from './stores';
 
-/** Debounce: votes in quick succession share one edit. */
 export const REFRESH_DELAY_MS = 3000;
+
+// Retry once per failed refresh, even for posts that just closed and leave the hourly sweep.
+const RETRY_DELAY_MS = 5 * 60_000;
 
 /** The website's poll page, once the site has one (#63). */
 const pollUrl = (pollId: string) => {
@@ -88,10 +90,10 @@ export const post = internalAction({
 
 /** Edit every post of a poll whose rendered key is out of date. A no-op when nothing changed. */
 export const refresh = internalAction({
-  args: { pollId: v.string() },
+  args: { pollId: v.string(), retry: v.optional(v.boolean()) },
   handler: async (
     ctx,
-    { pollId },
+    { pollId, retry },
   ): Promise<{ edited: number } | { skipped: string } | { failed: string }> =>
     runPollRefreshWithAlerts(
       pollId,
@@ -114,7 +116,14 @@ export const refresh = internalAction({
         }
         return { edited };
       },
-      (alert, at) => reportCronFailure(ctx, alert, at),
+      async (alert, at) => {
+        if (!retry)
+          await ctx.scheduler.runAfter(RETRY_DELAY_MS, internal.pollPosts.refresh, {
+            pollId,
+            retry: true,
+          });
+        return reportCronFailure(ctx, alert, at);
+      },
     ),
 });
 
@@ -177,10 +186,10 @@ export const postSurvey = internalAction({
 
 /** Refresh every Discord invite post for a survey when its responded count or status changed (#65). */
 export const refreshSurvey = internalAction({
-  args: { surveyId: v.string() },
+  args: { surveyId: v.string(), retry: v.optional(v.boolean()) },
   handler: async (
     ctx,
-    { surveyId },
+    { surveyId, retry },
   ): Promise<{ edited: number } | { skipped: string } | { failed: string }> =>
     runPollRefreshWithAlerts(
       `survey:${surveyId}`,
@@ -203,6 +212,13 @@ export const refreshSurvey = internalAction({
         }
         return { edited };
       },
-      (alert, at) => reportCronFailure(ctx, alert, at),
+      async (alert, at) => {
+        if (!retry)
+          await ctx.scheduler.runAfter(RETRY_DELAY_MS, internal.pollPosts.refreshSurvey, {
+            surveyId,
+            retry: true,
+          });
+        return reportCronFailure(ctx, alert, at);
+      },
     ),
 });

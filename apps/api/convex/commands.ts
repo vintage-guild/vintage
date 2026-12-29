@@ -17,7 +17,7 @@ import { refuseMutationInRead } from '../src/read-only';
 import { commands, type VintageDeps } from '../src/registry';
 import { discordIdOf, webCaller } from '../src/web-caller';
 import { internal } from './_generated/api';
-import { internalMutation, mutation, query } from './_generated/server';
+import { internalMutation, type MutationCtx, mutation, query } from './_generated/server';
 import {
   agentDeps,
   applicationsDeps,
@@ -148,6 +148,54 @@ function withCachedRoleRankMap(base: VintageDeps): VintageDeps {
   };
 }
 
+export interface PollSweepResult {
+  opened: string[];
+  closed: string[];
+  surveysOpened: string[];
+  surveysClosed: string[];
+}
+
+async function schedulePostRefresh(
+  ctx: MutationCtx,
+  surface: Caller['surface'],
+  name: string,
+  input: object,
+  data: unknown,
+) {
+  // Manual sweeps and the cron both run this command. Only the cron adds hourly reconciliation.
+  if (name === 'poll-sweep') {
+    const { opened, closed, surveysOpened, surveysClosed } = data as PollSweepResult;
+    for (const pollId of [...opened, ...closed]) {
+      await ctx.scheduler.runAfter(0, internal.pollPosts.refresh, { pollId });
+    }
+    for (const surveyId of [...surveysOpened, ...surveysClosed]) {
+      await ctx.scheduler.runAfter(0, internal.pollPosts.refreshSurvey, { surveyId });
+    }
+    return;
+  }
+  // Discord buttons already request an edit after voting or taking a vote back.
+  const voteChanged =
+    surface !== 'discord' &&
+    (name === 'vote-cast' ||
+      (name === 'vote-retract' && (data as { retracted: boolean }).retracted));
+  if (
+    (voteChanged || name === 'poll-update' || name === 'poll-open') &&
+    'pollId' in input &&
+    typeof input.pollId === 'string'
+  ) {
+    await ctx.scheduler.runAfter(3000, internal.pollPosts.refresh, { pollId: input.pollId });
+  }
+  if (
+    (name === 'response-set' || name === 'survey-open' || name === 'survey-close') &&
+    'surveyId' in input &&
+    typeof input.surveyId === 'string'
+  ) {
+    await ctx.scheduler.runAfter(3000, internal.pollPosts.refreshSurvey, {
+      surveyId: input.surveyId,
+    });
+  }
+}
+
 async function runAs(
   ctx: Ctx,
   caller: Caller,
@@ -166,19 +214,8 @@ async function runAs(
   if (result.success && !isPreview && TICK_TRIGGERS.has(name) && 'runMutation' in ctx) {
     await scheduleCoalescedTick(ctx, caller.guildId);
   }
-  if (
-    result.success &&
-    !isPreview &&
-    (name === 'response-set' || name === 'survey-close') &&
-    'runMutation' in ctx
-  ) {
-    const surveyId =
-      typeof input === 'object' && input !== null && 'surveyId' in input
-        ? String((input as { surveyId: unknown }).surveyId)
-        : null;
-    if (surveyId) {
-      await ctx.scheduler.runAfter(3000, internal.pollPosts.refreshSurvey, { surveyId });
-    }
+  if (result.success && !isPreview && 'runMutation' in ctx && input && typeof input === 'object') {
+    await schedulePostRefresh(ctx, caller.surface, name, input, result.data);
   }
   return toConvex(result);
 }

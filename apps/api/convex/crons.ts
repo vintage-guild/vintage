@@ -10,7 +10,8 @@ crons.interval('role-sync', { minutes: 15 }, internal.roleSync.syncAllMembers);
 crons.interval('coordinator', { minutes: 5 }, internal.coordinator.tick);
 
 /** Open due draft polls and close due open ones (#61). Idempotent per run. */
-crons.interval('poll-sweep', { minutes: 5 }, internal.polls.sweep);
+crons.cron('poll-sweep', '5,10,15,20,25,30,35,40,45,50,55 * * * *', internal.polls.sweep, {});
+crons.hourly('poll-sweep-full', { minuteUTC: 0 }, internal.polls.sweep, { full: true });
 
 /** Delete idle Agents API sessions and close expired confirmations (PLAN §3.10, #129). */
 crons.interval('agent-sweep', { hours: 1 }, internal.agent.sweep);

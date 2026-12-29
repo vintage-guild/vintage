@@ -122,7 +122,7 @@ describe('withLedger', () => {
     let refusal: string | null = null;
     const fake = createFakeDecisions({ kind: { choice: 'late' } });
     const port = withLedger(fake, {
-      refuse: async () => refusal,
+      reserve: async () => refusal,
       record: async (entry) => {
         entries.push(entry);
       },

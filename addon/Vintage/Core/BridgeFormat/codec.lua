@@ -50,11 +50,14 @@ end
 --- reference counts each time), keys that aren't strings or numbers, and invalid UTF-8
 --- (TextDecoder with fatal = true). Each distinct string is checked once.
 ---@return string|nil problem
+---@return boolean tooLarge
 local function CheckShape(value, limits)
+	local tooLarge = false
 	local nodes, onStack, checkedStrings = 0, {}, {}
 	local function walk(current, depth)
 		nodes = nodes + 1
 		if nodes > limits.maxNodes then
+			tooLarge = true
 			return "More than " .. limits.maxNodes .. " values"
 		end
 		local kind = type(current)
@@ -71,6 +74,7 @@ local function CheckShape(value, limits)
 			return nil
 		end
 		if depth > limits.maxDepth then
+			tooLarge = true
 			return "Tables nested deeper than " .. limits.maxDepth
 		end
 		if onStack[current] then
@@ -92,7 +96,8 @@ local function CheckShape(value, limits)
 		onStack[current] = nil
 		return nil
 	end
-	return walk(value, 1)
+	local problem = walk(value, 1)
+	return problem, tooLarge
 end
 
 --- The number of values passed, nils included, and a table of them.
@@ -132,16 +137,32 @@ local function TrimPaste(text)
 end
 Codec.TrimPaste = TrimPaste
 
+local function TooLarge(kind)
+	local message = "The payload is too large to read back"
+	if kind == "raid-export" then
+		return Schema.Error("TOO_LARGE", message)
+	end
+	return Result.error("TOO_LARGE", message, "Shorten the candidate list and try again")
+end
+
 --- Wraps any serializable value, without checking it against a schema (TS encodeValue).
 ---@param value any
 ---@return table ActionResult with the string as data
-function CodecMixin:EncodeValue(value)
+---@param kind string|nil Apply the default size limits for validated payloads.
+function CodecMixin:EncodeValue(value, kind)
 	local ok, serialized = pcall(self.LibSerialize.SerializeEx, self.LibSerialize, { stable = true }, value)
 	if not ok then
 		return Result.error("UNSERIALIZABLE", "The value can't be serialized: " .. tostring(serialized))
 	end
+	if kind and #serialized > Codec.DEFAULT_LIMITS.maxSerializedBytes then
+		return TooLarge(kind)
+	end
 	local compressed = self.LibDeflate:CompressDeflate(serialized, { level = 9 })
-	return Result.success(Codec.PREFIX .. self.LibDeflate:EncodeForPrint(compressed))
+	local text = Codec.PREFIX .. self.LibDeflate:EncodeForPrint(compressed)
+	if kind and #text > Codec.DEFAULT_LIMITS.maxEncodedLength then
+		return TooLarge(kind)
+	end
+	return Result.success(text)
 end
 
 --- Checks a payload against its schema, then wraps it (TS encodeBridge).
@@ -152,7 +173,14 @@ function CodecMixin:Encode(payload)
 	if not checked.success then
 		return checked
 	end
-	return self:EncodeValue(payload)
+	local problem, tooLarge = CheckShape(payload, Codec.DEFAULT_LIMITS)
+	if tooLarge then
+		return TooLarge(payload.kind)
+	end
+	if problem then
+		return Schema.Error("INVALID_PAYLOAD", problem)
+	end
+	return self:EncodeValue(payload, payload.kind)
 end
 
 --- Unwraps a pasted string to its raw value, without checking a schema (TS decodeValue).

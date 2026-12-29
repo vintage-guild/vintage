@@ -117,11 +117,11 @@ function BisSlots.WonWithBis(entry)
 	return rolledBis
 end
 
-local function addWin(wins, name, win)
+local function addCandidate(candidates, name, candidate)
 	local key = nameKey(name)
 	if key then
-		wins[key] = wins[key] or {}
-		wins[key][#wins[key] + 1] = win
+		candidates[key] = candidates[key] or {}
+		candidates[key][#candidates[key] + 1] = candidate
 	end
 end
 
@@ -132,12 +132,18 @@ end
 
 --- Adds the website's wins, and returns the awards it settles: those wins, and the ones an
 --- officer corrected there.
-local function addSiteWins(wins, site)
-	local settled = {}
+local function addSiteWins(candidates, site)
+	local settled, order = {}, 0
 	for _, raider in ipairs(site.used) do
 		for _, win in ipairs(raider.wins) do
+			order = order + 1
 			settled[awardKey(win.itemId, win.at)] = true
-			addWin(wins, raider.name, { itemId = win.itemId, at = win.at, slot = win.slot })
+			addCandidate(candidates, raider.name, {
+				at = win.at,
+				source = 0,
+				order = order,
+				win = { itemId = win.itemId, at = win.at, slot = win.slot },
+			})
 		end
 	end
 	for _, award in ipairs(site.corrected) do
@@ -196,38 +202,69 @@ local function isRetry(entry, history)
 	return false
 end
 
---- Everyone's BIS wins, oldest first. With the website's, only this tier's awards count, and
---- Gargul adds what the website doesn't have yet.
+--- Same oldest-first order as the website's bisLedger: timestamp, then ref (checksum).
+--- A win already accepted by the website comes before an unsettled Gargul award at the same second.
+local function compareCandidate(a, b)
+	if a.at ~= b.at then
+		return a.at < b.at
+	end
+	if a.source ~= b.source then
+		return a.source < b.source
+	end
+	if a.source == 0 then
+		return a.order < b.order
+	end
+	if a.ref ~= b.ref then
+		return a.ref < b.ref
+	end
+	return a.key < b.key
+end
+
+--- Everyone's counted BIS wins, oldest first, skipping repeats in order as the website's
+--- bisLedger does. With the website's, only this tier's awards count, and Gargul adds what the
+--- website doesn't have yet.
 ---@param history table|nil Gargul's AwardHistory, { [checksum] = award }
 ---@param slotOf function itemId → slot, false, or nil (BisSlots.Slot)
 ---@param site table|nil the raid import's `bis`
 ---@return table wins { [nameKey] = { { itemId, link, at, slot }, ... } }, number unknown wins whose slot isn't known
 function BisSlots.Wins(history, slotOf, site)
-	local wins, unknown = {}, 0
-	local settled = site and addSiteWins(wins, site) or {}
+	local candidates, unknown = {}, 0
+	local settled = site and addSiteWins(candidates, site) or {}
 	local since = site and site.tierStartsAt or 0
 	history = type(history) == "table" and history or {}
-	for _, entry in pairs(history) do
+	for key, entry in pairs(history) do
 		local at = type(entry) == "table" and type(entry.timestamp) == "number" and entry.timestamp or 0
 		local counts = at >= since and BisSlots.WonWithBis(entry) and not settled[awardKey(entry.itemID, at)]
 		if counts and not isRetry(entry, history) then
 			local slot = slotOf(entry.itemID)
 			if slot then
-				addWin(wins, entry.awardedTo, {
-					itemId = entry.itemID,
-					link = type(entry.itemLink) == "string" and entry.itemLink or nil,
+				addCandidate(candidates, entry.awardedTo, {
 					at = at,
-					slot = slot,
+					source = 1,
+					ref = entry.checksum ~= nil and tostring(entry.checksum) or tostring(key),
+					key = tostring(key),
+					win = {
+						itemId = entry.itemID,
+						link = type(entry.itemLink) == "string" and entry.itemLink or nil,
+						at = at,
+						slot = slot,
+					},
 				})
 			elseif slot == nil then
 				unknown = unknown + 1
 			end
 		end
 	end
-	for _, list in pairs(wins) do
-		table.sort(list, function(a, b)
-			return a.at < b.at
-		end)
+	local wins = {}
+	for person, list in pairs(candidates) do
+		table.sort(list, compareCandidate)
+		local counted = {}
+		for _, candidate in ipairs(list) do
+			if not BisSlots.Conflict(counted, candidate.win.slot) then
+				counted[#counted + 1] = candidate.win
+			end
+		end
+		wins[person] = counted
 	end
 	return wins, unknown
 end

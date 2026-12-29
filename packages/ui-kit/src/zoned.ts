@@ -1,6 +1,10 @@
-// Wall-clock arithmetic in IANA time zones, DST-safe, on Intl alone. Raids are stored as instants
-// and schedules as a local time in the guild's zone; these turn one into the other and group
-// instants by the day a viewer sees them on.
+// Wall-clock times for pages, by the server's rule (`@vintage/guild-kit/zoned`). Raids are stored
+// as instants and schedules as a local time in the guild's zone; these turn one into the other and
+// group instants by the day a viewer sees them on. Months count from 0 here and from 1 in
+// guild-kit: `wallClock` and `zonedInstant` are the only places that convert.
+import * as zoned from '@vintage/guild-kit/zoned';
+
+export { isTimeZone, offsetMinutes } from '@vintage/guild-kit/zoned';
 
 export type WallWeekday = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
 
@@ -14,36 +18,20 @@ export interface WallClock {
   weekday: WallWeekday;
 }
 
+const WEEKDAYS: readonly WallWeekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
 /** Year, month, day, hour, minute, and weekday of an instant as a zone's wall clock shows it. */
 export function wallClock(ms: number, timeZone: string): WallClock {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    weekday: 'short',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-  }).formatToParts(ms);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  return {
-    year: Number(get('year')),
-    month: Number(get('month')) - 1,
-    day: Number(get('day')),
-    hour: Number(get('hour')),
-    minute: Number(get('minute')),
-    weekday: get('weekday').toLowerCase() as WallWeekday,
-  };
+  const w = zoned.wallClock(ms, timeZone);
+  const month = w.month - 1;
+  const weekday = WEEKDAYS[new Date(Date.UTC(w.year, month, w.day)).getUTCDay()] as WallWeekday;
+  return { ...w, month, weekday };
 }
 
-/** Minutes the zone is ahead of UTC at an instant (-240 for New York in summer). */
-export function offsetMinutes(ms: number, timeZone: string): number {
-  const w = wallClock(ms, timeZone);
-  return Math.round((Date.UTC(w.year, w.month, w.day, w.hour, w.minute) - ms) / 60_000);
-}
-
-/** The instant a zone's wall clock reads the given date and time (DST-safe). */
+/**
+ * The instant a zone's wall clock reads the given date and time. `month` is 0–11. A time the clock
+ * skips lands just after the jump; one that happens twice is the first.
+ */
 export function zonedInstant(
   year: number,
   month: number,
@@ -52,9 +40,7 @@ export function zonedInstant(
   minute: number,
   timeZone: string,
 ): number {
-  const wanted = Date.UTC(year, month, day, hour, minute);
-  const first = wanted - offsetMinutes(wanted, timeZone) * 60_000;
-  return wanted - offsetMinutes(first, timeZone) * 60_000;
+  return zoned.zonedTime({ year, month: month + 1, day, hour, minute }, timeZone);
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -71,32 +57,24 @@ export function timeOfDay(ms: number, timeZone: string): string {
   return `${pad(w.hour)}:${pad(w.minute)}`;
 }
 
-/** The instant for a `YYYY-MM-DD` date and `HH:MM` time in a zone, or null if either is malformed. */
+/**
+ * The instant for a `YYYY-MM-DD` date and `HH:MM` time in a zone, or null if either is malformed
+ * or impossible (30 February, 24:00).
+ */
 export function instantFromInputs(date: string, time: string, timeZone: string): number | null {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  const t = /^(\d{2}):(\d{2})$/.exec(time);
+  const t = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
   if (!d || !t) return null;
-  return zonedInstant(
-    Number(d[1]),
-    Number(d[2]) - 1,
-    Number(d[3]),
-    Number(t[1]),
-    Number(t[2]),
-    timeZone,
-  );
+  const [year, month, day] = [Number(d[1]), Number(d[2]) - 1, Number(d[3])];
+  // `Date` rolls an impossible day over into the next month, and reads years 0–99 as 1900–1999.
+  const real = new Date(Date.UTC(year, month, day));
+  if (real.getUTCFullYear() !== year || real.getUTCMonth() !== month || real.getUTCDate() !== day) {
+    return null;
+  }
+  return zonedInstant(year, month, day, Number(t[1]), Number(t[2]), timeZone);
 }
 
 /** The zone the browser runs in. */
 export function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
-}
-
-/** True when `timeZone` is an IANA zone `Intl` knows. */
-export function isTimeZone(timeZone: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone });
-    return true;
-  } catch {
-    return false;
-  }
 }

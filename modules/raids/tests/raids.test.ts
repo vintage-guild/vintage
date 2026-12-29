@@ -323,6 +323,22 @@ describe('raids commands', () => {
       expect(listed.map((s) => [s.id, s.nextStartsAt])).toEqual([[schedule.id, null]]);
     });
 
+    it('lists the next raid when the schedule starts three weeks out', async () => {
+      await ok('schedule-create', { ...tueThu, startDate: '2026-11-25' }, leader);
+      const [row] = await ok<{ nextStartsAt: number | null }[]>('schedule-list', {}, leader);
+      expect(row!.nextStartsAt).toBe(Date.UTC(2026, 10, 27, 1));
+    });
+
+    it('lists the following week when the next Thursday was moved', async () => {
+      await ok('schedule-create', { ...tueThu, weekdays: ['thu'] }, leader);
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      const next = created[1]!;
+      await ok('raid-update', { eventId: next.id, startsAt: next.startsAt + DAY }, leader);
+      clock.advance(2 * DAY);
+      const [row] = await ok<{ nextStartsAt: number | null }[]>('schedule-list', {}, leader);
+      expect(row!.nextStartsAt).toBe(next.startsAt + 7 * DAY);
+    });
+
     it('asks before an end date leaves posted or signed-up raids behind, then cancels them', async () => {
       const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
       await ok('schedule-materialize', {}, leader);
@@ -447,6 +463,25 @@ describe('raids commands', () => {
       expect((await deps.raids.getSchedule(G, schedule.id))?.recurrence.skipDates).toEqual([night]);
     });
 
+    it('moving a moved raid keeps the other night through a schedule edit', async () => {
+      const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+      const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+      const night = (event: RaidEvent) => localDateOf(event.startsAt, tueThu.timeZone);
+      const tue = created.find((event) => night(event) === '2026-11-17')!;
+      const thu = created.find((event) => night(event) === '2026-11-19')!;
+      await ok('raid-update', { eventId: tue.id, startsAt: thu.startsAt - 3 * HOUR }, leader);
+      await ok('raid-update', { eventId: tue.id, startsAt: thu.startsAt + DAY }, leader);
+      const edited = await ok<Schedule>(
+        'schedule-update',
+        { scheduleId: schedule.id, notes: 'Bring flasks' },
+        leader,
+      );
+      await ok('schedule-materialize', {}, leader);
+      const events = await deps.raids.listEvents(G, { scheduleId: schedule.id });
+      expect(events.map(night)).toContain('2026-11-19');
+      expect(edited.recurrence.skipDates).toEqual(['2026-11-17']);
+    });
+
     it('deleting a rescheduled raid keeps its original night from coming back', async () => {
       const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
       const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
@@ -549,6 +584,22 @@ describe('raids commands', () => {
         });
       });
 
+      it('leaves a started open raid available for completion', async () => {
+        const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+        const { created } = await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader);
+        const raid = created[0]!;
+        clock.advance(raid.startsAt - clock.now());
+        const { result } = await previewAndConfirm(
+          registry,
+          { name: 'schedule-delete', input: { scheduleId: schedule.id }, caller: leader },
+          deps,
+        );
+        expect(result.success).toBe(true);
+        expect(await ok('raid-complete', { eventId: raid.id }, leader)).toMatchObject({
+          completed: { status: 'completed' },
+        });
+      });
+
       it('keeps a raid that ended without being marked done, and never calls it upcoming', async () => {
         const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
         const [thursday, tuesday] = (
@@ -567,7 +618,7 @@ describe('raids commands', () => {
         // Still running a minute before its end.
         clock.advance(end - 60_000 - clock.now());
         const running = await preview();
-        expect(running.willCancel[0]!.id).toBe(thursday!.id);
+        expect(running.willCancel[0]!.id).toBe(tuesday!.id);
         expect(running.pastRaids).toBe(0);
 
         clock.advance(60_000);

@@ -55,25 +55,21 @@ function normalizeItems(items: readonly RawWishlistItem[]):
     }
   }
 
-  const ordered = items
-    .map((item, index) => ({
+  let nextRank = 1;
+  const entries = items.map((item) => {
+    let rank = item.rank;
+    if (rank === undefined) {
+      while (seenExplicitRanks.has(nextRank)) nextRank++;
+      rank = nextRank++;
+    }
+    return {
       itemId: item.itemId,
       itemName: item.itemName?.trim() || null,
-      sortRank: item.rank ?? index + 1,
-      explicitRank: item.rank,
-      index,
+      rank,
       note: item.note?.trim() || null,
-    }))
-    .sort((a, b) => a.sortRank - b.sortRank || a.index - b.index);
-
-  return {
-    entries: ordered.map((item, index) => ({
-      itemId: item.itemId,
-      itemName: item.itemName,
-      rank: item.explicitRank ?? index + 1,
-      note: item.note,
-    })),
-  };
+    };
+  });
+  return { entries };
 }
 
 export const wishlistSet = command({

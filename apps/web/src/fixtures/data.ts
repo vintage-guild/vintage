@@ -32,6 +32,8 @@ export interface FixtureMember {
   spec: string;
   role: Role;
   rank: Exclude<GuildRank, 'friend'>;
+  /** Also holds the OnO raider role: raids as OnO, keeps the rank's permissions. */
+  raidsAsOno?: boolean;
 }
 
 /** The time zone in the signed-in fixture member's profile (who that is: persona.ts). */
@@ -39,7 +41,14 @@ export const FIXTURE_TIMEZONE = 'America/New_York';
 
 export const MEMBERS: readonly FixtureMember[] = [
   { name: 'Stridulent', class: 'warrior', spec: 'protection', role: 'tank', rank: 'officer' },
-  { name: 'Aeryn', class: 'priest', spec: 'holy', role: 'healer', rank: 'officer' },
+  {
+    name: 'Aeryn',
+    class: 'priest',
+    spec: 'holy',
+    role: 'healer',
+    rank: 'officer',
+    raidsAsOno: true,
+  },
   { name: 'Garrick', class: 'paladin', spec: 'holy', role: 'healer', rank: 'raid-leader' },
   { name: 'Morwenna', class: 'mage', spec: 'frost', role: 'ranged', rank: 'raider' },
   { name: 'Kaelthir', class: 'rogue', spec: 'combat', role: 'melee', rank: 'raider' },

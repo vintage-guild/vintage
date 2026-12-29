@@ -41,7 +41,7 @@ and posts the final roster and addon import string. Maturity: **core**.
 | `test-dm`, `test-tentative-check` | a leader presses **Send me test DMs** on the Bot tab (`coordinator-test-dm`); target `<memberId>:<time>`, so each press is new | DM to that leader only: the next raid's reminder DM (linking its signup post) and Tentative check, under a "Test from the Bot tab" line with the buttons off. Sent even while paused or with DMs turned off. Logged on that raid; `coordinator-log` shows `test-*` rows to leaders only, and `coordinator-status` leaves them out of a raid's progress |
 | `remind-now` | a leader clicks **Remind** for one non-responder on the Tonight board's waiting card (`coordinator-remind-now`); target `<memberId>:<time>`, so each press is new | DM to that member: the real reminder DM (the same one `dm-<h>h` would send, linking the signup post). Refused by the command, before any send, if they've already answered or were reminded this way in the last 10 minutes (checked against this rule's own `sent` log entries, not `claimAction`'s dedup, since the target is unique per press). Logged on that raid like any other rule |
 | `dropout-*`, `changes-*` | after digest (including while locked and awaiting officer approval), when signups or absences change (group-only moves ignored) | leads channel (seated dropouts name Standby and seated flex who could fill, and point to the website's Tonight tab to seat them, #416) |
-| `party-post` | once a leader approves the roster (`roster-approve`) and `seated <= event.size` | signup channel; titled Final Roster once the roster is approved (approving never locks the raid), and edited in place on moves (never posted or promoted while overcommitted or while a group holds more than five, #410) |
+| `party-post` | once a leader approves the roster (`roster-approve`) and `seated <= event.size` | roster channel (`rosterChannelId`, else the raid's signup channel; an open raid with `openSignupChannelId` set stays there); a roster already up is edited where it is; titled Final Roster once the roster is approved (approving never locks the raid), and edited in place on moves (never posted or promoted while overcommitted or while a group holds more than five, #410) |
 | (no lock) | never | The coordinator never locks anything, and approval doesn't either (`roster-approve`, 2026-12-06); the party draft and post treat an approved roster as locked (`approvedRoster`). `lockHours` is the roster due time |
 | `spec-unseat-<signupId>-<at>` | a seated player's own spec change took them off the roster (raids' `specUnseat`, #412); once per change | ops channel: who, from and to which spec, the group they left, and that they're back in Unassigned. Nothing without an ops channel |
 | `raid-type-changed-<eventId>-<at>` | a raid's type changed, converted, or split (raids' `raidTypeChange`, #418); once per change, only once its signup post exists | signup channel: what the raid is now ("now Barrow Deeps, 10-player", or for a split "split into 2 × Barrow Deeps, 10-player"), no pings |
@@ -72,6 +72,7 @@ and posts the final roster and addon import string. Maturity: **core**.
   schedule (`leadDays`, `reminderHours`, `lockHours`); channels, expected ranks, and DMs from
   `coordinator-config-set`.
 - **Non-responders** are members whose rank is in `expectedRanks` and who have no signup.
+  OnO raiders aren't in the default `expectedRanks`.
 - **Opt-out attendance** (`attendance: 'opt-out'`, default `signup`;
   [opt-out-attendance](../../docs/features/active/opt-out-attendance/opt-out-attendance.plan.md)).
   Before planning, the tick runs raids' `signup-implicit-sync` as the system for every upcoming
@@ -185,8 +186,10 @@ and posts the final roster and addon import string. Maturity: **core**.
   (with comp-solver Standby reasons when overflowed), and an immediate tick so the post refreshes
   in seconds.
 - **The raid summary (#221).** The tick source reads completed raids from the last 7 days that
-  have a record (`TickState.recorded`: the record, attendance names, and drops read from the loot
-  module by apps/api). The embed's description leads with **Bosses: 6/8, 14 wipes, 2h 41m**
+  have a record. For a sent summary, apps/api skips attendance and loot when the record and
+  raid edits predate the posting tick by more than 30 seconds. This leaves time for an export
+  in flight. Other records still go through the render hash (`TickState.recorded`). Feedback
+  surveys keep the full completed list. The embed's description leads with **Bosses: 6/8, 14 wipes, 2h 41m**
   (`bossesLine`: killed out of the matched launch raid, or "3 killed" with none; from the first
   pull to the end of the last attempt), left out for an export without attempts, then the night
   and whose export it was; fields list who came (up to `CAME_CAP`) and the loot (up to

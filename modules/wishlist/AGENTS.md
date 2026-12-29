@@ -17,6 +17,7 @@ tables (PLAN §3.11, #27). Maturity: **official**.
 
 ## Rules
 
+- `wishlist-set` reserves explicit ranks, then assigns each unranked item the lowest free rank in input order.
 - Every record carries `guildId` and is read through a guild-scoped index.
 - Other modules (like `loot`) read wishlist interest only through `WishlistReader` from `@vintage/wishlist/contract`, never from this component's tables.
 - Character ownership is read through `WishlistCharacters` (wired from `identity` in `apps/api`), never from identity tables.

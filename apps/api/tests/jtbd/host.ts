@@ -2,7 +2,7 @@
 // the real coordinator tick, and a fake Discord that records what the bot sends. Callers are
 // resolved from synced members the way commands.ts does it, so tiers come from Discord roles.
 import { recordToolCall, renderAgentReply } from '@vintage/agent/commands';
-import { type AgentDelivery, isAgentCommand, toConfirmationView } from '@vintage/agent/contract';
+import { type AgentDelivery, isAgentCommand } from '@vintage/agent/contract';
 import { createMemoryAgentStore } from '@vintage/agent/testing';
 import { createRegistryTools } from '@vintage/agent-runtime';
 import { renderOnboardingDm } from '@vintage/applications/commands';
@@ -58,7 +58,7 @@ import { STARTER_RECRUITING } from '@vintage/site/contract';
 import { createMemorySiteStore } from '@vintage/site/testing';
 import { fixedClock, testRegistry } from '@vintage/testing';
 import { createMemoryWishlistStore, createWishlistReader } from '@vintage/wishlist/testing';
-import { handleAgentInteraction } from '../../src/discord-agent';
+import { discordConfirmations, handleAgentInteraction } from '../../src/discord-agent';
 import { handleApplicationInteraction } from '../../src/discord-applications';
 import {
   handleCharacterAutocomplete,
@@ -655,8 +655,9 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
   /** The member's caller for a Discord interaction, resolved like convex/discord.ts. */
   const memberByDiscordId = (discordId: string) => identity.getMemberByDiscordId(GUILD, discordId);
 
-  function agentInteract(discordId: string, interaction: Partial<Interaction>) {
-    return handleAgentInteraction(
+  async function agentInteract(discordId: string, interaction: Partial<Interaction>) {
+    let edited: MessageData | undefined;
+    const response = await handleAgentInteraction(
       {
         id: 'i',
         application_id: 'app',
@@ -671,6 +672,10 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
         discordGuildId: DISCORD_GUILD,
         guildId: GUILD,
         memberByDiscordId,
+        agent: deps.agent,
+        refresh: async (runId) => {
+          edited = await agentReply(runId);
+        },
         ask: async (caller, input, delivery) => {
           pendingDelivery = delivery;
           try {
@@ -682,14 +687,17 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
         run: (caller, name, input) => registry.execute({ name, input, caller }, deps),
       },
     );
+    // Expose the resulting edit to the scenario after the deferred acknowledgement.
+    return edited ? { type: response?.type, data: edited } : response;
   }
 
   /** The member's private reply once a run ends, as convex/agent.ts delivers it. */
   async function agentReply(runId: string) {
     const run = await deps.agent.getRun(GUILD, runId);
     if (!run) throw new Error(`no run ${runId}`);
-    const confirmations = (await deps.agent.listConfirmations(GUILD, runId)).map(
-      toConfirmationView,
+    const confirmations = discordConfirmations(
+      await deps.agent.listConfirmations(GUILD, runId),
+      clock.now(),
     );
     return renderAgentReply({
       status: run.status,

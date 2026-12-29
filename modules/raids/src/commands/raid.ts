@@ -604,6 +604,14 @@ async function holdNight(
   const date = localDateOf(event.startsAt, zone);
   if (movedTo !== undefined && localDateOf(movedTo, zone) === date) return;
   if (schedule.recurrence.skipDates?.includes(date)) return;
+  // Another raid may still hold this night, even if a later edit will rebuild it.
+  const nearby = await deps.raids.listEvents(guildId, {
+    scheduleId: schedule.id,
+    from: event.startsAt - 2 * DAY_MS,
+    to: event.startsAt + 2 * DAY_MS,
+  });
+  if (nearby.some((other) => other.id !== event.id && localDateOf(other.startsAt, zone) === date))
+    return;
   const skipDates = [...new Set([...(schedule.recurrence.skipDates ?? []), date])].sort();
   await deps.raids.updateSchedule(guildId, schedule.id, {
     recurrence: { ...schedule.recurrence, skipDates },

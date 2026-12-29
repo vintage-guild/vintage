@@ -187,8 +187,9 @@ export async function loadTickState(
   guildId: string,
   now: number,
   flavor: GameFlavor | undefined,
+  config?: CoordinatorConfig,
 ): Promise<TickState> {
-  const state = withRemovedAway(await source.load(guildId, now));
+  const state = withRemovedAway(await source.load(guildId, now, config));
   if (!flavor || flavor === 'forever') return state;
   const stamp = (tick: TickEvent): TickEvent => ({ ...tick, flavor });
   return {
@@ -997,7 +998,7 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   }
   let state: TickState;
   try {
-    state = await loadTickState(ports.source, guildId, now, ports.gameFlavor);
+    state = await loadTickState(ports.source, guildId, now, ports.gameFlavor, config);
   } catch (err) {
     const detail = describe(err);
     outcomes.push({
@@ -1018,7 +1019,7 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   if (await syncOptOut(state, ports, now, outcomes)) {
     // A signup was added, changed, or removed: plan from what raids holds now.
     try {
-      state = await loadTickState(ports.source, guildId, now, ports.gameFlavor);
+      state = await loadTickState(ports.source, guildId, now, ports.gameFlavor, config);
     } catch (err) {
       const detail = describe(err);
       outcomes.push({
@@ -1246,7 +1247,7 @@ async function runWeekPost(
   let current: CoordinatorAction | undefined;
   try {
     const state = postedCard
-      ? await loadTickState(ports.source, loaded.guildId, now, ports.gameFlavor)
+      ? await loadTickState(ports.source, loaded.guildId, now, ports.gameFlavor, config)
       : loaded;
     const message = renderWeekPost(state, now, ports.links);
     const renderHash = hashMessage(message);
@@ -1285,7 +1286,13 @@ async function runWeekPost(
   } catch (err) {
     if (current && err instanceof DiscordRestError && err.code === 10008) {
       // A competing move records the replacement before deleting the message we tried to edit.
-      const latest = await loadTickState(ports.source, loaded.guildId, now, ports.gameFlavor);
+      const latest = await loadTickState(
+        ports.source,
+        loaded.guildId,
+        now,
+        ports.gameFlavor,
+        config,
+      );
       const post = latest.actions.find((a) => a.id === current?.id);
       if (post?.discordMessageId !== current.discordMessageId) return [];
       await ports.store.completeAction(
@@ -1557,7 +1564,7 @@ async function nudgeSurveyNonResponders(
   const url = surveyLinkFor(ports.links?.siteUrl, survey.id);
   const outcomes: TickOutcome[] = [];
   for (const m of state.members) {
-    const memberTier = m.rank ? RANK_TIER[m.rank] : 'public';
+    const memberTier = m.tier ?? (m.rank ? RANK_TIER[m.rank] : 'public');
     if (!tierAllows(memberTier, survey.eligibleTier) || answered.has(m.memberId)) continue;
     const outcome = await nudgeSurveyMember(ports, state.guildId, survey, m, url, now);
     if (outcome) outcomes.push(outcome);

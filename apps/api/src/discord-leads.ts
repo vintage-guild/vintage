@@ -63,9 +63,7 @@ async function handleApprove(
     return ephemeral(result.error?.message ?? 'Could not approve parties.');
   }
   await ports.afterChange();
-  return ephemeral(
-    `Approved parties for **${event.name}**. Posting to the signup channel shortly.`,
-  );
+  return ephemeral(`Approved parties for **${event.name}**. The roster will post shortly.`);
 }
 
 export async function handleLeadsInteraction(

@@ -73,7 +73,7 @@ export const backfillRaidShortCodes = internalMutation({
 
 export const state = internalQuery({
   args: { guildId: v.string(), now: v.number() },
-  handler: (ctx, { guildId, now }) => tickSource(ctx).load(guildId, now),
+  handler: (ctx, { guildId, now }) => tickSource(ctx).loadData(guildId, now),
 });
 
 /** BIS wins in the raid tier running at `at`, for the addon import. */
@@ -398,7 +398,10 @@ function tickPorts(ctx: ActionCtx, token: string): TickPorts {
       listOpen: (guildId) => ctx.runQuery(internal.coordinator.openSurveys, { guildId }),
     },
     source: {
-      load: (guildId, at) => ctx.runQuery(internal.coordinator.state, { guildId, now: at }),
+      load: async (guildId, at, config) => ({
+        config: config ?? (await ctx.runQuery(internal.coordinator.config, { guildId })),
+        ...(await ctx.runQuery(internal.coordinator.state, { guildId, now: at })),
+      }),
       bisSlots: (guildId, at) => ctx.runQuery(internal.coordinator.bisSlots, { guildId, at }),
     },
     raids: {

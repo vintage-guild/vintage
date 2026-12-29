@@ -157,6 +157,47 @@ describe("Core.BisSlots", function()
 		end
 	end)
 
+	it("sets a repeat two-hander aside so the free hand stays open", function()
+		local MAIN, OFF, TWO = 11, 7, 5
+		for _, pair in ipairs({ { MAIN, OFF }, { OFF, MAIN } }) do
+			local history = {
+				a = award(pair[1], ME, 101, { timestamp = 1000, checksum = "a" }),
+				b = award(TWO, ME, 101, { timestamp = 2000, checksum = "b" }),
+			}
+			assert.are.same({}, flagged(history, pair[2], { roll(ME, 101) }))
+			assert.are.same({ ME }, flagged(history, TWO, { roll(ME, 101) }))
+			assert.is_nil((BisSlots.Repeat(history, award(pair[2], ME, 101, { timestamp = 3000 }), slotOf)))
+			assert.is_not_nil((BisSlots.Repeat(history, award(TWO, ME, 101, { timestamp = 3000 }), slotOf)))
+			history.c = award(pair[2], ME, 101, { timestamp = 3000, checksum = "c" })
+			for _, itemId in ipairs({ MAIN, OFF, 6, TWO }) do
+				assert.are.same({ ME }, flagged(history, itemId, { roll(ME, 101) }))
+			end
+		end
+	end)
+
+	it("keeps an earlier one-hander when a repeat two-hander doesn't fit", function()
+		local MAIN, OFF, ONE, TWO = 11, 7, 6, 5
+		local history = {
+			a = award(ONE, ME, 101, { timestamp = 1000, checksum = "a" }),
+			b = award(TWO, ME, 101, { timestamp = 2000, checksum = "b" }),
+		}
+		for _, itemId in ipairs({ MAIN, OFF, ONE }) do
+			assert.are.same({}, flagged(history, itemId, { roll(ME, 101) }))
+		end
+		assert.are.same({ ME }, flagged(history, TWO, { roll(ME, 101) }))
+		local wins = BisSlots.Wins(history, slotOf)[BisSlots.NameKey(ME)]
+		assert.are.equal(1, #wins)
+		assert.are.equal(ONE, wins[1].itemId)
+	end)
+
+	it("breaks equal timestamps by checksum like the website", function()
+		local history = {
+			b = award(5, ME, 101, { timestamp = 1000, checksum = "b" }),
+			a = award(11, ME, 101, { timestamp = 1000, checksum = "a" }),
+		}
+		assert.are.same({}, flagged(history, 7, { roll(ME, 101) }))
+	end)
+
 	it("doesn't cover bags and items that aren't worn", function()
 		assert.are.same({}, flagged({ a = award(10, ME, 101) }, 10, { roll(ME, 101) }))
 		assert.are.same({}, flagged({ a = award(12, ME, 101) }, 12, { roll(ME, 101) }))
@@ -268,6 +309,40 @@ describe("Core.BisSlots", function()
 			local bis = site({ used = { wonGloves(ME, 6000) } })
 			assert.are.equal(1, #(BisSlots.Repeat({}, award(1, ME, 101, { timestamp = 7000 }), slotOf, bis)))
 			assert.is_nil((BisSlots.Repeat({}, award(GLOVES_TOKEN, ME, 101, { timestamp = 6000 }), slotOf, bis)))
+		end)
+
+		it("sets a repeat two-hander aside after a weapon the website already has", function()
+			local MAIN, OFF, ONE, TWO = 11, 7, 6, 5
+			local repeatTwoHand = { b = award(TWO, ME, 101, { timestamp = 7000, checksum = "b" }) }
+			local function withWeapon(slot, itemId)
+				return site({ used = { { name = ME, wins = { { slot = slot, itemId = itemId, at = 6000 } } } } })
+			end
+			local function checkItem(history, itemId, bis)
+				return BisSlots.Check({
+					history = history,
+					itemId = itemId,
+					rolls = { roll(ME, 101) },
+					slotOf = slotOf,
+					site = bis,
+				}).flags
+			end
+
+			assert.are.same({}, checkItem(repeatTwoHand, OFF, withWeapon("main-hand", MAIN)))
+			assert.are.same({}, checkItem(repeatTwoHand, MAIN, withWeapon("off-hand", OFF)))
+			for _, itemId in ipairs({ MAIN, OFF, ONE }) do
+				assert.are.same({}, checkItem(repeatTwoHand, itemId, withWeapon("one-hand", ONE)))
+			end
+			assert.are.equal(1, #checkItem(repeatTwoHand, TWO, withWeapon("one-hand", ONE)))
+			assert.are.equal(1, #checkItem({}, OFF, withWeapon("two-hand", TWO)))
+			assert.are.equal(1, #checkItem({}, MAIN, withWeapon("two-hand", TWO)))
+
+			-- Also when Gargul still holds the website's earlier weapon alongside the repeat.
+			local both = {
+				a = award(MAIN, ME, 101, { timestamp = 6000, checksum = "a" }),
+				b = award(TWO, ME, 101, { timestamp = 7000, checksum = "b" }),
+			}
+			assert.are.same({}, checkItem(both, OFF, withWeapon("main-hand", MAIN)))
+			assert.are.equal(1, #BisSlots.Wins(both, slotOf, withWeapon("main-hand", MAIN))[BisSlots.NameKey(ME)])
 		end)
 	end)
 

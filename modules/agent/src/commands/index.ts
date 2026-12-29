@@ -47,7 +47,6 @@ export {
   parseAgentCustomId,
   type ReplyView,
   renderAgentReply,
-  renderChangeResult,
 } from '../render/discord';
 export type {
   AgentCommandRunner,

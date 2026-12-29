@@ -1,51 +1,48 @@
-// Scheduled polls work: runs `poll-sweep` from crons.ts every 5 minutes, as the system caller
-// through the same registry every surface uses (#61), then re-renders Discord posts (#62). The
-// refresh also catches votes cast on the website or over MCP, whose posts nothing else updates.
-// Failures are caught and posted (deduplicated per hour) to the coordinator's ops channel (#262).
-//   npx convex run polls:sweep
+// Check deadlines every five minutes. Once an hour also reconcile all open Discord posts.
+import { v } from 'convex/values';
 import { runPollSweepWithAlerts } from '../src/ops-alerts';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation } from './_generated/server';
-import { GUILD_ID, runSystemCommand } from './commands';
+import { GUILD_ID, type PollSweepResult, runSystemCommand } from './commands';
 import { reportCronFailure } from './opsAlerts';
 import { pollsStore } from './stores';
 
 export const runSweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { full: v.optional(v.boolean()) },
+  handler: async (ctx, { full }) => {
     const result = await runSystemCommand(ctx, 'poll-sweep', {});
     if (!result.success) throw new Error(`poll-sweep failed: ${result.error?.message}`);
-    const {
-      opened,
-      closed,
-      surveysOpened = [],
-      surveysClosed = [],
-    } = result.data as {
-      opened: string[];
-      closed: string[];
-      surveysOpened?: string[];
-      surveysClosed?: string[];
-    };
-    const store = pollsStore(ctx);
-    const [open, openSurveys] = await Promise.all([
-      store.listPolls(GUILD_ID, { statuses: ['open'] }),
-      store.listSurveys(GUILD_ID, { statuses: ['open'] }),
-    ]);
-    for (const pollId of new Set([...closed, ...open.map((p) => p.id)])) {
-      await ctx.scheduler.runAfter(0, internal.pollPosts.refresh, { pollId });
+    const changes = result.data as PollSweepResult;
+    if (full) {
+      // The command already queued newly opened posts, along with closed ones.
+      const opened = new Set(changes.opened);
+      const surveysOpened = new Set(changes.surveysOpened);
+      const store = pollsStore(ctx);
+      const [open, openSurveys] = await Promise.all([
+        store.listPolls(GUILD_ID, { statuses: ['open'] }),
+        store.listSurveys(GUILD_ID, { statuses: ['open'] }),
+      ]);
+      for (const { id: pollId } of open) {
+        if (!opened.has(pollId))
+          await ctx.scheduler.runAfter(0, internal.pollPosts.refresh, { pollId });
+      }
+      for (const { id: surveyId } of openSurveys) {
+        if (!surveysOpened.has(surveyId))
+          await ctx.scheduler.runAfter(0, internal.pollPosts.refreshSurvey, { surveyId });
+      }
     }
-    for (const surveyId of new Set([...surveysClosed, ...openSurveys.map((s) => s.id)])) {
-      await ctx.scheduler.runAfter(0, internal.pollPosts.refreshSurvey, { surveyId });
-    }
-    return { opened, closed, surveysOpened, surveysClosed };
+    return changes;
   },
 });
 
 export const sweep = internalAction({
-  args: {},
-  handler: async (ctx): Promise<{ opened: string[]; closed: string[] } | { failed: string }> =>
+  args: { full: v.optional(v.boolean()) },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ opened: string[]; closed: string[] } | { failed: string }> =>
     runPollSweepWithAlerts(
-      () => ctx.runMutation(internal.polls.runSweep, {}),
+      () => ctx.runMutation(internal.polls.runSweep, args),
       (alert, at) => reportCronFailure(ctx, alert, at),
     ),
 });

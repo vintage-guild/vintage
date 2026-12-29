@@ -1,41 +1,18 @@
 // raid-night-poll (#64): offer a few start times for a raid, let members vote, and let the tick
 // turn the winner into the raid. The poll itself is made by polls' poll-create, run as this leader.
-import { totalRoleTargets } from '@vintage/comp-solver';
 import {
   groupSizeSchema,
   keystoneLevelSchema,
   roleTargetsSchema,
 } from '@vintage/comp-solver/schemas';
-import { error, success, TIERS, type Tier, tierAllows } from '@vintage/guild-kit';
-import {
-  AKind,
-  aKind,
-  KEYSTONE_LEVEL_MAX,
-  KEYSTONE_LEVEL_MIN,
-  KIND_LABELS,
-  kindInFlavor,
-  kindRules,
-  kindsFor,
-  RAID_ACCESS,
-  sizeFits,
-  sizesText,
-} from '@vintage/raids/contract';
-import {
-  DEFAULT_GAME_FLAVOR,
-  DIFFICULTY_LABELS,
-  type GameFlavor,
-  type RaidDifficulty,
-} from '@vintage/wow-data';
+import { error, instantSchema, success, TIERS, type Tier, tierAllows } from '@vintage/guild-kit';
+import { eventProblem, kindRules, RAID_ACCESS } from '@vintage/raids/contract';
+import { DEFAULT_GAME_FLAVOR } from '@vintage/wow-data';
 import { raidDifficultySchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import { RAID_NIGHT_KINDS, RAID_NIGHT_TAG } from '../contract';
 import { candidateLines, startLabel } from '../domain/raid-night';
 import { command } from '../store';
-
-/** Epoch ms, or an ISO 8601 date-time with an offset (`2026-11-10T20:00:00-05:00`). */
-const instantSchema = z
-  .union([z.number().int().positive(), z.iso.datetime({ offset: true })])
-  .transform((value) => (typeof value === 'number' ? value : Date.parse(value)));
 
 const timeZoneSchema = z.string().refine(
   (tz) => {
@@ -51,59 +28,6 @@ const timeZoneSchema = z.string().refine(
 
 const invalid = (message: string, suggestion: string) =>
   error('INVALID_TIME', message, { suggestion, retryable: false });
-
-function raidNightEventError(
-  flavor: GameFlavor,
-  input: {
-    kind: (typeof RAID_NIGHT_KINDS)[number];
-    size: number | null;
-    difficulty: RaidDifficulty | null;
-    keystoneLevel: number | null;
-    roleTargets: z.output<typeof roleTargetsSchema> | null;
-  },
-) {
-  if (!kindInFlavor(input.kind, flavor)) {
-    return error('KIND_NOT_IN_GAME', `${KIND_LABELS[input.kind]} isn't in this guild's game`, {
-      suggestion: `Use one of ${kindsFor(flavor).join(', ')}`,
-      retryable: false,
-    });
-  }
-  if (input.difficulty && (flavor !== 'retail' || input.kind !== 'raid')) {
-    return error(
-      'DIFFICULTY_NOT_ALLOWED',
-      flavor === 'retail'
-        ? `Only a raid has a difficulty, not ${aKind(input.kind)}`
-        : "This guild's raids have no difficulty",
-      { suggestion: 'Leave out difficulty', retryable: false },
-    );
-  }
-  if (input.keystoneLevel && input.kind !== 'mythic-plus') {
-    return error('KEYSTONE_NOT_ALLOWED', 'Only a Mythic+ run has a keystone level', {
-      suggestion: `Leave out keystoneLevel, or use kind "mythic-plus" (+${KEYSTONE_LEVEL_MIN} to +${KEYSTONE_LEVEL_MAX})`,
-      retryable: false,
-    });
-  }
-  if (!sizeFits(input.kind, input.size, flavor, input.difficulty)) {
-    const which = input.difficulty
-      ? `A ${DIFFICULTY_LABELS[input.difficulty]} raid`
-      : AKind(input.kind);
-    return error('SIZE_NOT_ALLOWED', `${which} can't be ${input.size} players`, {
-      suggestion: `Use a size of ${sizesText(input.kind, flavor, input.difficulty)} for ${input.difficulty ? `a ${DIFFICULTY_LABELS[input.difficulty]} raid` : aKind(input.kind)}, or pick kind "other"`,
-      retryable: false,
-    });
-  }
-  if (
-    input.roleTargets &&
-    input.size !== null &&
-    totalRoleTargets(input.roleTargets) > input.size
-  ) {
-    return error('ROLE_TARGETS_TOO_BIG', `Role targets add up to more than ${input.size}`, {
-      suggestion: 'Lower the role targets so they fit the size',
-      retryable: false,
-    });
-  }
-  return null;
-}
 
 function validateRaidNightTimes(
   startTimes: number[],
@@ -196,14 +120,12 @@ export const raidNightPoll = command({
     const flavor = deps.gameFlavor ?? DEFAULT_GAME_FLAVOR;
     const difficulty = input.difficulty ?? null;
     const keystoneLevel = input.keystoneLevel ?? null;
-    const eventProblem = raidNightEventError(flavor, {
-      kind: input.kind,
-      size: input.size,
-      difficulty,
-      keystoneLevel,
-      roleTargets: input.roleTargets,
-    });
-    if (eventProblem) return eventProblem;
+    const problem = eventProblem(flavor, input);
+    if (problem)
+      return error(problem.code, problem.message, {
+        suggestion: problem.suggestion,
+        retryable: false,
+      });
 
     const times = validateRaidNightTimes(input.startTimes, input.closesAt, input.timeZone, now());
     if (!times.ok) return times.problem;

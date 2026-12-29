@@ -1,4 +1,11 @@
-import { type Caller, error, success, type Tier, tierAllows } from '@vintage/guild-kit';
+import {
+  type Caller,
+  error,
+  instantSchema,
+  success,
+  type Tier,
+  tierAllows,
+} from '@vintage/guild-kit';
 import { z } from 'zod';
 import {
   POLL_LIMITS,
@@ -16,7 +23,6 @@ import {
   closePoll,
   eligibleTierSchema,
   findPoll,
-  instantSchema,
   isLeader,
   notSignedIn,
   notYours,

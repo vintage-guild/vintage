@@ -19,6 +19,7 @@ export {
   type GuildCommandOptions,
   type GuildContext,
 } from './define';
+export { instantSchema } from './instant';
 export { type CommandManifest, type ManifestEntry, toManifest } from './manifest';
 export {
   type ConfirmPreview,

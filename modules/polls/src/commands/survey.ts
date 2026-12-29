@@ -1,7 +1,14 @@
 // Survey commands (#65): survey-create|open|close|get|list|results|export and response-set.
 // Surveys compose polls' tally and visibility/anonymity rules rather than creating a second voting
 // path; answering happens on the website while Discord handles invites and non-responder nudges.
-import { type Caller, error, success, type Tier, tierAllows } from '@vintage/guild-kit';
+import {
+  type Caller,
+  error,
+  instantSchema,
+  success,
+  type Tier,
+  tierAllows,
+} from '@vintage/guild-kit';
 import { z } from 'zod';
 import {
   POLL_LIMITS,
@@ -19,7 +26,6 @@ import { command, type PollsDeps } from '../store';
 import {
   actorOf,
   eligibleTierSchema,
-  instantSchema,
   isOfficer,
   notSignedIn,
   optionInputSchema,

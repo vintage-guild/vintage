@@ -82,6 +82,7 @@ export {
   type SignupHoldings,
   solveEventComp,
 } from './domain/comp';
+export { eventProblem } from './domain/event-check';
 export {
   type CompRole,
   compRole,

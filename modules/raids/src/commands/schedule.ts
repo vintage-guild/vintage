@@ -4,6 +4,7 @@ import type { GameFlavor } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
   accessOf,
+  eventProblem,
   partsSplit,
   RAID_ACCESS,
   type RaidEvent,
@@ -16,10 +17,9 @@ import { isValidTime, isValidTimeZone, nextOccurrence, occurrences } from '../do
 import { command, type RaidsDeps } from '../store';
 import {
   difficultySchema,
+  eventError,
   eventSizeSchema,
   flavorOf,
-  flavorProblem,
-  instanceForKind,
   isLive,
   keystoneSchema,
   kindRulesOrRaidType,
@@ -29,8 +29,6 @@ import {
   type ResolvedParts,
   resolveTyped,
   scheduleNotFound,
-  sizeForKind,
-  targetsTooBig,
   withoutNoopClears,
 } from './shared';
 
@@ -174,10 +172,7 @@ export const scheduleCreate = command({
     const { raidType, night: parts, instance, size } = typed;
     const startDate = input.startDate ?? localDateOf(now(), input.timeZone);
     const invalid =
-      flavorProblem(flavor, { kind: input.kind, difficulty, keystoneLevel }) ??
-      sizeForKind(input.kind, size, flavor, difficulty ?? null) ??
-      instanceForKind(input.kind, instance) ??
-      targetsTooBig(size, input.roleTargets) ??
+      eventError(eventProblem(flavor, { ...input, instance, size, difficulty, keystoneLevel })) ??
       digestBeforeLock(input.digestHours, input.lockHours) ??
       checkDateRange(startDate, input.endDate);
     if (invalid) return invalid;
@@ -314,12 +309,15 @@ function invalidScheduleUpdate(
   const keystoneLevel =
     input.keystoneLevel === undefined ? (current.keystoneLevel ?? null) : input.keystoneLevel;
   return (
-    flavorProblem(flavor, { kind, difficulty, keystoneLevel }) ??
-    sizeForKind(kind, size, flavor, difficulty) ??
-    instanceForKind(kind, instance) ??
-    targetsTooBig(
-      size,
-      input.roleTargets === undefined ? current.roleTargets : input.roleTargets,
+    eventError(
+      eventProblem(flavor, {
+        kind,
+        size,
+        instance,
+        difficulty,
+        keystoneLevel,
+        roleTargets: input.roleTargets === undefined ? current.roleTargets : input.roleTargets,
+      }),
     ) ??
     digestBeforeLock(
       input.digestHours ?? current.timings.digestHours,

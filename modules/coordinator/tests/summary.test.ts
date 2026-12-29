@@ -123,6 +123,38 @@ describe('the raid summary', () => {
     expect(summary!.fields![0]!.value).toMatch(/Raider44, \+5 more$/);
     expect(summary!.fields![1]).toEqual({ name: 'Loot · 0', value: 'Nothing dropped' });
   });
+
+  it('renders each recorded sub-raid on a split raid summary (#633)', () => {
+    const splitEvent: RaidEvent = { ...event, size: 20, subRaidCount: 2 };
+    const r1 = record({ id: 'record-1', subRaid: 1, exporter: 'Aeryn' });
+    const r2 = record({
+      id: 'record-2',
+      subRaid: 2,
+      exporter: 'Bramble',
+      exportKey: 'Bramble@1',
+      bosses: {
+        killed: 8,
+        total: 8,
+        wipes: 2,
+        firstPullAt: START + 10 * MIN,
+        lastEndAt: START + 10 * MIN + 1 * HOUR + 55 * MIN,
+      },
+    });
+    const message = renderRaidSummary(
+      recorded({
+        tick: { event: splitEvent, timings: DEFAULT_TIMINGS, signups: [] },
+        record: r1,
+        records: [r1, r2],
+      }),
+    );
+    const [summary] = message.embeds!;
+    expect(summary!.description).toContain('Raid 1 of 2');
+    expect(summary!.description).toContain('Bosses: 6/8, 14 wipes, 2h 41m');
+    expect(summary!.description).toContain('from Aeryn’s export');
+    expect(summary!.description).toContain('Raid 2 of 2');
+    expect(summary!.description).toContain('Bosses: 8/8, 2 wipes, 1h 55m');
+    expect(summary!.description).toContain('from Bramble’s export');
+  });
 });
 
 describe('runTick: the raid summary', () => {
@@ -202,5 +234,41 @@ describe('runTick: the raid summary', () => {
     raids = [recorded()];
     await tick();
     expect(discord.sent).toEqual([]);
+  });
+
+  it('edits a split raid summary in place when a second sub-raid is recorded (#633)', async () => {
+    const splitEvent: RaidEvent = { ...event, size: 20, subRaidCount: 2 };
+    const r1 = record({ id: 'record-1', subRaid: 1, exporter: 'Aeryn' });
+    const r2 = record({
+      id: 'record-2',
+      subRaid: 2,
+      exporter: 'Bramble',
+      exportKey: 'Bramble@1',
+      bosses: { ...record().bosses!, killed: 8, wipes: 2 },
+    });
+    raids = [
+      recorded({
+        tick: { event: splitEvent, timings: DEFAULT_TIMINGS, signups: [] },
+        record: r1,
+        records: [r1],
+      }),
+    ];
+    await tick();
+    const posted = summaries()[0]!;
+    expect(messageText(posted.message)).toContain('Raid 1 of 2');
+
+    raids = [
+      recorded({
+        tick: { event: splitEvent, timings: DEFAULT_TIMINGS, signups: [] },
+        record: r1,
+        records: [r1, r2],
+      }),
+    ];
+    await tick();
+    const edits = summaries().filter((m) => m.kind === 'edit');
+    expect(edits).toHaveLength(1);
+    expect(edits[0]!.messageId).toBe(posted.messageId);
+    expect(messageText(edits[0]!.message)).toContain('Raid 2 of 2');
+    expect(messageText(edits[0]!.message)).toContain('from Bramble’s export');
   });
 });

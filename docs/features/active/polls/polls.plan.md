@@ -183,9 +183,10 @@ idempotent, logged.
    type 6 (deferred update) within 3 s, resolves the caller from the Discord user id, runs
    `vote-cast`, and follows up with an ephemeral "You voted for *Thursday*" (that is fine even
    for anonymous polls: it's only shown to the voter).
-4. **Refresh.** Votes, retractions, edits and explicit opens schedule a refresh after three
-   seconds. The poster rebuilds the card and skips posts whose rendered key still matches.
-   A failed refresh gets one retry five minutes later, including for a poll that just closed.
+4. **Refresh.** Votes, retractions, edits, explicit opens, closes and cancels schedule a refresh
+   after three seconds. The poster rebuilds the card and skips posts whose rendered key still
+   matches. A failed refresh gets one retry five minutes later, including for a poll that just
+   closed or was cancelled.
 5. **Close.** Every five minutes, `poll-sweep` opens due drafts and closes due polls and surveys.
    Each transition queues a refresh. At the top of the hour the same sweep also reconciles
    every open poll and survey invite (#594). Discord's close button requests its own final edit.

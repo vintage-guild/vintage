@@ -9,9 +9,9 @@ import {
   type MessageData,
   TimestampStyle,
 } from '@vintage/discord-kit';
-import type { RecordBosses } from '@vintage/raids/contract';
+import type { RaidRecord, RecordBosses } from '@vintage/raids/contract';
 import type { TickDrop, TickRecorded } from '../store';
-import { cardTitle } from './kind-words';
+import { cardTitle, subRaidTitle } from './kind-words';
 
 const FIELD_MAX = 1024;
 const MINUTE = 60 * 1000;
@@ -58,15 +58,37 @@ const dropLine = (d: TickDrop) =>
 export function renderRaidSummary({
   tick,
   record,
+  records,
   attended,
   stoodBy,
   drops,
 }: TickRecorded): MessageData {
   const { event } = tick;
-  const description = [
-    ...(record.bosses ? [`**${bossesLine(record.bosses)}**`] : []),
-    `-# ${discordTimestamp(event.startsAt, TimestampStyle.LONG_DATE_TIME)} · from ${record.exporter}’s export`,
-  ].join('\n');
+  const allRecords = records?.length
+    ? [...records].sort((a, b) => (a.subRaid ?? 0) - (b.subRaid ?? 0))
+    : [record];
+  const isSplit = allRecords.length > 1 || allRecords.some((r) => r.subRaid != null);
+  let description: string;
+  if (isSplit) {
+    const labelFor = (r: RaidRecord) => {
+      if (r.subRaid == null) return 'Whole raid';
+      return event.subRaidCount ? subRaidTitle(event, r.subRaid) : `Raid ${r.subRaid}`;
+    };
+    const lines = allRecords.map((r) => {
+      const parts = [...(r.bosses ? [bossesLine(r.bosses)] : []), `from ${r.exporter}’s export`];
+      return `**${labelFor(r)}:** ${parts.join(' · ')}`;
+    });
+    description = [
+      ...lines,
+      `-# ${discordTimestamp(event.startsAt, TimestampStyle.LONG_DATE_TIME)}`,
+    ].join('\n');
+  } else {
+    const single = allRecords[0]!;
+    description = [
+      ...(single.bosses ? [`**${bossesLine(single.bosses)}**`] : []),
+      `-# ${discordTimestamp(event.startsAt, TimestampStyle.LONG_DATE_TIME)} · from ${single.exporter}’s export`,
+    ].join('\n');
+  }
   const fields: EmbedField[] = [
     { name: `Came · ${attended.length}`, value: listed(attended, CAME_CAP, ', ', 'Nobody') },
     // Credited as attending, listed apart so the post says who was actually there.

@@ -1,6 +1,7 @@
 import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { getCommandClient } from '../client';
+import { commandFlow } from '../command-flow';
 import { roleLabel, titleCase } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
@@ -291,56 +292,39 @@ export class VintageCharacterList extends FASTElement {
     if (typeof characterId !== 'string') {
       return failure({ code: 'INVALID_PARAMETERS', message: 'Give a character to remove' });
     }
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     const name = this.characters.find((c) => c.id === characterId)?.name ?? 'this character';
-    this.busy = true;
-    try {
-      const raw = await getCommandClient().run<{ confirmToken?: string }>('character-remove', {
-        characterId,
-      });
-      const result = toElementResult(raw);
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      const token = raw.success ? raw.data?.confirmToken : undefined;
-      if (!token) {
+    return commandFlow(this, {
+      name: 'character-remove',
+      input: { characterId },
+      error: (message) => this.say('error', message),
+      preview: (token) => {
+        this.pending = { id: characterId, name, token };
+        this.say('idle', '');
+      },
+      success: () => {
         this.say('success', `Removed ${name}`);
         this.$emit('characters-changed');
-        return result;
-      }
-      this.pending = { id: characterId, name, token };
-      this.say('idle', '');
-      return result;
-    } finally {
-      this.busy = false;
-    }
+      },
+    });
   }
 
   async confirmRemove(): Promise<ElementResult<unknown>> {
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     const pending = this.pending;
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'No removal waiting' });
-    this.busy = true;
-    try {
-      const result = toElementResult(
-        await getCommandClient().run(
-          'character-remove',
-          { characterId: pending.id },
-          { confirmToken: pending.token },
-        ),
-      );
-      this.pending = null;
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      this.say('success', `Removed ${pending.name}`);
-      this.$emit('characters-changed');
-      return result;
-    } finally {
-      this.busy = false;
-    }
+
+    return commandFlow(this, {
+      name: 'character-remove',
+      input: { characterId: pending.id },
+      confirm: { token: pending.token },
+      clear: () => {
+        this.pending = null;
+      },
+      error: (message) => this.say('error', message),
+      success: () => {
+        this.say('success', `Removed ${pending.name}`);
+        this.$emit('characters-changed');
+      },
+    });
   }
 
   cancelRemove(): void {

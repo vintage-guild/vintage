@@ -1,6 +1,7 @@
 import { attr, css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fast-element';
 import { failure } from '@lushly-dev/fast-element/command.js';
 import { getCommandClient } from '../client';
+import { commandFlow } from '../command-flow';
 import { characterLabel, hasRealms } from '../flavor';
 import { titleCase } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
@@ -673,56 +674,35 @@ export class VintageArmoryCard extends FASTElement {
   async unlink(): Promise<ElementResult<unknown>> {
     const character = this.character;
     if (!character) return failure({ code: 'NO_CHARACTER', message: 'No character on this card' });
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
-    this.busy = true;
-    try {
-      const raw = await getCommandClient().run<{ confirmToken?: string }>('armory-unlink', {
-        characterId: character.id,
-      });
-      const result = toElementResult(raw);
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      const token = raw.success ? raw.data?.confirmToken : undefined;
-      if (token) {
+    return commandFlow(this, {
+      name: 'armory-unlink',
+      input: { characterId: character.id },
+      error: (message) => this.say('error', message),
+      preview: (token) => {
         this.pendingUnlink = { token };
         this.say('idle', '');
-      } else {
-        this.unlinked(character.id);
-      }
-      return result;
-    } finally {
-      this.busy = false;
-    }
+      },
+      success: () => this.unlinked(character.id),
+    });
   }
 
   async confirmUnlink(): Promise<ElementResult<unknown>> {
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     const pending = this.pendingUnlink;
     const character = this.character;
     if (!pending || !character) {
       return failure({ code: 'NOTHING_TO_CONFIRM', message: 'No unlink waiting' });
     }
-    this.busy = true;
-    try {
-      const result = toElementResult(
-        await getCommandClient().run(
-          'armory-unlink',
-          { characterId: character.id },
-          { confirmToken: pending.token },
-        ),
-      );
-      this.pendingUnlink = null;
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      this.unlinked(character.id);
-      return result;
-    } finally {
-      this.busy = false;
-    }
+
+    return commandFlow(this, {
+      name: 'armory-unlink',
+      input: { characterId: character.id },
+      confirm: { token: pending.token },
+      clear: () => {
+        this.pendingUnlink = null;
+      },
+      error: (message) => this.say('error', message),
+      success: () => this.unlinked(character.id),
+    });
   }
 
   private unlinked(characterId: string): void {

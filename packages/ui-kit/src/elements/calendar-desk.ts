@@ -19,6 +19,7 @@ import {
   SCHEDULE_AHEAD_DAYS,
 } from '@vintage/comp-solver/kinds';
 import { getCommandClient } from '../client';
+import { commandFlow } from '../command-flow';
 import { summarizeRules } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
 import { dayKey, viewerTimeZone } from '../zoned';
@@ -1227,47 +1228,40 @@ export class VintageCalendarDesk extends FASTElement {
     action: 'cancel' | 'delete',
     eventId: string,
   ): Promise<ElementResult<unknown>> {
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     const raid = this.raids.find((r) => r.id === eventId);
-    this.busy = true;
-    try {
-      const raw = await getCommandClient().run<{
-        preview?: { signups?: number };
-        confirmToken?: string;
-      }>(action === 'delete' ? 'raid-delete' : 'raid-cancel', { eventId });
-      const result = toElementResult(raw);
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      const token = raw.success ? raw.data?.confirmToken : undefined;
-      if (!token || !raid) {
-        const label = KIND_LABELS[raid?.kind ?? 'raid'];
-        this.say('success', `${label} ${action === 'delete' ? 'deleted' : 'cancelled'}`);
-        this.$emit('calendar-changed');
-        return result;
-      }
-      const signups = (raw.success ? raw.data?.preview?.signups : undefined) ?? 0;
-      this.editing = null;
-      this.pending = {
-        kind: 'raid',
-        action,
-        raid,
-        token,
-        summary: this.previewSummary(action, raid, signups),
-      };
-      this.say('idle', '');
-      return result;
-    } finally {
-      this.busy = false;
-      // The question takes focus once its buttons are enabled, so a keyboard or screen reader
-      // user lands on it.
-      if (this.pending) {
-        Updates.enqueue(() =>
-          this.shadowRoot?.querySelector<HTMLButtonElement>('.confirm button.danger')?.focus(),
-        );
-      }
-    }
+    const completed = () => {
+      const label = KIND_LABELS[raid?.kind ?? 'raid'];
+      this.say('success', `${label} ${action === 'delete' ? 'deleted' : 'cancelled'}`);
+      this.$emit('calendar-changed');
+    };
+    return commandFlow<{ signups?: number }>(this, {
+      name: action === 'delete' ? 'raid-delete' : 'raid-cancel',
+      input: { eventId },
+      error: (message) => this.say('error', message),
+      preview: (token, preview) => {
+        if (!raid) return completed();
+        const signups = preview?.signups ?? 0;
+        this.editing = null;
+        this.pending = {
+          kind: 'raid',
+          action,
+          raid,
+          token,
+          summary: this.previewSummary(action, raid, signups),
+        };
+        this.say('idle', '');
+      },
+      success: completed,
+      afterPreview: () => {
+        // The question takes focus once its buttons are enabled, so a keyboard or screen reader
+        // user lands on it.
+        if (this.pending) {
+          Updates.enqueue(() =>
+            this.shadowRoot?.querySelector<HTMLButtonElement>('.confirm button.danger')?.focus(),
+          );
+        }
+      },
+    });
   }
 
   /** Run the confirmed cancel or delete with the preview's token. */
@@ -1280,29 +1274,23 @@ export class VintageCalendarDesk extends FASTElement {
       const { submit } = pending;
       return this.save({ ...submit, input: { ...submit.input, cancelOutside: true } });
     }
-    this.busy = true;
-    try {
-      if (pending.kind === 'schedule') return await this.confirmScheduleDelete(pending);
-      const deleting = pending.action === 'delete';
-      const result = toElementResult(
-        await getCommandClient().run(
-          deleting ? 'raid-delete' : 'raid-cancel',
-          { eventId: pending.raid.id },
-          { confirmToken: pending.token },
-        ),
-      );
-      this.pending = null;
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      if (deleting && this.picked === pending.raid.id) this.closePicked();
-      this.say('success', `${deleting ? 'Deleted' : 'Cancelled'} ${pending.raid.name}`);
-      this.$emit('calendar-changed');
-      return result;
-    } finally {
-      this.busy = false;
-    }
+
+    if (pending.kind === 'schedule') return await this.confirmScheduleDelete(pending);
+    const deleting = pending.action === 'delete';
+    return commandFlow(this, {
+      name: deleting ? 'raid-delete' : 'raid-cancel',
+      input: { eventId: pending.raid.id },
+      confirm: { token: pending.token },
+      clear: () => {
+        this.pending = null;
+      },
+      error: (message) => this.say('error', message),
+      success: () => {
+        if (deleting && this.picked === pending.raid.id) this.closePicked();
+        this.say('success', `${deleting ? 'Deleted' : 'Cancelled'} ${pending.raid.name}`);
+        this.$emit('calendar-changed');
+      },
+    });
   }
 
   /** `confirm()` for a schedule-delete. */
@@ -1315,33 +1303,26 @@ export class VintageCalendarDesk extends FASTElement {
       scheduleId: pending.schedule.id,
       deletePastRaids: pending.deletePastRaids,
     };
-    const fresh = await getCommandClient().run<{ confirmToken?: string }>('schedule-delete', input);
-    if (!fresh.success) {
-      this.pending = null;
-      const result = toElementResult(fresh);
-      this.say('error', describeError(result));
-      return result;
-    }
-    const result = toElementResult(
-      await getCommandClient().run('schedule-delete', input, {
-        confirmToken: fresh.data?.confirmToken,
-      }),
-    );
-    this.pending = null;
-    if (!result.success) {
-      this.say('error', describeError(result));
-      return result;
-    }
-    const deletedPast =
-      (result.data as { deletedPastRaids?: number } | undefined)?.deletedPastRaids ?? 0;
-    this.say(
-      'success',
-      deletedPast
-        ? `Deleted ${pending.schedule.name} and ${deletedPast} past raid${deletedPast === 1 ? '' : 's'}`
-        : `Deleted ${pending.schedule.name}`,
-    );
-    this.$emit('calendar-changed');
-    return result;
+    return commandFlow(this, {
+      name: 'schedule-delete',
+      input,
+      confirm: { refresh: true },
+      clear: () => {
+        this.pending = null;
+      },
+      error: (message) => this.say('error', message),
+      success: (data) => {
+        const deletedPast =
+          (data as { deletedPastRaids?: number } | undefined)?.deletedPastRaids ?? 0;
+        this.say(
+          'success',
+          deletedPast
+            ? `Deleted ${pending.schedule.name} and ${deletedPast} past raid${deletedPast === 1 ? '' : 's'}`
+            : `Deleted ${pending.schedule.name}`,
+        );
+        this.$emit('calendar-changed');
+      },
+    });
   }
 
   keep(): void {
@@ -1418,42 +1399,35 @@ export class VintageCalendarDesk extends FASTElement {
     if (typeof scheduleId !== 'string') {
       return failure({ code: 'INVALID_PARAMETERS', message: 'Give a recurring event to delete' });
     }
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     const schedule = this.schedules.find((s) => s.id === scheduleId);
-    this.busy = true;
-    try {
-      const raw = await getCommandClient().run<{
-        preview?: DeletePreview;
-        confirmToken?: string;
-      }>('schedule-delete', { scheduleId });
-      const result = toElementResult(raw);
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      const token = raw.success ? raw.data?.confirmToken : undefined;
-      if (!token || !schedule) {
-        this.say('success', `${schedule?.name ?? 'Recurring event'} deleted`);
-        this.$emit('calendar-changed');
-        return result;
-      }
-      this.editing = null;
-      this.pending = {
-        kind: 'schedule',
-        schedule,
-        ...deletePreview(raw.success ? raw.data?.preview : undefined, this.viewerZone),
-        deletePastRaids: deletePastRaids === true,
-      };
-      this.say('idle', '');
-      return result;
-    } finally {
-      this.busy = false;
-      if (this.pending) {
-        Updates.enqueue(() =>
-          this.shadowRoot?.querySelector<HTMLButtonElement>('.confirm button.danger')?.focus(),
-        );
-      }
-    }
+    const completed = () => {
+      this.say('success', `${schedule?.name ?? 'Recurring event'} deleted`);
+      this.$emit('calendar-changed');
+    };
+    return commandFlow<DeletePreview>(this, {
+      name: 'schedule-delete',
+      input: { scheduleId },
+      error: (message) => this.say('error', message),
+      preview: (_token, preview) => {
+        if (!schedule) return completed();
+        this.editing = null;
+        this.pending = {
+          kind: 'schedule',
+          schedule,
+          ...deletePreview(preview, this.viewerZone),
+          deletePastRaids: deletePastRaids === true,
+        };
+        this.say('idle', '');
+      },
+      success: completed,
+      afterPreview: () => {
+        if (this.pending) {
+          Updates.enqueue(() =>
+            this.shadowRoot?.querySelector<HTMLButtonElement>('.confirm button.danger')?.focus(),
+          );
+        }
+      },
+    });
   }
 
   @command('vintage.coordinator-repost', {

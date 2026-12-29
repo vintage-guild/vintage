@@ -12,6 +12,7 @@ import {
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { brand } from '../brand';
 import { getCommandClient } from '../client';
+import { commandFlow } from '../command-flow';
 import { roleLabel, titleCase } from '../labels';
 import { describeError, type ElementResult, toElementResult } from '../result';
 import { browserTimeZone } from '../zoned';
@@ -673,74 +674,61 @@ export class VintageRosterDesk extends FASTElement {
       this.say('error', `${map.problem}.`);
       return failure({ code: 'VALIDATION_ERROR', message: map.problem });
     }
-    this.busy = true;
-    try {
-      const raw = await getCommandClient().run<{
-        preview?: { diff?: RoleDiff };
-        confirmToken?: string;
-      }>('guild-roles-set', { roles: map.roles });
-      const result = toElementResult(raw);
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      const token = raw.success ? raw.data?.confirmToken : undefined;
-      const diff = raw.success ? raw.data?.preview?.diff : undefined;
-      if (!token || !diff) {
-        // Saved without a preview (a host that confirms on its own).
-        this.dirty = false;
-        this.say('success', 'Saved. Ranks follow at the next sync.');
-        this.$emit('roster-changed');
-        return result;
-      }
-      const lines = describeRoleDiff(diff);
-      if (!lines.length) {
-        this.dirty = false;
-        this.say('idle', 'Nothing changed.');
-        return result;
-      }
-      this.pending = { roles: map.roles, token, lines };
-      this.say('idle', '');
-      return result;
-    } finally {
-      this.busy = false;
-      if (this.pending) {
-        Updates.enqueue(() =>
-          this.shadowRoot?.querySelector<HTMLButtonElement>('.confirm button.danger')?.focus(),
-        );
-      }
-    }
+    const completed = () => {
+      // Saved without a preview (a host that confirms on its own).
+      this.dirty = false;
+      this.say('success', 'Saved. Ranks follow at the next sync.');
+      this.$emit('roster-changed');
+    };
+    return commandFlow<{ diff?: RoleDiff }>(this, {
+      name: 'guild-roles-set',
+      input: { roles: map.roles },
+      error: (message) => this.say('error', message),
+      preview: (token, preview) => {
+        const diff = preview?.diff;
+        if (!diff) return completed();
+        const lines = describeRoleDiff(diff);
+        if (!lines.length) {
+          this.dirty = false;
+          this.say('idle', 'Nothing changed.');
+          return;
+        }
+        this.pending = { roles: map.roles, token, lines };
+        this.say('idle', '');
+      },
+      success: completed,
+      afterPreview: () => {
+        if (this.pending) {
+          Updates.enqueue(() =>
+            this.shadowRoot?.querySelector<HTMLButtonElement>('.confirm button.danger')?.focus(),
+          );
+        }
+      },
+    });
   }
 
   /** Save the reviewed map with the preview's token. */
   async confirm(): Promise<ElementResult<unknown>> {
     const pending = this.pending;
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'Nothing waiting' });
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
-    this.busy = true;
-    try {
-      const result = toElementResult(
-        await getCommandClient().run(
-          'guild-roles-set',
-          { roles: pending.roles },
-          { confirmToken: pending.token },
-        ),
-      );
-      this.pending = null;
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      this.dirty = false;
-      this.say(
-        'success',
-        `Saved. Ranks and permissions follow at the next sync, within ${ROLE_SYNC_MINUTES} minutes.`,
-      );
-      this.$emit('roster-changed');
-      return result;
-    } finally {
-      this.busy = false;
-    }
+
+    return commandFlow(this, {
+      name: 'guild-roles-set',
+      input: { roles: pending.roles },
+      confirm: { token: pending.token },
+      clear: () => {
+        this.pending = null;
+      },
+      error: (message) => this.say('error', message),
+      success: () => {
+        this.dirty = false;
+        this.say(
+          'success',
+          `Saved. Ranks and permissions follow at the next sync, within ${ROLE_SYNC_MINUTES} minutes.`,
+        );
+        this.$emit('roster-changed');
+      },
+    });
   }
 
   private say(kind: 'idle' | 'error' | 'success', text: string): void {

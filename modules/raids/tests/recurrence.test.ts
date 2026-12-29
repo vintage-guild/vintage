@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isValidTime,
   isValidTimeZone,
+  nextOccurrence,
   occurrences,
   wallClock,
   zonedTime,
@@ -117,5 +118,28 @@ describe('validation helpers', () => {
     expect(isValidTime('8:00')).toBe(false);
     expect(isValidTimeZone(NY)).toBe(true);
     expect(isValidTimeZone('Mars/Olympus')).toBe(false);
+  });
+});
+
+describe('nextOccurrence', () => {
+  const weekly = { weekdays: ['thu' as const], time: '20:00', timeZone: NY };
+  const from = Date.UTC(2026, 10, 6, 2); // Just after Thursday's raid.
+
+  it('finds a start three weeks away on the inclusive end date', () => {
+    expect(
+      nextOccurrence({ ...weekly, startDate: '2026-11-26', endDate: '2026-11-26' }, from),
+    ).toBe(Date.UTC(2026, 10, 27, 1));
+  });
+
+  it('passes consecutive skipped weeks', () => {
+    expect(nextOccurrence({ ...weekly, skipDates: ['2026-11-12', '2026-11-19'] }, from)).toBe(
+      Date.UTC(2026, 10, 27, 1),
+    );
+  });
+
+  it('stops after the end date or when no valid time or weekday exists', () => {
+    expect(nextOccurrence({ ...weekly, endDate: '2026-11-05' }, from)).toBeNull();
+    expect(nextOccurrence({ ...weekly, time: '25:00' }, from)).toBeNull();
+    expect(nextOccurrence({ ...weekly, weekdays: [] }, from)).toBeNull();
   });
 });

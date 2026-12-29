@@ -112,7 +112,7 @@ const GALLERY_RAIDS: CalendarRaid[] = [
 const GALLERY_COORDINATOR: CoordinatorDeskConfig = {
   signupChannelId: '1300000000000000001',
   opsChannelId: '1300000000000000002',
-  expectedRanks: ['officer', 'raid-leader', 'raider', 'ono-raider', 'flex-raider'],
+  expectedRanks: ['officer', 'raid-leader', 'raider', 'flex-raider'],
   dmReminders: true,
   paused: false,
 };

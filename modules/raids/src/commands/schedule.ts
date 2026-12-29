@@ -273,12 +273,13 @@ const typeOrParts = () =>
 
 /**
  * schedule-update's parts fields: the new night when parts were given, none (null) when a
- * night of several raids gets one type, instance, or size by hand, else nothing.
+ * night of several raids gets one type, instance, or size by hand or a kind that can't have
+ * parts, else nothing.
  */
 function schedulePartsPatch(
   current: Schedule,
   night: ResolvedParts | null,
-  { handTyped }: { handTyped: boolean },
+  { handTyped, kind }: { handTyped: boolean; kind: Schedule['kind'] },
 ): Partial<Schedule> {
   if (night) {
     return {
@@ -288,7 +289,7 @@ function schedulePartsPatch(
       parts: night.parts,
     };
   }
-  return handTyped && current.parts ? { parts: null } : {};
+  return current.parts && (handTyped || kind !== 'raid') ? { parts: null } : {};
 }
 
 /** What's wrong with a merged schedule update, if anything (kind/size/instance/targets/timings/dates). */
@@ -392,6 +393,7 @@ export const scheduleUpdate = command({
         : {}),
       ...schedulePartsPatch(current, night, {
         handTyped: raidType !== null || input.instance !== undefined || input.size !== undefined,
+        kind,
       }),
     });
     const updated = await deps.raids.updateSchedule(guildId, scheduleId, patch);

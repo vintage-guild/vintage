@@ -337,8 +337,9 @@ directly. Maturity: **core**.
   On `raid-update`, new parts keep `subRaidLeaders` only when the split is unchanged, record
   `raidTypeChange` with the label and `raidsCount: 1`, and are refused after approval
   (`ROSTER_APPROVED`). A `raidTypeId`, `instance`, or `size` without parts, and `raid-convert`,
-  clear `parts`, `subRaidCount`, and `subRaidLeaders`. `raid-split` refuses a night with parts
-  (`SPLIT_BY_PARTS`).
+  clear `parts`, `subRaidCount`, and `subRaidLeaders`, also for a split made with `raid-split`
+  (#620). `schedule-update` to a kind other than raid drops `parts`. `raid-split` refuses a night
+  with parts (`SPLIT_BY_PARTS`).
 - **Leaders override** (tier `leader`): signing up anyone's character, changing locked raids,
   and every `roster-*` command. `raid-cancel` and `roster-remove` are destructive (confirm flow).
 - **Events:** `signup-changed` on every real change (not on a no-op re-answer) and on removal

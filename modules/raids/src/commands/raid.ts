@@ -253,9 +253,19 @@ function raidTypeUpdatePatch(
 }
 
 /**
+ * One type, instance, or size makes a raid one raid again: its split goes with its leaders,
+ * whether it came from its parts or from raid-split (#620), and so does a notice of it not yet
+ * sent. A new type's own notice goes after this patch. Nothing when it isn't split.
+ */
+function splitClearedPatch(event: RaidEvent): Partial<RaidEvent> {
+  if (!event.parts && !event.subRaidCount) return {};
+  return { parts: null, subRaidCount: null, subRaidLeaders: null, raidTypeChange: null };
+}
+
+/**
  * raid-update's parts fields: the new night's parts, split, and type change when parts were
- * given; cleared parts and split when a night of several raids gets one type, instance, or size
- * by hand; nothing otherwise.
+ * given; cleared parts and split when the raid gets one type, instance, or size by hand;
+ * nothing otherwise.
  */
 function partsUpdatePatch(
   event: RaidEvent,
@@ -282,8 +292,7 @@ function partsUpdatePatch(
       },
     };
   }
-  if (handTyped && event.parts) return { parts: null, subRaidCount: null, subRaidLeaders: null };
-  return {};
+  return handTyped ? splitClearedPatch(event) : {};
 }
 
 /**
@@ -425,8 +434,8 @@ export const raidUpdate = command({
     const updated = await deps.raids.updateEvent(guildId, eventId, {
       ...raidUpdatePatch({ ...input, instance, size }),
       ...reopen,
-      ...raidTypeUpdatePatch(raidType, at, by),
       ...partsUpdatePatch(event, night, handTyped, at, by),
+      ...raidTypeUpdatePatch(raidType, at, by),
       updatedAt: at,
       updatedBy: by,
     });
@@ -508,8 +517,7 @@ export const raidConvert = command({
       instance: raidType.name,
       size: raidType.size,
       raidTypeId: raidType.id,
-      // A night of several raids becomes this one raid, so its split by parts goes too.
-      ...(event.parts ? { parts: null, subRaidCount: null, subRaidLeaders: null } : {}),
+      ...splitClearedPatch(event),
       raidTypeChange: {
         at,
         by,

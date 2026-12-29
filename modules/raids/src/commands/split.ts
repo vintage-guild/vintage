@@ -56,6 +56,8 @@ export const raidSplit = command({
       if (invalid) return invalid;
     }
 
+    // Each raid's size, as the coordinator's notice reads: a 20 split in two is 2 × 10-player.
+    const eachSize = (event.size ?? 0) / (subRaidCount ?? 1);
     const at = now();
     const by = caller.memberId ?? caller.discordId ?? null;
     const updated = await deps.raids.updateEvent(guildId, eventId, {
@@ -69,7 +71,7 @@ export const raidSplit = command({
         by,
         raidTypeId: event.raidTypeId ?? null,
         name: event.instance,
-        size: event.size ?? 0,
+        size: eachSize,
         raidsCount: subRaidCount ?? 1,
       },
       updatedAt: at,
@@ -79,7 +81,7 @@ export const raidSplit = command({
       reasoning:
         subRaidCount === null
           ? `${event.name} is one raid again`
-          : `${event.name} split into ${subRaidCount} × ${Math.floor((event.size ?? 0) / subRaidCount)}-player sub-raids`,
+          : `${event.name} split into ${subRaidCount} × ${eachSize}-player sub-raids`,
     });
   },
 });

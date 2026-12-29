@@ -1233,6 +1233,19 @@ describe('raid-export-check / raid-export-record on a split raid (#418)', () => 
     ).toMatchObject({ error: { code: 'SUBRAID_NOT_FOUND' } });
   });
 
+  it.each([
+    ['raid-convert', { raidTypeId: 'barrow-deeps' }],
+    ['raid-update', { size: 10 }],
+  ])('needs no subRaid once %s makes it one raid again (#620)', async (name, change) => {
+    await ok(name, { eventId: raid.id, ...change });
+    const input = { exportString: encode(subRaidExport('Aeryn', 'Aeryn')), eventId: raid.id };
+    expect(await check(input)).toMatchObject({ success: true });
+    expect((await record(input)).result).toMatchObject({
+      success: true,
+      data: { event: { status: 'completed' } },
+    });
+  });
+
   it('checks a sub-raid’s export against only its own roster', async () => {
     const result = await check({
       exportString: encode(subRaidExport('Aeryn', 'Aeryn')),

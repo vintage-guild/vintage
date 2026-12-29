@@ -1982,6 +1982,52 @@ describe('JTBD: raid night', () => {
     ).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
   });
 
+  it.each([
+    [20, 'Hyjal Summit', '10-player'],
+    [40, "Onyxia's Lair", '20-player'],
+  ])(
+    'splitting a %i in two tells the channel how big each raid is (#620)',
+    async (size, instance, each) => {
+      await g.host.configureCoordinator();
+      const raid = await g.host.ok<RaidEvent>(g.rook, 'raid-create', {
+        name: 'Split night',
+        instance,
+        size,
+        startsAt: g.host.clock.now() + 2 * DAY,
+      });
+      await g.host.tick();
+      await g.host.ok(g.rook, 'raid-split', { eventId: raid.id, subRaidCount: 2 });
+      await g.host.tick();
+      const notices = g.host
+        .sentTo(SIGNUP_CHANNEL)
+        .flatMap((p) => p.message.content ?? [])
+        .filter((c) => c.includes('split into'));
+      expect(notices).toEqual([`**Split night** is split into 2 × ${instance}, ${each}.`]);
+    },
+  );
+
+  it.each([
+    ['size', { size: 10 }],
+    ['instance', { instance: 'Molten Core' }],
+  ])(
+    'a split undone by a new %s before the next tick is never announced (#620)',
+    async (_, change) => {
+      await g.host.configureCoordinator();
+      const raid = await g.host.ok<RaidEvent>(g.rook, 'raid-create', {
+        name: 'Split night',
+        instance: 'Hyjal Summit',
+        size: 20,
+        startsAt: g.host.clock.now() + 2 * DAY,
+      });
+      await g.host.tick();
+      expect(g.host.sentTo(SIGNUP_CHANNEL)).toHaveLength(1);
+      await g.host.ok(g.rook, 'raid-split', { eventId: raid.id, subRaidCount: 2 });
+      await g.host.ok(g.rook, 'raid-update', { eventId: raid.id, ...change });
+      await g.host.tick();
+      expect(g.host.sentTo(SIGNUP_CHANNEL)).toHaveLength(1);
+    },
+  );
+
   it('J85 · give a recurring schedule an end date, then reopen it', async () => {
     const { wed, thu } = await scheduleRaidNights(g);
     const [schedule] = await g.host.ok<{ id: string }[]>(g.aeryn, 'schedule-list', {});

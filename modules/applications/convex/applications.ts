@@ -64,6 +64,8 @@ export const list = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, { guildId, discordId, statuses, since, limit }) => {
+    // No statuses asked for matches nothing, as in the memory store; leaving them out matches all.
+    if (statuses?.length === 0) return [];
     const from = since ?? 0;
     const base =
       discordId !== undefined
@@ -77,9 +79,7 @@ export const list = query({
             .withIndex('by_guild_created', (q) => q.eq('guildId', guildId).gte('createdAt', from));
     const rows = await base
       .order('desc')
-      .filter((q) =>
-        statuses?.length ? q.or(...statuses.map((s) => q.eq(q.field('status'), s))) : true,
-      )
+      .filter((q) => (statuses ? q.or(...statuses.map((s) => q.eq(q.field('status'), s))) : true))
       .take(Math.min(limit ?? 100, 200));
     return rows.map(toApplication);
   },

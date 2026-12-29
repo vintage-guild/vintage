@@ -56,13 +56,23 @@ export interface ApplyForm {
   spec: string;
 }
 
-/** The modal's custom id carries the slash command's short answers (100 characters at most). */
-export function applyFormCustomId(form: ApplyForm): string {
-  const spec = form.spec.replace(/:/g, ' ').trim().slice(0, 40);
-  return `${PREFIX}:form:${CLASS_NAMES.indexOf(form.wowClass)}:${APPLY_ROLES.indexOf(form.role)}:${form.characterName}:${spec}`.slice(
-    0,
-    100,
-  );
+/** The longest name `characterNameSchema` takes: a first and a last name of 12 letters each. */
+const NAME_MAX = 25;
+
+/** Colons separate the parts of a custom id, so an answer inside one can't hold any. */
+const idPart = (text: string) => text.replace(/:/g, ' ').trim();
+
+/**
+ * The modal's custom id carries the slash command's short answers. Null when it can't: one is
+ * empty without its colons, or the id would pass Discord's 100 characters. Only a spec over the
+ * application's own limit is cut.
+ */
+export function applyFormCustomId(form: ApplyForm): string | null {
+  const characterName = idPart(form.characterName);
+  const spec = idPart(form.spec).slice(0, APPLICATION_LIMITS.spec);
+  if (!characterName || !spec) return null;
+  const id = `${PREFIX}:form:${CLASS_NAMES.indexOf(form.wowClass)}:${APPLY_ROLES.indexOf(form.role)}:${characterName}:${spec}`;
+  return id.length <= 100 ? id : null;
 }
 
 export type ParsedApplicationId =
@@ -96,13 +106,19 @@ export const APPLY_FIELDS = {
   availability: 'availability',
 };
 
+/** Discord caps a modal title at 45 characters; a long guild name falls back to a shorter title. */
+const modalTitle = (title: string, fallback: string) => (title.length <= 45 ? title : fallback);
+
+/** The long answers' form, or null when its id can't carry the short ones: refuse those instead. */
 export function applyModal(
   form: ApplyForm,
   brand: BrandNames = DEFAULT_BRAND,
-): InteractionResponse {
+): InteractionResponse | null {
+  const customId = applyFormCustomId(form);
+  if (!customId) return null;
   return modal(
-    applyFormCustomId(form),
-    `Apply to ${brand.guildName}`,
+    customId,
+    modalTitle(`Apply to ${brand.guildName}`, 'Apply to raid'),
     textInput(APPLY_FIELDS.about, 'A few words about you', {
       style: TextInputStyle.PARAGRAPH,
       max_length: APPLICATION_LIMITS.about,
@@ -124,12 +140,6 @@ export function applyModal(
 /** The button-opened modal adds the short answers the slash command would have taken. */
 export const START_FIELDS = { character: 'character', classSpec: 'class-spec' };
 
-/** Discord caps a modal title at 45 characters; a long guild name falls back to a shorter title. */
-const raidTitle = (guildName: string): string => {
-  const title = `Apply to raid with ${guildName}`;
-  return title.length <= 45 ? title : 'Apply to raid with us';
-};
-
 /** The whole application in one modal (five inputs, Discord's limit), opened from the recruiting post. */
 export function applyFullModal(
   role: ApplyRole,
@@ -137,10 +147,12 @@ export function applyFullModal(
 ): InteractionResponse {
   return modal(
     applyStartCustomId('open', role),
-    role === 'raider' ? raidTitle(brand.guildName) : 'Apply as a flex raider',
+    role === 'raider'
+      ? modalTitle(`Apply to raid with ${brand.guildName}`, 'Apply to raid with us')
+      : 'Apply as a flex raider',
     textInput(START_FIELDS.character, 'Your character', {
       style: TextInputStyle.SHORT,
-      max_length: 12,
+      max_length: NAME_MAX,
       required: true,
     }),
     textInput(START_FIELDS.classSpec, 'Spec and class (e.g. Restoration Shaman)', {

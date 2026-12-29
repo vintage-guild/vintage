@@ -8,6 +8,7 @@ import { labelApplication, labelRequest, readLabels } from '../src/domain/labels
 import {
   applicationCustomId,
   applyFormCustomId,
+  applyFullModal,
   applyStartCustomId,
   labelsLine,
   parseApplicationCustomId,
@@ -413,6 +414,38 @@ describe('labels', () => {
 });
 
 describe('Discord rendering', () => {
+  it('keeps a colon in the character name out of the spec, and both short answers whole', () => {
+    const roundTrip = (characterName: string, spec: string) =>
+      parseApplicationCustomId(
+        applyFormCustomId({ wowClass: 'shaman', role: 'raider', characterName, spec }) ?? '',
+      );
+    expect(roundTrip('Kol:foo', 'restoration')).toMatchObject({
+      form: { characterName: 'Kol foo', spec: 'restoration' },
+    });
+    const longest = `${'A'.repeat(12)} ${'B'.repeat(12)}`;
+    expect(roundTrip(longest, 's'.repeat(40))).toMatchObject({
+      form: { characterName: longest, spec: 's'.repeat(40) },
+    });
+  });
+
+  it('gives no apply form id when the answers could not be read back', () => {
+    const id = (characterName: string, spec: string) =>
+      applyFormCustomId({ wowClass: 'shaman', role: 'raider', characterName, spec });
+    expect(id('Kol', ':::')).toBeNull();
+    expect(id(':::', 'restoration')).toBeNull();
+    // 100 characters fit; one more would cost the spec its end.
+    expect(id('A'.repeat(75), 'restoration')).toHaveLength(100);
+    expect(id('A'.repeat(76), 'restoration')).toBeNull();
+  });
+
+  it('takes a first and last name in the recruiting post’s form', () => {
+    const { data } = applyFullModal('raider') as {
+      data: { components: { components: { custom_id: string; max_length?: number }[] }[] };
+    };
+    const inputs = data.components.flatMap((row) => row.components);
+    expect(inputs.find((i) => i.custom_id === 'character')?.max_length).toBe(25);
+  });
+
   it('round-trips custom ids, including the apply form', () => {
     const id = applyFormCustomId({
       wowClass: 'shaman',
@@ -420,8 +453,8 @@ describe('Discord rendering', () => {
       characterName: 'Kol',
       spec: 'Resto: heals',
     });
-    expect(id.length).toBeLessThanOrEqual(100);
-    expect(parseApplicationCustomId(id)).toEqual({
+    expect(id?.length).toBeLessThanOrEqual(100);
+    expect(parseApplicationCustomId(id ?? '')).toEqual({
       action: 'form',
       form: { wowClass: 'shaman', role: 'flex-raider', characterName: 'Kol', spec: 'Resto  heals' },
     });

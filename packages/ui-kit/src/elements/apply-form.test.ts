@@ -48,6 +48,7 @@ describe('vintage-apply-form', () => {
   it('sends the application with the applicant name, then shows its status', async () => {
     const calls = useClient(() => ({ success: true, data: mine('new') }));
     const el = await form();
+    expect(el.shadowRoot?.querySelector('#name')?.getAttribute('maxlength')).toBe('25');
     el.set('characterName', ' Kol ');
     el.set('wowClass', 'shaman');
     el.set('spec', 'restoration');

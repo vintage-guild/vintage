@@ -1,6 +1,7 @@
 // Who the deployment is: the guild's name, its bot's name, the bot's slash command, and the
 // guild's default time zone. One deployment serves one guild (PLAN §1), so these come from the
 // host's environment; Vintage's values are the defaults. Pure: hosts pass their env in.
+import { isTimeZone } from './zoned';
 
 export interface GuildBrand {
   /** The guild's name as members read it ("Vintage"). */
@@ -22,15 +23,6 @@ export const DEFAULT_BRAND: Readonly<GuildBrand> = Object.freeze({
 
 /** Discord's rule for a slash command name (lowercase, no spaces, 1-32 characters). */
 const SLASH_NAME = /^[-_\p{Ll}\p{N}]{1,32}$/u;
-
-function isTimeZone(zone: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * The brand from env (`VINTAGE_GUILD_NAME`, `VINTAGE_BOT_NAME`, `VINTAGE_SLASH_COMMAND`,

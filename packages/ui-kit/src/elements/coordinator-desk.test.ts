@@ -300,6 +300,34 @@ describe('vintage-coordinator-desk', () => {
     expect(client.run).not.toHaveBeenCalled();
   });
 
+  it('sets the roster channel, checks its id, and clears it back to null', async () => {
+    const client = useClient();
+    const el = await desk();
+    const roster = $<HTMLInputElement>(el, '#roster');
+    expect(roster.value).toBe('');
+    typeInto(roster, '#raid-discussion');
+    await el.save();
+    await settle();
+    expect(text($(el, '.status'))).toBe(
+      'The roster channel id should be 17 to 20 digits, copied from Discord.',
+    );
+    expect(client.run).not.toHaveBeenCalled();
+    typeInto(roster, '333333333333333333');
+    await el.save();
+    expect(client.run).toHaveBeenCalledWith('coordinator-config-set', {
+      rosterChannelId: '333333333333333333',
+    });
+
+    const saved = await desk({ config: config({ rosterChannelId: '333333333333333333' }) });
+    const field = $<HTMLInputElement>(saved, '#roster');
+    expect(field.value).toBe('333333333333333333');
+    typeInto(field, '');
+    await saved.save();
+    expect(client.run).toHaveBeenLastCalledWith('coordinator-config-set', {
+      rosterChannelId: null,
+    });
+  });
+
   it('turns the weekly plan post on with its day, time, zone, and channel', async () => {
     const client = useClient();
     const el = await desk();

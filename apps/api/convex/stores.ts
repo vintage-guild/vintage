@@ -554,11 +554,12 @@ export function armoryDeps(ctx: Ctx, run: RunCommand): ArmoryDeps {
     armoryMembers: {
       listMembers: async (guildId) =>
         (await identityStore(ctx).listMembers(guildId)).map(
-          ({ id, discordId, displayName, rank, inServer }) => ({
+          ({ id, discordId, displayName, rank, tier, inServer }) => ({
             id,
             discordId,
             displayName,
             rank,
+            tier,
             inServer,
           }),
         ),

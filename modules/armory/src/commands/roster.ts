@@ -22,6 +22,9 @@ import { MAX_ERROR } from '../domain/fetch';
 import { registeredSlug } from '../domain/names';
 import { type ArmoryCharacter, type ArmoryDeps, command } from '../store';
 
+/** In-game ranks on the core raid roster: Guild Master, Officer, Raider. */
+const CORE_RAID_RANKS: ReadonlySet<number> = new Set([0, 1, 3]);
+
 type RosterDeps = Pick<ArmoryDeps, 'armoryRoster'>;
 
 const rosterRoleSchema = z.enum(ROSTER_ROLES);
@@ -61,7 +64,8 @@ export const armoryGuildRoster = command({
     '(`preferredRole`, `alsoRoles`: from the matched registered character, else ' +
     'officer-assigned on the entry), and, for recruits and up, ' +
     'the guild member and character id (`memberId`, `characterId`; always null below recruit). ' +
-    'Open to everyone. Sorted by guild rank, then name. Synced from Blizzard in ' +
+    '`raidsAsOno` marks a Guild Master, Officer, or Raider character whose member has the OnO ' +
+    'raider rank from Discord. Open to everyone. Sorted by guild rank, then name. Synced from Blizzard in ' +
     'the background (armory-guild-roster-sync); a character shows "pending" until its first ' +
     'enrichment pass, and "error" when the armory fetch failed (the guild roster listing is ' +
     'kept either way).',
@@ -70,11 +74,13 @@ export const armoryGuildRoster = command({
   handler: async (_input, { guildId, deps, caller }) => {
     const byRank = (a: RosterListing, b: RosterListing) =>
       a.guildRank - b.guildRank || a.name.localeCompare(b.name);
-    const [entries, links, characters] = await Promise.all([
+    const [entries, links, characters, members] = await Promise.all([
       deps.armoryRoster.listEntries(guildId),
       deps.armory.listLinks(guildId),
       deps.armoryCharacters.listCharacters(guildId),
+      deps.armoryMembers ? deps.armoryMembers.listMembers(guildId) : Promise.resolve([]),
     ]);
+    const onoMembers = new Set(members.filter((m) => m.rank === 'ono-raider').map((m) => m.id));
     const charById = new Map(characters.map((c) => [c.id, c]));
     const charBySlug = new Map<string, ArmoryCharacter>();
     for (const link of links) {
@@ -98,6 +104,10 @@ export const armoryGuildRoster = command({
           characterId: showMember ? (matched?.id ?? null) : null,
           preferredRole: matched?.role ?? e.preferredRole ?? null,
           alsoRoles: matched ? (matched.alsoRoles ?? []) : (e.alsoRoles ?? []),
+          raidsAsOno:
+            matched !== undefined &&
+            onoMembers.has(matched.memberId) &&
+            CORE_RAID_RANKS.has(e.guildRank),
         };
       })
       .sort(byRank);

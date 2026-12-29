@@ -931,6 +931,58 @@ describe('runTick', () => {
     ).toBe(true);
   });
 
+  describe('rosterChannelId', () => {
+    const ROSTERS = '100000000000000007';
+    const rosterPosts = () =>
+      discord.sent
+        .filter((s) => s.kind === 'post' && s.message.embeds?.[0]?.title?.includes('roster'))
+        .map((s) => s.to);
+    const seat = (group: number) => {
+      signups = [signup('aeryn', { roster: 'rostered', group })];
+    };
+    const approve = () => {
+      event = { ...event, rosterApprovedAt: START - 10 * HOUR, rosterApprovedBy: 'rook' };
+    };
+
+    it('takes the approved roster and its edits, and leaves the signup post alone', async () => {
+      await store.setConfig(G, { rosterChannelId: ROSTERS }, 0);
+      seat(1);
+      await tick(START - 100 * HOUR);
+      expect(sentKinds()).toEqual([`post:${SIGNUPS}`]);
+      approve();
+      await tick(START - 9 * HOUR);
+      expect(rosterPosts()).toEqual([ROSTERS]);
+      seat(2);
+      await tick(START - 8 * HOUR);
+      expect(rosterPosts()).toEqual([ROSTERS]);
+      expect(discord.sent.some((s) => s.kind === 'edit' && s.to === ROSTERS)).toBe(true);
+    });
+
+    it('set after a roster is up, keeps editing that post instead of posting a second', async () => {
+      seat(1);
+      await tick(START - 100 * HOUR); // the signup post goes first
+      approve();
+      await tick(START - 9 * HOUR);
+      expect(rosterPosts()).toEqual([SIGNUPS]);
+      await store.setConfig(G, { rosterChannelId: ROSTERS }, 0);
+      seat(2);
+      await tick(START - 8 * HOUR);
+      expect(rosterPosts()).toEqual([SIGNUPS]);
+      expect(discord.sent.some((s) => s.to === ROSTERS)).toBe(false);
+    });
+
+    it('leaves an open raid’s roster in the open signup channel', async () => {
+      const OPEN_CH = '100000000000000008';
+      await store.setConfig(G, { rosterChannelId: ROSTERS, openSignupChannelId: OPEN_CH }, 0);
+      event = { ...event, access: 'open' };
+      seat(1);
+      await tick(START - 100 * HOUR); // the signup post goes first
+      approve();
+      await tick(START - 9 * HOUR);
+      expect(rosterPosts()).toEqual([OPEN_CH]);
+    });
+  });
+
   it('reposts a card deleted in Discord and removes the old message on repost', async () => {
     await tick(START - 100 * HOUR);
     const first = discord.sent[0]!;

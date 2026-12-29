@@ -54,6 +54,21 @@ const sameFacts = (a: GargulAwardFacts, b: GargulAwardFacts) =>
 export const isCorrected = (award: GargulAward) =>
   award.removed || !award.exported || !sameFacts(award, award.exported);
 
+const AUTO_DUPLICATE_REASON = 'Duplicate with the same rolls.';
+
+/**
+ * A retried trade that an earlier import removed on its own, never touched by an officer.
+ * Identified from its single auto-removal entry so existing rows work without a schema change;
+ * an officer manually removing an untouched award with this exact reason matches the same shape
+ * (the addon still receives it via `isCorrected`).
+ */
+const isAutoRemovedDuplicate = (award: GargulAward) =>
+  award.removed &&
+  award.exported !== null &&
+  award.changes.length === 1 &&
+  award.changes[0]?.action === 'removed' &&
+  award.changes[0]?.reason === AUTO_DUPLICATE_REASON;
+
 /** The award after an import: what the export says now, under any correction an officer made. */
 function imported(
   read: ReadGargulAward,
@@ -83,7 +98,13 @@ function imported(
   return {
     ...before,
     ...(itemGuid ? { itemGuid } : {}),
-    ...(isCorrected(before) ? {} : exported),
+    ...(isCorrected(before)
+      ? {}
+      : {
+          ...exported,
+          itemName:
+            exported.itemName ?? (before.itemId === exported.itemId ? before.itemName : null),
+        }),
     exported,
     rolls: fuller ? read.rolls : before.rolls,
   };
@@ -130,7 +151,7 @@ export const gargulImport = command({
               at: now(),
               by: caller.memberId ?? 'system',
               action: 'removed',
-              reason: 'Duplicate with the same rolls.',
+              reason: AUTO_DUPLICATE_REASON,
             },
             null,
           )
@@ -140,7 +161,9 @@ export const gargulImport = command({
     await lookUpItems(deps, guildId, awards);
     const duplicates = retried.size;
     const added = awards.filter(({ ref }) => !known.has(ref) && !retried.has(ref)).length;
-    const corrected = [...known.values()].filter(isCorrected).length;
+    const corrected = [...known.values()].filter(
+      (award) => isCorrected(award) && !isAutoRemovedDuplicate(award),
+    ).length;
     const nights = [
       ...new Set(awards.map((award) => nightOf(award.awardedAt, brand.defaultTimeZone))),
     ].sort();

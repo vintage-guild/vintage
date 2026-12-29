@@ -38,18 +38,24 @@ export const RANK_NAMES: Readonly<Record<number, string>> = {
   1: 'Officer',
   2: 'Officer Alt',
   3: 'Raider',
-  4: 'Flex Raider',
-  5: 'Recruit',
-  6: 'Members & Alts',
+  4: 'OnO Raider',
+  5: 'Flex Raider',
+  6: 'Recruit',
+  7: 'Members & Alts',
 };
 
 export const rankName = (rank: number) => RANK_NAMES[rank] ?? `Rank ${rank + 1}`;
 
-/** The raid roster: the Guild Master, officers, and raiders; then flex raiders and recruits. */
+/** The raid roster: the Guild Master, officers, and raiders; then OnO, flex, and recruits. */
 const RAID_RANKS: ReadonlySet<number> = new Set([0, 1, 3]);
-const FLEX_RANK = 4;
-const RECRUIT_RANK = 5;
-const POOL_RANKS: ReadonlySet<number> = new Set([0, 1, 3, FLEX_RANK, RECRUIT_RANK]);
+const ONO_RANK = 4;
+const FLEX_RANK = 5;
+const RECRUIT_RANK = 6;
+/** The wider chart pool. OnO raiders are never charted together with raiders (TJ, 2026-12-29). */
+const POOL_RANKS: ReadonlySet<number> = new Set([...RAID_RANKS, FLEX_RANK, RECRUIT_RANK]);
+
+/** The rank a character raids at: its in-game rank, or OnO when its member raids as OnO. */
+const raidRank = (e: RosterListing) => (e.raidsAsOno ? ONO_RANK : e.guildRank);
 
 /** Blizzard's armory hides characters below this level, so the roster leaves them out. */
 const MIN_LEVEL = 10;
@@ -71,7 +77,13 @@ const ROLE_META: Record<RosterRole, { label: string; token: string }> = {
 const isRosterRole = (value: string): value is RosterRole =>
   (ROSTER_ROLES as readonly string[]).includes(value);
 
-type CompScope = 'raid' | 'pool';
+type CompScope = 'raid' | 'pool' | 'ono';
+
+const SCOPE_WORDS: Record<CompScope, { pill: string; total: string }> = {
+  raid: { pill: 'raiders', total: 'Total raiders' },
+  pool: { pill: 'in pool', total: 'Raid + flex & recruits' },
+  ono: { pill: 'OnO raiders', total: 'Total OnO raiders' },
+};
 
 interface ClassColumn {
   name: string;
@@ -401,7 +413,7 @@ const compDrawer = html<Page>`
     >
       <span class="comp-toggle-title">
         <span id="comp-heading" class="card-title">Raid composition</span>
-        <span class="comp-total-pill">${(x) => x.compPool.length} ${(x) => (x.compScope === 'raid' ? 'raiders' : 'in pool')}</span>
+        <span class="comp-total-pill">${(x) => x.compPool.length} ${(x) => SCOPE_WORDS[x.compScope].pill}</span>
       </span>
       <span class="comp-mini" aria-hidden="true">
         ${repeat(
@@ -427,7 +439,7 @@ const compDrawer = html<Page>`
         <div class="comp-body">
           <div class="comp-summary">
             <div class="kpi">
-              <span class="kpi-label">${(x) => (x.compScope === 'raid' ? 'Total raiders' : 'Raid + flex & recruits')}</span>
+              <span class="kpi-label">${(x) => SCOPE_WORDS[x.compScope].total}</span>
               <div class="kpi-row">
                 <strong class="kpi-value">${(x) => x.compPool.length}</strong>
                 <span class="kpi-meta">${(x) => x.compMeta}</span>
@@ -446,6 +458,12 @@ const compDrawer = html<Page>`
                 aria-pressed="${(x) => String(x.compScope === 'pool')}"
                 @click="${(x) => x.setCompScope('pool')}"
               >+ Flex &amp; recruits <span class="scope-num">${(x) => x.fullRaidPool.length}</span></button>
+              <button
+                type="button"
+                class="scope-btn"
+                aria-pressed="${(x) => String(x.compScope === 'ono')}"
+                @click="${(x) => x.setCompScope('ono')}"
+              >OnO raiders <span class="scope-num">${(x) => x.onoPool.length}</span></button>
             </div>
           </div>
           ${when(
@@ -659,6 +677,9 @@ const template = html<Page>`
             <section aria-labelledby="raiders">
               <h2 id="raiders">Raid roster <span class="tally">${(x) => x.raiders.length}</span></h2>
               ${rosterTable((x) => x.raiders, 'Raid roster')}
+              <h3 id="ono">OnO raiders <span class="tally">${(x) => x.ono.length}</span></h3>
+              <p class="muted note">OnO means One Night Only.</p>
+              ${rosterTable((x) => x.ono, 'OnO raiders')}
               <h3 id="flex">Flex raiders <span class="tally">${(x) => x.flex.length}</span></h3>
               ${rosterTable((x) => x.flex, 'Flex raiders')}
               <h3 id="recruits">Recruits <span class="tally">${(x) => x.recruits.length}</span></h3>
@@ -1748,7 +1769,7 @@ export class Page extends FASTElement {
   @observable sort: SortKey = 'rank';
   /** Whether the top raid composition charts drawer is folded open. */
   @observable compOpen = false;
-  /** Whether the composition charts count core raiders only or include flex & recruits. */
+  /** Whether the composition charts count core raiders only, add flex & recruits, or show OnO raiders. */
   @observable compScope: CompScope = 'raid';
   /** Inline role editor state: slug of the row being edited, or '' when closed. */
   @observable editingSlug = '';
@@ -1903,16 +1924,22 @@ export class Page extends FASTElement {
 
   /** Core raid roster (GM, Officer, Raider) for composition charts. */
   get raidPool(): RosterListing[] {
-    return this.listed.filter((e) => RAID_RANKS.has(e.guildRank));
+    return this.listed.filter((e) => RAID_RANKS.has(raidRank(e)));
   }
 
   /** Raid roster plus flex raiders and recruits for full-pool composition charts. */
   get fullRaidPool(): RosterListing[] {
-    return this.listed.filter((e) => POOL_RANKS.has(e.guildRank));
+    return this.listed.filter((e) => POOL_RANKS.has(raidRank(e)));
+  }
+
+  /** OnO raiders, charted on their own. */
+  get onoPool(): RosterListing[] {
+    return this.listed.filter((e) => raidRank(e) === ONO_RANK);
   }
 
   /** Characters currently summarized by the composition charts. */
   get compPool(): RosterListing[] {
+    if (this.compScope === 'ono') return this.onoPool;
     return this.compScope === 'raid' ? this.raidPool : this.fullRaidPool;
   }
 
@@ -2086,7 +2113,11 @@ export class Page extends FASTElement {
   }
 
   get raiders(): RosterListing[] {
-    return this.visible.filter((e) => RAID_RANKS.has(e.guildRank));
+    return this.visible.filter((e) => RAID_RANKS.has(raidRank(e)));
+  }
+
+  get ono(): RosterListing[] {
+    return this.visible.filter((e) => raidRank(e) === ONO_RANK);
   }
 
   get flex(): RosterListing[] {
@@ -2098,10 +2129,7 @@ export class Page extends FASTElement {
   }
 
   get others(): RosterListing[] {
-    return this.visible.filter(
-      (e) =>
-        !RAID_RANKS.has(e.guildRank) && e.guildRank !== FLEX_RANK && e.guildRank !== RECRUIT_RANK,
-    );
+    return this.visible.filter((e) => !POOL_RANKS.has(raidRank(e)) && raidRank(e) !== ONO_RANK);
   }
 }
 

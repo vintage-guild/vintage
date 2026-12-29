@@ -1706,6 +1706,17 @@ describe('vintage-tonight change notice (#412)', () => {
     expect(el.changeNotices).toEqual([]);
   });
 
+  it('formats tank specs as Feral (tank) in the change banner', () => {
+    const prev = signup('Oak', {
+      class: 'druid',
+      spec: 'feral-tank',
+      role: 'tank',
+      roster: 'rostered',
+    });
+    const next = signup('Oak', { class: 'druid', spec: 'feral', role: 'melee', roster: 'pending' });
+    expect(describeSignupChange(prev, next)).toBe('Oak: Feral (tank) → Feral, off the roster');
+  });
+
   it('describes a character swap', () => {
     const prev = signup('Isk', { characterId: 'c1', status: 'accepted' });
     const next = signup('Iskalt', { characterId: 'c2', status: 'accepted' });

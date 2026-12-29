@@ -12,8 +12,10 @@ import { raidsCommands } from '@vintage/raids/commands';
 import { onDiscord, type RaidEvent, type Schedule } from '@vintage/raids/contract';
 import { createMemoryRaidsDeps } from '@vintage/raids/testing';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { when } from '../src/discord-events';
 import {
+  draftFromSchedule,
   handleScheduleAutocomplete,
   handleScheduleInteraction,
   NEEDS_LEADER_SCHEDULE,
@@ -23,6 +25,7 @@ import {
   SCHED_FORM_IDS,
   SCHEDULE_CANCELLED,
   type SchedulePorts,
+  schedulePreviewMessage,
 } from '../src/discord-schedules';
 
 const GUILD = 'guild-test';
@@ -337,8 +340,8 @@ describe('discord schedules (/vintage schedule)', () => {
     expect((raiderAuto as { data: { choices: unknown[] } }).data.choices).toEqual([]);
   });
 
-  it('opens schedule edit directly at preview step 2, preserves unshown fields, and supports cancel', async () => {
-    const existing = await deps.raids.insertSchedule({
+  const insertMcNight = (roleTargets: Schedule['roleTargets']) =>
+    deps.raids.insertSchedule({
       guildId: GUILD,
       name: 'MC Night',
       instance: 'Molten Core',
@@ -348,11 +351,181 @@ describe('discord schedules (/vintage schedule)', () => {
       recurrence: { weekdays: ['mon'], time: '20:00', timeZone: 'Europe/London' },
       durationMinutes: 180,
       timings: { leadDays: 10, reminderHours: [48], digestHours: 12, lockHours: 3 },
-      roleTargets: null,
+      roleTargets,
       lootMethodId: 'loot-1',
       notes: 'Bring fire resist.',
       configVersion: 1,
     });
+
+  const combined = { dps: 25, healer: 11, tank: 4 };
+  const split = { ranged: 12, melee: 13, healer: 11, tank: 4 };
+
+  it.each([
+    ['combined DPS in another key order', combined],
+    ['split DPS in another key order', split],
+    ['no targets on either side', null],
+  ] as const)('skips a schedule update for unchanged roles: %s', async (_, targets) => {
+    const existing = await insertMcNight(targets);
+    const run = vi.spyOn(ports, 'run');
+    const opened = await handleScheduleInteraction(
+      slash('rook', 'edit', { schedule: existing.id }),
+      ports,
+    );
+    const saved = await handleScheduleInteraction(
+      click('rook', SCHED_FORM_IDS.save, dataOf(opened)),
+      ports,
+    );
+    expect(dataOf(saved).content).toBe('No changes to save for **MC Night**.');
+    expect(run.mock.calls.map(([, name]) => name)).not.toContain('schedule-update');
+  });
+
+  it.each([
+    ['one DPS count differs', { ...combined, dps: 24 }, combined],
+    ['one ranged count differs', { ...split, ranged: 11 }, split],
+    ['targets are added', null, combined],
+    ['targets are cleared', combined, null],
+  ] as const)('updates schedule roles when %s', async (_, stored, desired) => {
+    const existing = await insertMcNight(stored);
+    const run = vi.spyOn(ports, 'run');
+    const draft = draftFromSchedule('d-rook', { ...existing, roleTargets: desired });
+    await handleScheduleInteraction(
+      click('rook', SCHED_FORM_IDS.save, schedulePreviewMessage(draft)),
+      ports,
+    );
+    expect(run).toHaveBeenCalledWith(expect.anything(), 'schedule-update', {
+      scheduleId: existing.id,
+      roleTargets: desired,
+    });
+  });
+
+  const openEdit = async (id: string) =>
+    dataOf(await handleScheduleInteraction(slash('rook', 'edit', { schedule: id }), ports));
+  const save = (preview: ReplyData) =>
+    handleScheduleInteraction(click('rook', SCHED_FORM_IDS.save, preview), ports);
+  const rolesOf = (id: string) => deps.raids.schedules.get(id)?.roleTargets;
+  const insertFarm = async () => {
+    const res = await ports.run(makeCaller('leader', { guildId: GUILD }), 'schedule-create', {
+      name: 'Farm',
+      instance: '',
+      kind: 'other',
+      size: null,
+      weekdays: ['mon'],
+      time: '20:00',
+      timeZone: 'America/New_York',
+      roleTargets: { tank: 1, healer: 1, dps: 3 },
+    });
+    return res.data as Schedule;
+  };
+
+  it('editing length preserves a saved combined DPS count on a raid and on an open event', async () => {
+    const raid = await insertMcNight({ tank: 4, healer: 10, dps: 20 });
+    for (const existing of [raid, await insertFarm()]) {
+      const longer = await handleScheduleInteraction(
+        selectHours('rook', '4', await openEdit(existing.id)),
+        ports,
+      );
+      await save(dataOf(longer));
+      expect(deps.raids.schedules.get(existing.id)?.durationMinutes).toBe(240);
+      expect(rolesOf(existing.id)).toEqual(existing.roleTargets);
+    }
+  });
+
+  it.each([
+    ['unchanged', '40', '10', { tank: 4, healer: 10, dps: 20 }],
+    ['with another healer count', '40', '8', { tank: 4, healer: 8, dps: 28 }],
+    ['with another size', '20', '10', { tank: 4, healer: 10, dps: 6 }],
+  ])(
+    'submitting the comp form %s keeps or refills the saved DPS count',
+    async (_, size, healers, want) => {
+      const existing = await insertMcNight({ tank: 4, healer: 10, dps: 20 });
+      const comp = await handleScheduleInteraction(
+        modalSubmit(
+          'rook',
+          `${SCHED_FORM_IDS.kind}:raid`,
+          { select: { size: [size] }, text: { tanks: '4', healers, melee: '', ranged: '' } },
+          await openEdit(existing.id),
+        ),
+        ports,
+      );
+      await save(dataOf(comp));
+      expect(rolesOf(existing.id)).toEqual(want);
+    },
+  );
+
+  it('keeps the saved DPS count when only the name changes, and drops it with the kind', async () => {
+    const existing = await insertMcNight({ tank: 4, healer: 10, dps: 20 });
+    const details = async (kind: string) =>
+      dataOf(
+        await handleScheduleInteraction(
+          modalSubmit(
+            'rook',
+            SCHED_FORM_IDS.details,
+            {
+              text: { name: 'Renamed', where: 'Molten Core' },
+              select: { kind: [kind], weekdays: ['mon'], time: ['20:00'] },
+            },
+            await openEdit(existing.id),
+          ),
+          ports,
+        ),
+      );
+    const roles = (preview: ReplyData) =>
+      preview.embeds?.[0]?.fields?.find((f) => f.name === 'Roles')?.value;
+    expect(roles(await details('dungeon'))).toContain('the usual comp');
+    await save(await details('raid'));
+    expect(deps.raids.schedules.get(existing.id)?.name).toBe('Renamed');
+    expect(rolesOf(existing.id)).toEqual({ tank: 4, healer: 10, dps: 20 });
+  });
+
+  it('keeps a DPS count longer than the form fields allow', async () => {
+    const farm = await insertFarm();
+    const roleTargets = { tank: 1, healer: 1, dps: 100 };
+    deps.raids.schedules.set(farm.id, { ...farm, roleTargets });
+    const longer = await handleScheduleInteraction(
+      selectHours('rook', '4', await openEdit(farm.id)),
+      ports,
+    );
+    await save(dataOf(longer));
+    expect(deps.raids.schedules.get(farm.id)?.durationMinutes).toBe(240);
+    expect(rolesOf(farm.id)).toEqual(roleTargets);
+  });
+
+  it.each([0, 1])(
+    'keeps battleground counts (%i tanks) when its comp form is submitted unchanged',
+    async (tank) => {
+      const existing = await deps.raids.insertSchedule({
+        ...(await insertMcNight({ tank, healer: 3, dps: 5 })),
+        kind: 'battleground',
+        size: 10,
+      });
+      const comp = await handleScheduleInteraction(
+        modalSubmit(
+          'rook',
+          `${SCHED_FORM_IDS.kind}:battleground`,
+          { select: { size: ['10'] }, text: { healers: '3', melee: '', ranged: '' } },
+          await openEdit(existing.id),
+        ),
+        ports,
+      );
+      expect(dataOf(await save(dataOf(comp))).content).toBe('No changes to save for **MC Night**.');
+    },
+  );
+
+  it.each(['s1.', 's2.'])(
+    'says an older %s draft expired and how to open the form again',
+    async (tag) => {
+      const res = await save({
+        embeds: [{ footer: { text: `Only you can see this draft. ${tag}e30` } }],
+      });
+      expect(dataOf(res).content).toBe(OLD_SCHEDULE_DRAFT());
+      expect(OLD_SCHEDULE_DRAFT()).toBe(
+        'That draft expired. Run `/vintage schedule create` or `/vintage schedule edit` to open the form again. Nothing was saved.',
+      );
+    },
+  );
+
+  it('opens schedule edit directly at preview step 2, preserves unshown fields, and supports cancel', async () => {
+    const existing = await insertMcNight(null);
 
     // Edit opens straight to step 2 preview with Save schedule.
     const opened = await handleScheduleInteraction(
@@ -414,12 +587,17 @@ describe('discord schedules (/vintage schedule)', () => {
     const seen = created.filter((e) => onDiscord(e, existing.timings, NOW));
     expect(seen).toHaveLength(1);
     expect(created.length).toBeGreaterThan(seen.length);
+    const unseen = created.slice(1);
+    const day = (e: RaidEvent) => `<t:${e.startsAt / 1000}:D>`;
+    const later = `${unseen.length} later nights not on Discord yet will be removed, from ${day(unseen[0]!)} to ${day(unseen.at(-1)!)}.`;
 
     const asked = await handleScheduleInteraction(
       slash('rook', 'delete', { schedule: existing.id }),
       ports,
     );
-    expect(dataOf(asked).content).toContain('1 upcoming raid will be cancelled');
+    expect(dataOf(asked).content).toContain(
+      `This cancels **MC Night** on ${when(seen[0]!.startsAt)}. ${later} You can’t undo this.`,
+    );
 
     const confirmed = await handleScheduleInteraction(
       click('rook', `${SCHED_FORM_IDS.deleteConfirm}:${existing.id}`, dataOf(asked)),
@@ -433,6 +611,41 @@ describe('discord schedules (/vintage schedule)', () => {
       );
     }
     expect(ticks).toBe(1);
+  });
+
+  it('names the first five raids a delete cancels, and counts the rest', async () => {
+    const existing = await deps.raids.insertSchedule({
+      guildId: GUILD,
+      name: 'MC Night',
+      instance: 'Molten Core',
+      kind: 'raid',
+      access: 'guild',
+      size: 40,
+      recurrence: { weekdays: ['mon', 'wed', 'fri'], time: '20:00', timeZone: 'America/New_York' },
+      durationMinutes: 180,
+      timings: { leadDays: 14, reminderHours: [72, 30], digestHours: 24, lockHours: 2 },
+      roleTargets: null,
+      lootMethodId: null,
+      notes: null,
+      configVersion: 1,
+    });
+    const { created } = (
+      await ports.run(makeCaller('leader'), 'schedule-materialize', { scheduleId: existing.id })
+    ).data as { created: RaidEvent[] };
+    const seen = created.filter((e) => onDiscord(e, existing.timings, NOW));
+    expect(seen).toHaveLength(6);
+
+    const asked = await handleScheduleInteraction(
+      slash('rook', 'delete', { schedule: existing.id }),
+      ports,
+    );
+    const lines = dataOf(asked).content?.split('\n') ?? [];
+    expect(lines[0]).toContain('This cancels 6 upcoming raids.');
+    expect(lines.slice(1, 7)).toEqual([
+      ...seen.slice(0, 5).map((e) => `• **MC Night** on ${when(e.startsAt)}`),
+      '• and 1 more',
+    ]);
+    expect(lines[7]).toMatch(/^ ?\d+ later nights not on Discord yet will be removed, from /);
   });
 
   it('also deletes past raids and their signups when delete_past_raids is set', async () => {

@@ -114,14 +114,14 @@ commands). Everything runs serverless: no always-on gateway process.
   not an error.
 - **Pick-night form** (`src/discord-pick-night-form.ts`, routed after `discord-event-form.ts` and
   before `discord-events.ts`): a bare (or missing `name`/`times`) `/vintage event pick-night`
-  opens modal `pnform:new` (Name, Kind as a radio group over `PICK_NIGHT_KINDS`, Where, Voting
+  opens modal `pnform:new` (Name, Kind as a radio group over the guild’s event kinds, Where, Voting
   stays open select 1h–7d, optional Quorum; partial slash options and readable `times:` ride in
   its custom id). Its private preview has `pnform:next` (**Set up event**), `pnform:add-times`
   (opens `pnform:times`, multi-select dates + half-hour time in the guild's clock, repeatable up
   to 10 slots), `pnform:remove-time` (multi-select to drop slots), `pnform:edit`, `pnform:access`,
-  `pnform:hours`, `pnform:cancel`, and after Stage 2 (`pnform:kind:<kind>`) **Post vote**
+  `pnform:hours`, retail raid `pnform:difficulty`, `pnform:cancel`, and after Stage 2 (`pnform:kind:<kind>`) **Post vote**
   (`pnform:post`, calling `raid-night-poll` with open-poll deduplication). Draft rides in the
-  embed footer as strict base64url JSON (`p1.…`), owner-checked, leader-checked, and gated behind
+  embed footer as strict base64url JSON (`p2.…`), owner-checked, leader-checked, and gated behind
   `featureOn('polls')` (`PICK_NIGHT_OFF` when off). Every step checks DST skips, past times,
   before-close times, 2–10 distinct times, and `raid-night-poll`'s input schema.
 - **Modal fields:** `label()` wraps a text input, `stringSelect` (up to 25 options), or

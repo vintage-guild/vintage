@@ -378,7 +378,7 @@ export const raidExportRecord = command({
         drops: drops.length,
         recordedAt,
         recordedBy: caller.memberId ?? caller.surface,
-        bosses: tallyBosses(exported, check, raids),
+        bosses: tallyBosses(exported, check, raids, event),
       },
       attendance.map((a) => ({ ...a, subRaid })),
     );

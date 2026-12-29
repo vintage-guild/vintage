@@ -15,10 +15,10 @@ import { characterLabel, registeredSlug } from './names';
 
 /**
  * Standing order for in-game guild ranks (lower index = higher standing).
- * Recruit (5) stands above Members & Alts (6) in-game, so this is just the index order; kept as
+ * Recruit (6) stands above Members & Alts (7) in-game, so this is just the index order; kept as
  * its own table since it tracked a mismatch before the ranks were reordered in-game (#353).
  */
-const STANDING_ORDER: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
+const STANDING_ORDER: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7];
 
 /** Expected Discord guild rank for each Blizzard in-game guildRank index. */
 const IN_GAME_TO_DISCORD: Readonly<Record<number, string>> = {
@@ -26,9 +26,10 @@ const IN_GAME_TO_DISCORD: Readonly<Record<number, string>> = {
   1: 'officer',
   2: 'officer',
   3: 'raider',
-  4: 'flex-raider',
-  5: 'recruit',
-  6: 'member',
+  4: 'ono-raider',
+  5: 'flex-raider',
+  6: 'recruit',
+  7: 'member',
 };
 
 export function inGameRankName(guildRank: number): string {
@@ -41,11 +42,17 @@ export function expectedDiscordRank(guildRank: number): string {
 
 /**
  * Whether a member's Discord rank is compatible with their highest-standing in-game rank.
+ * An officer who raids as OnO has the OnO rank with officer permissions, and stays Officer in game.
  * Raid Leader has no separate in-game rank, so it matches both in-game Raider (3) and Officer (0/1).
  */
-export function ranksCompatible(discordRank: string | null, inGameRank: number): boolean {
+export function ranksCompatible(
+  discordRank: string | null,
+  inGameRank: number,
+  tier?: string,
+): boolean {
   const expected = expectedDiscordRank(inGameRank);
   if (discordRank === expected) return true;
+  if (discordRank === 'ono-raider' && tier === 'officer' && expected === 'officer') return true;
   if (discordRank === 'raid-leader' && (inGameRank === 0 || inGameRank === 1 || inGameRank === 3)) {
     return true;
   }
@@ -156,7 +163,7 @@ function classifyMember(
   if (ownedEntries.length > 0) {
     buckets.matchedMembers++;
     const top = highestStandingEntry(ownedEntries);
-    if (!ranksCompatible(member.rank, top.guildRank)) {
+    if (!ranksCompatible(member.rank, top.guildRank, member.tier)) {
       buckets.mismatches.push({
         memberId: member.id,
         discordId: member.discordId,

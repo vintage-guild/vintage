@@ -201,7 +201,7 @@ nights.
 | Subcommand | Runs | Notes |
 |---|---|---|
 | `absence add [from] [to] [reason] [member]` | `absence-add` | With no `from`, opens the **Absence** form: From and To pick from the next 25 days in the guild clock (the event form's date list), and a Reason field. `member` is for leaders only |
-| `absence weekly` | `absence-weekly-set` | Opens a form with **Absent nights** and **Late nights** (weekday selects, current days picked), **How late** (5, 15 or 30 minutes), and Reason. One How late covers every late night from Discord; the site sets one per night. A day in both selects is refused. Nothing picked clears the rule |
+| `absence weekly` | `absence-weekly-set` | Opens a form with **Absent nights** and **Late nights** (weekday selects, current days picked), **How late** (5, 15 or 30 minutes), and Reason. A picked How late covers every late night; when saved nights differ (the site sets one per night) it opens unpicked, and leaving it empty keeps each night's minutes (a newly added late night still needs a pick) (#617). A day in both selects is refused. Nothing picked clears the rule |
 | `absence list` | `absence-list` | Their own, upcoming first |
 | `absence remove [absence]` | `absence-remove` | Autocomplete from their own upcoming absences |
 
@@ -219,7 +219,7 @@ Copy (UI copy mode; one plain sentence each):
 - Accept on a late night: "Late for Raid night · Molten Core as **Bram**, 15 minutes, like most
   Thursdays." with **On time this week**.
 - Added late nights over accepted raids: "You're on time for Raid night · Molten Core on Thu,
-  Dec 4." with **Mark late**.
+  Dec 4." with **Mark late** (one button per late time when the nights differ).
 - List row: "Dec 3 to Dec 7 · work trip". Weekly rows: "Absent Wednesdays", "15m late
   Thursdays".
 - `DUPLICATE_NIGHT`: "Pick Wednesday as absent or late, not both."

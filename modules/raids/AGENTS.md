@@ -91,9 +91,9 @@ directly. Maturity: **core**.
   `cancelOutside: true`, which cancels them with signups kept, and the calendar asks first.
 - **Deleting a schedule vs. one raid** (leader, destructive): `raid-cancel` deletes a single
   occurrence (cancels it; signups stay for history; `schedule-materialize` never recreates it).
-  `schedule-delete` deletes the recurring schedule itself, which `endDate` only tapers: it cancels every one of the schedule's own open or locked raids
-  (`isLive`), then removes the schedule row (`deps.raids.deleteSchedule`). By default, raids
-  already completed or cancelled, and their records, stay for history and keep the now-gone
+  `schedule-delete` deletes the recurring schedule itself, which `endDate` only tapers: it cancels the schedule's own open or locked raids
+  (`isLive`) that haven't ended, naming them in the preview's `willCancel` (and the unseen ones it removes in `willRemove`), then removes the schedule row (`deps.raids.deleteSchedule`). By default, raids
+  already completed, cancelled, or ended without being marked done, and their records, stay for history and keep the now-gone
   `scheduleId` (same as a one-off raid's `scheduleId: null`, which every reader already
   handles). `deletePastRaids: true` also hard-deletes those past raids themselves
   (`deps.raids.deleteEvent`) and their signups (`deleteSignup`), for an officer who wants no
@@ -130,7 +130,7 @@ directly. Maturity: **core**.
   (`queued` stays `false`, `promotedAt` stays `null`, and `signup-list`'s legacy `queuePosition`
   is always `null`). Before approval, `solveEventComp` drafts the ideal comp from going signups
   by comp requirements, role targets, and rank priority (`RANK_PRIORITY`: raiders/leaders/officers
-  > recruits > flex raiders > members > friends), and the draft's overflow is what leaders review
+  > OnO raiders > recruits > flex raiders > members > friends), and the draft's overflow is what leaders review
   (the T-24h party draft, digest recommended sits) — it never sits a member on Standby by itself.
   `hasRosterDecision` is false until a leader or officer actually decides (rosters or approves); until then, a sign-up has no cap, so the
   signup card and private reply show everyone going as going, and Standby is only self-selected
@@ -348,6 +348,6 @@ directly. Maturity: **core**.
   `raid-recorded` on every record (`replaced` when it replaced one); `absence-changed` on
   advance absence or weekly rule changes.
 - **Comp priority comes from guild rank** (`RANK_PRIORITY` in `domain/comp.ts`): raiders and
-  above, then recruits, then flex raiders, then members, then friends. Gate on tier; rank only
+  above, then OnO raiders, then recruits, then flex raiders, then members, then friends. Gate on tier; rank only
   orders.
 - Nullable fields use `null`, not `undefined`, so Convex patches can clear them.

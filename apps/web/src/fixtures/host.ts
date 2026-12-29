@@ -155,6 +155,7 @@ export function createFixtureHost(
         discordId: m.discordId,
         displayName: m.displayName,
         rank: m.rank,
+        tier: m.tier,
         dmOptOut: m.prefs.dmOptOut,
       }));
       return {
@@ -335,13 +336,16 @@ export function createFixtureHost(
     },
     armoryMembers: {
       listMembers: async (g) =>
-        (await identity.listMembers(g)).map(({ id, discordId, displayName, rank, inServer }) => ({
-          id,
-          discordId,
-          displayName,
-          rank,
-          inServer,
-        })),
+        (await identity.listMembers(g)).map(
+          ({ id, discordId, displayName, rank, tier, inServer }) => ({
+            id,
+            discordId,
+            displayName,
+            rank,
+            tier,
+            inServer,
+          }),
+        ),
     },
     // apps/api schedules a Convex action; here the fetch runs after a pause, off the command.
     armoryEffects: {

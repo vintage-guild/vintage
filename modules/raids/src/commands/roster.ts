@@ -5,6 +5,7 @@ import {
   type GameFlavor,
   type Role,
   roleFor,
+  specLabel,
 } from '@vintage/wow-data';
 import { z } from 'zod';
 import {
@@ -369,16 +370,6 @@ export const rosterMove = command({
   },
 });
 
-/** "restoration" → "Restoration", "feral-tank" → "Feral (tank)": for messages. */
-const specWords = (spec: string) => {
-  const name = spec
-    .replace(/-tank$/, '')
-    .split('-')
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
-  return spec.endsWith('-tank') ? `${name} (tank)` : name;
-};
-
 /** `roster-spec` with no spec (or their own): clear the roster's spec, back as signed up. */
 async function asSignedUp(
   deps: RaidsDeps,
@@ -389,7 +380,7 @@ async function asSignedUp(
 ) {
   if ((signup.rosterSpec ?? null) === null && (signup.rosterRole ?? null) === null) {
     return success(signup, {
-      reasoning: `${signup.characterName} already plays ${specWords(signup.spec)}, as signed up`,
+      reasoning: `${signup.characterName} already plays ${specLabel(signup.spec)}, as signed up`,
     });
   }
   const updated = await deps.raids.updateSignup(guildId, signup.id, {
@@ -399,7 +390,7 @@ async function asSignedUp(
     updatedBy: by,
   });
   return success(updated, {
-    reasoning: `${signup.characterName} plays ${specWords(signup.spec)} again, as signed up`,
+    reasoning: `${signup.characterName} plays ${specLabel(signup.spec)} again, as signed up`,
   });
 }
 
@@ -450,7 +441,9 @@ export const rosterSpec = command({
     if (target === null) return asSignedUp(deps, guildId, signup, by, now());
     const role = roleFor(signup.class, target, flavor);
     if (role === undefined) {
-      const specs = Object.keys(classSpecs(signup.class, flavor)).map(specWords).join(', ');
+      const specs = Object.keys(classSpecs(signup.class, flavor))
+        .map((spec) => specLabel(spec))
+        .join(', ');
       return error('INVALID_SPEC', `"${target}" is not a ${signup.class} spec`, {
         suggestion: `Pick one of ${specs}, or null to play them as they signed up`,
         retryable: false,
@@ -465,7 +458,7 @@ export const rosterSpec = command({
     }
     if (signup.rosterSpec === target && signup.rosterRole === role) {
       return success(signup, {
-        reasoning: `${signup.characterName} already plays ${specWords(target)}`,
+        reasoning: `${signup.characterName} already plays ${specLabel(target)}`,
       });
     }
     // Only the roster's copy changes (#411): the signup's own spec, role, and alsoRoles stay.
@@ -477,8 +470,8 @@ export const rosterSpec = command({
     });
     return success(updated, {
       reasoning:
-        `${signup.characterName} plays ${specWords(target)} (${role}) for this raid; ` +
-        `signed up ${specWords(signup.spec)}${target === signup.spec ? ` as ${signup.role}` : ''}`,
+        `${signup.characterName} plays ${specLabel(target)} (${role}) for this raid; ` +
+        `signed up ${specLabel(signup.spec)}${target === signup.spec ? ` as ${signup.role}` : ''}`,
     });
   },
 });

@@ -11,6 +11,10 @@ const NOW = Date.parse('2026-12-29T18:00:00Z');
 const GLOVES = 279036; // Corrupted Gloves of the Harbinger, a tier token
 const HELM = 279033;
 const CHEST = 280450; // Manaflare Robes
+const MAIN_HAND = 810; // Hammer of the Northern Wind
+const OFF_HAND = 1131; // Totem of Infliction
+const ONE_HAND = 864; // Knightly Longsword
+const TWO_HAND = 1566; // Edge of the People's Militia
 const BAG = 999001; // not in the item table
 
 const person = (name: string, extra: Partial<LootCharacter> = {}): LootCharacter => ({
@@ -355,6 +359,72 @@ describe('one BIS win per slot', () => {
     expect(awards[1]?.issue).toMatchObject({ kind: 'repeat', wins: [{ itemId: GLOVES }] });
     expect(await usedBy('Bram Ble')).toEqual({ hands: GLOVES });
   });
+
+  it.each([
+    ['in one import', false],
+    ['after the first weapons are already recorded on the website', true],
+  ])(
+    'sets a repeat two-hander aside in the ledger while keeping it in the log %s',
+    async (_, split) => {
+      const first = [
+        exported('Bram Ble', MAIN_HAND, [roll('Bram Ble', 101)]),
+        exported('Mina Vale', OFF_HAND, [roll('Mina Vale', 101)]),
+        exported('Tessa Stone', ONE_HAND, [roll('Tessa Stone', 101)]),
+        exported('Aeryn Vale', TWO_HAND, [roll('Aeryn Vale', 101)]),
+      ];
+      const later = [
+        exported('Bram Ble', TWO_HAND, [roll('Bram Ble', 101)]),
+        exported('Bram Ble', OFF_HAND, [roll('Bram Ble', 101)]),
+        exported('Mina Vale', TWO_HAND, [roll('Mina Vale', 101)]),
+        exported('Mina Vale', MAIN_HAND, [roll('Mina Vale', 101)]),
+        exported('Tessa Stone', TWO_HAND, [roll('Tessa Stone', 101)]),
+      ];
+      const siteWins = async () =>
+        (await bisWinsAt(deps, officer.guildId, NOW)).wins.map(({ name, slot, itemId }) => ({
+          name,
+          slot,
+          itemId,
+        }));
+      if (split) {
+        await load(first);
+        expect(await siteWins()).toEqual([
+          { name: 'Bram Ble', slot: 'main-hand', itemId: MAIN_HAND },
+          { name: 'Mina Vale', slot: 'off-hand', itemId: OFF_HAND },
+          { name: 'Tessa Stone', slot: 'one-hand', itemId: ONE_HAND },
+          { name: 'Aeryn Vale', slot: 'two-hand', itemId: TWO_HAND },
+        ]);
+        await load(later);
+      } else {
+        await load([...first, ...later]);
+      }
+      const { awards } = await list();
+      expect(awards.filter((a) => a.issue?.kind === 'repeat').map((a) => a.winner)).toEqual([
+        'Bram Ble',
+        'Mina Vale',
+        'Tessa Stone',
+      ]);
+      expect(await usedBy('Bram Ble')).toEqual({ 'main-hand': MAIN_HAND, 'off-hand': OFF_HAND });
+      expect(await usedBy('Mina Vale')).toEqual({ 'main-hand': MAIN_HAND, 'off-hand': OFF_HAND });
+      const others = (await slots()).others;
+      const otherUsed = (name: string) =>
+        Object.fromEntries(
+          Object.entries(others.find((r) => r.name === name)?.used ?? {}).map(([s, w]) => [
+            s,
+            w.itemId,
+          ]),
+        );
+      expect(otherUsed('Tessa Stone')).toEqual({ 'main-hand': ONE_HAND });
+      expect(otherUsed('Aeryn Vale')).toEqual({ 'main-hand': TWO_HAND, 'off-hand': TWO_HAND });
+      expect(await siteWins()).toEqual([
+        { name: 'Bram Ble', slot: 'main-hand', itemId: MAIN_HAND },
+        { name: 'Bram Ble', slot: 'off-hand', itemId: OFF_HAND },
+        { name: 'Mina Vale', slot: 'off-hand', itemId: OFF_HAND },
+        { name: 'Mina Vale', slot: 'main-hand', itemId: MAIN_HAND },
+        { name: 'Tessa Stone', slot: 'one-hand', itemId: ONE_HAND },
+        { name: 'Aeryn Vale', slot: 'two-hand', itemId: TWO_HAND },
+      ]);
+    },
+  );
 
   it('uses nothing for a lost BIS roll, another roll, or a disenchanted item', async () => {
     await load([

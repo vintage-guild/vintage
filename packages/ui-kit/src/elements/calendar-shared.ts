@@ -127,6 +127,14 @@ export function formatDay(ms: number, timeZone: string): string {
   );
 }
 
+/** "Wed, Nov 4". */
+export function formatShortDay(ms: number, timeZone: string): string {
+  return new Date(ms).toLocaleDateString(
+    undefined,
+    withZone({ weekday: 'short', month: 'short', day: 'numeric' }, timeZone),
+  );
+}
+
 /** "Wed, Nov 4, 8:00 PM EST". */
 export function formatWhen(ms: number, timeZone: string): string {
   return new Date(ms).toLocaleString(

@@ -187,8 +187,9 @@ export async function loadTickState(
   guildId: string,
   now: number,
   flavor: GameFlavor | undefined,
+  config?: CoordinatorConfig,
 ): Promise<TickState> {
-  const state = withRemovedAway(await source.load(guildId, now));
+  const state = withRemovedAway(await source.load(guildId, now, config));
   if (!flavor || flavor === 'forever') return state;
   const stamp = (tick: TickEvent): TickEvent => ({ ...tick, flavor });
   return {
@@ -997,7 +998,7 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   }
   let state: TickState;
   try {
-    state = await loadTickState(ports.source, guildId, now, ports.gameFlavor);
+    state = await loadTickState(ports.source, guildId, now, ports.gameFlavor, config);
   } catch (err) {
     const detail = describe(err);
     outcomes.push({
@@ -1018,7 +1019,7 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   if (await syncOptOut(state, ports, now, outcomes)) {
     // A signup was added, changed, or removed: plan from what raids holds now.
     try {
-      state = await loadTickState(ports.source, guildId, now, ports.gameFlavor);
+      state = await loadTickState(ports.source, guildId, now, ports.gameFlavor, config);
     } catch (err) {
       const detail = describe(err);
       outcomes.push({
@@ -1138,8 +1139,8 @@ function cardAfter(
 /**
  * Posts the week post again at the bottom of the channel, points its action at the new message,
  * then deletes the old one. A bot can delete its own messages without Manage Messages. The move is
- * claimed once per card (rule `week-post-move`, target the card's action id), so two overlapping
- * ticks can't both post a copy. False when another tick has the claim.
+ * claimed once per card message because reposts reuse the card action. Two overlapping ticks
+ * can't both post a copy. False when another tick has the claim.
  */
 async function moveWeekPost(
   ports: TickPorts,
@@ -1155,7 +1156,7 @@ async function moveWeekPost(
       guildId: state.guildId,
       eventId: WEEK_POST_EVENT_ID,
       rule: WEEK_POST_MOVE_RULE,
-      target: card.id,
+      target: `${card.id}:${card.discordMessageId}`,
     },
     now,
     CLAIM_STALE_MS,
@@ -1210,11 +1211,12 @@ async function updateWeekPost(
   const card = cardAfter(state, current.target, current);
   if (card) {
     const moved = await moveWeekPost(ports, state, current, card, message, renderHash, now);
-    return moved ? [{ ...key, status: 'sent', detail: 'moved below the newest signup card' }] : [];
+    if (moved) return [{ ...key, status: 'sent', detail: 'moved below the newest signup card' }];
   }
   if (current.renderHash === renderHash) return [];
   await ports.discord.edit(current.target, current.discordMessageId, message);
-  await ports.store.setRenderHash(state.guildId, current.id, renderHash);
+  // After losing a move claim, the action may already point at a different message.
+  if (!card) await ports.store.setRenderHash(state.guildId, current.id, renderHash);
   return [{ ...key, status: 'edited' }];
 }
 
@@ -1245,7 +1247,7 @@ async function runWeekPost(
   let current: CoordinatorAction | undefined;
   try {
     const state = postedCard
-      ? await loadTickState(ports.source, loaded.guildId, now, ports.gameFlavor)
+      ? await loadTickState(ports.source, loaded.guildId, now, ports.gameFlavor, config)
       : loaded;
     const message = renderWeekPost(state, now, ports.links);
     const renderHash = hashMessage(message);
@@ -1283,6 +1285,16 @@ async function runWeekPost(
     }
   } catch (err) {
     if (current && err instanceof DiscordRestError && err.code === 10008) {
+      // A competing move records the replacement before deleting the message we tried to edit.
+      const latest = await loadTickState(
+        ports.source,
+        loaded.guildId,
+        now,
+        ports.gameFlavor,
+        config,
+      );
+      const post = latest.actions.find((a) => a.id === current?.id);
+      if (post?.discordMessageId !== current.discordMessageId) return [];
       await ports.store.completeAction(
         loaded.guildId,
         current.id,
@@ -1521,14 +1533,16 @@ async function nudgeSurveyMember(
     return { ...key, status: 'skipped', detail: 'opted out of DMs' };
   }
   try {
-    const sent = await ports.discord.dm(member.discordId, buildSurveyNudgeMessage(survey, url));
+    const done = await dmMember(ports, member, buildSurveyNudgeMessage(survey, url), '');
     await ports.store.completeAction(
       guildId,
       claimed.action.id,
-      { status: 'sent', discordMessageId: sent.id },
+      done.status === 'sent'
+        ? { status: 'sent', discordMessageId: done.messageId }
+        : { status: 'skipped', detail: done.detail },
       now,
     );
-    return { ...key, status: 'sent' };
+    return { ...key, status: done.status, ...(done.detail ? { detail: done.detail } : {}) };
   } catch (err) {
     const detail = describe(err);
     await ports.store.completeAction(guildId, claimed.action.id, { status: 'failed', detail }, now);
@@ -1550,7 +1564,7 @@ async function nudgeSurveyNonResponders(
   const url = surveyLinkFor(ports.links?.siteUrl, survey.id);
   const outcomes: TickOutcome[] = [];
   for (const m of state.members) {
-    const memberTier = m.rank ? RANK_TIER[m.rank] : 'public';
+    const memberTier = m.tier ?? (m.rank ? RANK_TIER[m.rank] : 'public');
     if (!tierAllows(memberTier, survey.eligibleTier) || answered.has(m.memberId)) continue;
     const outcome = await nudgeSurveyMember(ports, state.guildId, survey, m, url, now);
     if (outcome) outcomes.push(outcome);

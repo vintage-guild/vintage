@@ -11,7 +11,7 @@ import {
 } from '@vintage/discord-kit';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { Member } from '@vintage/identity/contract';
-import { classLabel, isWowClass, type Role } from '@vintage/wow-data';
+import { classLabel, isWowClass, type Role, specLabel } from '@vintage/wow-data';
 import { brand } from './brand';
 
 /** The bot's slash command (VINTAGE_SLASH_COMMAND, "vintage" by default), as the gateway registers it. */
@@ -73,7 +73,7 @@ export const titleCase = (id: string) =>
         .join(' ');
 
 /** `feral-tank` → "Feral": the tank version of a spec reads as the spec, with its role beside. */
-export const specName = (spec: string) => titleCase(spec.replace(/-tank$/, ''));
+export const specName = (spec: string) => specLabel(spec, { omitRole: true });
 
 export const ROLE_WORDS: Record<Role, string> = {
   tank: 'tank',

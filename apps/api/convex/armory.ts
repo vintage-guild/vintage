@@ -259,6 +259,55 @@ export const catalogSync = internalAction({
   },
 });
 
+/** Characters fetched at once while enriching a guild roster batch. */
+const ROSTER_CONCURRENCY = 4;
+
+/**
+ * Minimum duration of a wave before starting the next. Each wave makes up to 16 HTTP requests
+ * (4 profiles + 12 sub-requests); spacing waves by at least 250 ms keeps steady-state throughput
+ * at 64 req/s (<= 80 req/s worst-case jitter), well under Blizzard's 100 req/s limit even when
+ * Blizzard answers in under 80 ms.
+ */
+const ROSTER_WAVE_MIN_MS = 250;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Enrich a batch of roster members `ROSTER_CONCURRENCY` at a time (at most 12 sub-requests in
+ * flight), preserving `batch` order and isolating any failed character into its own error result.
+ */
+export async function enrichRosterBatch(
+  api: ForeverApi,
+  batch: ReturnType<typeof toRosterMembers>,
+  flavor: ReturnType<typeof gameFlavor>,
+  fetchEntry: typeof fetchRosterEntry = fetchRosterEntry,
+): Promise<{ slug: string; result: RosterFetchResult }[]> {
+  const enriched: { slug: string; result: RosterFetchResult }[] = [];
+  for (let i = 0; i < batch.length; i += ROSTER_CONCURRENCY) {
+    const wave = batch.slice(i, i + ROSTER_CONCURRENCY);
+    const hasNextWave = i + ROSTER_CONCURRENCY < batch.length;
+    const [results] = await Promise.all([
+      Promise.allSettled(
+        wave.map(async (m) => ({
+          slug: m.slug,
+          result: await fetchEntry(api, api.region, m, flavor),
+        })),
+      ),
+      hasNextWave ? wait(ROSTER_WAVE_MIN_MS) : Promise.resolve(),
+    ]);
+    for (const [index, settled] of results.entries()) {
+      const member = wave[index];
+      if (!member) continue;
+      enriched.push(
+        settled.status === 'fulfilled'
+          ? settled.value
+          : { slug: member.slug, result: { status: 'error', error: messageOf(settled.reason) } },
+      );
+    }
+  }
+  return enriched;
+}
+
 /** The cron's entry point: `armory-guild-roster-sync` schedules this action. */
 export const rosterSweep = internalMutation({
   args: {},
@@ -304,14 +353,7 @@ export const rosterSync = internalAction({
       .sort((a, b) => (last(a) ?? -1) - (last(b) ?? -1));
     const batch = due.slice(0, ROSTER_SYNC_BATCH);
 
-    const enriched: { slug: string; result: RosterFetchResult }[] = [];
-    // One character at a time: a batch of 60 stays far inside Blizzard's rate limit.
-    for (const m of batch) {
-      enriched.push({
-        slug: m.slug,
-        result: await fetchRosterEntry(api, api.region, m, gameFlavor()),
-      });
-    }
+    const enriched = await enrichRosterBatch(api, batch, gameFlavor());
 
     // Every call carries the full member list (reconciling it again is a no-op), so splitting
     // the enrichments by size never drops anyone from the roster.

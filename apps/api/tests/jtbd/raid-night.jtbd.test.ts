@@ -2189,7 +2189,9 @@ describe('JTBD: raid night', () => {
       schedule: mondayMC.id,
     })) as { data: { content?: string } };
     expect(asked.data.content).toContain('Delete **Monday MC**?');
-    expect(asked.data.content).toContain('2 upcoming raids will be cancelled');
+    // Last week's ended without being marked done: past, not upcoming.
+    expect(asked.data.content).toMatch(/This cancels \*\*Monday MC\*\* on <t:\d+:F>/);
+    expect(asked.data.content).toContain('It has 1 past raid, kept for history.');
     const confirmed = (await g.host.scheduleUi.form(g.rook.discordId!, {
       type: 3,
       message: { id: 'p1', embeds: [] },

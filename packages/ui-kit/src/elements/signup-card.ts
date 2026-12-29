@@ -17,6 +17,7 @@ import {
   cleanAlsoRoles,
   ROLES,
   type Role,
+  specLabel,
   type WowClass,
 } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
@@ -61,9 +62,6 @@ const neededFor = (role: Role, needed: readonly string[]): string => {
   const comp: NeededRole = role === 'melee' || role === 'ranged' ? 'dps' : role;
   return needed.includes(comp) ? ` · ${NEEDED_WORDS[comp]}` : '';
 };
-
-/** `feral-tank` → "Feral": the tank version of a spec reads as the spec, its role beside it. */
-const specName = (spec: string) => titleCase(spec.replace(/-tank$/, ''));
 
 /** The card's choice for the raid, put back when the server refuses a change. */
 interface Choice {
@@ -963,7 +961,7 @@ export class VintageSignupCard extends FASTElement {
   get asLabel(): string {
     const c = this.current;
     if (!c) return this.characterLabel;
-    return `${c.name} · ${specName(this.activeSpec)} ${titleCase(c.class)} · ${roleLabel(this.activeRole)}`;
+    return `${c.name} · ${specLabel(this.activeSpec, { omitRole: true })} ${titleCase(c.class)} · ${roleLabel(this.activeRole)}`;
   }
 
   /** Role's [value, label] options: guess from the spec (naming its role), then each role. */
@@ -994,7 +992,7 @@ export class VintageSignupCard extends FASTElement {
     const specs = classSpecs(c.class, gameFlavor());
     return Object.entries(specs).map(([spec, role]) => [
       spec,
-      `${specName(spec)} · ${roleLabel(role)}${neededFor(role, this.needed)}`,
+      `${specLabel(spec, { omitRole: true })} · ${roleLabel(role)}${neededFor(role, this.needed)}`,
     ]);
   }
 

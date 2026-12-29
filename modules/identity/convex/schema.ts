@@ -16,6 +16,7 @@ export const guildRank = v.union(
   v.literal('officer'),
   v.literal('raid-leader'),
   v.literal('raider'),
+  v.literal('ono-raider'),
   v.literal('flex-raider'),
   v.literal('recruit'),
   v.literal('member'),

@@ -9,7 +9,7 @@ import {
 import { beforeEach, describe, expect, it } from 'vitest';
 import { identityCommands } from '../src/commands';
 import type { Character, Member } from '../src/contract';
-import { resolveRank, tierForRank } from '../src/domain/rank';
+import { resolveRank, resolveTier, tierForRank } from '../src/domain/rank';
 import type { IdentityDeps } from '../src/store';
 import { createMemoryIdentityDeps } from '../src/testing';
 
@@ -18,6 +18,7 @@ const ROLE_MAP = {
   'role-officer': 'officer',
   'role-raid-leader': 'raid-leader',
   'role-raider': 'raider',
+  'role-ono': 'ono-raider',
   'role-flex': 'flex-raider',
   'role-recruit': 'recruit',
   'role-member': 'member',
@@ -31,6 +32,16 @@ describe('resolveRank / tierForRank', () => {
     expect(resolveRank(true, ['role-member', 'role-friend'], ROLE_MAP)).toBe('member');
   });
 
+  it('lets OnO raider win over the ranks above it, and keeps the highest tier', () => {
+    const roles = ['role-raider', 'role-officer', 'role-ono'];
+    expect(resolveRank(true, roles, ROLE_MAP)).toBe('ono-raider');
+    expect(resolveTier(true, roles, ROLE_MAP)).toBe('officer');
+    expect(resolveRank(true, ['role-ono', 'role-flex'], ROLE_MAP)).toBe('ono-raider');
+    expect(resolveTier(true, ['role-ono'], ROLE_MAP)).toBe('raider');
+    expect(resolveTier(false, roles, ROLE_MAP)).toBe('public');
+    expect(resolveTier(true, [], ROLE_MAP)).toBe('public');
+  });
+
   it('gives no rank to unranked accounts or anyone outside the server', () => {
     expect(resolveRank(true, ['unmapped'], ROLE_MAP)).toBeNull();
     expect(resolveRank(true, [], ROLE_MAP)).toBeNull();
@@ -41,6 +52,7 @@ describe('resolveRank / tierForRank', () => {
     expect(tierForRank('officer')).toBe('officer');
     expect(tierForRank('raid-leader')).toBe('leader');
     expect(tierForRank('raider')).toBe('raider');
+    expect(tierForRank('ono-raider')).toBe('raider');
     expect(tierForRank('flex-raider')).toBe('raider');
     expect(tierForRank('recruit')).toBe('recruit');
     expect(tierForRank('member')).toBe('member');
@@ -83,6 +95,23 @@ describe('identity commands', () => {
     expect(promoted).toMatchObject({
       success: true,
       data: { member: { id: aeryn.id, rank: 'officer', tier: 'officer' }, previousRank: 'raider' },
+    });
+  });
+
+  it('member-sync keeps an officer who raids as OnO an officer', async () => {
+    const synced = await run(
+      'member-sync',
+      {
+        discordId: 'd-aeryn',
+        displayName: 'Aeryn',
+        inServer: true,
+        roleIds: ['role-officer', 'role-ono'],
+      },
+      system,
+    );
+    expect(synced).toMatchObject({
+      success: true,
+      data: { member: { rank: 'ono-raider', tier: 'officer' } },
     });
   });
 

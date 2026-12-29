@@ -12,6 +12,7 @@ export const GUILD_RANKS = [
   'officer',
   'raid-leader',
   'raider',
+  'ono-raider',
   'flex-raider',
   'recruit',
   'member',
@@ -24,6 +25,7 @@ export const RANK_TIER: Record<GuildRank, Tier> = {
   officer: 'officer',
   'raid-leader': 'leader',
   raider: 'raider',
+  'ono-raider': 'raider',
   'flex-raider': 'raider',
   recruit: 'recruit',
   member: 'member',
@@ -42,9 +44,16 @@ export interface Member {
    * (`rank` null); someone who left is not. Written only by `member-sync`.
    */
   inServer: boolean;
-  /** Highest guild rank among the member's Discord roles; null when they have none. */
+  /**
+   * Highest guild rank among the member's Discord roles, except that OnO raider wins over the
+   * ranks above it; null when they have none.
+   */
   rank: GuildRank | null;
-  /** Permission tier derived from rank (`public` without one). Written only by `member-sync`. */
+  /**
+   * Permission tier: the highest any of their roles' ranks grants (`public` without one), so an
+   * officer who raids as OnO is still an officer. Written only by
+   * `member-sync`.
+   */
   tier: Tier;
   prefs: MemberPrefs;
   syncedAt: number;

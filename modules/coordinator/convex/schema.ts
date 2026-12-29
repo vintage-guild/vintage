@@ -5,6 +5,7 @@ export const guildRank = v.union(
   v.literal('officer'),
   v.literal('raid-leader'),
   v.literal('raider'),
+  v.literal('ono-raider'),
   v.literal('flex-raider'),
   v.literal('recruit'),
   v.literal('member'),
@@ -33,6 +34,8 @@ export const configFields = {
   signupChannelId: v.union(v.string(), v.null()),
   /** Optional: rows saved before open raids existed read as null. */
   openSignupChannelId: v.optional(v.union(v.string(), v.null())),
+  /** Optional: read as null (the raid's signup channel). */
+  rosterChannelId: v.optional(v.union(v.string(), v.null())),
   /** Optional: rows saved before leads channel existed read as null. */
   leadsChannelId: v.optional(v.union(v.string(), v.null())),
   opsChannelId: v.union(v.string(), v.null()),

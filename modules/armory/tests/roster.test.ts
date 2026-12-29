@@ -74,6 +74,36 @@ describe('armory-guild-roster-record', () => {
     });
   });
 
+  it('marks core-raid characters of members who raid as OnO, for visitors too', async () => {
+    deps.characters.set(GUILD, [
+      { id: 'c1', memberId: 'm-ono', name: 'Judgement Judy', class: 'paladin' },
+      { id: 'c2', memberId: 'm-ono', name: 'Bank Judy', class: 'mage' },
+      { id: 'c3', memberId: 'm-core', name: 'Rook Ash', class: 'warrior' },
+    ]);
+    const person = { discordId: 'd', displayName: 'x', inServer: true, tier: 'officer' as const };
+    deps.auditMembers.set(GUILD, [
+      { ...person, id: 'm-ono', rank: 'ono-raider' },
+      { ...person, id: 'm-core', rank: 'officer' },
+    ]);
+    await record(
+      [
+        member({ guildRank: 1 }),
+        member({ blizzardId: 2, name: 'Bank', slug: 'bank-judy', guildRank: 7 }),
+        member({ blizzardId: 3, name: 'Rook', surname: 'Ash', slug: 'rook-ash', guildRank: 1 }),
+        member({ blizzardId: 4, name: 'Nolink', slug: 'nolink-judy', guildRank: 3 }),
+      ],
+      [],
+    );
+    const listed = await ok<RosterListing[]>('armory-guild-roster', {}, makeCaller('public'));
+    expect(Object.fromEntries(listed.map((e) => [e.slug, e.raidsAsOno]))).toEqual({
+      'judgement-judy': true,
+      'bank-judy': false,
+      'rook-ash': false,
+      'nolink-judy': false,
+    });
+    expect(listed.every((e) => e.memberId === null)).toBe(true);
+  });
+
   it('updates level and guild rank when they change, leaving enrichment alone', async () => {
     await record(
       [member()],

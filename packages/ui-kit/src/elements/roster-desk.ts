@@ -36,6 +36,7 @@ export const ROSTER_RANKS: readonly { rank: string; label: string }[] = [
   { rank: 'officer', label: 'Officer' },
   { rank: 'raid-leader', label: 'Raid leader' },
   { rank: 'raider', label: 'Raider' },
+  { rank: 'ono-raider', label: 'OnO raider' },
   { rank: 'flex-raider', label: 'Flex raider' },
   { rank: 'recruit', label: 'Recruit' },
   { rank: 'member', label: 'Member' },
@@ -252,7 +253,7 @@ const template = html<VintageRosterDesk>`
 
         <form class="roles" part="roles" aria-labelledby="h-roles" @submit="${(x, c) => x.submit(c.event)}">
           <h3 id="h-roles">Discord roles → guild rank</h3>
-          <p class="note">Each member gets the highest rank among their Discord roles, and their permissions follow it at the next sync. In Discord, turn on Developer Mode, then right-click a role and choose Copy Role ID.</p>
+          <p class="note">Each member gets the highest rank among their Discord roles, and their permissions follow it at the next sync. An officer who also has the OnO raider role raids as OnO and keeps officer permissions. In Discord, turn on Developer Mode, then right-click a role and choose Copy Role ID.</p>
           ${when((x) => x.roles === null, html`<p class="meta">Reading the role map…</p>`)}
           <fieldset ?disabled="${(x) => !x.canConfigure || x.busy || !!x.pending}">
             <legend class="sr">Role map</legend>

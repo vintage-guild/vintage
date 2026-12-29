@@ -500,6 +500,60 @@ describe('runTick', () => {
     ).toHaveLength(1);
   });
 
+  it('skips survey reminder DM once on Discord 50007 and still retries other errors', async () => {
+    await store.setConfig(G, { dmReminders: true }, 0);
+    ports.source = createStateSource(() => ({ guildId: G, events: [], members: MEMBERS }), store);
+    ports.surveys = {
+      createFeedback: async () => {
+        throw new Error('unexpected feedback survey');
+      },
+      listOpen: async () => [
+        {
+          survey: {
+            id: 'survey-1',
+            guildId: G,
+            title: 'Feedback',
+            description: null,
+            questions: [],
+            eligibleTier: 'member',
+            anonymous: true,
+            resultsVisible: 'after-close',
+            status: 'open',
+            opensAt: START,
+            closesAt: START + HOUR,
+            createdBy: 'officer',
+            closedBy: null,
+            createdAt: START,
+            closedAt: null,
+            tags: [],
+            configVersion: 1,
+            results: null,
+          },
+          respondedMemberIds: ['pip'],
+        },
+      ],
+    };
+    const attempts: string[] = [];
+    discord.dm = async (id) => {
+      attempts.push(id);
+      if (id === MEMBERS[0]?.discordId) {
+        throw new DiscordRestError('POST', '/channels/x/messages', 403, {
+          code: 50007,
+          message: 'Cannot send messages to this user',
+        });
+      }
+      throw new DiscordRestError('POST', '/channels/x/messages', 500, { message: 'Server error' });
+    };
+    for (const minutes of [0, 5, 10]) await tick(START + minutes * 60_000);
+    const blocked = (await store.listActions(G)).filter(
+      (a) => a.rule === 'survey-dm' && a.target === 'aeryn',
+    );
+    expect
+      .soft(blocked)
+      .toMatchObject([{ status: 'skipped', detail: 'member does not accept DMs' }]);
+    expect(attempts).toEqual([MEMBERS[0]?.discordId, ...Array(3).fill(MEMBERS[1]?.discordId)]);
+  });
+
   it('logs a test DM Discord refused, and does nothing for someone not on the rolls', async () => {
     discord.dm = async () => {
       throw new DiscordRestError('POST', '/channels/x/messages', 403, {
@@ -748,7 +802,7 @@ describe('runTick', () => {
       (s) => s.to === OPS && s.message.embeds?.[0]?.title?.startsWith('Party draft'),
     );
     expect(draft).toBeDefined();
-    // Leader approves the roster, which locks the raid: the final roster goes to SIGNUPS.
+    // Leader approves the roster (approval never locks the raid): the final roster goes to SIGNUPS.
     event = {
       ...event,
       status: 'locked',
@@ -875,6 +929,58 @@ describe('runTick', () => {
         s.message.embeds?.[0]?.title?.endsWith("Onyxia's Lair, then Barrow Deeps ×2"),
       ),
     ).toBe(true);
+  });
+
+  describe('rosterChannelId', () => {
+    const ROSTERS = '100000000000000007';
+    const rosterPosts = () =>
+      discord.sent
+        .filter((s) => s.kind === 'post' && s.message.embeds?.[0]?.title?.includes('roster'))
+        .map((s) => s.to);
+    const seat = (group: number) => {
+      signups = [signup('aeryn', { roster: 'rostered', group })];
+    };
+    const approve = () => {
+      event = { ...event, rosterApprovedAt: START - 10 * HOUR, rosterApprovedBy: 'rook' };
+    };
+
+    it('takes the approved roster and its edits, and leaves the signup post alone', async () => {
+      await store.setConfig(G, { rosterChannelId: ROSTERS }, 0);
+      seat(1);
+      await tick(START - 100 * HOUR);
+      expect(sentKinds()).toEqual([`post:${SIGNUPS}`]);
+      approve();
+      await tick(START - 9 * HOUR);
+      expect(rosterPosts()).toEqual([ROSTERS]);
+      seat(2);
+      await tick(START - 8 * HOUR);
+      expect(rosterPosts()).toEqual([ROSTERS]);
+      expect(discord.sent.some((s) => s.kind === 'edit' && s.to === ROSTERS)).toBe(true);
+    });
+
+    it('set after a roster is up, keeps editing that post instead of posting a second', async () => {
+      seat(1);
+      await tick(START - 100 * HOUR); // the signup post goes first
+      approve();
+      await tick(START - 9 * HOUR);
+      expect(rosterPosts()).toEqual([SIGNUPS]);
+      await store.setConfig(G, { rosterChannelId: ROSTERS }, 0);
+      seat(2);
+      await tick(START - 8 * HOUR);
+      expect(rosterPosts()).toEqual([SIGNUPS]);
+      expect(discord.sent.some((s) => s.to === ROSTERS)).toBe(false);
+    });
+
+    it('leaves an open raid’s roster in the open signup channel', async () => {
+      const OPEN_CH = '100000000000000008';
+      await store.setConfig(G, { rosterChannelId: ROSTERS, openSignupChannelId: OPEN_CH }, 0);
+      event = { ...event, access: 'open' };
+      seat(1);
+      await tick(START - 100 * HOUR); // the signup post goes first
+      approve();
+      await tick(START - 9 * HOUR);
+      expect(rosterPosts()).toEqual([OPEN_CH]);
+    });
   });
 
   it('reposts a card deleted in Discord and removes the old message on repost', async () => {

@@ -108,8 +108,8 @@ Every reply is private.
 |---|---|---|
 | `schedule create` | `schedule-create` | Form-only (row 16), reusing `discord-event-form.ts` pieces. **Stage 1 modal (5/5):** Name, Kind, Where, Nights (weekday `stringSelect`, `max_values: 7`), Time (half hours in the guild clock). **Preview (2 of 5 action rows):** Row 1 has primary action, Edit details, Edit size and comp (after stage 2), **Open to pugs** toggle, and Cancel; Row 2 has a **Length** `stringSelect` (0.5h–8h in half-hour steps, 16 options, default 3h; row 15). **Stage 2 modal (5/5 for raid/other, 4/5 for dungeon/BG):** Size (omitted for dungeon), Tanks (omitted for BG), Healers, Melee, Ranged (TJ, 2026-11-22, row 14) |
 | `schedule list` | `schedule-list` | Every schedule, with its nights, time and next raid. `schedule-list` (or a raids contract helper) provides `nextStartsAt` so Discord stays thin |
-| `schedule edit [schedule]` | `schedule-update` | Autocomplete from the guild's schedules; opens straight to the filled-in preview (at `step: 2` with **Save schedule**, Edit details, Edit size and comp, Open to pugs, Cancel, and Length select) so quick tweaks don't force both modals. Sends only changed fields so unshown schedule settings (`timeZone`, `timings`, `notes`, `lootMethodId`) are preserved (Bloodfen, 2026-11-22). Changes reach raids made from now on; raids already made keep theirs |
-| `schedule delete [schedule] [delete_past_raids]` | `schedule-delete` | Previews how many upcoming open/locked raids it will cancel and how many past raids it has, then a **Yes, delete it** / **Keep it** confirm, like the Manage button's Cancel event. `delete_past_raids` (optional, off by default) also deletes those past raids and their signups instead of keeping them for history; `schedule-materialize` makes nothing for a deleted schedule either way |
+| `schedule edit [schedule]` | `schedule-update` | Autocomplete from the guild's schedules; opens straight to the filled-in preview (at `step: 2` with **Save schedule**, Edit details, Edit size and comp, Open to pugs, Cancel, and Length select) so quick tweaks don't force both modals. Sends only changed fields so unshown schedule settings (`timeZone`, `timings`, `notes`, `lootMethodId`) are preserved (Bloodfen, 2026-11-22). A saved combined DPS count is kept until the kind, size or counts change (#617). Changes reach raids made from now on; raids already made keep theirs |
+| `schedule delete [schedule] [delete_past_raids]` | `schedule-delete` | Names the upcoming open/locked raids it will cancel, with their dates, counts the later nights not on Discord yet that it removes (first and last date), and counts its past raids, then a **Yes, delete it** / **Keep it** confirm, like the Manage button's Cancel event. `delete_past_raids` (optional, off by default) also deletes those past raids and their signups instead of keeping them for history; `schedule-materialize` makes nothing for a deleted schedule either way |
 
 - **A raid per night:** a schedule can hold several weekdays, and a guild can run several
   schedules. Raid 1 on Mondays and raid 2 on Wednesdays can be two schedules (different names,
@@ -128,7 +128,7 @@ Every reply is private.
   itself for good, cancelling its own upcoming open/locked raids first (signups stay for
   history) — the website's Calendar tab gets the same Delete button and confirm.
 - **Keeping past raids, by default:** deleting a schedule only ever cancels its upcoming raids;
-  past ones (already completed or cancelled) stay on the calendar for history, same as today.
+  past ones (completed, cancelled, or ended without being marked done) stay on the calendar for history, same as today.
   An officer who wants a full cleanup instead can set `deletePastRaids` (`schedule-delete`'s
   input), `delete_past_raids` (`/vintage schedule delete`'s option), or check "Also delete its
   past raids" in the website's confirm dialog: it also deletes those past raids and their

@@ -1,4 +1,4 @@
-import { type Caller, commandsFor } from '@vintage/guild-kit';
+import { type Caller, commandsFor, type Tier } from '@vintage/guild-kit';
 import type { GameFlavor, Role, WowClass } from '@vintage/wow-data';
 import type {
   ArmoryLink,
@@ -61,6 +61,8 @@ export interface ArmoryMember {
   discordId: string;
   displayName: string;
   rank: string | null;
+  /** Permission tier; can be above the rank's own (an officer who raids as OnO). */
+  tier?: Tier;
   inServer: boolean;
 }
 

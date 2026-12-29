@@ -15,10 +15,15 @@ import type { RaidDifficulty, Role } from '@vintage/wow-data';
 /** Guild-wide coordinator settings. Timings live on each raids schedule (PLAN §6.2). */
 export interface CoordinatorConfig {
   guildId: string;
-  /** Where guild-raid signup posts, reminders, and final rosters go (e.g. #raid-signups). */
+  /** Where guild-raid signup posts and reminders go (e.g. #raid-signups). */
   signupChannelId: string | null;
   /** Where open-raid (pug) signup posts go; falls back to signupChannelId when null. */
   openSignupChannelId: string | null;
+  /**
+   * Where a raid's approved roster goes (e.g. #raid-discussion); null is the raid's signup
+   * channel. Open raids with their own signup channel keep their roster there.
+   */
+  rosterChannelId: string | null;
   /** Raid-leader and officer channel for digests, party drafts, change alerts, and import strings; falls back to opsChannelId. */
   leadsChannelId: string | null;
   /** Officer channel for errors, admin notices, and weekly assessment (e.g. #vintage-ops). */
@@ -86,6 +91,7 @@ export type AttendanceMode = (typeof ATTENDANCE_MODES)[number];
 export const isOptOut = (config: Pick<CoordinatorConfig, 'attendance'>): boolean =>
   config.attendance === 'opt-out';
 
+/** OnO (One Night Only) raiders are left out: they sign up without reminders (TJ, 2026-12-29). */
 export const DEFAULT_EXPECTED_RANKS: GuildRank[] = [
   'officer',
   'raid-leader',
@@ -98,6 +104,7 @@ export function defaultConfig(guildId: string): CoordinatorConfig {
     guildId,
     signupChannelId: null,
     openSignupChannelId: null,
+    rosterChannelId: null,
     leadsChannelId: null,
     opsChannelId: null,
     expectedRanks: [...DEFAULT_EXPECTED_RANKS],

@@ -39,6 +39,10 @@ Live checklist:
       Drop buttons; my signup has not changed yet.
 - [ ] Confirm updates the reply to "Done." and the signup post shows me tentative.
 - [ ] Asking again and pressing Drop changes nothing and says so.
+- [ ] Ask for two changes. Confirm the first. Its line says "Done." and the second still has
+      Confirm and Drop. Drop the second and check that both outcomes remain, with no buttons.
+- [ ] If the first change expires or fails, its line says "Not done" and the second change
+      keeps its buttons while it is still pending.
 
 ### J27 · See the signup notes that need an officer
 

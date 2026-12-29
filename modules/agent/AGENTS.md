@@ -58,7 +58,9 @@ member to confirm. This module owns the agent's data and commands; the runtime l
   same page `/vintage help` shows that member.
 - **Discord replies are private.** `/vintage ask` defers an ephemeral reply; the action edits it
   with the answer through the interaction token (passed to the scheduled run, never stored,
-  valid 15 minutes). A missed delivery leaves the answer in the ledger.
+  valid 15 minutes). A missed delivery leaves the answer in the ledger. Confirm and Drop defer
+  the update, then redraw the same numbered changes from the ledger. Only pending changes keep
+  buttons. The edit checks for changes that finished in flight and redraws if needed.
 - **Page context is a fact, not an instruction.** `agent-ask` takes an optional `context` (the
   page, and the raid, application, poll, member, character, or run selected on it). It is stored
   on the run and reaches the agent as header lines with the labels quoted, next to surface and

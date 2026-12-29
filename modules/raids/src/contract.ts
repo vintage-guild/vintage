@@ -642,10 +642,10 @@ export interface RaidRecord {
 
 /** A raid record's boss attempts in sum (#221): the summary's "Bosses: 6/8, 14 wipes, 2h 41m". */
 export interface RecordBosses {
-  /** Bosses killed at least once; with a launch raid matched, only that raid's bosses. */
+  /** Bosses killed at least once; when the night's raids are known, only their bosses. */
   killed: number;
   /**
-   * Bosses in the launch raid the attempts matched (8 for Barrow Deeps). Null when none matched:
+   * Bosses across the night's distinct catalog raids. Null when none are known:
    * a dungeon, or boss names the game spells differently.
    */
   total: number | null;

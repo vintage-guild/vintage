@@ -27,6 +27,7 @@ const entry = (
   characterId: null,
   preferredRole: null,
   alsoRoles: [],
+  raidsAsOno: false,
   ...overrides,
 });
 
@@ -60,7 +61,7 @@ const ROSTER: RosterListing[] = [
   entry({
     id: 'r3',
     name: 'Aeryn',
-    guildRank: 4,
+    guildRank: 5,
     className: 'Mage',
     activeSpec: 'Frost',
     professions: [{ name: 'Tailoring', level: 300, maxLevel: 300 }],
@@ -72,7 +73,7 @@ const ROSTER: RosterListing[] = [
   entry({
     id: 'r4',
     name: 'Shadra',
-    guildRank: 6,
+    guildRank: 7,
     className: 'Druid',
     activeSpec: 'Feral Combat',
     professions: [{ name: 'Leatherworking', level: 300, maxLevel: 300 }],
@@ -187,6 +188,103 @@ describe('/roster', () => {
     await flush();
     expect(root.querySelector('.count')?.textContent?.trim()).toBe('4 of 4 characters');
     expect(tankBar.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it("sections and names every in-game rank by Blizzard's index", async () => {
+    const names = [
+      'Guild Master',
+      'Officer',
+      'Officer Alt',
+      'Raider',
+      'OnO Raider',
+      'Flex Raider',
+      'Recruit',
+      'Members & Alts',
+    ];
+    restore = useClient(
+      names.map((_, i) => entry({ id: `r${i}`, name: `Rank${i}`, guildRank: i })),
+    ).restore;
+    await import('./roster');
+    document.body.innerHTML = '<vintage-roster-page></vintage-roster-page>';
+    await flush();
+
+    const root = document.querySelector('vintage-roster-page')!.shadowRoot!;
+    const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
+    const ranks = [...root.querySelectorAll('.rank')].map(text);
+    expect(ranks).toEqual([0, 1, 3, 4, 5, 6, 2, 7].map((i) => names[i]));
+    expect([...root.querySelectorAll('section > h2, section > h3')].map(text)).toEqual([
+      'Raid roster 3',
+      'OnO raiders 1',
+      'Flex raiders 1',
+      'Recruits 1',
+      'Members & alts 2',
+    ]);
+  });
+
+  it('groups an officer who raids as OnO with OnO raiders, still ranked Officer', async () => {
+    restore = useClient([
+      entry({ id: 'r1', name: 'Core', guildRank: 1 }),
+      entry({ id: 'r2', name: 'Onenight', guildRank: 1, raidsAsOno: true }),
+    ]).restore;
+    await import('./roster');
+    document.body.innerHTML = '<vintage-roster-page></vintage-roster-page>';
+    await flush();
+
+    const root = document.querySelector('vintage-roster-page')!.shadowRoot!;
+    const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
+    expect([...root.querySelectorAll('section > h2, section > h3')].map(text)).toEqual([
+      'Raid roster 1',
+      'OnO raiders 1',
+      'Flex raiders 0',
+      'Recruits 0',
+      'Members & alts 0',
+    ]);
+    expect([...root.querySelectorAll('.rank')].map(text)).toEqual(['Officer', 'Officer']);
+  });
+
+  it('charts OnO raiders on their own, never with raiders, and says what OnO means', async () => {
+    restore = useClient(
+      [3, 3, 4, 5, 6].map((guildRank, i) =>
+        entry({
+          id: `r${i}`,
+          name: `Char${i}`,
+          guildRank,
+          className: guildRank === 4 ? 'Mage' : 'Warrior',
+        }),
+      ),
+    ).restore;
+    await import('./roster');
+    document.body.innerHTML = '<vintage-roster-page></vintage-roster-page>';
+    await flush();
+
+    const root = document.querySelector('vintage-roster-page')!.shadowRoot!;
+    root.querySelector<HTMLButtonElement>('.comp-toggle')!.click();
+    await flush();
+    // The charts open on the raid roster.
+    expect(root.querySelector('.scope-btn[aria-pressed="true"]')?.textContent).toContain(
+      'Raid roster',
+    );
+    const seen: Record<string, (string | undefined)[]> = {};
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('.scope-btn')) {
+      btn.click();
+      await flush();
+      const bar = (name: string) =>
+        root
+          .querySelector(`.class-chart button[aria-label^="${name}:"]`)
+          ?.getAttribute('aria-label')
+          ?.match(/\d+/)?.[0];
+      seen[btn.firstChild!.textContent!.trim()] = [
+        root.querySelector('.kpi-value')?.textContent?.trim(),
+        bar('Warrior'),
+        bar('Mage'),
+      ];
+    }
+    expect(seen).toEqual({
+      'Raid roster': ['2', '2', '0'],
+      '+ Flex & recruits': ['4', '4', '0'],
+      'OnO raiders': ['1', '0', '1'],
+    });
+    expect(root.textContent).toContain('OnO means One Night Only.');
   });
 
   it('filters by main raid role from the Role menu, with no class or profession cards', async () => {

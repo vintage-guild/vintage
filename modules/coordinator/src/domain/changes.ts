@@ -15,7 +15,7 @@ import {
   type Signup,
   targetsOf,
 } from '@vintage/raids/contract';
-import { classLabel, type GameFlavor, isWowClass, type Role } from '@vintage/wow-data';
+import { classLabel, type GameFlavor, isWowClass, type Role, specLabel } from '@vintage/wow-data';
 import type { AnnouncedMemberState } from '../contract';
 import type { TickEvent, TickMember } from '../store';
 import { cardTitle, eventTitle } from './kind-words';
@@ -44,11 +44,13 @@ const ROLE_VERB: Record<Role, string> = {
 const RANK_TAG: Partial<Record<GuildRank, string>> = {
   friend: 'Friend',
   member: 'Member',
+  'ono-raider': 'OnO Raider',
   'flex-raider': 'Flex Raider',
   recruit: 'Recruit',
 };
 
 const RANK_NOTE: Partial<Record<GuildRank, string>> = {
+  'ono-raider': 'OnO raider',
   'flex-raider': 'flex raider',
   recruit: 'recruit',
   member: 'member',
@@ -65,7 +67,7 @@ function titleCase(word: string): string {
 /** "Blood Death Knight", "Beast Mastery Hunter": the class as the game writes it (#507). */
 function playingWords(s: { spec: string; class: string }): string {
   const wowClass = isWowClass(s.class) ? classLabel(s.class) : titleCase(s.class);
-  return `${titleCase(s.spec)} ${wowClass}`;
+  return `${specLabel(s.spec)} ${wowClass}`;
 }
 
 function raidMetaRow(guildId: string, tick: TickEvent, now: number): AnnouncedMemberState {
@@ -226,11 +228,26 @@ function isSeatedDropout(
   curr: AnnouncedMemberState | undefined,
 ): boolean {
   if (!prev?.seated || !prev.role) return false;
-  if (!curr) return true;
+  if (!curr || curr.absenceSummary !== null) return true;
   if (curr.seated) return false;
   // Leader benching someone is a leader action, not a dropout.
   if (curr.roster === 'benched' && isLeaderAction(curr)) return false;
   return curr.status === 'declined' || curr.status === 'bench' || curr.status === 'tentative';
+}
+
+function formatSeatChange(
+  prev: AnnouncedMemberState,
+  curr: AnnouncedMemberState,
+  memberById: ReadonlyMap<string, TickMember>,
+): string {
+  // Announce automatic seating too so a later dropout is compared with the new seat.
+  if (curr.updatedAt <= prev.updatedAt) {
+    return `**${curr.characterName}** is now ${curr.seated ? 'seated' : 'on Standby'}.`;
+  }
+  const leader = memberDisplayName(memberById, curr.updatedBy);
+  return curr.seated
+    ? `**${leader}** seated ${curr.characterName}.`
+    : `**${leader}** moved ${curr.characterName} to Standby.`;
 }
 
 function diffMemberChange(
@@ -245,10 +262,7 @@ function diffMemberChange(
   }
   if (!prev?.signupId) return formatNewSignup(curr, memberById.get(curr.memberId));
   if (prev.seated !== curr.seated && isLeaderAction(curr)) {
-    const leader = memberDisplayName(memberById, curr.updatedBy);
-    return curr.seated
-      ? `**${leader}** seated ${curr.characterName}.`
-      : `**${leader}** moved ${curr.characterName} to Standby.`;
+    return formatSeatChange(prev, curr, memberById);
   }
   const statusChanged =
     prev.status !== curr.status ||

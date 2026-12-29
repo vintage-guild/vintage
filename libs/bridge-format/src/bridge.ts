@@ -1,4 +1,4 @@
-import { DEFAULT_DECODE_LIMITS, type DecodeLimits, decodeValue, encodeValue } from './envelope';
+import { DEFAULT_DECODE_LIMITS, type DecodeLimits, decodeValue, encodePayload } from './envelope';
 import { type BridgeResult, bridgeError } from './errors';
 import type { LuaValue } from './libserialize';
 import {
@@ -21,7 +21,14 @@ function isKind(kind: unknown): kind is BridgeKind {
 export function encodeBridge(payload: BridgePayload): BridgeResult<string> {
   const checked = validate(payload);
   if (!checked.ok) return checked;
-  return { ok: true, value: encodeValue(checked.value as unknown as LuaValue) };
+  const text = encodePayload(checked.value as unknown as LuaValue, DEFAULT_DECODE_LIMITS);
+  if (text !== undefined) return { ok: true, value: text };
+  const message = 'The payload is too large to read back';
+  if (checked.value.kind === 'raid-export') return bridgeError('TOO_LARGE', message);
+  return {
+    ok: false,
+    error: { code: 'TOO_LARGE', message, suggestion: 'Shorten the candidate list and try again' },
+  };
 }
 
 /** Decode any bridge string. Never throws: every failure is a typed {@link BridgeError}. */

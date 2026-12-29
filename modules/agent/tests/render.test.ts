@@ -5,7 +5,6 @@ import {
   MAX_CHANGES_SHOWN,
   parseAgentCustomId,
   renderAgentReply,
-  renderChangeResult,
 } from '../src/render/discord';
 
 const change = (id: string, status: ConfirmationView['status'] = 'pending'): ConfirmationView => ({
@@ -50,7 +49,7 @@ describe('renderAgentReply', () => {
       confirmations: [change('c1'), change('c2', 'done')],
     });
     expect(message.content).toBe(
-      'Press Confirm to mark you tentative.\n\n**Change 1:** signup-set: change c1',
+      'Press Confirm to mark you tentative.\n\n**Change 1:** signup-set: change c1\n**Change 2:** signup-set: change c2 — Done.',
     );
     expect(customIds(message)).toEqual(['agent:ok:c1', 'agent:no:c1']);
     expect(message.allowed_mentions).toEqual({ parse: [] });
@@ -73,7 +72,10 @@ describe('renderAgentReply', () => {
       status: 'answered',
       answer: 'x'.repeat(5000),
       error: null,
-      confirmations: [change('c1')],
+      confirmations: Array.from({ length: 7 }, (_, i) => ({
+        ...change(`c${i}`),
+        summary: 'y'.repeat(3000),
+      })),
     });
     expect(message.content?.length).toBeLessThanOrEqual(2000);
     expect(message.content).toMatch(/\*\*Change 1:\*\*/);
@@ -99,35 +101,5 @@ describe('renderAgentReply', () => {
     });
     expect(message.content).toBe('Stopped before it answered.');
     expect(message.components).toEqual([]);
-  });
-});
-
-describe('renderChangeResult', () => {
-  it('keeps the original text and replaces the buttons with the outcome', () => {
-    expect(renderChangeResult('ok', { success: true, data: {} }, 'Answer')).toEqual({
-      content: 'Answer\n\nDone.',
-      components: [],
-      allowed_mentions: { parse: [] },
-    });
-    expect(renderChangeResult('no', { success: true, data: {} }, 'Answer').content).toMatch(
-      /Dropped; nothing changed\.$/,
-    );
-    expect(
-      renderChangeResult(
-        'ok',
-        {
-          success: false,
-          error: {
-            code: 'CONFIRMATION_EXPIRED',
-            message: 'That change waited too long to be confirmed',
-            suggestion: 'Ask the agent again for a fresh one',
-            retryable: false,
-          },
-        },
-        'Answer',
-      ).content,
-    ).toBe(
-      'Answer\n\nNot done: That change waited too long to be confirmed. Ask the agent again for a fresh one.',
-    );
   });
 });

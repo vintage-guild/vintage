@@ -40,7 +40,6 @@ import {
   type InteractionResponse,
   InteractionType,
   interactionUser,
-  type Label,
   label,
   labelledTextInput,
   type MessageData,
@@ -57,27 +56,18 @@ import {
 import { type Caller, tierAllows } from '@vintage/guild-kit';
 import { raidsCommands, wallClock } from '@vintage/raids/commands';
 import {
-  AKind,
-  defaultRoleTargets,
   EVENT_KINDS,
   type EventKind,
-  hasSplitDpsTargets,
   instanceOptional,
-  KEYSTONE_LEVEL_MAX,
-  KEYSTONE_LEVEL_MIN,
   KIND_LABELS,
   kindNoun,
-  kindSizes,
   kindsFor,
-  MAX_EVENT_SIZE,
   RAID_ACCESS,
   type RaidAccess,
   type RaidEvent,
   type RoleTargets,
-  sizeFits,
   sizeLabel,
   sizesText,
-  totalRoleTargets,
 } from '@vintage/raids/contract';
 import {
   DIFFICULTY_LABELS,
@@ -106,10 +96,33 @@ import {
   NEEDS_LEADER,
   parseLocalTime,
   rolesText,
-  roleTargetsFrom,
   when,
 } from './discord-events';
+import {
+  COUNT_LENGTH,
+  type Count,
+  checkComposition,
+  compositionForm,
+  difficultyOf,
+  draftCodec,
+  footerOf,
+  hoursText,
+  keystoneOf,
+  minutesOf,
+  readComposition,
+} from './discord-form-common';
 import { gameFlavor } from './game-flavor';
+
+export {
+  compProblems,
+  difficultyOf,
+  keystoneField,
+  keystoneOf,
+  onlySize,
+  sizeField,
+  sizeOf,
+  usualSize,
+} from './discord-form-common';
 
 /** Every custom id the form uses starts with this. */
 export const FORM_PREFIX = 'evform';
@@ -139,16 +152,7 @@ export const DATE_DAYS = 25;
 const MAX_OPTIONS = 25;
 
 /** The most each box takes; the draft schema caps each field at the same, so it holds no more. */
-const MAX = { name: 60, where: 60, hours: 4, count: 2 } as const;
-
-const COUNTS = ['tanks', 'healers', 'melee', 'ranged'] as const;
-type Count = (typeof COUNTS)[number];
-const COUNT_LABELS: Record<Count, string> = {
-  tanks: 'Tanks',
-  healers: 'Healers',
-  melee: 'Melee',
-  ranged: 'Ranged',
-};
+const MAX = { name: 60, where: 60, hours: 4, count: COUNT_LENGTH } as const;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -196,37 +200,11 @@ export type Draft = z.infer<typeof draftSchema>;
 
 // ── The draft in the message ─────────────────────────────────────────────────────────────────
 
-const toBase64Url = (text: string) => {
-  let binary = '';
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-};
-
-const fromBase64Url = (text: string) => {
-  const b64 = text.replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
-  return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
-};
-
-export const encodeDraft = (draft: Draft) => `${DRAFT_TAG}${toBase64Url(JSON.stringify(draft))}`;
-
-/** The draft a footer carries, or null when it carries none or anything that isn't one. */
-export function decodeDraft(footer: string | undefined): Draft | null {
-  const match = /(?:^|\s)v4\.([A-Za-z0-9_-]{1,1500})$/.exec(footer ?? '');
-  if (!match) return null;
-  try {
-    const parsed = draftSchema.safeParse(JSON.parse(fromBase64Url(match[1]!)));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
+export const { encode: encodeDraft, decode: decodeDraft } = draftCodec(DRAFT_TAG, draftSchema);
 
 /** A footer from an earlier version (`v1.`–`v3.`): a preview posted before the schema changed. */
 export const isOldDraft = (footer: string | undefined) =>
   /(?:^|\s)v[123]\.[A-Za-z0-9_-]{1,1500}$/.test(footer ?? '');
-
-const footerOf = (interaction: Interaction) => interaction.message?.embeds?.[0]?.footer?.text;
 
 /** The draft on the message a click or modal came from. */
 const draftOf = (interaction: Interaction) => decodeDraft(footerOf(interaction));
@@ -331,88 +309,10 @@ function pickedFrom(start: string, zone: string): Pick<Draft, 'date' | 'time'> |
   };
 }
 
-// ── Reading the draft ────────────────────────────────────────────────────────────────────────
-
-/** The size picked when none was: 40 on Forever, 20 on retail raids, else the kind's first. */
-export function usualSize(
-  kind: EventKind,
-  difficulty: RaidDifficulty | null = null,
-): number | null {
-  if (kind === 'other') return null;
-  const flavor = gameFlavor();
-  if (sizeFits(kind, 40, flavor, difficulty)) return 40;
-  if (kind === 'raid' && sizeFits(kind, 20, flavor, difficulty)) return 20;
-  return kindSizes(kind, flavor, difficulty)[0]!;
-}
-
-const isWhole = (s: string) => /^\d{1,2}$/.test(s);
-
-/** The raid's difficulty when it applies (retail raids only); null otherwise. */
-function difficultyOf(draft: Pick<Draft, 'kind' | 'difficulty'>): RaidDifficulty | null {
-  return gameFlavor() === 'retail' && draft.kind === 'raid' && isRaidDifficulty(draft.difficulty)
-    ? draft.difficulty
-    : null;
-}
-
-/** The Mythic+ keystone level as typed: null when empty/other kind, NaN when unreadable. */
-function keystoneOf(draft: Pick<Draft, 'kind' | 'keystone'>): number | null {
-  if (gameFlavor() !== 'retail' || draft.kind !== 'mythic-plus') return null;
-  const typed = draft.keystone.trim();
-  if (!typed) return null;
-  return isWhole(typed) ? Number(typed) : Number.NaN;
-}
-
-/** The size the draft says: null is open (Event only), NaN is something unreadable. */
-function sizeOf(draft: Draft): number | null {
-  const typed = draft.size.trim();
-  if (!typed) return usualSize(draft.kind, difficultyOf(draft));
-  return isWhole(typed) ? Number(typed) : Number.NaN;
-}
-
-/** The counts typed, as the slash command's options (numbers, or left out). */
-function countValues(draft: Draft, size: number | null): OptionValues {
-  const values: OptionValues = {};
-  if (size !== null) values.size = size;
-  for (const c of COUNTS) {
-    const typed = draft[c].trim();
-    if (isWhole(typed)) values[c] = Number(typed);
-  }
-  return values;
-}
-
-/** The targets the event would play to: the counts typed, filled in from the kind's usual comp. */
-function targetsOfDraft(draft: Draft, size: number | null): RoleTargets {
-  const diff = difficultyOf(draft);
-  const usual = defaultRoleTargets(draft.kind, size, gameFlavor(), diff);
-  return roleTargetsFrom(countValues(draft, size), draft.kind, diff) ?? usual;
-}
-
-const sameTargets = (a: RoleTargets, b: RoleTargets) => {
-  if (a.tank !== b.tank || a.healer !== b.healer) return false;
-  if (hasSplitDpsTargets(a) && hasSplitDpsTargets(b)) {
-    return a.melee === b.melee && a.ranged === b.ranged;
-  }
-  return !hasSplitDpsTargets(a) && !hasSplitDpsTargets(b) && a.dps === b.dps;
-};
-
-/** Length in hours: "3", "2.5", "3h". Empty is the usual 3. */
-function minutesOf(draft: Pick<Draft, 'hours'>): number | null {
-  const typed = draft.hours.trim().toLowerCase().replace(/\s*h$/, '');
-  if (!typed) return DEFAULT_RAID_HOURS * 60;
-  if (!/^\d+(\.\d+)?$/.test(typed)) return null;
-  const minutes = Math.round(Number(typed) * 60);
-  return minutes >= 30 && minutes <= 8 * 60 ? minutes : null;
-}
-
 /** Half-hour lengths from 30 minutes to 8 hours (16 options, well under Discord's 25-option cap). */
 const HOURS_GRID = Array.from({ length: 16 }, (_, i) => (i + 1) * 30);
 
 const hoursValue = (minutes: number) => String(Number((minutes / 60).toFixed(2)));
-
-const hoursText = (minutes: number) => {
-  const hours = Number((minutes / 60).toFixed(2));
-  return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
-};
 
 /**
  * The length picker on the preview: half-hour steps from 0.5h to 8h, picked on the draft's
@@ -483,39 +383,6 @@ function detailsProblems(
   return problems;
 }
 
-/** Stage 2's problems: a size the kind takes, keystone bounds, whole counts, and counts that fit. */
-function compProblems(
-  draft: Draft,
-  size: number | null,
-  targets: RoleTargets,
-  difficulty: RaidDifficulty | null,
-  keystone: number | null,
-) {
-  const problems: string[] = [];
-  if (Number.isNaN(size) || !sizeFits(draft.kind, size, gameFlavor(), difficulty)) {
-    problems.push(
-      draft.kind === 'other'
-        ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
-        : `${difficulty ? `A ${DIFFICULTY_LABELS[difficulty]} raid` : AKind(draft.kind)} is ${sizesText(draft.kind, gameFlavor(), difficulty)} players.`,
-    );
-  }
-  if (
-    keystone !== null &&
-    (Number.isNaN(keystone) || keystone < KEYSTONE_LEVEL_MIN || keystone > KEYSTONE_LEVEL_MAX)
-  ) {
-    problems.push(
-      `Keystone level is a whole number from ${KEYSTONE_LEVEL_MIN} to ${KEYSTONE_LEVEL_MAX}.`,
-    );
-  }
-  if (COUNTS.some((c) => draft[c].trim() && !isWhole(draft[c].trim()))) {
-    problems.push('Tank, healer, melee, and ranged counts are whole numbers, 0 or more.');
-  }
-  if (size !== null && !Number.isNaN(size) && totalRoleTargets(targets) > size) {
-    problems.push(`The counts add up to more than ${size} players.`);
-  }
-  return problems;
-}
-
 /** raid-create's own schema on the input, as one problem line; null when it parses. */
 function schemaProblem(input: Record<string, unknown>, kind: EventKind): string | null {
   const parsed = RAID_CREATE.input.safeParse(input);
@@ -535,20 +402,18 @@ function schemaProblem(input: Record<string, unknown>, kind: EventKind): string 
 export function checkDraft(draft: Draft, zone: string, now: number): DraftCheck {
   const startsAt = parseLocalTime(`${draft.date} ${draft.time}`, zone);
   const minutes = minutesOf(draft);
-  const difficulty = difficultyOf(draft);
-  const typedKeystone = keystoneOf(draft);
-  const keystone = typedKeystone === null || Number.isNaN(typedKeystone) ? null : typedKeystone;
-  const typedSize = sizeOf(draft);
-  const size = Number.isNaN(typedSize) ? null : typedSize;
-  const targets = targetsOfDraft(draft, size);
-  const countsTyped = !sameTargets(
+  const {
+    size,
     targets,
-    defaultRoleTargets(draft.kind, size, gameFlavor(), difficulty),
-  );
+    difficulty,
+    keystone,
+    countsTyped,
+    problems: compositionProblems,
+  } = checkComposition(draft);
   const base = { startsAt, size, targets, minutes, countsTyped };
   const problems = [
     ...detailsProblems(draft, startsAt, minutes, zone, now),
-    ...compProblems(draft, typedSize, targets, difficulty, typedKeystone),
+    ...compositionProblems,
   ];
   if (problems.length > 0) return { ...base, problems, input: null };
   const input = {
@@ -634,160 +499,16 @@ export function detailsForm(
   );
 }
 
-const HINT_STAGE_2 = 'Submit to preview, then Post event.';
-
-/** A kind with one size (dungeon, Mythic+, or a Mythic raid) asks for none: the title says it. */
-const onlySize = (kind: EventKind, difficulty: RaidDifficulty | null = null) =>
-  kind !== 'other' && kindSizes(kind, gameFlavor(), difficulty).length === 1
-    ? kindSizes(kind, gameFlavor(), difficulty)[0]!
-    : null;
-
-/**
- * The counts the stage 2 form shows: tanks and healers default to the usual comp, while melee and
- * ranged stay blank until set so legacy/default comps keep DPS combined (#323). A fixed-size
- * kind (such as a Mythic raid locked to 20 players) uses that size even if the draft still holds
- * an older flex size from before the difficulty changed.
- */
-function shownCounts(draft: Draft): Record<Count, string> {
-  const size = onlySize(draft.kind, difficultyOf(draft)) ?? sizeOf(draft);
-  const targets = targetsOfDraft(draft, Number.isInteger(size) ? size : null);
-  const split = hasSplitDpsTargets(targets);
-  return {
-    tanks: draft.tanks.trim() || String(targets.tank),
-    healers: draft.healers.trim() || String(targets.healer),
-    melee: draft.melee.trim() || (split ? String(targets.melee) : ''),
-    ranged: draft.ranged.trim() || (split ? String(targets.ranged) : ''),
-  };
-}
-
-/** The note on the first count: what leaving the counts alone does. */
-function countsHint(draft: Draft): string {
-  if (draft.kind === 'other') {
-    return 'Optional: leave them empty and the card lists everyone in one column.';
-  }
-  // Usual counts follow the size; counts the member set stay as set, whatever size is picked.
-  return COUNTS.some((c) => draft[c].trim())
-    ? 'Set by you: they stay as they are, so change them to fit a new size.'
-    : 'Left as they are, they follow the size you pick.';
-}
-
-/** Which counts the kind asks for: battlegrounds have no tanks. */
-const countsFor = (kind: EventKind): readonly Count[] =>
-  kind === 'battleground' ? ['healers', 'melee', 'ranged'] : COUNTS;
-
-/** The size field for the kind: a box for Event, radio for 2-10 sizes, else a select. */
-function sizeField(draft: Draft): Label | null {
-  const { kind } = draft;
-  if (kind === 'other') {
-    return label(
-      'Size',
-      labelledTextInput('size', {
-        required: false,
-        max_length: MAX.count,
-        placeholder: 'Empty for open: no cap, no queue',
-        ...value(draft.size.trim()),
-      }),
-      HINT_STAGE_2,
-    );
-  }
-  const diff = difficultyOf(draft);
-  if (onlySize(kind, diff) !== null) return null;
-  const size = sizeOf(draft);
-  const options = kindSizes(kind, gameFlavor(), diff).map((n) => ({
-    label: `${n} players`,
-    value: String(n),
-    ...(n === size ? { default: true } : {}),
-  }));
-  return label(
-    'Size',
-    options.length <= 10 ? radioGroup('size', options) : stringSelect('size', options),
-    HINT_STAGE_2,
-  );
-}
-
-/** The keystone level input for Mythic+ runs (fits slot 1 since Mythic+ is always 5 players). */
-function keystoneField(draft: Draft): Label | null {
-  if (draft.kind !== 'mythic-plus') return null;
-  return label(
-    'Keystone level',
-    labelledTextInput('keystone', {
-      required: false,
-      max_length: MAX.count,
-      placeholder: `Optional, ${KEYSTONE_LEVEL_MIN}–${KEYSTONE_LEVEL_MAX} (e.g. 12)`,
-      ...value(draft.keystone.trim()),
-    }),
-    HINT_STAGE_2,
-  );
-}
-
-/**
- * Stage 2, built for the kind: its sizes (a box for Event, where empty is open; none for a
- * dungeon's one size; a keystone level input for Mythic+) and the tank, healer, melee, and ranged
- * counts (5 fields for raid/other/mythic-plus, 4 for dungeon/battleground). Length and retail raid
- * difficulty live on the preview's action rows (#323, #514).
- */
 export function kindForm(draft: Draft): InteractionResponse {
-  const { kind } = draft;
-  const diff = difficultyOf(draft);
-  const size = sizeField(draft);
-  const keystone = keystoneField(draft);
-  const lead = size ?? keystone;
-  const single = onlySize(kind, diff);
-  const shown = shownCounts(draft);
-  const asked = countsFor(kind);
-  const counts = asked.map((c, i) => {
-    const isSplit = c === 'melee' || c === 'ranged';
-    const prefill = kind === 'other' && !draft[c].trim() ? '' : shown[c];
-    const hint =
-      i === 0 ? countsHint(draft) : !lead && i === asked.length - 1 ? HINT_STAGE_2 : undefined;
-    return label(
-      COUNT_LABELS[c],
-      labelledTextInput(c, {
-        required: false,
-        max_length: MAX.count,
-        placeholder: kind === 'other' ? '0' : isSplit ? 'Optional (split DPS)' : shown[c],
-        ...value(prefill),
-      }),
-      hint,
-    );
+  return compositionForm(draft, {
+    id: FORM_IDS.kind,
+    title: 'details',
+    hint: 'Submit to preview, then Post event.',
   });
-  const title = `${KIND_LABELS[kind]} details${single ? ` (${single} players)` : ''}`;
-  const fields = lead ? [lead, ...counts] : counts;
-  return modal(`${FORM_IDS.kind}:${kind}`, title, ...fields);
 }
 
-/**
- * The stage 2 answers on top of the draft. Counts all left as the form showed them keep what the
- * draft had, so usual counts follow the size picked here (20 instead of 40 brings the 20-player
- * comp, not 40's numbers). Change any one and all of them are taken as shown, so nothing the
- * member saw is quietly refilled.
- */
 export function readKindForm(draft: Draft, interaction: Interaction): Draft {
-  const text = modalValues(interaction);
-  const picked = modalSelections(interaction);
-  const shown = shownCounts(draft);
-  const size =
-    draft.kind === 'other'
-      ? (text.size ?? '')
-      : onlySize(draft.kind, difficultyOf(draft)) !== null
-        ? ''
-        : (picked.size?.[0] ?? '');
-  const next: Draft = {
-    ...draft,
-    size: size.trim().slice(0, MAX.count),
-    keystone: draft.kind === 'mythic-plus' ? (text.keystone ?? '').trim().slice(0, MAX.count) : '',
-    step: 2,
-  };
-  const asked = countsFor(draft.kind);
-  const typed = (c: Count) => (text[c] ?? '').trim().slice(0, MAX.count);
-  // Event shows empty boxes for counts it has none of, so empty is "as shown" there too.
-  const asShown = (c: Count) => typed(c) === shown[c] || (!typed(c) && !draft[c].trim());
-  const touched = asked.some((c) => !asShown(c));
-  for (const c of COUNTS) {
-    if (!asked.includes(c)) next[c] = '';
-    else next[c] = touched ? typed(c) : draft[c];
-  }
-  return next;
+  return readComposition(draft, interaction);
 }
 
 /** The preview embed field for retail raid difficulty or Mythic+ keystone, or none. */

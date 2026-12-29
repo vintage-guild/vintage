@@ -1,7 +1,7 @@
 import { error, success, tierAllows } from '@vintage/guild-kit';
 import { z } from 'zod';
 import { GUILD_RANKS } from '../contract';
-import { resolveRank, tierForRank } from '../domain/rank';
+import { resolveRank, resolveTier } from '../domain/rank';
 import { command } from '../store';
 
 export const notSignedIn = () =>
@@ -146,7 +146,10 @@ export const memberSync = command({
   handler: async (input, { guildId, deps, now }) => {
     const map = await deps.identity.getRoleRankMap(guildId);
     const rank = resolveRank(input.inServer, input.roleIds, map);
-    const tier = input.inServer && input.adminAccess ? 'officer' : tierForRank(rank);
+    const tier =
+      input.inServer && input.adminAccess
+        ? 'officer'
+        : resolveTier(input.inServer, input.roleIds, map);
     const before = await deps.identity.getMemberByDiscordId(guildId, input.discordId);
     const at = now();
     const previousRank = before ? before.rank : null;

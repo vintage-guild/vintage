@@ -500,11 +500,22 @@ export const scheduleDelete = command({
     // Raids nobody has seen yet go with the schedule; the rest are cancelled, for history.
     const unseen = await unseenRaids(deps, guildId, schedule, now());
     const gone = new Set(unseen.map((e) => e.id));
-    const upcoming = all.filter((e) => isLive(e) && !gone.has(e.id));
-    const past = all.filter((event) => !isLive(event));
+    // A raid that has ended is past even if nobody marked it done: it is kept, never cancelled.
+    const ended = (e: RaidEvent) => e.startsAt + e.durationMinutes * 60_000 <= now();
+    const upcoming = all
+      .filter((e) => isLive(e) && !ended(e) && !gone.has(e.id))
+      .sort((a, b) => a.startsAt - b.startsAt);
+    const past = all.filter((e) => !isLive(e) || ended(e));
     if (dryRun) {
+      const named = ({ id, name, startsAt }: RaidEvent) => ({ id, name, startsAt });
       return success(
-        { willDelete: schedule, raids: upcoming.length, pastRaids: past.length },
+        {
+          willDelete: schedule,
+          raids: upcoming.length,
+          willCancel: upcoming.map(named),
+          willRemove: [...unseen].sort((a, b) => a.startsAt - b.startsAt).map(named),
+          pastRaids: past.length,
+        },
         {
           reasoning: upcoming.length
             ? `Deletes ${schedule.name}; cancels ${upcoming.length} upcoming raid${upcoming.length === 1 ? '' : 's'}`

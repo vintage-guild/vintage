@@ -372,6 +372,11 @@ To turn opt-out on, an officer picks **Opt-out** on the quarters' Bot tab, or:
 npx convex run commands:runAsSystem '{"name":"coordinator-config-set","input":{"attendance":"opt-out"}}'
 ```
 
+**Roster channel (optional).** An approved raid roster posts in the signup channel unless an
+officer sets **Roster channel id** on the Bot tab (`rosterChannelId`), for example to
+`#raid-discussion`. The bot needs View Channel, Send Messages, and Embed Links there. A roster
+that is already up stays where it was posted.
+
 **This week's raids post (optional, off by default).** With `weekPost` on (the Bot tab's
 checkbox), the signup channel keeps one post listing the next 7 days of raids, edited in place.
 When the bot posts a new signup card, it deletes the week post and posts it again below the card,

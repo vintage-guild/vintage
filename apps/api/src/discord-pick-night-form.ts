@@ -2,10 +2,10 @@
 // ports as discord-events.ts and discord-event-form.ts, so Convex (convex/discord.ts) and the
 // JTBD host run the same flow:
 //   /vintage event pick-night (bare) → stage 1 modal `pnform:new`: name, kind (radio over
-//                                      RAID_NIGHT_KINDS), where, voting length (1h–7d select), and
+//                                      the guild’s kinds), where, voting length (1h–7d select), and
 //                                      optional quorum. Options typed so far prefill it; size,
-//                                      counts, length, open, and any readable `times:` ride in its
-//                                      custom id.
+//                                      counts, length, open, difficulty, keystone and readable
+//                                      `times:` ride in its custom id.
 //   modal  pnform:new                → a private preview of the draft, with Set up event, Add
 //                                      times, Edit details, Cancel, Open to pugs toggle, Length
 //                                      select, and (once times exist) a Remove a time select.
@@ -15,11 +15,12 @@
 //   modal  pnform:times              → merges, deduplicates, and sorts candidate times on preview.
 //   select pnform:remove-time        → removes one or more picked candidate times from preview.
 //   button pnform:next               → stage 2 modal `pnform:kind:<kind>`, built for the kind:
-//                                      size (radio, none for dungeon, box for Event) and tank,
-//                                      healer, melee, and ranged counts (no tanks for BG).
+//                                      size for variable groups, keystone for Mythic+, and role
+//                                      counts. Mythic raids are fixed at 20 players.
 //   modal  pnform:kind:<kind>        → preview with Post vote, Add times, Edit details, Edit size
 //                                      and comp, Cancel, Open to pugs toggle, Length & Remove.
 //   button pnform:access             → toggles Open to pugs on the preview.
+//   select pnform:difficulty         → changes raid difficulty on the retail preview.
 //   select pnform:hours              → changes Length (0.5h–8h) on the preview.
 //   button pnform:edit               → stage 1 again, prefilled (keeps times on edit).
 //   button pnform:edit-kind          → stage 2 again, prefilled.
@@ -27,12 +28,12 @@
 //                                      confirmation line.
 //   button pnform:cancel             → "Cancelled, nothing was made."
 //
-// No draft is stored. It rides in the preview's embed footer as base64url JSON (`p1.…`), read as
+// No draft is stored. It rides in the preview's embed footer as base64url JSON (`p2.…`), read as
 // untrusted: strict schema, owner check, leader tier check, featureOn('polls') check, and every
 // step re-validates times (DST, past, before poll close, 2–10 distinct times) and the whole input
 // against raid-night-poll's own schema.
 import { coordinatorCommands } from '@vintage/coordinator/commands';
-import { RAID_NIGHT_TAG } from '@vintage/coordinator/contract';
+import { RAID_NIGHT_KINDS, RAID_NIGHT_TAG } from '@vintage/coordinator/contract';
 import {
   actionRow,
   ButtonStyle,
@@ -44,7 +45,6 @@ import {
   type InteractionResponse,
   InteractionType,
   interactionUser,
-  type Label,
   label,
   labelledTextInput,
   type MessageData,
@@ -63,23 +63,20 @@ import { featureOn } from '@vintage/features';
 import { type Caller, tierAllows } from '@vintage/guild-kit';
 import { wallClock } from '@vintage/raids/commands';
 import {
-  AKind,
-  defaultRoleTargets,
-  hasSplitDpsTargets,
   instanceOptional,
   KIND_LABELS,
+  kindInFlavor,
   kindNoun,
-  kindSizes,
-  MAX_EVENT_SIZE,
+  kindsFor,
   RAID_ACCESS,
   type RaidAccess,
   type RaidEvent,
   type RoleTargets,
-  sizeFits,
   sizeLabel,
   sizesText,
-  totalRoleTargets,
 } from '@vintage/raids/contract';
+import { isRaidDifficulty } from '@vintage/wow-data';
+import { raidDifficultySchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import {
   commandOptions,
@@ -92,14 +89,15 @@ import {
 import {
   dateOptions,
   dayText,
+  difficultyOptions,
   hoursOptions,
+  pickedDifficulty,
+  retailPreviewField,
   timeOptions,
   timeText,
-  usualSize,
   zoneCity,
 } from './discord-event-form';
 import {
-  DEFAULT_RAID_HOURS,
   DEFAULT_VOTE_HOURS,
   EVENT_GROUP,
   type EventPorts,
@@ -111,10 +109,22 @@ import {
   parseLocalTime,
   pickNightPostedText,
   rolesText,
-  roleTargetsFrom,
   splitTimes,
   when,
 } from './discord-events';
+import {
+  COUNT_LENGTH,
+  type Count,
+  checkComposition,
+  compositionForm,
+  difficultyOf,
+  draftCodec,
+  footerOf,
+  hoursText,
+  keystoneOf,
+  minutesOf,
+  readComposition,
+} from './discord-form-common';
 import { gameFlavor } from './game-flavor';
 
 /** Every custom id the pick-night form uses starts with this. */
@@ -129,6 +139,7 @@ export const PN_FORM_IDS = {
   edit: `${PN_FORM_PREFIX}:edit`,
   editKind: `${PN_FORM_PREFIX}:edit-kind`,
   access: `${PN_FORM_PREFIX}:access`,
+  difficulty: `${PN_FORM_PREFIX}:difficulty`,
   hours: `${PN_FORM_PREFIX}:hours`,
   post: `${PN_FORM_PREFIX}:post`,
   cancel: `${PN_FORM_PREFIX}:cancel`,
@@ -140,7 +151,7 @@ export const PN_ADD_TIMES_LABEL = 'Add times';
 export const PN_CANCELLED = 'Cancelled, nothing was made.';
 
 /** Before the draft in the footer, distinct from evform (`v3.`) and schedform (`s1.`). */
-const DRAFT_TAG = 'p1.';
+const DRAFT_TAG = 'p2.';
 
 export const MIN_TIMES = 2;
 export const MAX_TIMES = 10;
@@ -150,16 +161,7 @@ const MIN_QUORUM = 1;
 const MAX_QUORUM = 40;
 const HOUR = 60 * 60 * 1000;
 
-const MAX = { name: 60, where: 60, hours: 4, voteHours: 3, count: 2 } as const;
-
-const COUNTS = ['tanks', 'healers', 'melee', 'ranged'] as const;
-type Count = (typeof COUNTS)[number];
-const COUNT_LABELS: Record<Count, string> = {
-  tanks: 'Tanks',
-  healers: 'Healers',
-  melee: 'Melee',
-  ranged: 'Ranged',
-};
+const MAX = { name: 60, where: 60, hours: 4, voteHours: 3, count: COUNT_LENGTH } as const;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -181,16 +183,15 @@ const splitSlot = (slot: string): [string, string] => [slot.slice(0, 10), slot.s
  * What the member picked and typed so far, exactly as given: every step reads it again, so a
  * field or time the member gets wrong stays visible (and fixable) instead of being dropped.
  */
-/** The four poll kinds the pick-night form offers (leaves retail difficulty/keystone/M+ to #514). */
-export const PICK_NIGHT_KINDS = ['raid', 'dungeon', 'battleground', 'other'] as const;
-export type PickNightKind = (typeof PICK_NIGHT_KINDS)[number];
-
+export type PickNightKind = (typeof RAID_NIGHT_KINDS)[number];
 const pickNightDraftSchema = z
   .object({
     /** The Discord user who opened the form; only they may go on with it. */
     user: z.string().min(1).max(32),
     name: z.string().max(MAX.name),
-    kind: z.enum(PICK_NIGHT_KINDS),
+    kind: z.enum(RAID_NIGHT_KINDS).refine((k) => kindInFlavor(k, gameFlavor())),
+    difficulty: z.union([raidDifficultySchema, z.literal('')]),
+    keystone: z.string().max(MAX.count),
     /** Guild raid or open to pugs (Friends and Members can sign up). */
     access: z.enum(RAID_ACCESS),
     where: z.string().max(MAX.where),
@@ -217,34 +218,12 @@ export type PickNightDraft = z.infer<typeof pickNightDraftSchema>;
 
 // ── The draft in the message ─────────────────────────────────────────────────────────────────
 
-const toBase64Url = (text: string) => {
-  let binary = '';
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-};
+export const { encode: encodePickNightDraft, decode: decodePickNightDraft } = draftCodec(
+  DRAFT_TAG,
+  pickNightDraftSchema,
+  1800,
+);
 
-const fromBase64Url = (text: string) => {
-  const b64 = text.replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
-  return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
-};
-
-export const encodePickNightDraft = (draft: PickNightDraft) =>
-  `${DRAFT_TAG}${toBase64Url(JSON.stringify(draft))}`;
-
-/** The draft a footer carries, or null when it carries none or anything that isn't one. */
-export function decodePickNightDraft(footer: string | undefined): PickNightDraft | null {
-  const match = /(?:^|\s)p1\.([A-Za-z0-9_-]{1,1800})$/.exec(footer ?? '');
-  if (!match) return null;
-  try {
-    const parsed = pickNightDraftSchema.safeParse(JSON.parse(fromBase64Url(match[1]!)));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-const footerOf = (interaction: Interaction) => interaction.message?.embeds?.[0]?.footer?.text;
 const draftOf = (interaction: Interaction) => decodePickNightDraft(footerOf(interaction));
 
 // ── Compact slot packing for prefilled `times:` on the slash command ─────────────────────────
@@ -294,50 +273,6 @@ function slotsFromOption(text: string, zone: string): string[] {
 }
 
 // ── Reading the draft ────────────────────────────────────────────────────────────────────────
-
-const isWhole = (s: string) => /^\d{1,2}$/.test(s);
-
-function sizeOf(draft: PickNightDraft): number | null {
-  const typed = draft.size.trim();
-  if (!typed) return usualSize(draft.kind);
-  return isWhole(typed) ? Number(typed) : Number.NaN;
-}
-
-function countValues(draft: PickNightDraft, size: number | null): OptionValues {
-  const values: OptionValues = {};
-  if (size !== null) values.size = size;
-  for (const c of COUNTS) {
-    const typed = draft[c].trim();
-    if (isWhole(typed)) values[c] = Number(typed);
-  }
-  return values;
-}
-
-function targetsOfDraft(draft: PickNightDraft, size: number | null): RoleTargets {
-  const usual = defaultRoleTargets(draft.kind, size, gameFlavor());
-  return roleTargetsFrom(countValues(draft, size), draft.kind) ?? usual;
-}
-
-const sameTargets = (a: RoleTargets, b: RoleTargets) => {
-  if (a.tank !== b.tank || a.healer !== b.healer) return false;
-  if (hasSplitDpsTargets(a) && hasSplitDpsTargets(b)) {
-    return a.melee === b.melee && a.ranged === b.ranged;
-  }
-  return !hasSplitDpsTargets(a) && !hasSplitDpsTargets(b) && a.dps === b.dps;
-};
-
-function minutesOf(draft: Pick<PickNightDraft, 'hours'>): number | null {
-  const typed = draft.hours.trim().toLowerCase().replace(/\s*h$/, '');
-  if (!typed) return DEFAULT_RAID_HOURS * 60;
-  if (!/^\d+(\.\d+)?$/.test(typed)) return null;
-  const minutes = Math.round(Number(typed) * 60);
-  return minutes >= 30 && minutes <= 8 * 60 ? minutes : null;
-}
-
-const hoursText = (minutes: number) => {
-  const hours = Number((minutes / 60).toFixed(2));
-  return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
-};
 
 function voteHoursOf(draft: Pick<PickNightDraft, 'voteHours'>): number | null {
   const typed = draft.voteHours.trim();
@@ -506,24 +441,6 @@ function timeProblems(
   ];
 }
 
-function compProblems(draft: PickNightDraft, size: number | null, targets: RoleTargets): string[] {
-  const problems: string[] = [];
-  if (Number.isNaN(size) || !sizeFits(draft.kind, size, gameFlavor())) {
-    problems.push(
-      draft.kind === 'other'
-        ? `An event is 1 to ${MAX_EVENT_SIZE} players, or leave the size empty for an open one.`
-        : `${AKind(draft.kind)} is ${sizesText(draft.kind, gameFlavor())} players.`,
-    );
-  }
-  if (COUNTS.some((c) => draft[c].trim() && !isWhole(draft[c].trim()))) {
-    problems.push('Tank, healer, melee, and ranged counts are whole numbers, 0 or more.');
-  }
-  if (size !== null && !Number.isNaN(size) && totalRoleTargets(targets) > size) {
-    problems.push(`The counts add up to more than ${size} players.`);
-  }
-  return problems;
-}
-
 function schemaProblem(input: Record<string, unknown>, kind: PickNightKind): string | null {
   const parsed = RAID_NIGHT_POLL.input.safeParse(input);
   if (parsed.success) return null;
@@ -548,10 +465,14 @@ export function checkPickNightDraft(
   const quorumRaw = quorumOf(draft);
   const quorum = quorumRaw === 'invalid' ? null : quorumRaw;
   const minutes = minutesOf(draft);
-  const typedSize = sizeOf(draft);
-  const size = Number.isNaN(typedSize) ? null : typedSize;
-  const targets = targetsOfDraft(draft, size);
-  const countsTyped = !sameTargets(targets, defaultRoleTargets(draft.kind, size, gameFlavor()));
+  const {
+    size,
+    targets,
+    difficulty,
+    keystone,
+    countsTyped,
+    problems: compositionProblems,
+  } = checkComposition(draft);
   const resolvedSlots: ResolvedSlot[] = draft.times.map((slot) => {
     const [date, time] = splitSlot(slot);
     return { slot, date, time, at: parseLocalTime(slot, zone) };
@@ -574,7 +495,7 @@ export function checkPickNightDraft(
   const problems = [
     ...detailsProblems(draft, voteHours, quorumRaw, minutes),
     ...timeProblems(resolvedSlots, voteHours, closesAt, zone, now),
-    ...compProblems(draft, typedSize, targets),
+    ...compositionProblems,
   ];
   if (problems.length > 0 || closesAt === null || minutes === null) {
     return { ...base, problems, input: null };
@@ -583,6 +504,8 @@ export function checkPickNightDraft(
     name: draft.name.trim(),
     instance: draft.where.trim(),
     kind: draft.kind,
+    ...(difficulty ? { difficulty } : {}),
+    ...(keystone !== null ? { keystoneLevel: keystone } : {}),
     ...(draft.access === 'open' ? { access: 'open' as const } : {}),
     size,
     ...(countsTyped ? { roleTargets: targets } : {}),
@@ -601,6 +524,7 @@ export function checkPickNightDraft(
 const kindDescriptions = (): Record<PickNightKind, string> => ({
   raid: `${sizesText('raid', gameFlavor())} players`,
   dungeon: '5 players',
+  'mythic-plus': '5 players, a keystone run',
   battleground: '10, 15 or 40 players, no tanks',
   other: 'Any size or open; where is optional',
 });
@@ -608,7 +532,7 @@ const kindDescriptions = (): Record<PickNightKind, string> => ({
 const value = (text: string | undefined) => (text ? { value: text } : {});
 
 /**
- * Stage 1: name, kind (preserved PICK_NIGHT_KINDS only), where, voting length, and optional
+ * Stage 1: name, kind, where, voting length, and optional
  * quorum. Five fields, Discord's most for a modal.
  */
 export function pickNightDetailsForm(
@@ -616,7 +540,7 @@ export function pickNightDetailsForm(
   customId: string = PN_FORM_IDS.details,
 ): InteractionResponse {
   const kind: PickNightKind = draft.kind ?? 'raid';
-  const kinds = PICK_NIGHT_KINDS.map((k) => ({
+  const kinds = kindsFor(gameFlavor()).map((k) => ({
     label: KIND_LABELS[k],
     value: k,
     description: kindDescriptions()[k],
@@ -696,136 +620,35 @@ export function pickNightTimesForm(
   );
 }
 
-const HINT_STAGE_2 = 'Submit to preview, then Post vote.';
-
-function shownCounts(draft: PickNightDraft): Record<Count, string> {
-  const size = sizeOf(draft);
-  const targets = targetsOfDraft(draft, Number.isInteger(size) ? size : null);
-  const split = hasSplitDpsTargets(targets);
-  return {
-    tanks: draft.tanks.trim() || String(targets.tank),
-    healers: draft.healers.trim() || String(targets.healer),
-    melee: draft.melee.trim() || (split ? String(targets.melee) : ''),
-    ranged: draft.ranged.trim() || (split ? String(targets.ranged) : ''),
-  };
-}
-
-function countsHint(draft: PickNightDraft): string {
-  if (draft.kind === 'other') {
-    return 'Optional: leave them empty and the card lists everyone in one column.';
-  }
-  return COUNTS.some((c) => draft[c].trim())
-    ? 'Set by you: they stay as they are, so change them to fit a new size.'
-    : 'Left as they are, they follow the size you pick.';
-}
-
-const countsFor = (kind: PickNightKind): readonly Count[] =>
-  kind === 'battleground' ? ['healers', 'melee', 'ranged'] : COUNTS;
-
-const onlySize = (kind: PickNightKind) =>
-  kind !== 'other' && kindSizes(kind, gameFlavor()).length === 1
-    ? kindSizes(kind, gameFlavor())[0]!
-    : null;
-
-function sizeField(draft: PickNightDraft): Label | null {
-  const { kind } = draft;
-  if (kind === 'other') {
-    return label(
-      'Size',
-      labelledTextInput('size', {
-        required: false,
-        max_length: MAX.count,
-        placeholder: 'Empty for open: no cap, no queue',
-        ...value(draft.size.trim()),
-      }),
-      HINT_STAGE_2,
-    );
-  }
-  if (onlySize(kind) !== null) return null;
-  const size = sizeOf(draft);
-  const options = kindSizes(kind, gameFlavor()).map((n) => ({
-    label: `${n} players`,
-    value: String(n),
-    ...(n === size ? { default: true } : {}),
-  }));
-  return label(
-    'Size',
-    options.length <= 10 ? radioGroup('size', options) : stringSelect('size', options),
-    HINT_STAGE_2,
-  );
-}
-
-/**
- * Stage 2, built for the kind: its sizes and the tank, healer, melee, and ranged counts (5 fields
- * for raid/other, 4 for dungeon/battleground). Length lives on the preview's Length select.
- */
 export function pickNightKindForm(draft: PickNightDraft): InteractionResponse {
-  const { kind } = draft;
-  const size = sizeField(draft);
-  const single = onlySize(kind);
-  const shown = shownCounts(draft);
-  const asked = countsFor(kind);
-  const counts = asked.map((c, i) => {
-    const isSplit = c === 'melee' || c === 'ranged';
-    const prefill = kind === 'other' && !draft[c].trim() ? '' : shown[c];
-    const hint =
-      i === 0 ? countsHint(draft) : !size && i === asked.length - 1 ? HINT_STAGE_2 : undefined;
-    return label(
-      COUNT_LABELS[c],
-      labelledTextInput(c, {
-        required: false,
-        max_length: MAX.count,
-        placeholder: kind === 'other' ? '0' : isSplit ? 'Optional (split DPS)' : shown[c],
-        ...value(prefill),
-      }),
-      hint,
-    );
+  return compositionForm(draft, {
+    id: PN_FORM_IDS.kind,
+    title: 'details',
+    hint: 'Submit to preview, then Post vote.',
   });
-  const title = `${KIND_LABELS[kind]} details${single ? ` (${single} players)` : ''}`;
-  const fields = size ? [size, ...counts] : counts;
-  return modal(`${PN_FORM_IDS.kind}:${kind}`, title, ...fields);
 }
 
-/** Merge Stage 2 answers onto the draft (same untouched-counts rule as evform). */
 export function readPickNightKindForm(
   draft: PickNightDraft,
   interaction: Interaction,
 ): PickNightDraft {
-  const text = modalValues(interaction);
-  const picked = modalSelections(interaction);
-  const shown = shownCounts(draft);
-  const size =
-    draft.kind === 'other'
-      ? (text.size ?? '')
-      : onlySize(draft.kind) !== null
-        ? ''
-        : (picked.size?.[0] ?? '');
-  const next: PickNightDraft = {
-    ...draft,
-    size: size.trim().slice(0, MAX.count),
-    step: 2,
-  };
-  const asked = countsFor(draft.kind);
-  const typed = (c: Count) => (text[c] ?? '').trim().slice(0, MAX.count);
-  const asShown = (c: Count) => typed(c) === shown[c] || (!typed(c) && !draft[c].trim());
-  const touched = asked.some((c) => !asShown(c));
-  for (const c of COUNTS) {
-    if (!asked.includes(c)) next[c] = '';
-    else next[c] = touched ? typed(c) : draft[c];
-  }
-  return next;
+  return readComposition(draft, interaction);
 }
 
 function readDetailsForm(
   interaction: Interaction,
   user: string,
   earlier: PickNightDraft | null,
-  extras: Pick<PickNightDraft, 'size' | 'hours' | 'access' | 'times' | Count>,
+  extras: Pick<
+    PickNightDraft,
+    'size' | 'hours' | 'access' | 'times' | 'difficulty' | 'keystone' | Count
+  >,
 ): PickNightDraft | null {
   const text = modalValues(interaction);
   const picked = modalSelections(interaction);
   const kind = picked.kind?.[0];
   const same = earlier && earlier.kind === kind;
+  const setup = same ? earlier : extras;
   const parsed = pickNightDraftSchema.safeParse({
     user,
     name: (text.name ?? '').trim(),
@@ -837,21 +660,13 @@ function readDetailsForm(
     // Editing details keeps candidate times already chosen, even when switching kind.
     times: earlier ? earlier.times : extras.times,
     hours: earlier ? earlier.hours : extras.hours,
-    ...(same
-      ? {
-          size: earlier.size,
-          tanks: earlier.tanks,
-          healers: earlier.healers,
-          melee: earlier.melee,
-          ranged: earlier.ranged,
-        }
-      : {
-          size: extras.size,
-          tanks: extras.tanks,
-          healers: extras.healers,
-          melee: extras.melee,
-          ranged: extras.ranged,
-        }),
+    difficulty: kind === 'raid' && gameFlavor() === 'retail' ? setup.difficulty : '',
+    keystone: kind === 'mythic-plus' ? setup.keystone : '',
+    size: setup.size,
+    tanks: setup.tanks,
+    healers: setup.healers,
+    melee: setup.melee,
+    ranged: setup.ranged,
     step: same ? earlier.step : 1,
   });
   return parsed.success ? parsed.data : null;
@@ -957,6 +772,15 @@ function previewRows(draft: PickNightDraft, hasProblems: boolean) {
     actionRow(
       stringSelect(PN_FORM_IDS.hours, hoursOptions(draft.hours), { placeholder: 'Length' }),
     ),
+    ...(draft.kind === 'raid' && gameFlavor() === 'retail'
+      ? [
+          actionRow(
+            stringSelect(PN_FORM_IDS.difficulty, difficultyOptions(draft.difficulty), {
+              placeholder: 'Difficulty',
+            }),
+          ),
+        ]
+      : []),
     ...(draft.times.length > 0
       ? [
           actionRow(
@@ -990,6 +814,7 @@ export function previewPickNightMessage(
       value: previewTimesValue(check.resolvedSlots),
       inline: false,
     },
+    ...retailPreviewField(draft.kind, difficultyOf(draft), draft.keystone, keystoneOf(draft)),
     { name: 'Size', value: previewSizeText(draft, check.size), inline: true },
     {
       name: 'Length',
@@ -1053,10 +878,10 @@ export function isPickNightFormInteraction(interaction: Interaction): boolean {
 /**
  * Size, counts, length, open flag, and any packed `times:` typed as slash options, carried in
  * Stage 1's custom id until it comes back:
- * `pnform:new:<size>:<tanks>:<healers>:<melee>:<ranged>:<hours>:<open>[:<packedTimes>]`
+ * `pnform:new:<size>:<tanks>:<healers>:<melee>:<ranged>:<hours>:<open>[:<packedTimes>[:<difficulty>:<keystone>]]`
  */
 const EXTRAS_SHAPE =
-  /^pnform:new(?::(\d{0,2}):(\d{0,2}):(\d{0,2}):(\d{0,2}):(\d{0,2}):([\d.]{0,4}):(1?)(?::([0-9a-z]{0,50}))?)?$/;
+  /^pnform:new(?::(\d{0,2}):(\d{0,2}):(\d{0,2}):(\d{0,2}):(\d{0,2}):([\d.]{0,4}):(1?)(?::([0-9a-z]{0,50})(?::([a-z]{0,6}):(\d{0,2}))?)?)?$/;
 
 function extrasId(values: OptionValues, zone: string): string {
   const part = (v: unknown) =>
@@ -1071,14 +896,18 @@ function extrasId(values: OptionValues, zone: string): string {
       ? packSlots(slotsFromOption(values.times, zone))
       : '';
   const parts = [values.size, values.tanks, values.healers, values.melee, values.ranged].map(part);
-  if (![...parts, hours, open, packed].some(Boolean)) return PN_FORM_IDS.details;
+  const difficulty = isRaidDifficulty(values.difficulty) ? values.difficulty : '';
+  const keystone = part(values.keystone);
+  if (![...parts, hours, open, packed, difficulty, keystone].some(Boolean))
+    return PN_FORM_IDS.details;
   const base = `${PN_FORM_IDS.details}:${parts.join(':')}:${hours}:${open}`;
+  if (difficulty || keystone) return `${base}:${packed}:${difficulty}:${keystone}`;
   return packed ? `${base}:${packed}` : base;
 }
 
 function draftFromOptions(values: OptionValues): Partial<PickNightDraft> {
   const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-  const kind: PickNightKind = (PICK_NIGHT_KINDS as readonly unknown[]).includes(values.kind)
+  const kind: PickNightKind = (kindsFor(gameFlavor()) as readonly unknown[]).includes(values.kind)
     ? (values.kind as PickNightKind)
     : 'raid';
   const voteHours =
@@ -1107,7 +936,7 @@ function draftFromOptions(values: OptionValues): Partial<PickNightDraft> {
 const NOT_YOURS = () =>
   `That form belongs to someone else. Start your own with \`/${slashCommand()} event pick-night\`.`;
 const EXPIRED = () =>
-  `I can’t read that form any more. Start again with \`/${slashCommand()} event pick-night\`; nothing was made.`;
+  `That form expired. Start again with \`/${slashCommand()} event pick-night\`; nothing was made.`;
 
 const done = (content: string) =>
   updateMessage({ content, embeds: [], components: [], allowed_mentions: { parse: [] } });
@@ -1171,6 +1000,8 @@ function submittedDetails(
     hours = '',
     open = '',
     packedTimes = '',
+    rawDifficulty = '',
+    keystone = '',
   ] = extras;
   const draft = readDetailsForm(interaction, user, earlier, {
     size,
@@ -1180,6 +1011,8 @@ function submittedDetails(
     ranged,
     hours,
     access: open === '1' ? 'open' : 'guild',
+    difficulty: isRaidDifficulty(rawDifficulty) ? rawDifficulty : '',
+    keystone,
     times: unpackSlots(packedTimes),
   });
   if (!draft) return ephemeral(EXPIRED());
@@ -1189,6 +1022,7 @@ function submittedDetails(
 
 async function submitted(step: Step) {
   const zone = await guildTimeZone(step.ports, step.caller);
+  if (step.interaction.message && !step.earlier) return ephemeral(EXPIRED());
   if (step.id === PN_FORM_IDS.details || step.id.startsWith(`${PN_FORM_IDS.details}:`)) {
     return submittedDetails(step, zone);
   }
@@ -1253,6 +1087,14 @@ async function clicked({ interaction, ports, caller, id, earlier }: Step) {
         ...earlier,
         access: earlier.access === 'open' ? 'guild' : 'open',
       });
+    case PN_FORM_IDS.difficulty: {
+      const difficulty = pickedDifficulty(
+        earlier.kind,
+        earlier.difficulty,
+        interaction.data?.values?.[0],
+      );
+      return updatePreview(ports, caller, { ...earlier, difficulty });
+    }
     case PN_FORM_IDS.hours: {
       const hours = (interaction.data?.values?.[0] ?? '').trim().slice(0, MAX.hours);
       return updatePreview(ports, caller, { ...earlier, hours: hours || earlier.hours });

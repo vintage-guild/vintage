@@ -21,6 +21,8 @@ import type { CoordinatorState } from './officer-strip';
 /** The slice of `coordinator-status` → `config` the desk reads (the coordinator's own config). */
 export interface CoordinatorDeskConfig {
   signupChannelId: string | null;
+  /** Where approved raid rosters go; older servers leave it out, read as the signup channel. */
+  rosterChannelId?: string | null;
   opsChannelId: string | null;
   expectedRanks: string[];
   dmReminders: boolean;
@@ -92,6 +94,7 @@ const RANK_CHOICES: readonly { rank: string; label: string }[] = [
   { rank: 'officer', label: 'Officers' },
   { rank: 'raid-leader', label: 'Raid leaders' },
   { rank: 'raider', label: 'Raiders' },
+  { rank: 'ono-raider', label: 'OnO raiders' },
   { rank: 'flex-raider', label: 'Flex raiders' },
   { rank: 'recruit', label: 'Recruits' },
   { rank: 'member', label: 'Members' },
@@ -104,12 +107,26 @@ type Toggle = (typeof TOGGLES)[number];
 /** The settings typed or picked, as desk fields. */
 type TextField =
   | 'signupChannel'
+  | 'rosterChannel'
   | 'opsChannel'
   | 'attendance'
   | 'planPostDay'
   | 'planPostTime'
   | 'planPostZone'
   | 'planPostChannel';
+
+/** The posting channels that differ from the saved config; an empty id is null. */
+function changedChannels(
+  saved: CoordinatorDeskConfig,
+  ids: { signup: string; roster: string; ops: string },
+): Record<string, string | null> {
+  const channels = [
+    ['signupChannelId', ids.signup || null, saved.signupChannelId],
+    ['rosterChannelId', ids.roster || null, saved.rosterChannelId ?? null],
+    ['opsChannelId', ids.ops || null, saved.opsChannelId],
+  ] as const;
+  return Object.fromEntries(channels.filter(([, id, was]) => id !== was).map(([k, id]) => [k, id]));
+}
 
 /** A Discord channel id, as `coordinator-config-set` checks it. */
 const SNOWFLAKE = /^\d{17,20}$/;
@@ -186,7 +203,19 @@ const template = html<VintageCoordinatorDesk>`
                 :value="${(x) => x.signupChannel}"
                 @input="${(x, c) => x.edit('signupChannel', (c.event.target as HTMLInputElement).value)}"
               />
-              <small>Signup posts, reminders, and the final roster go here. ${() => brand().assistantName} does nothing until this is set.</small>
+              <small>Signup posts and reminders go here. ${() => brand().assistantName} does nothing until this is set.</small>
+            </div>
+            <div class="field">
+              <label for="roster">Roster channel id</label>
+              <input
+                id="roster"
+                inputmode="numeric"
+                autocomplete="off"
+                placeholder="The signup channel"
+                :value="${(x) => x.rosterChannel}"
+                @input="${(x, c) => x.edit('rosterChannel', (c.event.target as HTMLInputElement).value)}"
+              />
+              <small>Raid rosters go here once they’re approved. Leave it empty to use the signup channel.</small>
             </div>
             <div class="field">
               <label for="ops">Officer channel id</label>
@@ -518,6 +547,8 @@ export class VintageCoordinatorDesk extends FASTElement {
   /** Why the status could not be read. */
   @attr error = '';
   @observable signupChannel = '';
+  /** The roster channel id as typed; empty is the signup channel. */
+  @observable rosterChannel = '';
   @observable opsChannel = '';
   @observable ranks: string[] = [];
   @observable dmReminders = true;
@@ -605,6 +636,7 @@ export class VintageCoordinatorDesk extends FASTElement {
   /** Put the settings form back to the saved config. */
   reset(): void {
     this.signupChannel = this.config?.signupChannelId ?? '';
+    this.rosterChannel = this.config?.rosterChannelId ?? '';
     this.opsChannel = this.config?.opsChannelId ?? '';
     this.ranks = [...(this.config?.expectedRanks ?? [])];
     this.dmReminders = this.config?.dmReminders ?? true;
@@ -646,10 +678,12 @@ export class VintageCoordinatorDesk extends FASTElement {
     const saved = this.config;
     if (!saved) return { problem: 'The settings haven’t loaded yet' };
     const signup = this.signupChannel.trim();
+    const roster = this.rosterChannel.trim();
     const ops = this.opsChannel.trim();
     const planChannel = this.planPostChannel.trim();
     for (const [label, id] of [
       ['signup channel', signup],
+      ['roster channel', roster],
       ['officer channel', ops],
       ['plan post channel', planChannel],
     ] as const) {
@@ -659,9 +693,7 @@ export class VintageCoordinatorDesk extends FASTElement {
     }
     if (!this.ranks.length)
       return { problem: `Pick at least one rank for ${brand().assistantName} to chase` };
-    const input: Record<string, unknown> = {};
-    if ((signup || null) !== saved.signupChannelId) input.signupChannelId = signup || null;
-    if ((ops || null) !== saved.opsChannelId) input.opsChannelId = ops || null;
+    const input: Record<string, unknown> = changedChannels(saved, { signup, roster, ops });
     if (this.ranks.join() !== saved.expectedRanks.join()) input.expectedRanks = this.ranks;
     const plan = this.planPostPatch(saved, planChannel);
     if ('problem' in plan) return plan;

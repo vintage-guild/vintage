@@ -289,6 +289,11 @@ export interface RosterListing extends RosterEntry {
   characterId: string | null;
   preferredRole: RosterRole | null;
   alsoRoles: RosterRole[];
+  /**
+   * Its member raids as OnO by Discord role while the character's in-game rank is Guild Master,
+   * Officer, or Raider: the roster groups it with OnO raiders.
+   */
+  raidsAsOno: boolean;
 }
 
 /** A roster character who can craft a recipe, with its skill in that profession. */
@@ -537,9 +542,10 @@ export const IN_GAME_RANK_NAMES: Readonly<Record<number, string>> = {
   1: 'Officer',
   2: 'Officer Alt',
   3: 'Raider',
-  4: 'Flex Raider',
-  5: 'Recruit',
-  6: 'Members & Alts',
+  4: 'OnO Raider',
+  5: 'Flex Raider',
+  6: 'Recruit',
+  7: 'Members & Alts',
 };
 
 export const ROSTER_AUDIT_SECTIONS = ['mismatches', 'unlinked', 'departed', 'all'] as const;

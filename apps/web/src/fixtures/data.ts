@@ -17,6 +17,7 @@ export const ROLE_IDS: Record<Exclude<GuildRank, 'friend'>, string> = {
   officer: '300000000000000001',
   'raid-leader': '300000000000000002',
   raider: '300000000000000003',
+  'ono-raider': '300000000000000007',
   'flex-raider': '300000000000000004',
   recruit: '300000000000000005',
   member: '300000000000000006',
@@ -31,6 +32,8 @@ export interface FixtureMember {
   spec: string;
   role: Role;
   rank: Exclude<GuildRank, 'friend'>;
+  /** Also holds the OnO raider role: raids as OnO, keeps the rank's permissions. */
+  raidsAsOno?: boolean;
 }
 
 /** The time zone in the signed-in fixture member's profile (who that is: persona.ts). */
@@ -38,7 +41,14 @@ export const FIXTURE_TIMEZONE = 'America/New_York';
 
 export const MEMBERS: readonly FixtureMember[] = [
   { name: 'Stridulent', class: 'warrior', spec: 'protection', role: 'tank', rank: 'officer' },
-  { name: 'Aeryn', class: 'priest', spec: 'holy', role: 'healer', rank: 'officer' },
+  {
+    name: 'Aeryn',
+    class: 'priest',
+    spec: 'holy',
+    role: 'healer',
+    rank: 'officer',
+    raidsAsOno: true,
+  },
   { name: 'Garrick', class: 'paladin', spec: 'holy', role: 'healer', rank: 'raid-leader' },
   { name: 'Morwenna', class: 'mage', spec: 'frost', role: 'ranged', rank: 'raider' },
   { name: 'Kaelthir', class: 'rogue', spec: 'combat', role: 'melee', rank: 'raider' },
@@ -62,10 +72,10 @@ export const MEMBERS: readonly FixtureMember[] = [
     role: 'tank',
     rank: 'flex-raider',
   },
-  { name: 'Maelis', class: 'warlock', spec: 'destruction', role: 'ranged', rank: 'flex-raider' },
+  { name: 'Maelis', class: 'warlock', spec: 'destruction', role: 'ranged', rank: 'ono-raider' },
   { name: 'Peregrin', class: 'rogue', spec: 'subtlety', role: 'melee', rank: 'flex-raider' },
   { name: 'Sable', class: 'druid', spec: 'balance', role: 'ranged', rank: 'flex-raider' },
-  { name: 'Ulfric', class: 'warrior', spec: 'fury', role: 'melee', rank: 'flex-raider' },
+  { name: 'Ulfric', class: 'warrior', spec: 'fury', role: 'melee', rank: 'ono-raider' },
   { name: 'Vashti', class: 'mage', spec: 'arcane', role: 'ranged', rank: 'flex-raider' },
   { name: 'Wendeline', class: 'priest', spec: 'holy', role: 'healer', rank: 'recruit' },
   { name: 'Alaric', class: 'rogue', spec: 'assassination', role: 'melee', rank: 'recruit' },

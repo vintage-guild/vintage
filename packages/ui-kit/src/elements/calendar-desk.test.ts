@@ -508,14 +508,38 @@ describe('vintage-calendar-desk actions', () => {
     const client = useClient((_name, _input, token) =>
       token
         ? { success: true, data: { deleted: { name: 'Raid night' }, cancelled: 2 } }
-        : { success: true, data: { preview: { raids: 2 }, confirmToken: 't1' } },
+        : {
+            success: true,
+            data: {
+              preview: {
+                raids: 2,
+                willCancel: [
+                  { id: 'r1', name: 'Raid night', startsAt: Date.UTC(2026, 10, 11, 1) },
+                  { id: 'r2', name: 'Alt night', startsAt: Date.UTC(2026, 10, 13, 1) },
+                ],
+                willRemove: [
+                  { startsAt: Date.UTC(2026, 10, 18, 1) },
+                  { startsAt: Date.UTC(2026, 10, 25, 1) },
+                  { startsAt: Date.UTC(2026, 11, 2, 1) },
+                ],
+              },
+              confirmToken: 't1',
+            },
+          },
     );
     const el = await desk();
     const changed = vi.fn();
     el.addEventListener('calendar-changed', changed);
     button(el, 'Delete')?.click();
     await vi.waitFor(() => expect($(el, '.confirm')).toBeTruthy());
-    expect(text($(el, '.confirm'))).toContain('2 upcoming raids will be cancelled');
+    expect(text($(el, '.confirm'))).toContain('This cancels 2 upcoming raids.');
+    expect(text($(el, '#cal-confirm-also'))).toMatch(
+      /^3 later nights not on Discord yet will be removed, from .*Nov 1[78] to .*Dec [12]\. You can’t undo this\.$/,
+    );
+    const named = [...(el.shadowRoot?.querySelectorAll('.confirm li') ?? [])].map(text);
+    expect(named).toHaveLength(2);
+    expect(named[0]).toMatch(/^Raid night on .*Nov 1[01]/);
+    expect(named[1]).toMatch(/^Alt night on .*Nov 1[23]/);
     await settle();
     expect(el.shadowRoot?.activeElement?.textContent?.trim()).toBe('Delete the recurring event');
     expect(changed).not.toHaveBeenCalled();
@@ -537,11 +561,23 @@ describe('vintage-calendar-desk actions', () => {
             success: true,
             data: { deleted: { name: 'Raid night' }, cancelled: 1, deletedPastRaids: 3 },
           }
-        : { success: true, data: { preview: { raids: 1, pastRaids: 3 }, confirmToken: 't1' } },
+        : {
+            success: true,
+            data: {
+              preview: {
+                raids: 1,
+                willCancel: [{ id: 'r1', name: 'Raid night', startsAt: Date.UTC(2026, 10, 11, 1) }],
+                pastRaids: 3,
+              },
+              confirmToken: 't1',
+            },
+          },
     );
     const el = await desk();
     button(el, 'Delete')?.click();
     await vi.waitFor(() => expect($(el, '.confirm')).toBeTruthy());
+    expect(text($(el, '.confirm'))).toMatch(/This cancels Raid night on .*Nov 1[01]/);
+    expect($(el, '.confirm li')).toBeNull();
     expect(text($(el, '.confirm'))).toContain('It has 3 past raids, kept for history');
     const checkbox = $<HTMLInputElement>(el, '.past-raids-toggle input');
     expect(checkbox).toBeTruthy();
@@ -556,6 +592,26 @@ describe('vintage-calendar-desk actions', () => {
       { confirmToken: 't1' },
     );
     expect(text($(el, '.status'))).toBe('Deleted Raid night and 3 past raids');
+  });
+
+  it('names the nights a schedule delete removes when it cancels none', async () => {
+    useClient(() => ({
+      success: true,
+      data: {
+        preview: {
+          raids: 0,
+          willCancel: [],
+          willRemove: [{ startsAt: Date.UTC(2026, 10, 18, 1) }],
+        },
+        confirmToken: 't',
+      },
+    }));
+    const el = await desk();
+    await el.deleteSchedule('s1');
+    await settle();
+    expect(text($(el, '#cal-confirm-detail'))).toMatch(
+      /^1 upcoming night not on Discord yet will be removed, on .*Nov 1[78]\. You can’t undo this\.$/,
+    );
   });
 
   it('keeps the schedule when the officer backs out', async () => {

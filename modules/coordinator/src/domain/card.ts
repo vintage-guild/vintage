@@ -7,7 +7,7 @@
 // - Tentative names without public reasons (reasons stay leader-only in the digest and quarters);
 //   Missing going-only + subtext if tentative or standby would change it; Absent names below Missing.
 // - T-24h party draft in #leads (Approve and post / Edit on the website) and approved party
-//   post, which is the Final Roster once approving locks the raid.
+//   post, which is the Final Roster once the roster is approved.
 // Pure: data in, MessageData out.
 import {
   type CompGap,
@@ -49,7 +49,7 @@ import {
   takesImplicit,
   targetsOf,
 } from '@vintage/raids/contract';
-import type { GameFlavor, Role } from '@vintage/wow-data';
+import { type GameFlavor, type Role, specLabel } from '@vintage/wow-data';
 import type { AttendanceMode } from '../contract';
 import type { TickAway, TickEvent, TickMember } from '../store';
 import { appEmojiId } from './app-emoji';
@@ -131,16 +131,6 @@ function line(s: Signup, ranks?: ReadonlyMap<string, GuildRank | null>): string 
   return `${specIcon(s)} ${s.characterName}${lateMark(s)}${recruitMark(rank)}`.trim();
 }
 
-/** "restoration" → "Restoration", "feral-tank" → "Feral (tank)". */
-function specName(spec: string): string {
-  const name = spec
-    .replace(/-tank$/, '')
-    .split('-')
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
-  return spec.endsWith('-tank') ? `${name} (tank)` : name;
-}
-
 /**
  * A seated player as the roster plays them (#411): the roster spec's icon, and when a leader
  * changed their spec, "🔄 Restoration healer (signed up Enhancement)" so they see it at a glance.
@@ -150,7 +140,7 @@ function rosterLine(s: Signup, ranks?: ReadonlyMap<string, GuildRank | null>): s
   if (!rosterChanged(s)) return line(s, ranks);
   const played = asRostered(s);
   const role = played.role !== s.role ? ` ${played.role}` : '';
-  return `${line(played, ranks)} · 🔄 ${specName(played.spec)}${role} (signed up ${specName(s.spec)})`;
+  return `${line(played, ranks)} · 🔄 ${specLabel(played.spec)}${role} (signed up ${specLabel(s.spec)})`;
 }
 
 /**
@@ -166,7 +156,7 @@ function byClassThenName(a: Signup, b: Signup): number {
   return a.class.localeCompare(b.class) || a.characterName.localeCompare(b.characterName);
 }
 
-/** Sort Standby by rank priority (Raider > Recruit > Flex Raider > Member > Friend), then name. */
+/** Sort Standby by rank priority (Raider > OnO Raider > Recruit > Flex Raider > Member > Friend), then name. */
 function byStandbyOrder(ranks: ReadonlyMap<string, GuildRank | null>) {
   return (a: Signup, b: Signup) => {
     const ra = ranks.get(a.memberId);
@@ -911,7 +901,7 @@ export function renderPartyDraft(
 }
 
 /**
- * Approved party post in the signup channel; edited in place when leaders move people. A locked
+ * Approved party post in the roster channel; edited in place when leaders move people. A locked
  * raid (`locked: true`, which approving does) gets the Final Roster with Standby mentions.
  */
 export function renderPartyPost(

@@ -6,17 +6,28 @@
 //   button  agent:no:<confirmId>  → agent-decline as the clicker
 // Commands decide everything (who may ask, caps, who may confirm); this file only translates.
 
-import { parseAgentCustomId, renderChangeResult } from '@vintage/agent/commands';
-import type { AgentDelivery } from '@vintage/agent/contract';
 import {
+  type AgentStore,
+  parseAgentCustomId,
+  type ReplyView,
+  renderAgentReply,
+} from '@vintage/agent/commands';
+import {
+  type AgentConfirmation,
+  type AgentDelivery,
+  toConfirmationView,
+} from '@vintage/agent/contract';
+import {
+  DiscordRestError,
   deferReply,
+  deferUpdate,
   type Interaction,
   type InteractionResponse,
   InteractionType,
   interactionUser,
+  type MessageData,
   reply,
   subcommandPath,
-  updateMessage,
 } from '@vintage/discord-kit';
 import type { Caller, CommandResult } from '@vintage/guild-kit';
 import type { Member } from '@vintage/identity/contract';
@@ -35,6 +46,8 @@ export interface AgentDiscordPorts {
     input: { question: string; thread?: string },
     delivery: AgentDelivery,
   ): Promise<CommandResult<unknown>>;
+  agent: Pick<AgentStore, 'getConfirmation'>;
+  refresh(runId: string, delivery: AgentDelivery): Promise<void>;
   run(caller: Caller, name: string, input: unknown): Promise<CommandResult<unknown>>;
 }
 
@@ -118,5 +131,61 @@ export async function handleAgentInteraction(
   const result = await ports.run(caller, action.kind === 'ok' ? 'agent-confirm' : 'agent-decline', {
     confirmationId: action.confirmationId,
   });
-  return updateMessage(renderChangeResult(action.kind, result, interaction.message?.content ?? ''));
+  // A failed command or timeout can still have closed the confirmation. Only refresh
+  // the asker's reply, and never trust the message text or a run id from Discord.
+  const change = await ports.agent.getConfirmation(caller.guildId, action.confirmationId);
+  if (
+    !change ||
+    !caller.memberId ||
+    change.memberId !== caller.memberId ||
+    change.status === 'pending'
+  ) {
+    return refusal(result);
+  }
+  await ports.refresh(change.runId, {
+    kind: 'discord',
+    applicationId: interaction.application_id,
+    token: interaction.token,
+  });
+  return deferUpdate();
+}
+
+// The sweep may not have closed every overdue change yet.
+export function discordConfirmations(changes: AgentConfirmation[], now: number) {
+  return changes.map((change) => {
+    const view = toConfirmationView(change);
+    if (view.status === 'pending' && now > view.expiresAt) view.status = 'expired';
+    return view;
+  });
+}
+
+/** Concurrent edits can land out of order. After each write, repair it if another
+ * click finished in flight. Each change can leave pending only once. */
+export async function refreshAgentReply(
+  read: () => Promise<ReplyView | null>,
+  edit: (message: MessageData) => Promise<unknown>,
+) {
+  let retried = false;
+  let view = await read();
+  while (view) {
+    const message = renderAgentReply(view);
+    try {
+      await edit(message);
+    } catch (error) {
+      // Discord may not have registered the deferred acknowledgement yet.
+      if (retried || !(error instanceof DiscordRestError) || error.status !== 404) throw error;
+      retried = true;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      view = await read();
+      continue;
+    }
+    if (!message.components?.length) return;
+    const latest = await read();
+    if (
+      !latest ||
+      latest.confirmations.every((c, i) => c.status === view?.confirmations[i]?.status)
+    )
+      return;
+    view = latest;
+  }
 }

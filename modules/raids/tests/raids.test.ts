@@ -489,7 +489,14 @@ describe('raids commands', () => {
           { name: 'schedule-delete', input: { scheduleId: schedule.id }, caller: leader },
           deps,
         );
-        expect(preview).toMatchObject({ data: { preview: { raids: 2 } } });
+        expect(preview).toMatchObject({
+          data: {
+            preview: {
+              raids: 2,
+              willCancel: posted.map(({ id, name, startsAt }) => ({ id, name, startsAt })),
+            },
+          },
+        });
         expect(result).toMatchObject({ success: true, data: { cancelled: 2 } });
 
         const list = await ok<Schedule[]>('schedule-list', {}, leader);
@@ -539,6 +546,43 @@ describe('raids commands', () => {
         expect(await run('schedule-delete', { scheduleId: schedule.id }, leader)).toMatchObject({
           error: { code: 'SCHEDULE_NOT_FOUND' },
         });
+      });
+
+      it('keeps a raid that ended without being marked done, and never calls it upcoming', async () => {
+        const schedule = await ok<Schedule>('schedule-create', tueThu, leader);
+        const [thursday, tuesday] = (
+          await ok<{ created: RaidEvent[] }>('schedule-materialize', {}, leader)
+        ).created;
+        const end = thursday!.startsAt + thursday!.durationMinutes * 60_000;
+        const preview = async () =>
+          (
+            await ok<{ preview: { willCancel: { id: string }[]; pastRaids: number } }>(
+              'schedule-delete',
+              { scheduleId: schedule.id },
+              leader,
+            )
+          ).preview;
+
+        // Still running a minute before its end.
+        clock.advance(end - 60_000 - clock.now());
+        const running = await preview();
+        expect(running.willCancel[0]!.id).toBe(thursday!.id);
+        expect(running.pastRaids).toBe(0);
+
+        clock.advance(60_000);
+        const over = await preview();
+        expect(over.willCancel[0]!.id).toBe(tuesday!.id);
+        expect(over.pastRaids).toBe(1);
+
+        await previewAndConfirm(
+          registry,
+          { name: 'schedule-delete', input: { scheduleId: schedule.id }, caller: leader },
+          deps,
+        );
+        expect(
+          (await ok<{ event: RaidEvent }>('raid-get', { eventId: thursday!.id }, leader)).event
+            .status,
+        ).toBe('open');
       });
 
       it('deletePastRaids also deletes the past raids and their signups', async () => {

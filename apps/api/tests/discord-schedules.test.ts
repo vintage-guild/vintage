@@ -13,6 +13,7 @@ import { onDiscord, type RaidEvent, type Schedule } from '@vintage/raids/contrac
 import { createMemoryRaidsDeps } from '@vintage/raids/testing';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { when } from '../src/discord-events';
 import {
   draftFromSchedule,
   handleScheduleAutocomplete,
@@ -591,7 +592,9 @@ describe('discord schedules (/vintage schedule)', () => {
       slash('rook', 'delete', { schedule: existing.id }),
       ports,
     );
-    expect(dataOf(asked).content).toContain('1 upcoming raid will be cancelled');
+    expect(dataOf(asked).content).toContain(
+      `This cancels **MC Night** on ${when(seen[0]!.startsAt)}. You can’t undo this.`,
+    );
 
     const confirmed = await handleScheduleInteraction(
       click('rook', `${SCHED_FORM_IDS.deleteConfirm}:${existing.id}`, dataOf(asked)),
@@ -605,6 +608,40 @@ describe('discord schedules (/vintage schedule)', () => {
       );
     }
     expect(ticks).toBe(1);
+  });
+
+  it('names the first five raids a delete cancels, and counts the rest', async () => {
+    const existing = await deps.raids.insertSchedule({
+      guildId: GUILD,
+      name: 'MC Night',
+      instance: 'Molten Core',
+      kind: 'raid',
+      access: 'guild',
+      size: 40,
+      recurrence: { weekdays: ['mon', 'wed', 'fri'], time: '20:00', timeZone: 'America/New_York' },
+      durationMinutes: 180,
+      timings: { leadDays: 14, reminderHours: [72, 30], digestHours: 24, lockHours: 2 },
+      roleTargets: null,
+      lootMethodId: null,
+      notes: null,
+      configVersion: 1,
+    });
+    const { created } = (
+      await ports.run(makeCaller('leader'), 'schedule-materialize', { scheduleId: existing.id })
+    ).data as { created: RaidEvent[] };
+    const seen = created.filter((e) => onDiscord(e, existing.timings, NOW));
+    expect(seen).toHaveLength(6);
+
+    const asked = await handleScheduleInteraction(
+      slash('rook', 'delete', { schedule: existing.id }),
+      ports,
+    );
+    const lines = dataOf(asked).content?.split('\n') ?? [];
+    expect(lines[0]).toContain('This cancels 6 upcoming raids.');
+    expect(lines.slice(1, 7)).toEqual([
+      ...seen.slice(0, 5).map((e) => `• **MC Night** on ${when(e.startsAt)}`),
+      '• and 1 more',
+    ]);
   });
 
   it('also deletes past raids and their signups when delete_past_raids is set', async () => {

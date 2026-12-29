@@ -108,6 +108,8 @@ type Pending =
       kind: 'schedule';
       schedule: CalendarSchedule;
       raids: number;
+      /** The raids it cancels, as "Raid night on Tue, Nov 10, 8:00 PM EST". */
+      willCancel: string[];
       pastRaids: number;
       deletePastRaids: boolean;
     }
@@ -117,15 +119,22 @@ type Pending =
 /** The schedule-delete confirm dialog's detail text; reacts to the past-raids checkbox. */
 function scheduleDeleteDetail(pending: Pending | null): string {
   if (pending?.kind !== 'schedule') return '';
-  const { raids, pastRaids, deletePastRaids } = pending;
-  const cancel = raids
-    ? `${raids} upcoming raid${raids === 1 ? '' : 's'} will be cancelled; their signups stay for history.`
-    : 'It has no upcoming raids.';
-  if (!pastRaids) return `${cancel} A deleted recurring event can’t be reopened.`;
+  const { raids, willCancel, pastRaids, deletePastRaids } = pending;
+  const cancel = !raids
+    ? 'It has no upcoming raids.'
+    : raids === 1
+      ? `This cancels ${willCancel[0] ?? '1 upcoming raid'}.`
+      : `This cancels ${raids} upcoming raids.`;
+  if (!pastRaids) return `${cancel} You can’t undo this.`;
   const past = deletePastRaids
     ? `${pastRaids} past raid${pastRaids === 1 ? '' : 's'} will be deleted too, signups and all.`
     : `It has ${pastRaids} past raid${pastRaids === 1 ? '' : 's'}, kept for history.`;
-  return `${cancel} ${past} A deleted recurring event can’t be reopened.`;
+  return `${cancel} ${past} You can’t undo this.`;
+}
+
+/** The raids the dialog lists under its detail: a schedule-delete's, when it cancels several. */
+function cancelList(pending: Pending | null): string[] {
+  return pending?.kind === 'schedule' && pending.willCancel.length > 1 ? pending.willCancel : [];
 }
 
 /** The confirm dialog's question: "Cancel Raid night?", "Delete Raid night?". */
@@ -291,9 +300,17 @@ const template = html<VintageCalendarDesk>`
     ${when(
       (x) => x.pending,
       html<VintageCalendarDesk>`
-        <div class="confirm" role="alertdialog" aria-labelledby="cal-confirm" aria-describedby="cal-confirm-detail">
+        <div class="confirm" role="alertdialog" aria-labelledby="cal-confirm" aria-describedby="cal-confirm-detail cal-confirm-raids">
           <p id="cal-confirm"><strong>${(x) => confirmTitle(x.pending)}</strong></p>
           <p id="cal-confirm-detail">${(x) => (x.pending?.kind === 'schedule' ? scheduleDeleteDetail(x.pending) : x.pending?.summary)}</p>
+          ${when(
+            (x) => cancelList(x.pending).length > 0,
+            html<VintageCalendarDesk>`
+              <ul id="cal-confirm-raids">
+                ${repeat((x) => cancelList(x.pending), html<string>`<li>${(raid) => raid}</li>`)}
+              </ul>
+            `,
+          )}
           ${when(
             (x) => x.pending?.kind === 'schedule' && x.pending.pastRaids > 0,
             html<VintageCalendarDesk>`
@@ -655,7 +672,8 @@ const styles = css`
     border-radius: 0.5rem;
   }
 
-  .confirm p {
+  .confirm p,
+  .confirm ul {
     margin: 0;
   }
 
@@ -1347,7 +1365,11 @@ export class VintageCalendarDesk extends FASTElement {
     this.busy = true;
     try {
       const raw = await getCommandClient().run<{
-        preview?: { raids?: number; pastRaids?: number };
+        preview?: {
+          raids?: number;
+          willCancel?: { name: string; startsAt: number }[];
+          pastRaids?: number;
+        };
         confirmToken?: string;
       }>('schedule-delete', { scheduleId });
       const result = toElementResult(raw);
@@ -1362,12 +1384,16 @@ export class VintageCalendarDesk extends FASTElement {
         return result;
       }
       const raids = (raw.success ? raw.data?.preview?.raids : undefined) ?? 0;
+      const willCancel = ((raw.success ? raw.data?.preview?.willCancel : undefined) ?? []).map(
+        (r) => `${r.name} on ${formatWhen(r.startsAt, this.viewerZone)}`,
+      );
       const pastRaids = (raw.success ? raw.data?.preview?.pastRaids : undefined) ?? 0;
       this.editing = null;
       this.pending = {
         kind: 'schedule',
         schedule,
         raids,
+        willCancel,
         pastRaids,
         deletePastRaids: deletePastRaids === true,
       };

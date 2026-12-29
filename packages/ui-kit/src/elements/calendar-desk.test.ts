@@ -508,14 +508,32 @@ describe('vintage-calendar-desk actions', () => {
     const client = useClient((_name, _input, token) =>
       token
         ? { success: true, data: { deleted: { name: 'Raid night' }, cancelled: 2 } }
-        : { success: true, data: { preview: { raids: 2 }, confirmToken: 't1' } },
+        : {
+            success: true,
+            data: {
+              preview: {
+                raids: 2,
+                willCancel: [
+                  { id: 'r1', name: 'Raid night', startsAt: Date.UTC(2026, 10, 11, 1) },
+                  { id: 'r2', name: 'Alt night', startsAt: Date.UTC(2026, 10, 13, 1) },
+                ],
+              },
+              confirmToken: 't1',
+            },
+          },
     );
     const el = await desk();
     const changed = vi.fn();
     el.addEventListener('calendar-changed', changed);
     button(el, 'Delete')?.click();
     await vi.waitFor(() => expect($(el, '.confirm')).toBeTruthy());
-    expect(text($(el, '.confirm'))).toContain('2 upcoming raids will be cancelled');
+    expect(text($(el, '.confirm'))).toContain(
+      'This cancels 2 upcoming raids. You can’t undo this.',
+    );
+    const named = [...(el.shadowRoot?.querySelectorAll('.confirm li') ?? [])].map(text);
+    expect(named).toHaveLength(2);
+    expect(named[0]).toMatch(/^Raid night on .*Nov 1[01]/);
+    expect(named[1]).toMatch(/^Alt night on .*Nov 1[23]/);
     await settle();
     expect(el.shadowRoot?.activeElement?.textContent?.trim()).toBe('Delete the recurring event');
     expect(changed).not.toHaveBeenCalled();
@@ -537,11 +555,23 @@ describe('vintage-calendar-desk actions', () => {
             success: true,
             data: { deleted: { name: 'Raid night' }, cancelled: 1, deletedPastRaids: 3 },
           }
-        : { success: true, data: { preview: { raids: 1, pastRaids: 3 }, confirmToken: 't1' } },
+        : {
+            success: true,
+            data: {
+              preview: {
+                raids: 1,
+                willCancel: [{ id: 'r1', name: 'Raid night', startsAt: Date.UTC(2026, 10, 11, 1) }],
+                pastRaids: 3,
+              },
+              confirmToken: 't1',
+            },
+          },
     );
     const el = await desk();
     button(el, 'Delete')?.click();
     await vi.waitFor(() => expect($(el, '.confirm')).toBeTruthy());
+    expect(text($(el, '.confirm'))).toMatch(/This cancels Raid night on .*Nov 1[01]/);
+    expect($(el, '.confirm li')).toBeNull();
     expect(text($(el, '.confirm'))).toContain('It has 3 past raids, kept for history');
     const checkbox = $<HTMLInputElement>(el, '.past-raids-toggle input');
     expect(checkbox).toBeTruthy();

@@ -1,10 +1,14 @@
 import { agentCustomId } from '@vintage/agent/commands';
-import type { AgentDelivery } from '@vintage/agent/contract';
-import { type Interaction, InteractionType } from '@vintage/discord-kit';
+import type { AgentConfirmation, AgentDelivery } from '@vintage/agent/contract';
+import { DiscordRestError, type Interaction, InteractionType } from '@vintage/discord-kit';
 import type { Caller, CommandResult, Tier } from '@vintage/guild-kit';
 import type { Member } from '@vintage/identity/contract';
-import { describe, expect, it } from 'vitest';
-import { type AgentDiscordPorts, handleAgentInteraction } from '../src/discord-agent';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  type AgentDiscordPorts,
+  handleAgentInteraction,
+  refreshAgentReply,
+} from '../src/discord-agent';
 
 const GUILD = 'guild-test';
 const DISCORD_GUILD = '600000000000000001';
@@ -24,13 +28,35 @@ const member = (id: string, tier: Tier): Member => ({
   rankSince: null,
 });
 
+const change = (id: string, status: AgentConfirmation['status']): AgentConfirmation => ({
+  id,
+  status,
+  runId: 'r1',
+  guildId: GUILD,
+  memberId: 'kol',
+  summary: id,
+  command: 'signup-set',
+  input: {},
+  preview: null,
+  confirmToken: null,
+  createdAt: 0,
+  expiresAt: 1,
+  finishedAt: null,
+  result: null,
+});
+
 function ports(answer: CommandResult<unknown> = { success: true, data: { runId: 'r1' } }) {
   const asked: { caller: Caller; input: unknown; delivery: AgentDelivery }[] = [];
   const ran: { caller: Caller; name: string; input: unknown }[] = [];
+  const refreshed: string[] = [];
   const p: AgentDiscordPorts = {
     discordGuildId: DISCORD_GUILD,
     guildId: GUILD,
     memberByDiscordId: async (id) => (id === 'd-kol' ? member('kol', 'raider') : null),
+    agent: { getConfirmation: async () => change('c1', 'done') },
+    refresh: async (runId) => {
+      refreshed.push(runId);
+    },
     ask: async (caller, input, delivery) => {
       asked.push({ caller, input, delivery });
       return answer;
@@ -49,7 +75,7 @@ function ports(answer: CommandResult<unknown> = { success: true, data: { runId: 
           };
     },
   };
-  return { p, asked, ran };
+  return { p, asked, ran, refreshed };
 }
 
 const base = {
@@ -149,26 +175,65 @@ describe('/vintage ask', () => {
 });
 
 describe('Confirm and Drop buttons', () => {
-  it('Confirm runs agent-confirm as the clicker and replaces the buttons', async () => {
-    const { p, ran } = ports();
+  it('Confirm runs agent-confirm as the clicker and defers a refresh of the saved run', async () => {
+    const { p, ran, refreshed } = ports();
     const response = await handleAgentInteraction(click(agentCustomId('ok', 'c1')), p);
     expect(ran).toEqual([
       expect.objectContaining({ name: 'agent-confirm', input: { confirmationId: 'c1' } }),
     ]);
     expect(ran[0]?.caller.memberId).toBe('kol');
-    expect(response).toMatchObject({
-      type: 7,
-      data: {
-        components: [],
-        content: expect.stringMatching(/\*\*Change 1:\*\* signup-set\n\nDone\.$/),
-      },
-    });
+    expect(response).toEqual({ type: 6 });
+    expect(refreshed).toEqual(['r1']);
   });
 
-  it('Drop runs agent-decline and says why when it could not', async () => {
-    const { p, ran } = ports();
+  it('refreshes the saved outcome on a stale Drop without claiming it succeeded', async () => {
+    const { p, ran, refreshed } = ports();
     const response = await handleAgentInteraction(click(agentCustomId('no', 'c1')), p);
     expect(ran[0]?.name).toBe('agent-decline');
-    expect(JSON.stringify(response)).toMatch(/Not done: That change is already done/);
+    expect(response).toEqual({ type: 6 });
+    expect(refreshed).toEqual(['r1']);
+  });
+
+  it('retries an edit once if Discord has not registered the acknowledgement yet', async () => {
+    vi.useFakeTimers();
+    try {
+      const edit = vi
+        .fn()
+        .mockRejectedValueOnce(new DiscordRestError('PATCH', '/test', 404, {}))
+        .mockResolvedValue(undefined);
+      const refresh = refreshAgentReply(
+        async () => ({
+          status: 'answered',
+          answer: 'saved',
+          error: null,
+          confirmations: [change('c1', 'done')],
+        }),
+        edit,
+      );
+      await vi.runAllTimersAsync();
+      await refresh;
+      expect(edit).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('repairs a late edit that would bring back a used button', async () => {
+    let second = change('c2', 'pending');
+    const read = async () => ({
+      status: 'answered' as const,
+      answer: 'saved',
+      error: null,
+      confirmations: [change('c1', 'done'), second],
+    });
+    const edits: number[] = [];
+    await refreshAgentReply(read, async (message) => {
+      if (second.status === 'pending') {
+        second = change('c2', 'declined');
+        await refreshAgentReply(read, async (newer) => edits.push(newer.components!.length));
+      }
+      edits.push(message.components!.length);
+    });
+    expect(edits).toEqual([0, 1, 0]);
   });
 });

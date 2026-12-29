@@ -48,6 +48,7 @@ import {
   type Role,
   realmLabel,
   realmSlug,
+  specLabel,
   type WowClass,
 } from '@vintage/wow-data';
 import {
@@ -444,7 +445,7 @@ function allSpecOptions(): SelectOption[] {
     }
   }
   return [...byName].map(([spec, classes]) => ({
-    label: spec.endsWith('-tank') ? `${specName(spec)} (tank)` : specName(spec),
+    label: specLabel(spec),
     value: spec,
     description: classes.map(classLabel).join(', ').slice(0, 100),
   }));

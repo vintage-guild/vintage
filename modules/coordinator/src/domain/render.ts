@@ -33,6 +33,7 @@ import {
   signupsInSubRaid,
   solveEventComp,
 } from '@vintage/raids/contract';
+import { specLabel } from '@vintage/wow-data';
 import { TENTATIVE_CHECK_PREFIX } from '../contract';
 import type { TickBisSlots, TickEvent, TickMember } from '../store';
 import { countOf, eventTitle, noun, subRaidTitle } from './kind-words';
@@ -499,24 +500,14 @@ export function renderApprovalHoldNotice(tick: TickEvent, members: TickMember[])
   };
 }
 
-/** "restoration" → "Restoration", "feral-tank" → "Feral (tank)". */
-function specWords(spec: string): string {
-  const name = spec
-    .replace(/-tank$/, '')
-    .split('-')
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
-  return spec.endsWith('-tank') ? `${name} (tank)` : name;
-}
-
 /**
  * Ops-channel notice when a seated player's own spec change took them off the roster (#412):
  * who, from and to which spec, the group they left, and that they're back in Unassigned.
  */
 export function renderSpecUnseatNotice(tick: TickEvent, signup: Signup): MessageData {
   const change = signup.specUnseat;
-  const from = change ? specWords(change.from) : 'their spec';
-  const to = specWords(change?.to ?? signup.spec);
+  const from = change ? specLabel(change.from) : 'their spec';
+  const to = specLabel(change?.to ?? signup.spec);
   const left = change?.group ? ` (was in Group ${change.group})` : '';
   return {
     content: (

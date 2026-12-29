@@ -125,6 +125,36 @@ const MEMBERS: TickMember[] = [
 ];
 
 describe('#leads post-digest change feed (changes.ts + runTick)', () => {
+  it('formats feral-tank as Feral (tank) Druid in signup and switch lines', () => {
+    const before: TickEvent = { event: makeEvent(), timings: DEFAULT_TIMINGS, signups: [] };
+    const now = RAID_START - 20 * HOUR;
+    const oak = makeSignup({
+      id: 'Oak',
+      memberId: 'm_oak',
+      class: 'druid',
+      spec: 'feral-tank',
+      role: 'tank',
+      status: 'bench',
+      updatedAt: now,
+    });
+    const previous = snapshotForEvent('g1', before, MEMBERS, now - HOUR);
+    const diff = diffEventChanges('g1', { ...before, signups: [oak] }, MEMBERS, previous, now);
+    expect(diff.lines).toEqual(['**Oak** signed up: Feral (tank) Druid, on Standby.']);
+
+    const feral = makeSignup({
+      id: 'Oak',
+      memberId: 'm_oak',
+      class: 'druid',
+      spec: 'feral',
+      role: 'melee',
+    });
+    const snapshot = snapshotForEvent('g1', { ...before, signups: [feral] }, MEMBERS, now - HOUR);
+    const switched: TickEvent = { ...before, signups: [{ ...oak, status: 'accepted' }] };
+    expect(diffEventChanges('g1', switched, MEMBERS, snapshot, now).lines).toEqual([
+      '**Oak** switched to Feral (tank) Druid, tank.',
+    ]);
+  });
+
   it('suppresses group-only moves and batches new signups, late, tentative, switches, and leader seats', () => {
     const event = makeEvent();
     const initialSignups: Signup[] = [

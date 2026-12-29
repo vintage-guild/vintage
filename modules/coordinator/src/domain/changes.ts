@@ -15,7 +15,7 @@ import {
   type Signup,
   targetsOf,
 } from '@vintage/raids/contract';
-import { classLabel, type GameFlavor, isWowClass, type Role } from '@vintage/wow-data';
+import { classLabel, type GameFlavor, isWowClass, type Role, specLabel } from '@vintage/wow-data';
 import type { AnnouncedMemberState } from '../contract';
 import type { TickEvent, TickMember } from '../store';
 import { cardTitle, eventTitle } from './kind-words';
@@ -65,7 +65,7 @@ function titleCase(word: string): string {
 /** "Blood Death Knight", "Beast Mastery Hunter": the class as the game writes it (#507). */
 function playingWords(s: { spec: string; class: string }): string {
   const wowClass = isWowClass(s.class) ? classLabel(s.class) : titleCase(s.class);
-  return `${titleCase(s.spec)} ${wowClass}`;
+  return `${specLabel(s.spec)} ${wowClass}`;
 }
 
 function raidMetaRow(guildId: string, tick: TickEvent, now: number): AnnouncedMemberState {

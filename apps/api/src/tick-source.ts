@@ -6,6 +6,7 @@ import type {
   TickMember,
   TickRecorded,
   TickSource,
+  TickState,
   TickUsuallyLate,
 } from '@vintage/coordinator/commands';
 import {
@@ -25,13 +26,16 @@ import {
   type RaidAttendance,
   type RaidEvent,
   resolveAbsenceCoverage,
-  type Schedule,
   type Signup,
   type Weekday,
 } from '@vintage/raids/contract';
 
 /** How far ahead the coordinator looks; longer than any schedule's lead window (28 days max). */
 export const LOOKAHEAD_MS = 29 * 24 * 60 * 60 * 1000;
+
+// Export timestamps can precede commit. Keep checking records near the posting tick
+// in case the export was still in flight when that tick read the previous record.
+const SUMMARY_OVERLAP_MS = 30_000;
 
 /**
  * A recorded raid's attendance for its summary post: who came, and who stood by and was credited
@@ -117,22 +121,22 @@ export function createTickSource(stores: {
   identity: IdentityStore;
   coordinator: CoordinatorStore;
   loot: Pick<LootStore, 'listDrops' | 'listTiers' | 'listGargulAwards' | 'listItems'>;
-}): TickSource {
+}) {
   const { raids, identity, coordinator, loot } = stores;
-  /** Recently completed raids in the summary window, plus those with recorded exports (#221, #65). */
-  const completedAndRecorded = async (
-    guildId: string,
-    now: number,
-  ): Promise<{ completed: RaidEvent[]; recorded: TickRecorded[] }> => {
-    const done = await raids.listEvents(guildId, {
-      from: now - SUMMARY_WINDOW_MS,
-      to: now,
-      statuses: ['completed'],
-    });
+  async function recordings(guildId: string, done: RaidEvent[], actions: TickState['actions']) {
     const out: TickRecorded[] = [];
     for (const event of done) {
       const record = await raids.getRecord(guildId, event.id);
       if (!record) continue;
+      const summary = actions.find(
+        (a) => a.eventId === event.id && a.rule === 'raid-summary' && a.status === 'sent',
+      );
+      if (
+        summary?.renderHash &&
+        summary.discordMessageId &&
+        Math.max(record.recordedAt, event.updatedAt ?? 0) < summary.claimedAt - SUMMARY_OVERLAP_MS
+      )
+        continue;
       const [attendance, drops] = await Promise.all([
         raids.listAttendance(guildId, event.id),
         loot.listDrops(guildId, event.id),
@@ -149,94 +153,87 @@ export function createTickSource(stores: {
         })),
       });
     }
-    return { completed: done, recorded: out };
-  };
-  return {
-    bisSlots: (guildId, at) => bisWinsAt({ loot }, guildId, at),
-    load: async (guildId, now) => {
-      const config = await coordinator.getConfig(guildId);
-      const window = { from: now, to: now + LOOKAHEAD_MS };
-      // Each schedule once, however many of its raids are in the window.
-      const schedules = new Map<string, Promise<Schedule | null>>();
-      const scheduleOf = (id: string | null) => {
-        if (!id) return Promise.resolve(null);
-        if (!schedules.has(id)) schedules.set(id, raids.getSchedule(guildId, id));
-        return schedules.get(id) ?? Promise.resolve(null);
-      };
-      // A recurring event's raids are created 90 days ahead for the calendar; Discord sees each
-      // only from its leadDays before, so nothing here changes from when they were created then.
-      const seen = async (list: RaidEvent[]) => {
-        const timings = await Promise.all(
-          list.map(async (e) => (await scheduleOf(e.scheduleId))?.timings ?? DEFAULT_TIMINGS),
-        );
-        return list.filter((e, i) => onDiscord(e, timings[i] ?? DEFAULT_TIMINGS, now));
-      };
-      const events = await seen(
-        await raids.listEvents(guildId, { ...window, statuses: ['open', 'locked'] }),
-      );
-      // Cancelled raids: their signup posts are redrawn as cancelled, and their server events
-      // (when on) are cancelled with them.
-      const cancelled = await seen(
-        await raids.listEvents(guildId, { ...window, statuses: ['cancelled'] }),
-      );
-      const [membersRaw, activeAbsences] = await Promise.all([
-        identity.listMembers(guildId),
-        raids.listAbsences(guildId, { activeOnly: true }),
-      ]);
-      const members: TickMember[] = membersRaw.map((m) => ({
-        memberId: m.id,
-        discordId: m.discordId,
-        displayName: m.displayName,
-        rank: m.rank,
-        dmOptOut: m.prefs.dmOptOut,
-      }));
-      const absencesByMember = new Map<string, Absence[]>();
-      for (const a of activeAbsences) {
-        const list = absencesByMember.get(a.memberId) ?? [];
-        list.push(a);
-        absencesByMember.set(a.memberId, list);
-      }
-      const toTick = async (event: RaidEvent) => {
-        const [schedule, signups] = await Promise.all([
-          scheduleOf(event.scheduleId),
-          raids.listSignups(guildId, event.id),
-        ]);
-        return {
-          event,
-          timings: schedule?.timings ?? DEFAULT_TIMINGS,
-          signups,
-          ...eventAbsences(event, signups, members, absencesByMember),
-        };
-      };
-      const ticks = await Promise.all(events.map(toTick));
-      const { completed, recorded } = await completedAndRecorded(guildId, now);
-      // The week and plan posts' rows too: a tick can't list actions itself, so it reads them here.
-      const eventIds = [
-        ...[...events, ...cancelled, ...completed].map((e) => e.id),
-        WEEK_POST_EVENT_ID,
-        PLAN_POST_EVENT_ID,
-      ];
-      const liveEventIds = events.map((e) => e.id);
-      const [actions, announced, plans] = await Promise.all([
-        coordinator.listActions(guildId, { eventIds }),
-        liveEventIds.length && coordinator.listAnnouncedState
-          ? coordinator.listAnnouncedState(guildId, liveEventIds)
-          : Promise.resolve([]),
-        coordinator.listWeeklyPlans(guildId, { from: planLookback(now) }),
-      ]);
+    return out;
+  }
+  async function loadData(guildId: string, now: number): Promise<Omit<TickState, 'config'>> {
+    const upcoming = await raids.listEvents(guildId, {
+      from: now,
+      to: now + LOOKAHEAD_MS,
+      statuses: ['open', 'locked', 'cancelled'],
+    });
+    const schedules = upcoming.some((e) => e.scheduleId) ? await raids.listSchedules(guildId) : [];
+    const timings = new Map(schedules.map((s) => [s.id, s.timings]));
+    const timingsOf = (event: RaidEvent) =>
+      (event.scheduleId && timings.get(event.scheduleId)) || DEFAULT_TIMINGS;
+    const visible = upcoming.filter((e) => onDiscord(e, timingsOf(e), now));
+    const events = visible.filter((e) => e.status !== 'cancelled');
+    const cancelled = visible.filter((e) => e.status === 'cancelled');
+    const [membersRaw, activeAbsences] = await Promise.all([
+      identity.listMembers(guildId),
+      raids.listAbsences(guildId, { activeOnly: true }),
+    ]);
+    const members: TickMember[] = membersRaw.map((m) => ({
+      memberId: m.id,
+      discordId: m.discordId,
+      displayName: m.displayName,
+      rank: m.rank,
+      dmOptOut: m.prefs.dmOptOut,
+    }));
+    const absencesByMember = new Map<string, Absence[]>();
+    for (const a of activeAbsences) {
+      const list = absencesByMember.get(a.memberId) ?? [];
+      list.push(a);
+      absencesByMember.set(a.memberId, list);
+    }
+    const toTick = async (event: RaidEvent) => {
+      const signups = await raids.listSignups(guildId, event.id);
       return {
-        guildId,
-        config,
-        events: ticks,
-        // A cancelled raid needs no signups or timings, only its id for the action log.
-        cancelled: cancelled.map((event) => ({ event, timings: DEFAULT_TIMINGS, signups: [] })),
-        recorded,
-        completed,
-        members,
-        actions,
-        announced,
-        plans,
+        event,
+        timings: timingsOf(event),
+        signups,
+        ...eventAbsences(event, signups, members, absencesByMember),
       };
-    },
+    };
+    const ticks = await Promise.all(events.map(toTick));
+    const completed = await raids.listEvents(guildId, {
+      from: now - SUMMARY_WINDOW_MS,
+      to: now,
+      statuses: ['completed'],
+    });
+    // The week and plan posts' rows too: a tick can't list actions itself, so it reads them here.
+    const eventIds = [
+      ...[...events, ...cancelled, ...completed].map((e) => e.id),
+      WEEK_POST_EVENT_ID,
+      PLAN_POST_EVENT_ID,
+    ];
+    const liveEventIds = events.map((e) => e.id);
+    const [actions, announced, plans] = await Promise.all([
+      coordinator.listActions(guildId, { eventIds }),
+      liveEventIds.length && coordinator.listAnnouncedState
+        ? coordinator.listAnnouncedState(guildId, liveEventIds)
+        : Promise.resolve([]),
+      coordinator.listWeeklyPlans(guildId, { from: planLookback(now) }),
+    ]);
+    return {
+      guildId,
+      events: ticks,
+      // A cancelled raid needs no signups or timings, only its id for the action log.
+      cancelled: cancelled.map((event) => ({ event, timings: DEFAULT_TIMINGS, signups: [] })),
+      recorded: await recordings(guildId, completed, actions),
+      completed,
+      members,
+      actions,
+      announced,
+      plans,
+    };
+  }
+  const load: TickSource['load'] = async (guildId, now, config) => ({
+    config: config ?? (await coordinator.getConfig(guildId)),
+    ...(await loadData(guildId, now)),
+  });
+  return {
+    loadData,
+    load,
+    bisSlots: (guildId: string, at: number) => bisWinsAt({ loot }, guildId, at),
   };
 }

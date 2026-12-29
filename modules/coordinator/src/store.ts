@@ -174,7 +174,7 @@ export interface TickState {
    */
   cancelled?: TickEvent[];
   /**
-   * Raids that started in the last `SUMMARY_WINDOW_MS` and have a recorded export, for their
+   * Raids that started in the last `SUMMARY_WINDOW_MS` and need a recorded export checked for their
    * summary posts. Absent means none (sources that predate the summary).
    */
   recorded?: TickRecorded[];
@@ -197,7 +197,7 @@ export interface TickState {
 
 /** Reads raids, identity, and the coordinator's log. apps/api adapts this over the stores. */
 export interface TickSource {
-  load(guildId: string, now: number): Promise<TickState>;
+  load(guildId: string, now: number, config?: CoordinatorConfig): Promise<TickState>;
   /** BIS wins in the raid tier running at `at`, for the addon import. Read only when one is made. */
   bisSlots?(guildId: string, at: number): Promise<TickBisSlots | null>;
 }

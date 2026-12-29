@@ -69,6 +69,70 @@ describe('wishlist module', () => {
     );
   });
 
+  it.each([
+    {
+      scenario: 'a later item claims first place',
+      items: [{ itemId: 100 }, { itemId: 200, rank: 1 }],
+      expected: [
+        [200, 1],
+        [100, 2],
+      ],
+    },
+    {
+      scenario: 'several explicit ranks leave gaps',
+      items: [
+        { itemId: 90 },
+        { itemId: 20, rank: 4 },
+        { itemId: 80 },
+        { itemId: 10, rank: 1 },
+        { itemId: 70 },
+      ],
+      expected: [
+        [10, 1],
+        [90, 2],
+        [80, 3],
+        [20, 4],
+        [70, 5],
+      ],
+    },
+    {
+      scenario: 'rank 50 is reserved on a short list',
+      items: [{ itemId: 20 }, { itemId: 30, rank: 50 }, { itemId: 10, rank: 1 }],
+      expected: [
+        [10, 1],
+        [20, 2],
+        [30, 50],
+      ],
+    },
+    {
+      scenario: 'all 50 slots are needed',
+      items: [
+        ...Array.from({ length: 49 }, (_, i) => ({ itemId: 50 - i })),
+        { itemId: 1, rank: 1 },
+      ],
+      expected: [[1, 1], ...Array.from({ length: 49 }, (_, i) => [50 - i, i + 2])],
+    },
+  ])('saves and reads back unique ranks when $scenario', async ({ items, expected }) => {
+    const { deps, registry } = setup();
+    const caller = makeCaller('raider', { guildId: 'guild-1', memberId: 'm-aeryn' });
+    const characterId = 'c-aeryn';
+    const saved = await registry.execute(
+      { name: 'wishlist-set', caller, input: { characterId, items } },
+      deps,
+    );
+    const read = await registry.execute(
+      { name: 'wishlist-get', caller, input: { characterId } },
+      deps,
+    );
+
+    for (const result of [saved, read]) {
+      expect(result.success).toBe(true);
+      expect(result.data).toMatchObject({
+        entries: expected.map(([itemId, rank]) => ({ itemId, rank })),
+      });
+    }
+  });
+
   it('rejects editing another member’s character unless officer, and enforces recruit floor', async () => {
     const { deps, registry } = setup();
     const aeryn = makeCaller('raider', { guildId: 'guild-1', memberId: 'm-aeryn' });

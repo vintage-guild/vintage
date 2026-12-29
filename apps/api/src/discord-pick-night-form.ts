@@ -63,8 +63,6 @@ import { featureOn } from '@vintage/features';
 import { type Caller, tierAllows } from '@vintage/guild-kit';
 import { wallClock } from '@vintage/raids/commands';
 import {
-  defaultRoleTargets,
-  hasSplitDpsTargets,
   instanceOptional,
   KIND_LABELS,
   kindInFlavor,
@@ -89,25 +87,17 @@ import {
   slashCommand,
 } from './discord-common';
 import {
-  compProblems,
   dateOptions,
   dayText,
-  difficultyOf,
   difficultyOptions,
   hoursOptions,
-  keystoneField,
-  keystoneOf,
-  onlySize,
   pickedDifficulty,
   retailPreviewField,
-  sizeField,
-  sizeOf,
   timeOptions,
   timeText,
   zoneCity,
 } from './discord-event-form';
 import {
-  DEFAULT_RAID_HOURS,
   DEFAULT_VOTE_HOURS,
   EVENT_GROUP,
   type EventPorts,
@@ -119,10 +109,22 @@ import {
   parseLocalTime,
   pickNightPostedText,
   rolesText,
-  roleTargetsFrom,
   splitTimes,
   when,
 } from './discord-events';
+import {
+  COUNT_LENGTH,
+  type Count,
+  checkComposition,
+  compositionForm,
+  difficultyOf,
+  draftCodec,
+  footerOf,
+  hoursText,
+  keystoneOf,
+  minutesOf,
+  readComposition,
+} from './discord-form-common';
 import { gameFlavor } from './game-flavor';
 
 /** Every custom id the pick-night form uses starts with this. */
@@ -159,16 +161,7 @@ const MIN_QUORUM = 1;
 const MAX_QUORUM = 40;
 const HOUR = 60 * 60 * 1000;
 
-const MAX = { name: 60, where: 60, hours: 4, voteHours: 3, count: 2 } as const;
-
-const COUNTS = ['tanks', 'healers', 'melee', 'ranged'] as const;
-type Count = (typeof COUNTS)[number];
-const COUNT_LABELS: Record<Count, string> = {
-  tanks: 'Tanks',
-  healers: 'Healers',
-  melee: 'Melee',
-  ranged: 'Ranged',
-};
+const MAX = { name: 60, where: 60, hours: 4, voteHours: 3, count: COUNT_LENGTH } as const;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -225,34 +218,12 @@ export type PickNightDraft = z.infer<typeof pickNightDraftSchema>;
 
 // ── The draft in the message ─────────────────────────────────────────────────────────────────
 
-const toBase64Url = (text: string) => {
-  let binary = '';
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-};
+export const { encode: encodePickNightDraft, decode: decodePickNightDraft } = draftCodec(
+  DRAFT_TAG,
+  pickNightDraftSchema,
+  1800,
+);
 
-const fromBase64Url = (text: string) => {
-  const b64 = text.replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
-  return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
-};
-
-export const encodePickNightDraft = (draft: PickNightDraft) =>
-  `${DRAFT_TAG}${toBase64Url(JSON.stringify(draft))}`;
-
-/** The draft a footer carries, or null when it carries none or anything that isn't one. */
-export function decodePickNightDraft(footer: string | undefined): PickNightDraft | null {
-  const match = /(?:^|\s)p2\.([A-Za-z0-9_-]{1,1800})$/.exec(footer ?? '');
-  if (!match) return null;
-  try {
-    const parsed = pickNightDraftSchema.safeParse(JSON.parse(fromBase64Url(match[1]!)));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-const footerOf = (interaction: Interaction) => interaction.message?.embeds?.[0]?.footer?.text;
 const draftOf = (interaction: Interaction) => decodePickNightDraft(footerOf(interaction));
 
 // ── Compact slot packing for prefilled `times:` on the slash command ─────────────────────────
@@ -302,44 +273,6 @@ function slotsFromOption(text: string, zone: string): string[] {
 }
 
 // ── Reading the draft ────────────────────────────────────────────────────────────────────────
-
-const isWhole = (s: string) => /^\d{1,2}$/.test(s);
-
-function countValues(draft: PickNightDraft, size: number | null): OptionValues {
-  const values: OptionValues = {};
-  if (size !== null) values.size = size;
-  for (const c of COUNTS) {
-    const typed = draft[c].trim();
-    if (isWhole(typed)) values[c] = Number(typed);
-  }
-  return values;
-}
-
-function targetsOfDraft(draft: PickNightDraft, size: number | null): RoleTargets {
-  const usual = defaultRoleTargets(draft.kind, size, gameFlavor(), difficultyOf(draft));
-  return roleTargetsFrom(countValues(draft, size), draft.kind, difficultyOf(draft)) ?? usual;
-}
-
-const sameTargets = (a: RoleTargets, b: RoleTargets) => {
-  if (a.tank !== b.tank || a.healer !== b.healer) return false;
-  if (hasSplitDpsTargets(a) && hasSplitDpsTargets(b)) {
-    return a.melee === b.melee && a.ranged === b.ranged;
-  }
-  return !hasSplitDpsTargets(a) && !hasSplitDpsTargets(b) && a.dps === b.dps;
-};
-
-function minutesOf(draft: Pick<PickNightDraft, 'hours'>): number | null {
-  const typed = draft.hours.trim().toLowerCase().replace(/\s*h$/, '');
-  if (!typed) return DEFAULT_RAID_HOURS * 60;
-  if (!/^\d+(\.\d+)?$/.test(typed)) return null;
-  const minutes = Math.round(Number(typed) * 60);
-  return minutes >= 30 && minutes <= 8 * 60 ? minutes : null;
-}
-
-const hoursText = (minutes: number) => {
-  const hours = Number((minutes / 60).toFixed(2));
-  return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
-};
 
 function voteHoursOf(draft: Pick<PickNightDraft, 'voteHours'>): number | null {
   const typed = draft.voteHours.trim();
@@ -532,15 +465,14 @@ export function checkPickNightDraft(
   const quorumRaw = quorumOf(draft);
   const quorum = quorumRaw === 'invalid' ? null : quorumRaw;
   const minutes = minutesOf(draft);
-  const difficulty = difficultyOf(draft);
-  const keystone = keystoneOf(draft);
-  const typedSize = sizeOf(draft);
-  const size = Number.isNaN(typedSize) ? null : typedSize;
-  const targets = targetsOfDraft(draft, size);
-  const countsTyped = !sameTargets(
+  const {
+    size,
     targets,
-    defaultRoleTargets(draft.kind, size, gameFlavor(), difficultyOf(draft)),
-  );
+    difficulty,
+    keystone,
+    countsTyped,
+    problems: compositionProblems,
+  } = checkComposition(draft);
   const resolvedSlots: ResolvedSlot[] = draft.times.map((slot) => {
     const [date, time] = splitSlot(slot);
     return { slot, date, time, at: parseLocalTime(slot, zone) };
@@ -563,7 +495,7 @@ export function checkPickNightDraft(
   const problems = [
     ...detailsProblems(draft, voteHours, quorumRaw, minutes),
     ...timeProblems(resolvedSlots, voteHours, closesAt, zone, now),
-    ...compProblems(draft, typedSize, targets, difficulty, keystone),
+    ...compositionProblems,
   ];
   if (problems.length > 0 || closesAt === null || minutes === null) {
     return { ...base, problems, input: null };
@@ -688,92 +620,19 @@ export function pickNightTimesForm(
   );
 }
 
-const HINT_STAGE_2 = 'Submit to preview, then Post vote.';
-
-function shownCounts(draft: PickNightDraft): Record<Count, string> {
-  const size = onlySize(draft.kind, difficultyOf(draft)) ?? sizeOf(draft);
-  const targets = targetsOfDraft(draft, Number.isInteger(size) ? size : null);
-  const split = hasSplitDpsTargets(targets);
-  return {
-    tanks: draft.tanks.trim() || String(targets.tank),
-    healers: draft.healers.trim() || String(targets.healer),
-    melee: draft.melee.trim() || (split ? String(targets.melee) : ''),
-    ranged: draft.ranged.trim() || (split ? String(targets.ranged) : ''),
-  };
-}
-
-function countsHint(draft: PickNightDraft): string {
-  if (draft.kind === 'other') {
-    return 'Optional: leave them empty and the card lists everyone in one column.';
-  }
-  return COUNTS.some((c) => draft[c].trim())
-    ? 'Set by you: they stay as they are, so change them to fit a new size.'
-    : 'Left as they are, they follow the size you pick.';
-}
-
-const countsFor = (kind: PickNightKind): readonly Count[] =>
-  kind === 'battleground' ? ['healers', 'melee', 'ranged'] : COUNTS;
-
-/**
- * Stage 2, built for the kind: its sizes and the tank, healer, melee, and ranged counts (5 fields
- * for flex raids, Mythic+ and other). Mythic+ asks for a keystone instead of size.
- */
 export function pickNightKindForm(draft: PickNightDraft): InteractionResponse {
-  const { kind } = draft;
-  const size = sizeField(draft, HINT_STAGE_2) ?? keystoneField(draft, HINT_STAGE_2);
-  const single = onlySize(kind, difficultyOf(draft));
-  const shown = shownCounts(draft);
-  const asked = countsFor(kind);
-  const counts = asked.map((c, i) => {
-    const isSplit = c === 'melee' || c === 'ranged';
-    const prefill = kind === 'other' && !draft[c].trim() ? '' : shown[c];
-    const hint =
-      i === 0 ? countsHint(draft) : !size && i === asked.length - 1 ? HINT_STAGE_2 : undefined;
-    return label(
-      COUNT_LABELS[c],
-      labelledTextInput(c, {
-        required: false,
-        max_length: MAX.count,
-        placeholder: kind === 'other' ? '0' : isSplit ? 'Optional (split DPS)' : shown[c],
-        ...value(prefill),
-      }),
-      hint,
-    );
+  return compositionForm(draft, {
+    id: PN_FORM_IDS.kind,
+    title: 'details',
+    hint: 'Submit to preview, then Post vote.',
   });
-  const title = `${KIND_LABELS[kind]} details${single ? ` (${single} players)` : ''}`;
-  const fields = size ? [size, ...counts] : counts;
-  return modal(`${PN_FORM_IDS.kind}:${kind}`, title, ...fields);
 }
 
-/** Merge Stage 2 answers onto the draft (same untouched-counts rule as evform). */
 export function readPickNightKindForm(
   draft: PickNightDraft,
   interaction: Interaction,
 ): PickNightDraft {
-  const text = modalValues(interaction);
-  const picked = modalSelections(interaction);
-  const shown = shownCounts(draft);
-  const size =
-    draft.kind === 'other'
-      ? (text.size ?? '')
-      : onlySize(draft.kind, difficultyOf(draft)) !== null
-        ? ''
-        : (picked.size?.[0] ?? '');
-  const next: PickNightDraft = {
-    ...draft,
-    keystone: draft.kind === 'mythic-plus' ? (text.keystone ?? '').trim().slice(0, MAX.count) : '',
-    size: size.trim().slice(0, MAX.count),
-    step: 2,
-  };
-  const asked = countsFor(draft.kind);
-  const typed = (c: Count) => (text[c] ?? '').trim().slice(0, MAX.count);
-  const asShown = (c: Count) => typed(c) === shown[c] || (!typed(c) && !draft[c].trim());
-  const touched = asked.some((c) => !asShown(c));
-  for (const c of COUNTS) {
-    if (!asked.includes(c)) next[c] = '';
-    else next[c] = touched ? typed(c) : draft[c];
-  }
-  return next;
+  return readComposition(draft, interaction);
 }
 
 function readDetailsForm(

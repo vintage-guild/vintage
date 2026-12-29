@@ -21,6 +21,7 @@ import {
   spellTooltip,
 } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
+import { commandFlow } from '../command-flow';
 import { flavorClasses, gameFlavor } from '../flavor';
 import { roleLabel } from '../labels';
 import { formatZoned } from '../zoned';
@@ -3120,57 +3121,41 @@ export class VintageTonight extends FASTElement {
     }
     if (!this.canAct) return failure({ code: 'COMMAND_DISABLED', message: 'Busy, or no raid' });
     const name = this.signups.find((s) => s.id === signupId)?.characterName ?? 'this signup';
-    this.busy = true;
-    try {
-      const raw = await getCommandClient().run<{
-        preview?: { willRemove?: Partial<TonightSignup> };
-        confirmToken?: string;
-      }>('roster-remove', { signupId });
-      const result = toElementResult(raw);
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      const token = raw.success ? raw.data?.confirmToken : undefined;
-      if (!token) {
+    return commandFlow<{ willRemove?: Partial<TonightSignup> }>(this, {
+      name: 'roster-remove',
+      input: { signupId },
+      error: (message) => this.say('error', message),
+      preview: (token, preview) => {
+        const willRemove = preview?.willRemove;
+        this.pending = { signupId, name, token, summary: removalSummary(willRemove) };
+        this.say('idle', '');
+      },
+      success: () => {
         // A server that removed it without asking: nothing left to confirm.
         this.say('success', `Removed ${name}`);
         this.$emit('tonight-changed');
-        return result;
-      }
-      const willRemove = raw.success ? raw.data?.preview?.willRemove : undefined;
-      this.pending = { signupId, name, token, summary: removalSummary(willRemove) };
-      this.say('idle', '');
-      return result;
-    } finally {
-      this.busy = false;
-    }
+      },
+    });
   }
 
   async confirmRemove(): Promise<ElementResult<unknown>> {
     const pending = this.pending;
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'No removal waiting' });
-    this.busy = true;
-    try {
-      const result = toElementResult(
-        await getCommandClient().run(
-          'roster-remove',
-          { signupId: pending.signupId },
-          { confirmToken: pending.token },
-        ),
-      );
-      this.pending = null;
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      this.removedHere.add(pending.signupId);
-      this.say('success', `Removed ${pending.name}`);
-      this.$emit('tonight-changed');
-      return result;
-    } finally {
-      this.busy = false;
-    }
+
+    return commandFlow(this, {
+      name: 'roster-remove',
+      input: { signupId: pending.signupId },
+      confirm: { token: pending.token },
+      clear: () => {
+        this.pending = null;
+      },
+      error: (message) => this.say('error', message),
+      success: () => {
+        this.removedHere.add(pending.signupId);
+        this.say('success', `Removed ${pending.name}`);
+        this.$emit('tonight-changed');
+      },
+    });
   }
 
   cancelRemove(): void {

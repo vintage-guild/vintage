@@ -2,6 +2,7 @@ import { css, FASTElement, html, observable, repeat, when } from '@lushly-dev/fa
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { classSpecs, type WowClass } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
+import { commandFlow } from '../command-flow';
 import { characterLabel, gameFlavor } from '../flavor';
 import { isWowClass, titleCase } from '../labels';
 import '../primitives/option';
@@ -369,7 +370,7 @@ export class VintageBattlenetConnect extends FASTElement {
   @observable busy = false;
   @observable pendingDisconnect: { token: string } | null = null;
   @observable statusText = '';
-  @observable statusKind: 'idle' | 'error' = 'idle';
+  @observable statusKind: 'idle' | 'error' | 'success' = 'idle';
 
   /** Confirmed characters the member hasn't registered (the server matched them). */
   get newCharacters(): BattleNetConnectCharacter[] {
@@ -473,52 +474,38 @@ export class VintageBattlenetConnect extends FASTElement {
   }
 
   async disconnect(): Promise<ElementResult<unknown>> {
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
-    this.busy = true;
-    try {
-      const raw = await getCommandClient().run<{ confirmToken?: string }>(
-        'armory-battlenet-disconnect',
-        {},
-      );
-      const result = toElementResult(raw);
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      const token = raw.success ? raw.data?.confirmToken : undefined;
-      if (token) {
+    return commandFlow(this, {
+      name: 'armory-battlenet-disconnect',
+      input: {},
+      error: (message) => this.say('error', message),
+      preview: (token) => {
         this.pendingDisconnect = { token };
         this.say('idle', '');
-      }
-      return result;
-    } finally {
-      this.busy = false;
-    }
+      },
+      success: () => this.disconnected(),
+    });
   }
 
   async confirmDisconnect(): Promise<ElementResult<unknown>> {
     const pending = this.pendingDisconnect;
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'No disconnect waiting' });
-    this.busy = true;
-    try {
-      const result = toElementResult(
-        await getCommandClient().run(
-          'armory-battlenet-disconnect',
-          {},
-          { confirmToken: pending.token },
-        ),
-      );
-      this.pendingDisconnect = null;
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      this.link = null;
-      this.$emit('battlenet-changed');
-      return result;
-    } finally {
-      this.busy = false;
-    }
+
+    return commandFlow(this, {
+      name: 'armory-battlenet-disconnect',
+      input: {},
+      confirm: { token: pending.token },
+      clear: () => {
+        this.pendingDisconnect = null;
+      },
+      error: (message) => this.say('error', message),
+      success: () => this.disconnected(),
+    });
+  }
+
+  private disconnected(): void {
+    this.link = null;
+    this.say('success', 'Disconnected from Battle.net');
+    this.$emit('battlenet-changed');
   }
 
   cancelDisconnect(): void {
@@ -526,7 +513,7 @@ export class VintageBattlenetConnect extends FASTElement {
     this.say('idle', '');
   }
 
-  private say(kind: 'idle' | 'error', text: string): void {
+  private say(kind: 'idle' | 'error' | 'success', text: string): void {
     this.statusKind = kind;
     this.statusText = text;
   }

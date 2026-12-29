@@ -1,7 +1,7 @@
 import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
-import { cleanup, mount, settle } from '../test-helpers';
+import { cleanup, expectSingleConfirm, mount, settle } from '../test-helpers';
 import { describeSignupChange, type TonightSignup, type VintageTonight } from './tonight';
 import './tonight';
 
@@ -989,6 +989,13 @@ describe('vintage-tonight', () => {
       success: false,
       error: { code: 'INVALID_PARAMETERS' },
     });
+  });
+
+  it('sends only one confirmation while the first is in flight', async () => {
+    const client = useClient(() => ({ success: true, data: { confirmToken: 'tok', preview: {} } }));
+    const el = await tonight();
+    await el.removeSignup('Garrick');
+    await expectSingleConfirm(client, () => el.confirmRemove());
   });
 
   it('removes only after the officer confirms the preview, with its token', async () => {

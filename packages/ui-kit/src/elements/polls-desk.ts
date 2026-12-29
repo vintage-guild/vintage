@@ -11,6 +11,7 @@ import {
 } from '@lushly-dev/fast-element';
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { getCommandClient } from '../client';
+import { commandFlow } from '../command-flow';
 import { describeError, type ElementResult, toElementResult } from '../result';
 import { formatZoned } from '../zoned';
 
@@ -598,30 +599,24 @@ export class VintagePollsDesk extends FASTElement {
   async confirm(): Promise<ElementResult<unknown>> {
     const pending = this.pending;
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'Nothing waiting' });
-    this.busy = true;
-    try {
-      const name = pending.kind === 'close' ? 'poll-close' : 'poll-cancel';
-      const result = toElementResult(
-        await getCommandClient().run(
-          name,
-          { pollId: pending.pollId },
-          { confirmToken: pending.token },
-        ),
-      );
-      this.pending = null;
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      this.say(
-        'success',
-        `${pending.kind === 'close' ? 'Closed' : 'Cancelled'} “${pending.question}”`,
-      );
-      this.$emit('polls-changed');
-      return result;
-    } finally {
-      this.busy = false;
-    }
+
+    const name = pending.kind === 'close' ? 'poll-close' : 'poll-cancel';
+    return commandFlow(this, {
+      name,
+      input: { pollId: pending.pollId },
+      confirm: { token: pending.token },
+      clear: () => {
+        this.pending = null;
+      },
+      error: (message) => this.say('error', message),
+      success: () => {
+        this.say(
+          'success',
+          `${pending.kind === 'close' ? 'Closed' : 'Cancelled'} “${pending.question}”`,
+        );
+        this.$emit('polls-changed');
+      },
+    });
   }
 
   keep(): void {
@@ -633,39 +628,27 @@ export class VintagePollsDesk extends FASTElement {
     if (typeof pollId !== 'string') {
       return failure({ code: 'INVALID_PARAMETERS', message: `Give a poll to ${kind}` });
     }
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     const poll = this.polls.find((p) => p.id === pollId);
-    this.busy = true;
-    try {
-      const raw = await getCommandClient().run<{
-        preview?: { ballots?: number; results?: PollsDeskResults | null };
-        confirmToken?: string;
-      }>(kind === 'close' ? 'poll-close' : 'poll-cancel', { pollId });
-      const result = toElementResult(raw);
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      const token = raw.success ? raw.data?.confirmToken : undefined;
-      if (!token) {
+    return commandFlow<{ ballots?: number; results?: PollsDeskResults | null }>(this, {
+      name: kind === 'close' ? 'poll-close' : 'poll-cancel',
+      input: { pollId },
+      error: (message) => this.say('error', message),
+      preview: (token, preview) => {
+        const question = poll?.question ?? 'this poll';
+        this.pending = {
+          pollId,
+          kind,
+          question,
+          token,
+          summary: kind === 'close' && poll ? closeSummary(poll, preview) : cancelSummary(preview),
+        };
+        this.say('idle', '');
+      },
+      success: () => {
         this.say('success', kind === 'close' ? 'Closed' : 'Cancelled');
         this.$emit('polls-changed');
-        return result;
-      }
-      const preview = raw.success ? raw.data?.preview : undefined;
-      const question = poll?.question ?? 'this poll';
-      this.pending = {
-        pollId,
-        kind,
-        question,
-        token,
-        summary: kind === 'close' && poll ? closeSummary(poll, preview) : cancelSummary(preview),
-      };
-      this.say('idle', '');
-      return result;
-    } finally {
-      this.busy = false;
-    }
+      },
+    });
   }
 
   private async change(name: string, input: unknown, done: string) {

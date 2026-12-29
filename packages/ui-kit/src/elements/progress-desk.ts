@@ -12,6 +12,7 @@ import {
 import { command, failure } from '@lushly-dev/fast-element/command.js';
 import { DIFFICULTY_LABELS, type RaidDifficulty } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
+import { commandFlow } from '../command-flow';
 import { describeError, type ElementResult, toElementResult } from '../result';
 import { dayKey, formatZoned, instantFromInputs, timeOfDay, viewerTimeZone } from '../zoned';
 import type { LedgerBoss, LedgerKill, LedgerRaid } from './boss-ledger';
@@ -807,75 +808,60 @@ export class VintageProgressDesk extends FASTElement {
     if (!this.canRemove) {
       return failure({ code: 'COMMAND_DISABLED', message: 'Officers remove recorded kills' });
     }
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
-    this.busy = true;
-    try {
-      const raw = await getCommandClient().run<{
-        preview?: KillRemovePreview;
-        confirmToken?: string;
-      }>('kill-remove', { killId: kill.id });
-      const result = toElementResult(raw);
-      if (!result.success) {
-        this.sayRemove('error', describeError(result));
-        return result;
-      }
-      const token = raw.success ? raw.data?.confirmToken : undefined;
-      const preview = raw.success ? raw.data?.preview : undefined;
-      if (!token || !preview) {
-        this.pendingRemove = null;
-        this.sayRemove('success', `Removed ${kill.bossName} (${kill.raidName}).`);
-        this.$emit('progress-changed');
-        return result;
-      }
-      const when = formatWhen(preview.willRemove.killedAt, this.zone);
-      let detail = 'The guild’s first kill stays on the ledger.';
-      if (preview.wasFirstKill && preview.nextFirstKillAt !== null) {
-        detail = `This is the current first kill. Removing it moves the ledger’s first kill to ${formatWhen(preview.nextFirstKillAt, this.zone)}.`;
-      } else if (preview.wasFirstKill) {
-        detail = `This is the only recorded kill of ${preview.willRemove.bossName}. Removing it returns the boss to unkilled on the ledger.`;
-      }
-      this.pendingRemove = {
-        killId: kill.id,
-        token,
-        summary: `Remove ${preview.willRemove.bossName}${preview.willRemove.difficulty ? ` (${DIFFICULTY_LABELS[preview.willRemove.difficulty]})` : ''} in ${preview.willRemove.raidName} (${when})?`,
-        detail,
-      };
-      this.sayRemove('idle', '');
-      return result;
-    } finally {
-      this.busy = false;
-      if (this.pendingRemove) {
-        Updates.enqueue(() =>
-          this.shadowRoot?.querySelector<HTMLButtonElement>('.confirm button.danger')?.focus(),
-        );
-      }
-    }
+    const completed = () => {
+      this.pendingRemove = null;
+      this.sayRemove('success', `Removed ${kill.bossName} (${kill.raidName}).`);
+      this.$emit('progress-changed');
+    };
+    return commandFlow<KillRemovePreview>(this, {
+      name: 'kill-remove',
+      input: { killId: kill.id },
+      error: (message) => this.sayRemove('error', message),
+      preview: (token, preview) => {
+        if (!preview) return completed();
+        const when = formatWhen(preview.willRemove.killedAt, this.zone);
+        let detail = 'The guild’s first kill stays on the ledger.';
+        if (preview.wasFirstKill && preview.nextFirstKillAt !== null) {
+          detail = `This is the current first kill. Removing it moves the ledger’s first kill to ${formatWhen(preview.nextFirstKillAt, this.zone)}.`;
+        } else if (preview.wasFirstKill) {
+          detail = `This is the only recorded kill of ${preview.willRemove.bossName}. Removing it returns the boss to unkilled on the ledger.`;
+        }
+        this.pendingRemove = {
+          killId: kill.id,
+          token,
+          summary: `Remove ${preview.willRemove.bossName}${preview.willRemove.difficulty ? ` (${DIFFICULTY_LABELS[preview.willRemove.difficulty]})` : ''} in ${preview.willRemove.raidName} (${when})?`,
+          detail,
+        };
+        this.sayRemove('idle', '');
+      },
+      success: completed,
+      afterPreview: () => {
+        if (this.pendingRemove) {
+          Updates.enqueue(() =>
+            this.shadowRoot?.querySelector<HTMLButtonElement>('.confirm button.danger')?.focus(),
+          );
+        }
+      },
+    });
   }
 
   async confirmRemove(): Promise<ElementResult<unknown>> {
     const pending = this.pendingRemove;
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'Nothing waiting' });
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
-    this.busy = true;
-    try {
-      const result = toElementResult(
-        await getCommandClient().run(
-          'kill-remove',
-          { killId: pending.killId },
-          { confirmToken: pending.token },
-        ),
-      );
-      this.pendingRemove = null;
-      if (!result.success) {
-        this.sayRemove('error', describeError(result));
-        return result;
-      }
-      this.sayRemove('success', 'Kill removed.');
-      this.$emit('progress-changed');
-      return result;
-    } finally {
-      this.busy = false;
-    }
+
+    return commandFlow(this, {
+      name: 'kill-remove',
+      input: { killId: pending.killId },
+      confirm: { token: pending.token },
+      clear: () => {
+        this.pendingRemove = null;
+      },
+      error: (message) => this.sayRemove('error', message),
+      success: () => {
+        this.sayRemove('success', 'Kill removed.');
+        this.$emit('progress-changed');
+      },
+    });
   }
 
   cancelRemove(): void {

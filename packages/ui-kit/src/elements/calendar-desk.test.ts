@@ -2,7 +2,7 @@ import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetBrand, setBrand } from '../brand';
 import { type CommandClient, setCommandClient } from '../client';
-import { cleanup, mount, settle, shadowText } from '../test-helpers';
+import { cleanup, expectSingleConfirm, mount, settle, shadowText } from '../test-helpers';
 import type { VintageCalendarDesk } from './calendar-desk';
 import type { VintageRaidForm, VintageScheduleForm } from './calendar-forms';
 import {
@@ -411,6 +411,13 @@ describe('vintage-calendar-desk with Vintage’s progress', () => {
 });
 
 describe('vintage-calendar-desk actions', () => {
+  it('sends only one confirmation while the first is in flight', async () => {
+    const client = useClient(() => ({ success: true, data: { confirmToken: 'tok', preview: {} } }));
+    const el = await desk();
+    await el.cancel('r1');
+    await expectSingleConfirm(client, () => el.confirm());
+  });
+
   it('previews a cancel, then cancels with the token', async () => {
     const client = useClient((_name, _input, token) =>
       token
@@ -559,6 +566,7 @@ describe('vintage-calendar-desk actions', () => {
   });
 
   it('offers to also delete past raids, and reports how many it deleted', async () => {
+    let previews = 0;
     const client = useClient((_name, _input, token) =>
       token
         ? {
@@ -573,7 +581,7 @@ describe('vintage-calendar-desk actions', () => {
                 willCancel: [{ id: 'r1', name: 'Raid night', startsAt: Date.UTC(2026, 10, 11, 1) }],
                 pastRaids: 3,
               },
-              confirmToken: 't1',
+              confirmToken: `t${++previews}`,
             },
           },
     );
@@ -590,10 +598,14 @@ describe('vintage-calendar-desk actions', () => {
     expect(text($(el, '.confirm'))).toContain('3 past raids will be deleted too');
     button(el, 'Delete the recurring event')?.click();
     await vi.waitFor(() => expect(text($(el, '.status'))).toContain('Deleted'));
+    expect(client.run).toHaveBeenNthCalledWith(2, 'schedule-delete', {
+      scheduleId: 's1',
+      deletePastRaids: true,
+    });
     expect(client.run).toHaveBeenLastCalledWith(
       'schedule-delete',
       { scheduleId: 's1', deletePastRaids: true },
-      { confirmToken: 't1' },
+      { confirmToken: 't2' },
     );
     expect(text($(el, '.status'))).toBe('Deleted Raid night and 3 past raids');
   });

@@ -11,6 +11,7 @@ import {
 import { failure } from '@lushly-dev/fast-element/command.js';
 import { classRoles, classSpecs, ROLES, type Role, roleFor } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
+import { commandFlow } from '../command-flow';
 import { gameFlavor } from '../flavor';
 import { isRole, isWowClass, roleLabel, titleCase } from '../labels';
 import '../primitives/checkbox';
@@ -349,55 +350,36 @@ export class VintageRaidSetup extends FASTElement {
   async remove(): Promise<ElementResult<unknown>> {
     const c = this.character;
     if (!c) return failure({ code: 'NO_CHARACTER', message: 'No character' });
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
-    this.busy = true;
-    try {
-      const raw = await getCommandClient().run<{ confirmToken?: string }>('character-remove', {
-        characterId: c.id,
-      });
-      const result = toElementResult(raw);
-      if (!result.success) {
-        this.say('error', describeError(result));
-        return result;
-      }
-      const token = raw.success ? raw.data?.confirmToken : undefined;
-      if (!token) {
-        this.removed(c.name);
-        return result;
-      }
-      this.pendingRemove = { id: c.id, name: c.name, token };
-      this.say('idle', '');
-      void this.focusAfterUpdate('.confirm .keep');
-      return result;
-    } finally {
-      this.busy = false;
-    }
+    return commandFlow(this, {
+      name: 'character-remove',
+      input: { characterId: c.id },
+      error: (message) => this.say('error', message),
+      preview: (token) => {
+        this.pendingRemove = { id: c.id, name: c.name, token };
+        this.say('idle', '');
+        void this.focusAfterUpdate('.confirm .keep');
+      },
+      success: () => this.removed(c.name),
+    });
   }
 
   async confirmRemove(): Promise<ElementResult<unknown>> {
     const pending = this.pendingRemove;
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'No removal waiting' });
-    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
-    this.busy = true;
-    try {
-      const result = toElementResult(
-        await getCommandClient().run(
-          'character-remove',
-          { characterId: pending.id },
-          { confirmToken: pending.token },
-        ),
-      );
-      this.pendingRemove = null;
-      if (!result.success) {
-        this.say('error', describeError(result));
+
+    return commandFlow(this, {
+      name: 'character-remove',
+      input: { characterId: pending.id },
+      confirm: { token: pending.token },
+      clear: () => {
+        this.pendingRemove = null;
+      },
+      error: (message) => {
+        this.say('error', message);
         void this.focusAfterUpdate('.remove');
-        return result;
-      }
-      this.removed(pending.name);
-      return result;
-    } finally {
-      this.busy = false;
-    }
+      },
+      success: () => this.removed(pending.name),
+    });
   }
 
   cancelRemove(): void {

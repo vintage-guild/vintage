@@ -1,7 +1,7 @@
 import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
-import { cleanup, mount, settle, shadowText } from '../test-helpers';
+import { cleanup, expectSingleConfirm, mount, settle, shadowText } from '../test-helpers';
 import type { BattleNetConnectLink, VintageBattlenetConnect } from './battlenet-connect';
 import './battlenet-connect';
 
@@ -198,6 +198,27 @@ describe('vintage-battlenet-connect', () => {
     await settle();
     expect(shadowText(el)).toContain('already registered');
     expect(el.adding).not.toBeNull();
+  });
+
+  it('sends only one confirmation while the first is in flight', async () => {
+    const client = useClient({
+      run: () => ({ success: true, data: { confirmToken: 'tok', preview: {} } }),
+    });
+    const el = await card(LINK);
+    await el.disconnect();
+    await expectSingleConfirm(client, () => el.confirmDisconnect());
+  });
+
+  it('announces and refreshes when disconnect succeeds without a token', async () => {
+    useClient({ run: () => ({ success: true, data: {} }) });
+    const el = await card(LINK);
+    const changed = vi.fn();
+    el.addEventListener('battlenet-changed', changed);
+    await el.disconnect();
+    await settle();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(el.link).toBeNull();
+    expect(shadowText(el)).toContain('Disconnected from Battle.net');
   });
 
   it('disconnects through the preview → confirm flow', async () => {

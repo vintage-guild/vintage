@@ -1,7 +1,7 @@
 import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
-import { cleanup, mount, settle } from '../test-helpers';
+import { cleanup, expectSingleConfirm, mount, settle } from '../test-helpers';
 import type { ListedCharacter, VintageCharacterList } from './character-list';
 import './character-list';
 import type { VintageMemberPrefs } from './member-prefs';
@@ -110,6 +110,16 @@ describe('vintage-character-list', () => {
     });
     expect(el.statusText).toBe('Bloodfen Ii is your main');
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends only one confirmation while the first is in flight', async () => {
+    const client = useClient(() => ({ success: true, data: { confirmToken: 'tok', preview: {} } }));
+    const el = await mount<VintageCharacterList>(
+      '<vintage-character-list></vintage-character-list>',
+    );
+    el.characters = CHARS;
+    await el.removeCharacter('c2');
+    await expectSingleConfirm(client, () => el.confirmRemove());
   });
 
   it('removes only after confirming the preview, with its token', async () => {

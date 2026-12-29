@@ -3,7 +3,7 @@ import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
 import { setGameFlavor } from '../flavor';
-import { cleanup, mount, settle, shadowText } from '../test-helpers';
+import { cleanup, expectSingleConfirm, mount, settle, shadowText } from '../test-helpers';
 import { type ArmoryCardEntry, ago, slotLabel, type VintageArmoryCard } from './armory-card';
 import './armory-card';
 
@@ -319,6 +319,25 @@ describe('vintage-armory-card', () => {
     expect(shadowText(el)).toContain(
       'looked up on the armory 6 minutes ago. Try again in 4 minutes.',
     );
+  });
+
+  it('sends only one confirmation while the first is in flight', async () => {
+    const client = useClient(() => ({ success: true, data: { confirmToken: 'tok', preview: {} } }));
+    const el = await card({ id: 'c1', name: 'Bloodfen Il', class: 'warrior' }, FOUND);
+    await el.unlink();
+    await expectSingleConfirm(client, () => el.confirmUnlink());
+  });
+
+  it('announces and refreshes when unlink succeeds without a token', async () => {
+    useClient(() => ({ success: true, data: {} }));
+    const el = await card({ id: 'c1', name: 'Bloodfen Il', class: 'warrior' }, FOUND);
+    const changed = vi.fn();
+    el.addEventListener('armory-changed', changed);
+    await el.unlink();
+    await settle();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(changed.mock.calls[0]?.[0].detail).toBe('c1');
+    expect(shadowText(el)).toContain('Unlinked Bloodfen Il');
   });
 
   it('unlinks after the server’s preview, and keeps the link on Keep', async () => {

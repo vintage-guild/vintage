@@ -189,7 +189,8 @@ export const coordinatorRun = command({
 export const coordinatorConfigSet = command({
   name: 'coordinator-config-set',
   description:
-    'Set where the coordinator posts (signup and officer channels), whose answers it chases ' +
+    'Set where the coordinator posts (signup and officer channels, and rosterChannelId for ' +
+    "approved raid rosters; null: the raid's signup channel), whose answers it chases " +
     '(expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM ' +
     '(dmRanks; null for every rank), whether it posts the weekly roster ' +
     'and recruitment check (weeklyAssessment), whether each posted raid also gets a ' +
@@ -210,6 +211,7 @@ export const coordinatorConfigSet = command({
   input: z.object({
     signupChannelId: snowflake.nullable().optional(),
     openSignupChannelId: snowflake.nullable().optional(),
+    rosterChannelId: snowflake.nullable().optional(),
     leadsChannelId: snowflake.nullable().optional(),
     opsChannelId: snowflake.nullable().optional(),
     expectedRanks: z.array(z.enum(GUILD_RANKS)).min(1).optional(),

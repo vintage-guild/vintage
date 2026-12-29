@@ -10,6 +10,7 @@ const toConfig = (doc: Doc<'config'>) => {
   return {
     ...rest,
     openSignupChannelId: rest.openSignupChannelId ?? null,
+    rosterChannelId: rest.rosterChannelId ?? null,
     leadsChannelId: rest.leadsChannelId ?? null,
     weeklyAssessment: rest.weeklyAssessment ?? false,
     postRaidFeedbackSurvey: rest.postRaidFeedbackSurvey ?? false,

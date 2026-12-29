@@ -157,6 +157,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             planPostTimeZone?: string | null;
             postRaidFeedbackSurvey?: boolean;
             reminderRoleIds?: Array<string>;
+            rosterChannelId?: string | null;
             serverEvents?: boolean;
             signupChannelId: string | null;
             tentativeCheck?: boolean;

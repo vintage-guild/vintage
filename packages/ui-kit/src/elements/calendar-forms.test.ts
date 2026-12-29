@@ -169,6 +169,43 @@ describe('several raids in one night on the calendar forms', () => {
     });
   });
 
+  it('leaves the start alone when a raid saved at a repeated time is edited', async () => {
+    const form = await mount<VintageRaidForm>(
+      '<vintage-raid-form default-zone="Europe/Berlin"></vintage-raid-form>',
+    );
+    form.now = Date.UTC(2026, 9, 20, 12);
+    // 02:30 happens at 00:30Z and again at 01:30Z; this raid was saved at the second.
+    form.raid = {
+      id: 'r1',
+      scheduleId: null,
+      name: 'Late night',
+      instance: "Onyxia's Lair",
+      kind: 'raid',
+      size: 40,
+      startsAt: Date.UTC(2026, 9, 25, 1, 30),
+      durationMinutes: 180,
+      status: 'open',
+      notes: null,
+      counts: null,
+    };
+    await settle();
+    expect([form.date, form.time]).toEqual(['2026-10-25', '02:30']);
+    const submitted = vi.fn();
+    form.addEventListener('form-submit', (e) => submitted((e as CustomEvent).detail));
+    form.notes = 'Bring flasks';
+    await submit(form);
+    expect(submitted).toHaveBeenLastCalledWith({
+      command: 'raid-update',
+      input: { eventId: 'r1', notes: 'Bring flasks' },
+    });
+    // Picking another time still moves it.
+    form.time = '03:30';
+    await submit(form);
+    expect(submitted.mock.calls.at(-1)![0].input).toMatchObject({
+      startsAt: Date.UTC(2026, 9, 25, 2, 30),
+    });
+  });
+
   it('offers the site’s kinds and sizes: Mythic+ and flex raids on retail only', async () => {
     const options = (form: Element, id: string) =>
       [...(form.shadowRoot?.querySelectorAll(`#${id} option`) ?? [])].map((o) => o.textContent);

@@ -57,12 +57,19 @@ describe('occurrences', () => {
     // 2026-03-08 02:30 doesn't exist in New York; the clock jumps 02:00 → 03:00.
     const at = zonedTime({ year: 2026, month: 3, day: 8, hour: 2, minute: 30 }, NY);
     expect(wallClock(at, NY)).toMatchObject({ hour: 3, minute: 30 });
+    expect(iso(at)).toBe('2026-03-08T07:30:00.000Z');
   });
 
   it('picks the first 01:30 when the local time happens twice (fall back)', () => {
     // 2026-11-01 01:30 happens in EDT (05:30Z) and again in EST (06:30Z).
     const at = zonedTime({ year: 2026, month: 11, day: 1, hour: 1, minute: 30 }, NY);
     expect(iso(at)).toBe('2026-11-01T05:30:00.000Z');
+    // 2026-10-25 02:30 happens in CEST (00:30Z) and again in CET (01:30Z).
+    const berlin = zonedTime(
+      { year: 2026, month: 10, day: 25, hour: 2, minute: 30 },
+      'Europe/Berlin',
+    );
+    expect(iso(berlin)).toBe('2026-10-25T00:30:00.000Z');
   });
 
   it('excludes `to` and includes `from`', () => {

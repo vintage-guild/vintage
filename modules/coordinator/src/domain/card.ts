@@ -901,7 +901,7 @@ export function renderPartyDraft(
 }
 
 /**
- * Approved party post in the signup channel; edited in place when leaders move people. A locked
+ * Approved party post in the roster channel; edited in place when leaders move people. A locked
  * raid (`locked: true`, which approving does) gets the Final Roster with Standby mentions.
  */
 export function renderPartyPost(

@@ -177,6 +177,7 @@ export function createTickSource(stores: {
       discordId: m.discordId,
       displayName: m.displayName,
       rank: m.rank,
+      tier: m.tier,
       dmOptOut: m.prefs.dmOptOut,
     }));
     const absencesByMember = new Map<string, Absence[]>();

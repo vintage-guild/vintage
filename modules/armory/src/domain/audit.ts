@@ -42,11 +42,17 @@ export function expectedDiscordRank(guildRank: number): string {
 
 /**
  * Whether a member's Discord rank is compatible with their highest-standing in-game rank.
+ * An officer who raids as OnO has the OnO rank with officer permissions, and stays Officer in game.
  * Raid Leader has no separate in-game rank, so it matches both in-game Raider (3) and Officer (0/1).
  */
-export function ranksCompatible(discordRank: string | null, inGameRank: number): boolean {
+export function ranksCompatible(
+  discordRank: string | null,
+  inGameRank: number,
+  tier?: string,
+): boolean {
   const expected = expectedDiscordRank(inGameRank);
   if (discordRank === expected) return true;
+  if (discordRank === 'ono-raider' && tier === 'officer' && expected === 'officer') return true;
   if (discordRank === 'raid-leader' && (inGameRank === 0 || inGameRank === 1 || inGameRank === 3)) {
     return true;
   }
@@ -157,7 +163,7 @@ function classifyMember(
   if (ownedEntries.length > 0) {
     buckets.matchedMembers++;
     const top = highestStandingEntry(ownedEntries);
-    if (!ranksCompatible(member.rank, top.guildRank)) {
+    if (!ranksCompatible(member.rank, top.guildRank, member.tier)) {
       buckets.mismatches.push({
         memberId: member.id,
         discordId: member.discordId,

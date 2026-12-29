@@ -36,7 +36,9 @@ holds the guild-specific pieces (PLAN §3.9).
 
 Times: `src/zoned.ts` (also `@vintage/ui-kit/zoned`, which registers no elements) has the DST-safe
 wall-clock helpers (`zonedInstant`, `dayKey`, `offsetMinutes`, `instantFromInputs`); the website's
-schedule wording uses them too.
+schedule wording uses them too. They follow the server's rule in `@vintage/guild-kit/zoned`: a time
+the clock skips lands after the jump, and one that happens twice is the first. Months count from 0
+here and from 1 there; `wallClock` and `zonedInstant` convert.
 
 ## Rules
 

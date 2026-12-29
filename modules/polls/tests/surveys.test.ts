@@ -46,6 +46,39 @@ function setup() {
 }
 
 describe('surveys (v2, #65)', () => {
+  it.each([HOUR, HOUR + 1])(
+    'refuses response-set at or after closesAt before the sweep (%i ms)',
+    async (elapsed) => {
+      const { deps, clock, registry } = setup();
+      const created = await registry.execute(
+        {
+          name: 'survey-create',
+          caller: makeCaller('officer', { guildId: 'g1', memberId: 'm1' }),
+          input: {
+            title: 'Feedback',
+            questions: [{ prompt: 'Pacing?', kind: 'text' }],
+            eligibleTier: 'raider',
+            open: true,
+            closesAt: NOW + HOUR,
+          },
+        },
+        deps,
+      );
+      const survey = created.data as Survey;
+      expect(survey.status).toBe('open');
+      clock.advance(elapsed);
+      const res = await registry.execute(
+        {
+          name: 'response-set',
+          caller: makeCaller('raider', { guildId: 'g1', memberId: 'm2' }),
+          input: { surveyId: survey.id, answers: [{ questionId: 'q1', text: 'Good' }] },
+        },
+        deps,
+      );
+      expect(res).toMatchObject({ success: false, error: { code: 'SURVEY_STATUS' } });
+    },
+  );
+
   it('supports survey-create|open|close|get|list|results|export and response-set with anonymity and 500-char text', async () => {
     const { deps, registry } = setup();
     const officer = makeCaller('officer', { guildId: 'g1', memberId: 'm1' });

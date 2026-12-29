@@ -500,6 +500,60 @@ describe('runTick', () => {
     ).toHaveLength(1);
   });
 
+  it('skips survey reminder DM once on Discord 50007 and still retries other errors', async () => {
+    await store.setConfig(G, { dmReminders: true }, 0);
+    ports.source = createStateSource(() => ({ guildId: G, events: [], members: MEMBERS }), store);
+    ports.surveys = {
+      createFeedback: async () => {
+        throw new Error('unexpected feedback survey');
+      },
+      listOpen: async () => [
+        {
+          survey: {
+            id: 'survey-1',
+            guildId: G,
+            title: 'Feedback',
+            description: null,
+            questions: [],
+            eligibleTier: 'member',
+            anonymous: true,
+            resultsVisible: 'after-close',
+            status: 'open',
+            opensAt: START,
+            closesAt: START + HOUR,
+            createdBy: 'officer',
+            closedBy: null,
+            createdAt: START,
+            closedAt: null,
+            tags: [],
+            configVersion: 1,
+            results: null,
+          },
+          respondedMemberIds: ['pip'],
+        },
+      ],
+    };
+    const attempts: string[] = [];
+    discord.dm = async (id) => {
+      attempts.push(id);
+      if (id === MEMBERS[0]?.discordId) {
+        throw new DiscordRestError('POST', '/channels/x/messages', 403, {
+          code: 50007,
+          message: 'Cannot send messages to this user',
+        });
+      }
+      throw new DiscordRestError('POST', '/channels/x/messages', 500, { message: 'Server error' });
+    };
+    for (const minutes of [0, 5, 10]) await tick(START + minutes * 60_000);
+    const blocked = (await store.listActions(G)).filter(
+      (a) => a.rule === 'survey-dm' && a.target === 'aeryn',
+    );
+    expect
+      .soft(blocked)
+      .toMatchObject([{ status: 'skipped', detail: 'member does not accept DMs' }]);
+    expect(attempts).toEqual([MEMBERS[0]?.discordId, ...Array(3).fill(MEMBERS[1]?.discordId)]);
+  });
+
   it('logs a test DM Discord refused, and does nothing for someone not on the rolls', async () => {
     discord.dm = async () => {
       throw new DiscordRestError('POST', '/channels/x/messages', 403, {

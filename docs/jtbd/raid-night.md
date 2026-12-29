@@ -69,7 +69,8 @@ import, **so I can** form the raid quickly.
   raid stays open, nothing final is posted, and the leads channel is asked to approve
   (raid-scheduling decisions 17 and 33).
 - [ ] Once a leader clicks **Approve and post**, the raid locks, the next check greys out the
-  post's buttons, `#raid-signups` gets the final roster, and `#vintage-ops` gets the import string as
+  post's buttons, the roster channel (`rosterChannelId`,
+  else `#raid-signups`) gets the final roster, and `#vintage-ops` gets the import string as
   a text file (`addon-import.txt`) that decodes to the roster and groups.
 - [ ] After lock a raider's `signup-set` is refused; a raid leader's works.
 
@@ -508,7 +509,8 @@ dropout alerts without volunteering me on the public card.
 **When** the T-12h party draft posts in `#leads`, **I (leader) want** manual group moves to update
 the draft live without spamming the change feed, and **Approve and post** to publish the parties.
 - [x] Group-only moves update the `#leads` draft in place with no change-feed alert; approving
-  locks the raid and posts the final roster in the signup channel.
+  locks the raid and posts the final roster in the roster channel (the signup channel
+  when none is set).
 
 ### J65 · Targets are suggestions
 **When** more melee sign up than the melee target while seats remain, **I (raider) want** everyone

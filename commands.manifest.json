@@ -2315,7 +2315,7 @@
     },
     {
       "name": "coordinator-config-set",
-      "description": "Set where the coordinator posts (signup and officer channels), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck), and whether the signup channel keeps an \"Upcoming raids\" post (every raid whose signup card is up and that has not started, cancelled ones left out) with a My signups button (weekPost). attendance: signup (members answer each raid; the default) or opt-out (the expected ranks are in for every guild raid unless an absence or their own answer says they are out; no reminders, reminder DMs, or Not answered list). The weekly plan post (planPost, off by default): on planPostDay (default wed) at planPostTime (HH:MM, default 18:00) in planPostTimeZone (null: the guild default zone), post the officers' plan for the week (coordinator-plan-set) and who's out of each guild raid that week to planPostChannelId (null: the signup channel), kept up to date until the next week's.",
+      "description": "Set where the coordinator posts (signup and officer channels, and rosterChannelId for approved raid rosters; null: the raid's signup channel), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck), and whether the signup channel keeps an \"Upcoming raids\" post (every raid whose signup card is up and that has not started, cancelled ones left out) with a My signups button (weekPost). attendance: signup (members answer each raid; the default) or opt-out (the expected ranks are in for every guild raid unless an absence or their own answer says they are out; no reminders, reminder DMs, or Not answered list). The weekly plan post (planPost, off by default): on planPostDay (default wed) at planPostTime (HH:MM, default 18:00) in planPostTimeZone (null: the guild default zone), post the officers' plan for the week (coordinator-plan-set) and who's out of each guild raid that week to planPostChannelId (null: the signup channel), kept up to date until the next week's.",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -2335,6 +2335,17 @@
             ]
           },
           "openSignupChannelId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{17,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rosterChannelId": {
             "anyOf": [
               {
                 "type": "string",

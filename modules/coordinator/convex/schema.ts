@@ -34,6 +34,8 @@ export const configFields = {
   signupChannelId: v.union(v.string(), v.null()),
   /** Optional: rows saved before open raids existed read as null. */
   openSignupChannelId: v.optional(v.union(v.string(), v.null())),
+  /** Optional: read as null (the raid's signup channel). */
+  rosterChannelId: v.optional(v.union(v.string(), v.null())),
   /** Optional: rows saved before leads channel existed read as null. */
   leadsChannelId: v.optional(v.union(v.string(), v.null())),
   opsChannelId: v.union(v.string(), v.null()),

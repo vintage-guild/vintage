@@ -55,7 +55,7 @@ import { MAX_SERVER_EVENTS } from './server-event';
 
 const HOUR = 60 * 60 * 1000;
 
-/** Channel for a raid's signup post, party post, final roster, mentions, and summary. */
+/** Channel for an event's signup post, mentions, and summary, and a non-raid's final roster. */
 export function signupChannelFor(
   config: CoordinatorConfig,
   event: Pick<RaidEvent, 'access'>,
@@ -63,6 +63,18 @@ export function signupChannelFor(
   return accessOf(event) === 'open'
     ? (config.openSignupChannelId ?? config.signupChannelId)
     : config.signupChannelId;
+}
+
+/**
+ * Channel for a raid's approved roster (the party post): `rosterChannelId`, else its signup
+ * channel. An open raid with its own signup channel keeps its roster there, where pugs can see it.
+ */
+export function rosterChannelFor(
+  config: CoordinatorConfig,
+  event: Pick<RaidEvent, 'access'>,
+): string | null {
+  if (accessOf(event) === 'open' && config.openSignupChannelId) return config.openSignupChannelId;
+  return config.rosterChannelId ?? signupChannelFor(config, event);
 }
 
 /** Channel for raid-lead messages (digest, party draft, change alerts, import string). */
@@ -542,7 +554,7 @@ function planPartyPost(
   partyPostHash?: (tick: TickEvent, locked: boolean) => string,
 ): PlannedAction[] {
   if (kindOf(tick.event) !== 'raid') return [];
-  const channel = signupChannelFor(state.config, tick.event);
+  const channel = rosterChannelFor(state.config, tick.event);
   if (!channel || tick.event.rosterApprovedAt === null) return [];
   // Never post or promote a public party post while seated count exceeds event.size or a group
   // holds more than five.

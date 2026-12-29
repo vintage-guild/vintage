@@ -348,14 +348,14 @@ export function usualSize(
 const isWhole = (s: string) => /^\d{1,2}$/.test(s);
 
 /** The raid's difficulty when it applies (retail raids only); null otherwise. */
-function difficultyOf(draft: Pick<Draft, 'kind' | 'difficulty'>): RaidDifficulty | null {
+export function difficultyOf(draft: Pick<Draft, 'kind' | 'difficulty'>): RaidDifficulty | null {
   return gameFlavor() === 'retail' && draft.kind === 'raid' && isRaidDifficulty(draft.difficulty)
     ? draft.difficulty
     : null;
 }
 
 /** The Mythic+ keystone level as typed: null when empty/other kind, NaN when unreadable. */
-function keystoneOf(draft: Pick<Draft, 'kind' | 'keystone'>): number | null {
+export function keystoneOf(draft: Pick<Draft, 'kind' | 'keystone'>): number | null {
   if (gameFlavor() !== 'retail' || draft.kind !== 'mythic-plus') return null;
   const typed = draft.keystone.trim();
   if (!typed) return null;
@@ -363,7 +363,7 @@ function keystoneOf(draft: Pick<Draft, 'kind' | 'keystone'>): number | null {
 }
 
 /** The size the draft says: null is open (Event only), NaN is something unreadable. */
-function sizeOf(draft: Draft): number | null {
+export function sizeOf(draft: Pick<Draft, 'kind' | 'size' | 'difficulty'>): number | null {
   const typed = draft.size.trim();
   if (!typed) return usualSize(draft.kind, difficultyOf(draft));
   return isWhole(typed) ? Number(typed) : Number.NaN;
@@ -484,8 +484,8 @@ function detailsProblems(
 }
 
 /** Stage 2's problems: a size the kind takes, keystone bounds, whole counts, and counts that fit. */
-function compProblems(
-  draft: Draft,
+export function compProblems(
+  draft: Pick<Draft, 'kind' | Count>,
   size: number | null,
   targets: RoleTargets,
   difficulty: RaidDifficulty | null,
@@ -637,7 +637,7 @@ export function detailsForm(
 const HINT_STAGE_2 = 'Submit to preview, then Post event.';
 
 /** A kind with one size (dungeon, Mythic+, or a Mythic raid) asks for none: the title says it. */
-const onlySize = (kind: EventKind, difficulty: RaidDifficulty | null = null) =>
+export const onlySize = (kind: EventKind, difficulty: RaidDifficulty | null = null) =>
   kind !== 'other' && kindSizes(kind, gameFlavor(), difficulty).length === 1
     ? kindSizes(kind, gameFlavor(), difficulty)[0]!
     : null;
@@ -676,7 +676,10 @@ const countsFor = (kind: EventKind): readonly Count[] =>
   kind === 'battleground' ? ['healers', 'melee', 'ranged'] : COUNTS;
 
 /** The size field for the kind: a box for Event, radio for 2-10 sizes, else a select. */
-function sizeField(draft: Draft): Label | null {
+export function sizeField(
+  draft: Pick<Draft, 'kind' | 'size' | 'difficulty'>,
+  hint = HINT_STAGE_2,
+): Label | null {
   const { kind } = draft;
   if (kind === 'other') {
     return label(
@@ -687,7 +690,7 @@ function sizeField(draft: Draft): Label | null {
         placeholder: 'Empty for open: no cap, no queue',
         ...value(draft.size.trim()),
       }),
-      HINT_STAGE_2,
+      hint,
     );
   }
   const diff = difficultyOf(draft);
@@ -701,12 +704,15 @@ function sizeField(draft: Draft): Label | null {
   return label(
     'Size',
     options.length <= 10 ? radioGroup('size', options) : stringSelect('size', options),
-    HINT_STAGE_2,
+    hint,
   );
 }
 
 /** The keystone level input for Mythic+ runs (fits slot 1 since Mythic+ is always 5 players). */
-function keystoneField(draft: Draft): Label | null {
+export function keystoneField(
+  draft: Pick<Draft, 'kind' | 'keystone'>,
+  hint = HINT_STAGE_2,
+): Label | null {
   if (draft.kind !== 'mythic-plus') return null;
   return label(
     'Keystone level',
@@ -716,7 +722,7 @@ function keystoneField(draft: Draft): Label | null {
       placeholder: `Optional, ${KEYSTONE_LEVEL_MIN}–${KEYSTONE_LEVEL_MAX} (e.g. 12)`,
       ...value(draft.keystone.trim()),
     }),
-    HINT_STAGE_2,
+    hint,
   );
 }
 

@@ -254,6 +254,7 @@ them; only #2 is costly to change once votes exist.
 | 3 | Dedicated `#polls` channel, or post where the command runs? | Where the command runs; `officer` polls require `opsChannelId` and `leader` polls require `leadsChannelId` or `opsChannelId`, enforced in `poll-create` (#82) |
 | 4 | Is a plain components poll acceptable, or does the GM want Discord's native look for casual polls? | Components first; native mirror if asked |
 | 5 | Which integration first: raid-night picker, officer votes, or feedback survey? | Raid-night picker (uses the coordinator the GM already asked for) |
+| 6 | Which retail options does the pick-night form keep? | Mythic+ keeps its keystone in Set up event. Raid difficulty stays on the preview, with Mythic fixed at 20 players. Older drafts expire (#604). |
 
 ## Tasks
 

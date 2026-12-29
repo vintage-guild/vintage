@@ -24,7 +24,6 @@ import {
   handlePickNightFormInteraction,
   isPickNightFormInteraction,
   MAX_TIMES,
-  PICK_NIGHT_KINDS,
   type PickNightDraft,
   PN_ADD_TIMES_LABEL,
   PN_CANCELLED,
@@ -289,6 +288,8 @@ const baseDraft = (over: Partial<PickNightDraft> = {}): PickNightDraft => ({
   user: 'd-rook',
   name: 'Onyxia run',
   kind: 'raid',
+  difficulty: '',
+  keystone: '',
   access: 'guild',
   where: 'Onyxia’s Lair',
   voteHours: '24',
@@ -322,21 +323,129 @@ describe('opening /vintage event pick-night form', () => {
     ]);
     // Kind is a radio group with the four current poll kinds (no mythic-plus).
     expect(field(r, 'kind')?.component.type).toBe(21);
-    expect(options(r, 'kind').map((o) => o.value)).toEqual([...PICK_NIGHT_KINDS]);
-    expect(picked(r, 'kind')).toBe('raid');
-    expect(picked(r, 'vote_hours')).toBe('24');
-  });
-
-  it('preserves the four poll kinds even when VINTAGE_GAME_FLAVOR is retail (leaves #514 alone)', async () => {
-    vi.stubEnv('VINTAGE_GAME_FLAVOR', 'retail');
-    const r = await handlePickNightFormInteraction(slash('rook'), ports);
     expect(options(r, 'kind').map((o) => o.value)).toEqual([
       'raid',
       'dungeon',
       'battleground',
       'other',
     ]);
-    expect(options(r, 'kind').map((o) => o.value)).not.toContain('mythic-plus');
+    expect(picked(r, 'kind')).toBe('raid');
+    expect(picked(r, 'vote_hours')).toBe('24');
+  });
+
+  it.each<{ kind: 'raid'; difficulty: string } | { kind: 'mythic-plus'; keystone: number }>([
+    { kind: 'mythic-plus', keystone: 12 },
+    { kind: 'raid', difficulty: 'mythic' },
+  ])('keeps retail $kind options through posting within five preview rows', async (opts) => {
+    vi.stubEnv('VINTAGE_GAME_FLAVOR', 'retail');
+    deps.gameFlavor = 'retail';
+    const opened = await handlePickNightFormInteraction(slash('rook', opts), ports);
+    expect(picked(opened, 'kind')).toBe(opts.kind);
+    const stage = await handlePickNightFormInteraction(
+      submit('rook', dataOf(opened).custom_id!, {
+        name: 'Run',
+        where: 'Instance',
+        kind: radio(opts.kind),
+        vote_hours: ['24'],
+        quorum: '',
+      }),
+      ports,
+    );
+    const preview = await handlePickNightFormInteraction(
+      submit(
+        'rook',
+        PN_FORM_IDS.times,
+        { dates: ['2026-11-03', '2026-11-05'], time: ['20:00'] },
+        asMessage(stage),
+      ),
+      ports,
+    );
+    expect(dataOf(preview).components!.length).toBeLessThanOrEqual(5);
+    const modal = await handlePickNightFormInteraction(
+      click('rook', PN_FORM_IDS.next, asMessage(preview)),
+      ports,
+    );
+    if (opts.kind === 'raid') {
+      expect(fieldValue(preview, 'Difficulty')).toBe('Mythic');
+      expect(fieldValue(preview, 'Size')).toBe('20-player raid');
+      expect(field(modal, 'size')).toBeUndefined();
+      const changed = await handlePickNightFormInteraction(
+        choose('rook', PN_FORM_IDS.difficulty, ['heroic'], asMessage(preview)),
+        ports,
+      );
+      expect(fieldValue(changed, 'Difficulty')).toBe('Heroic');
+    } else {
+      expect(field(modal, 'keystone')?.component.value).toBe('12');
+      expect(fieldValue(preview, 'Keystone')).toBe('+12');
+    }
+    const ready = await handlePickNightFormInteraction(
+      submit(
+        'rook',
+        dataOf(modal).custom_id!,
+        opts.kind === 'raid' ? {} : { keystone: '12' },
+        asMessage(preview),
+      ),
+      ports,
+    );
+    expect(problems(ready)).toBe('');
+    await handlePickNightFormInteraction(click('rook', PN_FORM_IDS.post, asMessage(ready)), ports);
+    expect([...deps.coordinator.raidNights.values()][0]).toMatchObject(
+      opts.kind === 'raid'
+        ? { kind: 'raid', difficulty: 'mythic', size: 20 }
+        : { kind: 'mythic-plus', keystoneLevel: 12, size: 5 },
+    );
+  });
+
+  it('fits ten packed times and retail options in the first modal id', async () => {
+    vi.stubEnv('VINTAGE_GAME_FLAVOR', 'retail');
+    const times = Array.from({ length: 10 }, (_, i) => `2026-11-${10 + i} 20:00`);
+    const opened = await handlePickNightFormInteraction(
+      slash('rook', {
+        kind: 'raid',
+        difficulty: 'mythic',
+        size: 20,
+        tanks: 10,
+        healers: 10,
+        melee: 10,
+        ranged: 10,
+        hours: 2.25,
+        open: true,
+        times: times.join('; '),
+      }),
+      ports,
+    );
+    const id = dataOf(opened).custom_id!;
+    expect(id.length).toBeLessThanOrEqual(100);
+    const preview = await handlePickNightFormInteraction(
+      submit('rook', id, {
+        name: 'Run',
+        kind: radio('raid'),
+        where: 'Instance',
+        vote_hours: ['24'],
+      }),
+      ports,
+    );
+    expect(draftIn(preview)).toMatchObject({ times, difficulty: 'mythic' });
+    expect(dataOf(preview).components!.length).toBeLessThanOrEqual(5);
+  });
+
+  it('expires old p1 drafts on interaction', async () => {
+    const footer = { text: `p1.${Buffer.from(JSON.stringify(baseDraft())).toString('base64url')}` };
+    const result = await handlePickNightFormInteraction(
+      click('rook', PN_FORM_IDS.next, { id: 'msg', embeds: [{ footer }] }),
+      ports,
+    );
+    expect(dataOf(result).content).toMatch(/expired/i);
+    const edit = await handlePickNightFormInteraction(
+      submit(
+        'rook',
+        PN_FORM_IDS.details,
+        { kind: radio('raid'), name: 'Run', vote_hours: ['24'] },
+        { id: 'msg', embeds: [{ footer }] },
+      ),
+      ports,
+    );
+    expect(dataOf(edit).content).toMatch(/expired/i);
   });
 
   it('prefills Stage 1 fields and carries size, comp, length, open, and readable times in custom_id', async () => {
@@ -834,15 +943,15 @@ describe('Stage 2, preview controls, and Post vote', () => {
 // ── Strict owner-bound state, schema hygiene, and tier/server guards ─────────────────────────
 
 describe('strict owner-bound state and security boundaries', () => {
-  it('rejects forged, unknown-key, non-existent-date, >10-time, or mythic-plus footers', () => {
+  it('rejects forged, unknown-key, non-existent-date, >10-time, or Classic mythic-plus footers', () => {
     const raw = (obj: unknown) => {
       const b64 = Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
-      return `Only you can see this draft. p1.${b64}`;
+      return `Only you can see this draft. p2.${b64}`;
     };
     expect(decodePickNightDraft(raw(baseDraft()))).not.toBeNull();
     // Unknown extra field rejected by .strict()
     expect(decodePickNightDraft(raw({ ...baseDraft(), extra: true }))).toBeNull();
-    // Retail mythic-plus kind rejected (not in RAID_NIGHT_KINDS)
+    // Retail mythic-plus kind rejected on Classic
     expect(decodePickNightDraft(raw({ ...baseDraft(), kind: 'mythic-plus' }))).toBeNull();
     // Non-existent calendar day rejected
     expect(
@@ -860,7 +969,7 @@ describe('strict owner-bound state and security boundaries', () => {
     const v3 = `Only you can see this draft. v3.${Buffer.from(JSON.stringify(baseDraft())).toString('base64url')}`;
     expect(decodePickNightDraft(v3)).toBeNull();
     // Corrupted base64url rejected
-    expect(decodePickNightDraft('Only you can see this draft. p1.%%%bad%%%')).toBeNull();
+    expect(decodePickNightDraft('Only you can see this draft. p2.%%%bad%%%')).toBeNull();
   });
 
   it('forbids another raid leader from clicking or submitting on someone else’s draft', async () => {

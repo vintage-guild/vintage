@@ -95,9 +95,10 @@ function creditStandby(
   signups: Signup[],
 ): void {
   const signupOf = new Map(signups.map((s) => [s.characterId, s]));
+  const attended = new Set([...people.values()].map((p) => p.characterId));
   for (const standby of check.standby) {
     // Someone who came in after all is in a snapshot already: they attended.
-    if (people.has(key(standby.name))) continue;
+    if (attended.has(standby.characterId) || people.has(key(standby.name))) continue;
     const signup = signupOf.get(standby.characterId);
     people.set(key(standby.name), {
       name: standby.name,
@@ -201,17 +202,28 @@ export function tallyBosses(
   exported: RaidExport,
   check: ExportCheck,
   raids: readonly Raid[] = LAUNCH_RAIDS,
+  event?: Pick<RaidEvent, 'parts' | 'raidTypeId'>,
 ): RecordBosses | null {
   const attempts = exported.encounters ?? [];
   if (!attempts.length) return null;
-  // The raid is whichever of the guild's raids the attempts, kills or wipes, matched first.
-  // Against it, only its own bosses count, so an encounter that isn't one of them can't make 9/8.
-  const raid = check.bosses.map((b) => findBoss(b, raids)?.raid).find((r) => r !== undefined);
-  const counts = (b: ExportCheck['bosses'][number]) =>
-    !raid || findBoss(b, raids)?.raid.id === raid.id;
+  // Use the night's declared raids when known. For untyped events infer them from all
+  // attempts, including wipes. An unrelated kill must not inflate a known total.
+  const ids = new Set(event?.parts?.map((part) => part.raidTypeId));
+  if (!ids.size && event?.raidTypeId) ids.add(event.raidTypeId);
+  const scheduled = raids.filter((raid) => ids.has(raid.id));
+  const catalog = scheduled.length ? scheduled : raids;
+  const matched = new Set<Raid>();
+  const killed = new Set<Raid['bosses'][number]>();
+  for (const boss of check.bosses) {
+    const match = findBoss(boss, catalog);
+    if (!match) continue;
+    matched.add(match.raid);
+    if (boss.kills > 0) killed.add(match.boss);
+  }
+  const night = matched.size && scheduled.length ? scheduled : [...matched];
   return {
-    killed: check.bosses.filter((b) => b.kills > 0 && counts(b)).length,
-    total: raid?.bosses.length ?? null,
+    killed: night.length ? killed.size : check.bosses.filter((b) => b.kills > 0).length,
+    total: night.length ? night.reduce((n, raid) => n + raid.bosses.length, 0) : null,
     wipes: check.bosses.reduce((n, b) => n + b.wipes, 0),
     firstPullAt: Math.min(...attempts.map((a) => a.startedAt)) * 1000,
     lastEndAt: Math.max(...attempts.map((a) => a.endedAt)) * 1000,

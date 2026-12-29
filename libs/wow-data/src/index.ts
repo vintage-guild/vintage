@@ -80,6 +80,18 @@ const CLASS_LABELS: Readonly<Partial<Record<WowClass, string>>> = {
 export function classLabel(wowClass: WowClass): string {
   return CLASS_LABELS[wowClass] ?? wowClass.charAt(0).toUpperCase() + wowClass.slice(1);
 }
+
+/** Show "Feral (tank)" unless the role is already displayed beside the spec. */
+export function specLabel(spec: string, { omitRole = false } = {}): string {
+  const name = spec
+    .replace(/-tank$/, '')
+    .split('-')
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+  return !omitRole && spec.endsWith('-tank') ? `${name} (tank)` : name;
+}
+
 type ClassSpecs = Readonly<Partial<Record<WowClass, Readonly<Record<string, Role>>>>>;
 
 /** WoW: Forever's classes and their specs with the role each spec fills. */

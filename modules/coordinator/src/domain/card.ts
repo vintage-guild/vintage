@@ -49,7 +49,7 @@ import {
   takesImplicit,
   targetsOf,
 } from '@vintage/raids/contract';
-import type { GameFlavor, Role } from '@vintage/wow-data';
+import { type GameFlavor, type Role, specLabel } from '@vintage/wow-data';
 import type { AttendanceMode } from '../contract';
 import type { TickAway, TickEvent, TickMember } from '../store';
 import { appEmojiId } from './app-emoji';
@@ -131,16 +131,6 @@ function line(s: Signup, ranks?: ReadonlyMap<string, GuildRank | null>): string 
   return `${specIcon(s)} ${s.characterName}${lateMark(s)}${recruitMark(rank)}`.trim();
 }
 
-/** "restoration" → "Restoration", "feral-tank" → "Feral (tank)". */
-function specName(spec: string): string {
-  const name = spec
-    .replace(/-tank$/, '')
-    .split('-')
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
-  return spec.endsWith('-tank') ? `${name} (tank)` : name;
-}
-
 /**
  * A seated player as the roster plays them (#411): the roster spec's icon, and when a leader
  * changed their spec, "🔄 Restoration healer (signed up Enhancement)" so they see it at a glance.
@@ -150,7 +140,7 @@ function rosterLine(s: Signup, ranks?: ReadonlyMap<string, GuildRank | null>): s
   if (!rosterChanged(s)) return line(s, ranks);
   const played = asRostered(s);
   const role = played.role !== s.role ? ` ${played.role}` : '';
-  return `${line(played, ranks)} · 🔄 ${specName(played.spec)}${role} (signed up ${specName(s.spec)})`;
+  return `${line(played, ranks)} · 🔄 ${specLabel(played.spec)}${role} (signed up ${specLabel(s.spec)})`;
 }
 
 /**

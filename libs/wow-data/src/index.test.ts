@@ -17,9 +17,22 @@ import {
   roleFor,
   SPEC_ICONS,
   specIcon,
+  specLabel,
   wowheadUrl,
 } from './index';
 import { characterNameSchema, classSchema, realmSchema } from './schemas';
+
+describe('specLabel', () => {
+  it.each([
+    ['restoration', 'Restoration', 'Restoration'],
+    ['beast-mastery', 'Beast Mastery', 'Beast Mastery'],
+    ['feral', 'Feral', 'Feral'],
+    ['feral-tank', 'Feral (tank)', 'Feral'],
+  ])('labels %s with and without the role', (spec, full, short) => {
+    expect(specLabel(spec)).toBe(full);
+    expect(specLabel(spec, { omitRole: true })).toBe(short);
+  });
+});
 
 describe('spec icons', () => {
   it('cover every spec of both games and no other, and fall back to the class icon', () => {

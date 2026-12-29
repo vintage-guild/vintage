@@ -16,12 +16,13 @@ import {
   isWowClass,
   PROFESSION_ICONS,
   type SpellTooltip,
+  specLabel,
   spellIconUrl,
   spellTooltip,
 } from '@vintage/wow-data';
 import { getCommandClient } from '../client';
 import { flavorClasses, gameFlavor } from '../flavor';
-import { roleLabel, titleCase } from '../labels';
+import { roleLabel } from '../labels';
 import type { RaidTypePicked } from './raid-type-select';
 import './raid-type-select';
 import { brand } from '../brand';
@@ -147,10 +148,6 @@ const signedUpAs = (s: TonightSignup): string => {
 /** The role a spec plays for a class, or the chip's own role when unknown. */
 const specRole = (s: TonightSignup, spec: string): string =>
   classSpecsOf(s.class)?.[spec] ?? s.role;
-
-/** "Restoration", "Feral (tank)": a spec as the picker and chip show it. */
-const specLabel = (spec: string): string =>
-  spec.endsWith('-tank') ? `${titleCase(spec.replace(/-tank$/, ''))} (tank)` : titleCase(spec);
 
 const ROLE_ICONS = {
   tank: html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5.2 3.4 9.4 8 11 4.6-1.6 8-5.8 8-11V5l-8-3z"/></svg>`,
@@ -590,7 +587,7 @@ function characterChange(prev: TonightSignup, next: TonightSignup): string {
   if (prev.characterId !== next.characterId) return `now on ${next.characterName}`;
   const from = prev.signedUpSpec ?? prev.spec;
   const to = next.signedUpSpec ?? next.spec;
-  return from === to ? '' : `${titleCase(from)} → ${titleCase(to)}`;
+  return from === to ? '' : `${specLabel(from)} → ${specLabel(to)}`;
 }
 
 /** "Going → Tentative", or "Late 5m → Late 30m". */

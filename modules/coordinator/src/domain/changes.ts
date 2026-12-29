@@ -226,11 +226,26 @@ function isSeatedDropout(
   curr: AnnouncedMemberState | undefined,
 ): boolean {
   if (!prev?.seated || !prev.role) return false;
-  if (!curr) return true;
+  if (!curr || curr.absenceSummary !== null) return true;
   if (curr.seated) return false;
   // Leader benching someone is a leader action, not a dropout.
   if (curr.roster === 'benched' && isLeaderAction(curr)) return false;
   return curr.status === 'declined' || curr.status === 'bench' || curr.status === 'tentative';
+}
+
+function formatSeatChange(
+  prev: AnnouncedMemberState,
+  curr: AnnouncedMemberState,
+  memberById: ReadonlyMap<string, TickMember>,
+): string {
+  // Announce automatic seating too so a later dropout is compared with the new seat.
+  if (curr.updatedAt <= prev.updatedAt) {
+    return `**${curr.characterName}** is now ${curr.seated ? 'seated' : 'on Standby'}.`;
+  }
+  const leader = memberDisplayName(memberById, curr.updatedBy);
+  return curr.seated
+    ? `**${leader}** seated ${curr.characterName}.`
+    : `**${leader}** moved ${curr.characterName} to Standby.`;
 }
 
 function diffMemberChange(
@@ -245,10 +260,7 @@ function diffMemberChange(
   }
   if (!prev?.signupId) return formatNewSignup(curr, memberById.get(curr.memberId));
   if (prev.seated !== curr.seated && isLeaderAction(curr)) {
-    const leader = memberDisplayName(memberById, curr.updatedBy);
-    return curr.seated
-      ? `**${leader}** seated ${curr.characterName}.`
-      : `**${leader}** moved ${curr.characterName} to Standby.`;
+    return formatSeatChange(prev, curr, memberById);
   }
   const statusChanged =
     prev.status !== curr.status ||

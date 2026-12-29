@@ -7,6 +7,7 @@ import {
   renderLockOpenSeats,
   snapshotForEvent,
 } from '../src/domain/changes';
+import { planTick } from '../src/domain/plan';
 import type { TickEvent, TickMember } from '../src/store';
 import {
   buttonLabels,
@@ -257,6 +258,108 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     expect(diff.dropouts).toEqual([]);
     // Gorrak (roster-move with no group) is still going after approval: like a group move, no line.
     expect(diff.lines).toEqual(['**Rook** moved Aeryn to Standby.']);
+  });
+
+  it('alerts leaders when a seated opt-out signup is replaced by an absence', async () => {
+    const event = makeEvent({ rosterApprovedAt: 5, rosterApprovedBy: 'm_rook' });
+    const seated = makeSignup({
+      id: 'Aeryn',
+      memberId: 'm_aeryn',
+      implicit: true,
+      roster: 'rostered',
+      group: 1,
+    });
+    const standby = makeSignup({
+      id: 'Thorgrim',
+      memberId: 'm_thorgrim',
+      status: 'bench',
+      roster: 'benched',
+    });
+    const before = { event, timings: DEFAULT_TIMINGS, signups: [seated, standby] };
+    const previous = snapshotForEvent('g1', before, MEMBERS, 10);
+    const after = {
+      ...before,
+      signups: [standby],
+      away: [{ memberId: 'm_aeryn', displayName: 'Aeryn', reason: 'work', summary: 'Nov 11' }],
+    };
+    const diff = diffEventChanges('g1', after, MEMBERS, previous, 20);
+    expect(diff.dropouts).toMatchObject([{ memberId: 'm_aeryn', reason: 'work', group: 1 }]);
+    expect(diff.lines).toEqual([]);
+    expect(messageText(renderDropoutAlert(after, diff.dropouts[0]!, MEMBERS))).toContain(
+      'Thorgrim',
+    );
+    const store = createMemoryCoordinatorStore();
+    const now = RAID_START - 10 * HOUR;
+    const config = await store.setConfig(
+      'g1',
+      { attendance: 'opt-out', signupChannelId: 'cards', leadsChannelId: 'leads' },
+      0,
+    );
+    const digest = await store.claimAction(
+      { guildId: 'g1', eventId: event.id, rule: 'digest', target: 'leads' },
+      10,
+      0,
+    );
+    const sent = await store.completeAction('g1', digest!.action.id, { status: 'sent' }, 10);
+    const state = {
+      guildId: 'g1',
+      config,
+      events: [after],
+      members: MEMBERS,
+      announced: previous,
+      actions: [
+        sent,
+        { ...sent, id: 'card', rule: 'post', target: 'cards', discordMessageId: 'msg' },
+      ],
+    };
+    const rule = (at: number) =>
+      planTick(state, at, () => '').find((a) => a.kind === 'dropout')?.rule;
+    expect(rule(now)).toBeDefined();
+    expect(rule(now + 1)).toBe(rule(now));
+  });
+
+  it('does not credit a leader when a decline opens a seat for their earlier signup', () => {
+    const event = makeEvent({ kind: 'other', size: 1, roleTargets: null });
+    const seated = makeSignup({
+      id: 'Aeryn',
+      memberId: 'm_aeryn',
+      roster: 'rostered',
+      group: 1,
+      rosterDrafted: true,
+    });
+    const waiting = makeSignup({
+      id: 'Thorgrim',
+      memberId: 'm_thorgrim',
+      updatedBy: 'm_rook',
+      updatedAt: 0,
+    });
+    const before = { event, timings: DEFAULT_TIMINGS, signups: [seated, waiting] };
+    const previous = snapshotForEvent('g1', before, MEMBERS, 1);
+    const after: TickEvent = {
+      ...before,
+      signups: [
+        makeSignup({ id: 'Aeryn', memberId: 'm_aeryn', status: 'declined', updatedAt: 5 }),
+        waiting,
+      ],
+    };
+    expect(previous.find((row) => row.signupId === waiting.id)?.seated).toBe(false);
+    expect(
+      snapshotForEvent('g1', after, MEMBERS, 6).find((row) => row.signupId === waiting.id)?.seated,
+    ).toBe(true);
+    const diff = diffEventChanges('g1', after, MEMBERS, previous, 6);
+    expect(diff.lines.join(' ')).not.toContain('Rook');
+    const next = {
+      ...after,
+      signups: [
+        after.signups[0]!,
+        { ...waiting, status: 'declined' as const, updatedBy: waiting.memberId, updatedAt: 7 },
+      ],
+    };
+    const announced = [...previous, ...diff.changedRows];
+    expect(diffEventChanges('g1', next, MEMBERS, announced, 8).dropouts).toMatchObject([
+      { memberId: waiting.memberId },
+    ]);
+    expect(diff.lines).toEqual(['**Thorgrim** is now seated.']);
   });
 
   it('renders a seated dropout alert naming Standby and seated flex, seated on the website (J61, #416)', () => {

@@ -382,6 +382,62 @@ describe('runTick: the week post', () => {
     expect(discord.sent).toHaveLength(sentSoFar);
   });
 
+  it('keeps updating after the same signup card is reposted twice', async () => {
+    signups = [signup('wed', 'aeryn')];
+    await tick();
+    const card = (await store.listActions(G, { eventIds: ['wed'] })).find(
+      (a) => a.rule === 'post',
+    )!;
+    for (const at of [NOW + 600_000, NOW + 1_200_000]) {
+      await store.completeAction(G, card.id, { status: 'failed', detail: 'repost requested' }, at);
+      await tick(at);
+    }
+    signups.push(signup('wed', 'bram'));
+    await tick(NOW + 1_800_000);
+    expect(description(weekPosts().at(-1)!.message)).toContain('2/40 going');
+    expect(weekPosts().map((m) => m.kind)).toEqual(['post', 'post', 'post', 'edit']);
+  });
+
+  it('edits changed content in place when the move is already claimed', async () => {
+    await tick();
+    const claim = ports.store.claimAction;
+    ports.store.claimAction = async (key, now, staleMs) =>
+      key.rule === 'week-post-move' ? null : claim(key, now, staleMs);
+    later = [raid('fri', { startsAt: WED + 2 * DAY, instance: 'Zul’Gurub' })];
+    await tick(NOW + 60_000);
+    expect(weekPosts().map((m) => m.kind)).toEqual(['post', 'edit']);
+    expect(description(weekPosts()[1]!.message)).toContain('Zul’Gurub');
+  });
+
+  it.each(['edited', 'deleted'])(
+    'keeps a competing replacement when the old post was %s',
+    async (outcome) => {
+      await tick();
+      const [week] = await store.listActions(G, { eventIds: [WEEK_POST_EVENT_ID] });
+      const claim = ports.store.claimAction;
+      ports.store.claimAction = async (key, now, staleMs) =>
+        key.rule === 'week-post-move' ? null : claim(key, now, staleMs);
+      discord.edit = async () => {
+        await store.completeAction(
+          G,
+          week!.id,
+          { status: 'sent', discordMessageId: 'replacement', renderHash: 'other-content' },
+          NOW + 60_000,
+        );
+        if (outcome === 'edited') return;
+        throw new DiscordRestError('PATCH', '/channels/x/messages/y', 404, {
+          code: 10008,
+          message: 'Unknown Message',
+        });
+      };
+      later = [raid('fri', { startsAt: WED + 2 * DAY })];
+      await tick(NOW + 60_000);
+      expect(await store.listActions(G, { eventIds: [WEEK_POST_EVENT_ID] })).toMatchObject([
+        { status: 'sent', discordMessageId: 'replacement', renderHash: 'other-content' },
+      ]);
+    },
+  );
+
   it('moves once per card when two ticks overlap', async () => {
     await tick();
     later = [raid('fri', { startsAt: WED + 2 * DAY })];

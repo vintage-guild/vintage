@@ -19,9 +19,10 @@ const RANK_INDEX: Record<FixtureMember['rank'], number> = {
   officer: 1,
   'raid-leader': 1,
   raider: 3,
-  'flex-raider': 4,
-  member: 6,
-  recruit: 5,
+  'ono-raider': 4,
+  'flex-raider': 5,
+  recruit: 6,
+  member: 7,
 };
 
 const SURNAMES = [

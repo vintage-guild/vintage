@@ -169,6 +169,7 @@ Destructive: `raid.cancel`, `roster.remove`, `loot.award`, `character.remove`, `
   | `@Officer` | officer | officer | everything: guild settings, loot policy and awards, roster, schedules, site pages, agent controls |
   | `@Raid Leader` | raid-leader | leader | run the night: roster moves, comp, schedules, coordinator controls; no loot policy or site admin |
   | `@Raider` | raider | raider | sign up, wishlist, standings and loot history; **first dibs** in coordinator priority |
+  | `@OnO Raider` | ono-raider | raider | same permissions as Raider; seated after Raiders, before Recruits |
   | `@Flex Raider` | flex-raider | raider | same permissions as Raider; pulled in by availability and comp needs |
   | `@Recruit` | recruit | recruit | sign up, wishlist; under evaluation (~2 weeks) |
   | `@Member` | member | member | profile, characters, member pages; no raiding intent |

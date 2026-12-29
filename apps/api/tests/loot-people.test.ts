@@ -44,14 +44,16 @@ describe('createLootPeople', () => {
         entry('Aeryn', 'Vale', 0),
         entry('Bram', 'Ble', 3, 'Death Knight'),
         entry('Cass', 'Alt', 4),
-        entry('Dain', 'New', 5),
-        entry('Ella', 'Bank', 6),
+        entry('Cole', 'Flex', 5),
+        entry('Dain', 'New', 6),
+        entry('Ella', 'Bank', 7),
       ],
     });
     expect(listed.map((c) => [c.name, c.id, c.raids])).toEqual([
       ['Aeryn Vale', null, true],
       ['Bram Ble', null, true],
       ['Cass Alt', null, true],
+      ['Cole Flex', null, true],
       ['Dain New', null, false],
       ['Ella Bank', null, false],
     ]);
@@ -66,7 +68,7 @@ describe('createLootPeople', () => {
         character('c2', 'Mina Vale', 'm2'),
         character('c3', 'Gone Away', 'm3'),
       ],
-      entries: [entry('Bram', 'Ble', 6), entry('Mina', 'Vale', 3)],
+      entries: [entry('Bram', 'Ble', 7), entry('Mina', 'Vale', 3)],
     });
     expect(listed.map((c) => [c.id, c.name, c.raids])).toEqual([
       ['c1', 'Bram Ble', true],

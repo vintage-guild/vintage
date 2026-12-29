@@ -53,7 +53,7 @@ it. The manifest marks it, and making an existing command system-only needs `bre
 ## Rank vs. tier
 
 `tier` (public < member < recruit < raider < leader < officer) is what a command checks. A
-member's **guild rank** (officer, raid-leader, raider, flex-raider, recruit, member, friend) comes
+member's **guild rank** (officer, raid-leader, raider, ono-raider, flex-raider, recruit, member, friend) comes
 from Discord roles and decides their tier through `RANK_TIER` in the identity contract. Gate
 commands on tier; use rank only for priority (e.g. raiders before flex raiders). Discord-only
 friends and unranked accounts are `public`.

@@ -45,7 +45,7 @@ import { getCommandClient, type Unsubscribe, watchCommand } from '@vintage/ui-ki
 import type { LedgerKill, LedgerRaid } from '@vintage/ui-kit/elements/boss-ledger';
 import type { CoordinatorState } from '@vintage/ui-kit/elements/officer-strip';
 import { EMPTY_COUNTS, type SignupCounts } from '@vintage/ui-kit/elements/signup-card';
-import { ruleWords } from '@vintage/ui-kit/labels';
+import { rankLabel, ruleWords } from '@vintage/ui-kit/labels';
 import { characterLabel } from '../characters';
 import { ART, bossPortrait } from '../content/art';
 import { countdown, formatMonthDay, formatTime, formatWeekday, preferredTimeZone } from '../dates';
@@ -924,8 +924,7 @@ export class Page extends FASTElement {
 
   /** "Flex raider", from the session's rank. */
   get rankLabel(): string {
-    const rank = (currentSession()?.rank ?? 'member').replace('-', ' ');
-    return rank.charAt(0).toUpperCase() + rank.slice(1);
+    return rankLabel(currentSession()?.rank ?? 'member');
   }
 
   /** Time to the member's next raid, as the hero figure shows it: "2 days", "10 hours", "45 min". */

@@ -2,7 +2,7 @@
 // through titleCase, which hands class ids to wow-data's classLabel.
 import { CLASS_NAMES, classLabel } from '@vintage/wow-data';
 import { describe, expect, it } from 'vitest';
-import { titleCase } from './labels';
+import { rankLabel, titleCase } from './labels';
 
 describe('titleCase', () => {
   it("writes retail's two-word classes as two words", () => {
@@ -32,5 +32,13 @@ describe('titleCase', () => {
   it('still title-cases spec and other kebab ids', () => {
     expect(titleCase('beast-mastery')).toBe('Beast Mastery');
     expect(titleCase('flex-raider')).toBe('Flex Raider');
+  });
+});
+
+describe('rankLabel', () => {
+  it('names guild ranks, keeping OnO as the guild writes it', () => {
+    expect(rankLabel('ono-raider')).toBe('OnO raider');
+    expect(rankLabel('flex-raider')).toBe('Flex raider');
+    expect(rankLabel('officer')).toBe('Officer');
   });
 });

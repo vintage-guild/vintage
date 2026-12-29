@@ -6,7 +6,7 @@
  * - friend:  Discord-only Friends: can add characters and sign up for open raids
  * - member:  guild member who doesn't raid
  * - recruit: raider under evaluation
- * - raider:  core and flex raiders
+ * - raider:  core, OnO, and flex raiders
  * - leader:  raid leaders: roster, comp, scheduling; no loot policy or site admin
  * - officer: guild vision, admin, loot policy, recruitment
  */

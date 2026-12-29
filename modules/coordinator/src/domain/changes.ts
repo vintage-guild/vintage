@@ -44,11 +44,13 @@ const ROLE_VERB: Record<Role, string> = {
 const RANK_TAG: Partial<Record<GuildRank, string>> = {
   friend: 'Friend',
   member: 'Member',
+  'ono-raider': 'OnO Raider',
   'flex-raider': 'Flex Raider',
   recruit: 'Recruit',
 };
 
 const RANK_NOTE: Partial<Record<GuildRank, string>> = {
+  'ono-raider': 'OnO raider',
   'flex-raider': 'flex raider',
   recruit: 'recruit',
   member: 'member',

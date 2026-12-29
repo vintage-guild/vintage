@@ -13,6 +13,13 @@ export function titleCase(id: string): string {
     .join(' ');
 }
 
+/** A guild rank as a member reads it: `flex-raider` → `Flex raider`, `ono-raider` → `OnO raider`. */
+export function rankLabel(rank: string): string {
+  if (rank === 'ono-raider') return 'OnO raider';
+  const words = rank.replaceAll('-', ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export function isWowClass(value: string): value is WowClass {
   return (CLASS_NAMES as string[]).includes(value);
 }

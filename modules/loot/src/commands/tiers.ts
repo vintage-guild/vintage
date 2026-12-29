@@ -65,7 +65,7 @@ export const bisSlotsGet = command({
   description:
     'Which gear slots each raider has used by winning an item with a BIS roll in one raid tier: ' +
     'the item and when it was won. One win per slot, two rings, two trinkets, and a two-hander ' +
-    'takes both hands. Lists raiders and flex raiders, by Discord or in-game rank, who won any ' +
+    'takes both hands. Lists raiders, OnO raiders, and flex raiders, by Discord or in-game rank, who won any ' +
     'loot in the tier, and apart from them, as `others`, recruits and anyone from outside the ' +
     'guild who did. Defaults to the tier running now; pass characterId for one character, with or without loot.',
   tier: 'raider',

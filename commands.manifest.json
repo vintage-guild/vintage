@@ -1728,7 +1728,7 @@
     },
     {
       "name": "armory-record",
-      "description": "Record what one armory fetch found for a link. Run by the fetch job; a fetch for a surname that has since changed (another slug) is ignored. Found replaces the profile, gear, and portrait; not-found and error keep the last ones.",
+      "description": "Record what one armory fetch found for a link. Run by the fetch job; a fetch for a surname that has since changed (another slug) is ignored. A found profile updates gear, portrait, and spec only when supplied. Errors and missing profiles keep the last data.",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -1874,7 +1874,6 @@
                       "faction",
                       "guildName",
                       "guildSlug",
-                      "activeSpec",
                       "equippedItemLevel",
                       "averageItemLevel",
                       "lastLoginAt"
@@ -1948,9 +1947,7 @@
                 },
                 "required": [
                   "status",
-                  "profile",
-                  "equipment",
-                  "avatarUrl"
+                  "profile"
                 ]
               },
               {

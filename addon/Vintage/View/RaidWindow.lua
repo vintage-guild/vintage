@@ -722,11 +722,12 @@ function RaidWindow:BuildHeader(F, parent, tabBar)
 	-- Not the panel's subtitle: this line sits under the tabs, beside Import.
 	self.title = label(bar, "fontHeading", "textHeading")
 	self.title:SetPoint("TOPLEFT")
-	self.title:SetPoint("RIGHT", self.importButton, "LEFT", -BAND, 0)
+	self.title:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -(BUTTON_WIDTH + BAND), 0)
 
 	self.status = label(bar, "fontSmall", "textMuted")
 	self.status:SetPoint("BOTTOMLEFT")
-	self.status:SetPoint("RIGHT", self.importButton, "LEFT", -BAND, 0)
+	self.status:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -(BUTTON_WIDTH + BAND), 0)
+	self.status:SetWordWrap(true)
 
 	local rule = divider(bar)
 	rule:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -GAP)
@@ -1136,6 +1137,18 @@ function RaidWindow:TakeSnapshot()
 	return result
 end
 
+--- Open the copyable string for /vintage export, even when another tab was active.
+function RaidWindow:ShowExport()
+	self:Show()
+	if self.tabs then
+		if self.importing then
+			self:CancelImport()
+		end
+		self.tabs:Select("export")
+	end
+	return self:MakeExport()
+end
+
 --- Makes the export string, shows it, and selects it for copying.
 ---@return table ActionResult
 function RaidWindow:MakeExport()
@@ -1220,6 +1233,8 @@ function RaidWindow:RefreshHeader()
 	end
 	self.title:SetText(self.raidTitle or "")
 	self.status:SetText(self.message or self.raidLine or "")
+	-- Keep long results, including the snapshot warning, clear of the title.
+	self.header:SetHeight(HEADER_HEIGHT + math.max(0, self.status:GetStringHeight() - LABEL_HEIGHT))
 	color(self.status, self.message and self.messageIsError and "feedbackError" or "textMuted")
 	-- Gold for Import only while there is no raid: then it is the next step.
 	self.importButton:SetVariant(self.raidTitle == nil and "primary" or nil)

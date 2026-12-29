@@ -424,9 +424,15 @@ describe("The Export tab", function()
 
 	it("shows the snapshot limit warning with the copyable string", function()
 		fullRaid()
+		local singleLineHeight = window.header:GetHeight()
+		-- The fake client does not measure wrapped text. Simulate a two-line warning.
+		function window.status:GetStringHeight()
+			return self:GetText() == warning and 28 or 14
+		end
 		local result = window:MakeExport()
 		assert.is_true(result.success)
 		assert.are.equal(warning, window:GetStatusText())
+		assert.are.equal(singleLineHeight + 14, window.header:GetHeight())
 		assert.is_true(window.pages.export.exportBox:IsShown())
 		assert.are.equal(result.data.exportString, window.pages.export.exportBox:GetText())
 	end)

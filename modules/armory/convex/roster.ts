@@ -108,7 +108,18 @@ export const setRecipes = mutation({
     const doc = id && (await ctx.db.get(id));
     if (!id || !doc || doc.guildId !== guildId) throw new Error(`No roster entry ${entryId}`);
     const existing = await recipesOf(ctx, guildId, id);
-    if (existing) await ctx.db.patch(existing._id, { recipes });
-    else await ctx.db.insert('rosterRecipes', { guildId, entryId: id, recipes });
+    if (!existing) {
+      await ctx.db.insert('rosterRecipes', { guildId, entryId: id, recipes });
+      return;
+    }
+    if (
+      existing.recipes.length === recipes.length &&
+      recipes.every(({ id, name, profession }, index) => {
+        const saved = existing.recipes[index];
+        return saved?.id === id && saved.name === name && saved.profession === profession;
+      })
+    )
+      return;
+    await ctx.db.patch(existing._id, { recipes });
   },
 });

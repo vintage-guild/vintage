@@ -1,4 +1,5 @@
 import { error, success, tierAllows } from '@vintage/guild-kit';
+import { isTimeZone } from '@vintage/guild-kit/zoned';
 import { z } from 'zod';
 import { GUILD_RANKS } from '../contract';
 import { resolveRank, resolveTier } from '../domain/rank';
@@ -183,19 +184,23 @@ export const memberPrefsSet = command({
   mutation: true,
   input: z.object({
     dmOptOut: z.boolean().optional(),
-    timezone: z.string().optional(),
+    timezone: z
+      .string()
+      .trim()
+      .refine((zone) => zone === '' || isTimeZone(zone), {
+        message: 'Use an IANA time zone, e.g. "America/Chicago"',
+      })
+      .optional(),
   }),
   handler: async (patch, { caller, guildId, deps }) => {
     if (!caller.memberId) return notSignedIn();
     const member = await deps.identity.getMember(guildId, caller.memberId);
     if (!member) return notSignedIn();
-    const definedPatch = Object.fromEntries(
-      Object.entries(patch).filter(([, v]) => v !== undefined),
-    );
-    const updated = await deps.identity.setPrefs(guildId, member.id, {
-      ...member.prefs,
-      ...definedPatch,
-    });
+    const prefs = { ...member.prefs };
+    if (patch.dmOptOut !== undefined) prefs.dmOptOut = patch.dmOptOut;
+    if (patch.timezone === '') delete prefs.timezone;
+    else if (patch.timezone !== undefined) prefs.timezone = patch.timezone;
+    const updated = await deps.identity.setPrefs(guildId, member.id, prefs);
     return success(updated.prefs);
   },
 });

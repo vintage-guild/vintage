@@ -20,6 +20,7 @@ import {
   autocompleteResult,
   ButtonStyle,
   button,
+  discordTimestamp,
   type Embed,
   embed,
   focusedOption,
@@ -37,6 +38,7 @@ import {
   reply,
   stringSelect,
   subcommandPath,
+  TimestampStyle,
   updateMessage,
 } from '@vintage/discord-kit';
 import { type Caller, tierAllows } from '@vintage/guild-kit';
@@ -604,10 +606,13 @@ function diffSchedulePatch(
 const done = (content: string) =>
   updateMessage({ content, embeds: [], components: [], allowed_mentions: { parse: [] } });
 
+/** A raid schedule-delete's preview names. */
+type NamedRaid = { name: string; startsAt: number };
+
 /** The raids a schedule-delete cancels, by name and date; past five, the rest are counted. */
-function cancelWhat(raids: { name: string; startsAt: number }[]): string {
+function cancelWhat(raids: NamedRaid[]): string {
   const [first] = raids;
-  if (!first) return 'It has no upcoming raids.';
+  if (!first) return '';
   if (raids.length === 1) {
     return `This cancels **${first.name}** on ${when(first.startsAt)}.`;
   }
@@ -616,13 +621,28 @@ function cancelWhat(raids: { name: string; startsAt: number }[]): string {
   return `This cancels ${raids.length} upcoming raids.\n${lines.join('\n')}\n`;
 }
 
+/** The nights not on Discord yet that a schedule-delete removes, by count and dates. */
+function removeWhat(nights: NamedRaid[], cancels: boolean): string {
+  const [first] = nights;
+  const last = nights.at(-1);
+  if (!first || !last) return '';
+  const day = (raid: NamedRaid) => discordTimestamp(raid.startsAt, TimestampStyle.LONG_DATE);
+  const what = `${nights.length} ${cancels ? 'later' : 'upcoming'} night${nights.length === 1 ? '' : 's'}`;
+  const dates = nights.length === 1 ? `on ${day(first)}` : `from ${day(first)} to ${day(last)}`;
+  return `${what} not on Discord yet will be removed, ${dates}.`;
+}
+
 /** What schedule-delete's preview means, in words. */
 function deleteWhat(
-  willCancel: { name: string; startsAt: number }[],
+  willCancel: NamedRaid[],
+  willRemove: NamedRaid[],
   pastRaids: number,
   deletePastRaids: boolean,
 ): string {
-  const cancel = cancelWhat(willCancel);
+  const upcoming = [cancelWhat(willCancel), removeWhat(willRemove, willCancel.length > 0)]
+    .filter(Boolean)
+    .join(' ');
+  const cancel = upcoming || 'It has no upcoming raids.';
   if (!pastRaids) return cancel;
   const past = deletePastRaids
     ? `${pastRaids} past raid${pastRaids === 1 ? '' : 's'} will be deleted too, signups and all.`
@@ -645,11 +665,16 @@ async function deleteAsk(
   const data = (
     preview.data as
       | {
-          preview?: { willCancel?: { name: string; startsAt: number }[]; pastRaids?: number };
+          preview?: { willCancel?: NamedRaid[]; willRemove?: NamedRaid[]; pastRaids?: number };
         }
       | undefined
   )?.preview;
-  const what = deleteWhat(data?.willCancel ?? [], data?.pastRaids ?? 0, deletePastRaids);
+  const what = deleteWhat(
+    data?.willCancel ?? [],
+    data?.willRemove ?? [],
+    data?.pastRaids ?? 0,
+    deletePastRaids,
+  );
   return reply(
     {
       content: `Delete **${schedule.name}**? ${what} You can’t undo this.`,

@@ -92,7 +92,7 @@ directly. Maturity: **core**.
 - **Deleting a schedule vs. one raid** (leader, destructive): `raid-cancel` deletes a single
   occurrence (cancels it; signups stay for history; `schedule-materialize` never recreates it).
   `schedule-delete` deletes the recurring schedule itself, which `endDate` only tapers: it cancels the schedule's own open or locked raids
-  (`isLive`) that haven't ended, naming them in the preview's `willCancel`, then removes the schedule row (`deps.raids.deleteSchedule`). By default, raids
+  (`isLive`) that haven't ended, naming them in the preview's `willCancel` (and the unseen ones it removes in `willRemove`), then removes the schedule row (`deps.raids.deleteSchedule`). By default, raids
   already completed, cancelled, or ended without being marked done, and their records, stay for history and keep the now-gone
   `scheduleId` (same as a one-off raid's `scheduleId: null`, which every reader already
   handles). `deletePastRaids: true` also hard-deletes those past raids themselves

@@ -507,11 +507,13 @@ export const scheduleDelete = command({
       .sort((a, b) => a.startsAt - b.startsAt);
     const past = all.filter((e) => !isLive(e) || ended(e));
     if (dryRun) {
+      const named = ({ id, name, startsAt }: RaidEvent) => ({ id, name, startsAt });
       return success(
         {
           willDelete: schedule,
           raids: upcoming.length,
-          willCancel: upcoming.map(({ id, name, startsAt }) => ({ id, name, startsAt })),
+          willCancel: upcoming.map(named),
+          willRemove: [...unseen].sort((a, b) => a.startsAt - b.startsAt).map(named),
           pastRaids: past.length,
         },
         {

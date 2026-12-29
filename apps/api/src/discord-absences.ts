@@ -298,9 +298,11 @@ function formatStillSignedUp(
     mode === 'absent' ? 'absence-mark:absent:' : `absence-mark:late-${mode.lateMinutes}:`;
   const packed = packEventIds(prefix, events);
   if (packed.length === 0) return null;
-  const names = events.map((e) => e.name).join(', ');
   const ids = packed.join(',');
   const truncated = packed.length < events.length;
+  // Name only the raids the button covers, so a long list fits Discord's message limit.
+  const named = events.filter((e) => packed.includes(e.eventId)).map((e) => e.name);
+  const names = `${named.join(', ')}${truncated ? ` and ${events.length - named.length} more` : ''}`;
   const countLabel = truncated
     ? `${packed.length} of ${events.length}`
     : events.length === 1
@@ -495,9 +497,10 @@ async function handleMarkButton(
   ports: AbsencePorts,
   caller: Caller,
   member: Member,
-  mode: string,
-  idsCsv: string,
+  interaction: Interaction,
 ): Promise<InteractionResponse> {
+  const customId = interaction.data?.custom_id ?? '';
+  const [, mode = 'absent', idsCsv = ''] = customId.split(':');
   const eventIds = idsCsv.split(',').filter(Boolean);
   const chars = await ports.characters(member.id);
   const fallbackChar = chars.find((c) => c.isMain) ?? chars[0];
@@ -513,7 +516,14 @@ async function handleMarkButton(
   const content = updated
     ? `Marked ${word} for ${updated} raid${updated === 1 ? '' : 's'}.`
     : 'No signups were updated.';
-  return updateMessage({ content, components: [] });
+  // The reply's other buttons cover other raids, so they stay.
+  const components = (interaction.message?.components ?? [])
+    .map((row) => ({
+      ...row,
+      components: row.components.filter((c) => !('custom_id' in c) || c.custom_id !== customId),
+    }))
+    .filter((row) => row.components.length > 0);
+  return updateMessage({ content, components });
 }
 
 async function resolveMember(
@@ -676,8 +686,7 @@ export async function handleAbsenceInteraction(
     const zone = await absenceZone(ports, who.caller);
     return absenceAddModal(zone, (ports.now ?? Date.now)());
   }
-  const [, mode, ids] = customId.split(':');
-  return handleMarkButton(ports, who.caller, who.member, mode ?? 'absent', ids ?? '');
+  return handleMarkButton(ports, who.caller, who.member, interaction);
 }
 
 export async function handleAbsenceAutocomplete(

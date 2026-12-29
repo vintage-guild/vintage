@@ -476,23 +476,39 @@ describe('discord schedules (/vintage schedule)', () => {
     expect(rolesOf(existing.id)).toEqual({ tank: 4, healer: 10, dps: 20 });
   });
 
-  it('keeps a battleground DPS count when its comp form is submitted unchanged', async () => {
-    const existing = await deps.raids.insertSchedule({
-      ...(await insertMcNight({ tank: 0, healer: 3, dps: 5 })),
-      kind: 'battleground',
-      size: 10,
-    });
-    const comp = await handleScheduleInteraction(
-      modalSubmit(
-        'rook',
-        `${SCHED_FORM_IDS.kind}:battleground`,
-        { select: { size: ['10'] }, text: { healers: '3', melee: '', ranged: '' } },
-        await openEdit(existing.id),
-      ),
+  it('keeps a DPS count longer than the form fields allow', async () => {
+    const farm = await insertFarm();
+    const roleTargets = { tank: 1, healer: 1, dps: 100 };
+    deps.raids.schedules.set(farm.id, { ...farm, roleTargets });
+    const longer = await handleScheduleInteraction(
+      selectHours('rook', '4', await openEdit(farm.id)),
       ports,
     );
-    expect(dataOf(await save(dataOf(comp))).content).toBe('No changes to save for **MC Night**.');
+    await save(dataOf(longer));
+    expect(deps.raids.schedules.get(farm.id)?.durationMinutes).toBe(240);
+    expect(rolesOf(farm.id)).toEqual(roleTargets);
   });
+
+  it.each([0, 1])(
+    'keeps battleground counts (%i tanks) when its comp form is submitted unchanged',
+    async (tank) => {
+      const existing = await deps.raids.insertSchedule({
+        ...(await insertMcNight({ tank, healer: 3, dps: 5 })),
+        kind: 'battleground',
+        size: 10,
+      });
+      const comp = await handleScheduleInteraction(
+        modalSubmit(
+          'rook',
+          `${SCHED_FORM_IDS.kind}:battleground`,
+          { select: { size: ['10'] }, text: { healers: '3', melee: '', ranged: '' } },
+          await openEdit(existing.id),
+        ),
+        ports,
+      );
+      expect(dataOf(await save(dataOf(comp))).content).toBe('No changes to save for **MC Night**.');
+    },
+  );
 
   it.each(['s1.', 's2.'])(
     'says an older %s draft expired and how to open the form again',

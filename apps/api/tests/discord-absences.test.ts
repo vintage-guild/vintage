@@ -526,7 +526,10 @@ describe('discord-absences (/vintage absence, Mark absent, autocomplete)', () =>
       expect(minutes?.description?.length).toBeLessThanOrEqual(100);
 
       // Submit exactly what the form shows.
+      const [before] = await ports.absences(RAIDER.id);
       await handleAbsenceInteraction(submit(picked('late_days'), picked('late_minutes')), ports);
+      const [after] = await ports.absences(RAIDER.id);
+      expect(after?.id).not.toBe(before?.id); // really saved: a save replaces the rule
       expect(await saved()).toEqual({ tue: 5, thu: 30 });
     });
 
@@ -570,6 +573,26 @@ describe('discord-absences (/vintage absence, Mark absent, autocomplete)', () =>
         ['absence-mark:late-5:evt_0,evt_2', 'Mark all 2 late (5 min)'],
         ['absence-mark:late-30:evt_1', 'Mark late (30 min)'],
       ]);
+
+      // Pressing one leaves the other to press.
+      const { ports: markPorts, ran } = makePorts();
+      const press = (custom_id: string, components: unknown) =>
+        handleAbsenceInteraction(
+          {
+            ...slash('weekly', []),
+            type: InteractionType.MESSAGE_COMPONENT,
+            message: { id: 'm1', components },
+            data: { custom_id, component_type: 2 },
+          } as Interaction,
+          markPorts,
+        );
+      const first = await press(row!.components[0]!.custom_id, [row]);
+      expect(replyText(first)).toBe('Marked late for 2 raids.');
+      const left = (first as { data: { components: unknown[] } }).data.components;
+      expect(left).toEqual([{ ...row, components: [row!.components[1]] }]);
+      const second = await press(row!.components[1]!.custom_id, left);
+      expect((second as { data: { components: unknown[] } }).data.components).toEqual([]);
+      expect(ran.map((r) => (r.input as { lateMinutes: number }).lateMinutes)).toEqual([5, 5, 30]);
     });
   });
 
@@ -598,6 +621,8 @@ describe('discord-absences (/vintage absence, Mark absent, autocomplete)', () =>
     expect(btn?.custom_id?.length).toBeLessThanOrEqual(100);
     expect(btn?.custom_id).toBe(`absence-mark:absent:${longIds[0]},${longIds[1]}`);
     expect(btn?.label).toBe('Mark 2 of 3 absent');
+    // Raids past the button are counted, not named, so a long list fits Discord's 2,000 characters.
+    expect(replyText(res)).toContain('still signed up for Raid 1, Raid 2 and 1 more.');
   });
 
   it('refuses a raider using member: on /vintage absence add (J54)', async () => {

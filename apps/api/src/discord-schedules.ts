@@ -186,7 +186,7 @@ const scheduleDraftSchema = z
     melee: z.string().max(MAX.count),
     ranged: z.string().max(MAX.count),
     /** A saved combined DPS count, kept until the kind, size or counts change; no form asks for it. */
-    dps: z.string().max(MAX.count),
+    dps: z.number().int().min(0).nullable(),
     difficulty: z.union([raidDifficultySchema, z.literal('')]),
     keystone: z.string().max(MAX.count),
     step: z.union([z.literal(1), z.literal(2)]),
@@ -289,7 +289,7 @@ function countValues(draft: ScheduleDraft, size: number | null): OptionValues {
     const typed = draft[c].trim();
     if (isWhole(typed)) values[c] = Number(typed);
   }
-  if (isWhole(draft.dps)) values.dps = Number(draft.dps);
+  if (draft.dps !== null) values.dps = draft.dps;
   return values;
 }
 
@@ -432,7 +432,7 @@ export function draftFromSchedule(user: string, schedule: Schedule): ScheduleDra
     healers: saved ? String(saved.healer) : '',
     melee: split ? String(saved.melee) : '',
     ranged: split ? String(saved.ranged) : '',
-    dps: saved && !split ? String(saved.dps) : '',
+    dps: saved && !hasSplitDpsTargets(saved) ? saved.dps : null,
     difficulty: schedule.difficulty ?? '',
     keystone: schedule.keystoneLevel != null ? String(schedule.keystoneLevel) : '',
     step: 2,
@@ -636,20 +636,13 @@ function readDetailsForm(
           healers: '',
           melee: '',
           ranged: '',
-          dps: '',
+          dps: null,
           difficulty: '',
           keystone: '',
         }),
     step: same ? earlier.step : earlier?.scheduleId ? 2 : 1,
   });
   return parsed.success ? parsed.data : null;
-}
-
-/** A saved DPS count goes with its size and tanks (a battleground drops those); else it refills. */
-function withFittingDps(before: ScheduleDraft, next: ScheduleDraft): ScheduleDraft {
-  const same =
-    Object.is(sizeOf(before), sizeOf(next)) && Number(before.tanks) === Number(next.tanks);
-  return same ? next : { ...next, dps: '' };
 }
 
 function readKindForm(draft: ScheduleDraft, interaction: Interaction): ScheduleDraft {
@@ -672,11 +665,14 @@ function readKindForm(draft: ScheduleDraft, interaction: Interaction): ScheduleD
   const typed = (c: Count) => (text[c] ?? '').trim().slice(0, MAX.count);
   const asShown = (c: Count) => typed(c) === shown[c] || (!typed(c) && !draft[c].trim());
   const touched = asked.some((c) => !asShown(c));
+  // Nothing edited: keep every saved count, the ones this form doesn't show included.
+  if (!touched && Object.is(sizeOf(draft), sizeOf(next))) return next;
+  next.dps = null;
   for (const c of COUNTS) {
     if (!asked.includes(c)) next[c] = '';
-    else next[c] = touched ? typed(c) : draft[c];
+    else if (touched) next[c] = typed(c);
   }
-  return touched ? { ...next, dps: '' } : withFittingDps(draft, next);
+  return next;
 }
 
 function previewSizeText(draft: ScheduleDraft, size: number | null): string {

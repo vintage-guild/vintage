@@ -1,8 +1,9 @@
 // The home page's signup card gets signup-suggest's guess and the "needed" hints (#148).
 import type { CommandResult } from '@vintage/guild-kit';
 import type { RaidEvent, Signup } from '@vintage/raids/contract';
-import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { type CommandClient, getCommandClient, setCommandClient } from '@vintage/ui-kit/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installFixtures } from './fixtures';
 import { setSession } from './session';
 
 await import('./pages/home');
@@ -12,6 +13,44 @@ afterEach(() => {
   if (restore) setCommandClient(restore);
   restore = undefined;
   setSession(null);
+});
+
+describe('member attendance', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('shows an existing absence in the profile panel', async () => {
+    await installFixtures('raider');
+    const added = await getCommandClient().run('absence-add', {
+      from: '2026-12-09',
+      reason: 'Travel',
+    });
+    expect(added.success).toBe(true);
+    const { Page } = await import('./pages/profile');
+    const page = new Page();
+    document.body.append(page);
+    await vi.waitFor(() => expect(page.loaded).toBe(true));
+    expect(page.absences).toMatchObject([{ reason: 'Travel' }]);
+    expect(
+      page.shadowRoot?.querySelector('vintage-absences-panel')?.shadowRoot?.textContent,
+    ).toContain('Travel');
+  });
+
+  it('honors opt-out on the live home signup card', async () => {
+    const { host } = await installFixtures('raider');
+    expect(
+      (await host.run(host.system, 'coordinator-config-set', { attendance: 'opt-out' })).success,
+    ).toBe(true);
+    const { Page } = await import('./pages/home');
+    const page = new Page();
+    document.body.append(page);
+    await vi.waitFor(() =>
+      expect(page.shadowRoot?.querySelector('vintage-signup-card')).toBeTruthy(),
+    );
+    expect(page.optOut).toBe(true);
+    expect(page.shadowRoot?.querySelector('vintage-signup-card')?.getAttribute('attendance')).toBe(
+      'opt-out',
+    );
+  });
 });
 
 const event = {

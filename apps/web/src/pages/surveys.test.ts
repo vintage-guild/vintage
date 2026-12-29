@@ -63,6 +63,11 @@ describe('/surveys', () => {
 
     const got = await getCommandClient().read<{ responses: number }>('survey-get', { surveyId });
     expect(got.data?.responses).toBe(1);
+    expect(
+      Array.from(page.shadowRoot!.querySelectorAll('.tally-list li'), (li) =>
+        li.textContent?.trim(),
+      ),
+    ).toEqual(['Great: 1', 'Too fast: 0']);
 
     await page.exportCsv();
     await flush();

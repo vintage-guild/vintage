@@ -14,6 +14,7 @@ const UI_KIT_SRC = join(REPO_ROOT, 'packages/ui-kit/src');
 const WOW_DATA_SRC = join(REPO_ROOT, 'libs/wow-data/src');
 const COMP_SOLVER_SRC = join(REPO_ROOT, 'libs/comp-solver/src');
 const GUILD_KIT_TIERS = join(REPO_ROOT, 'packages/guild-kit/src/tiers.ts');
+const GUILD_KIT_ZONED = join(REPO_ROOT, 'packages/guild-kit/src/zoned.ts');
 
 function dynamicImportSpec(node: ts.CallExpression): string | null {
   if (node.expression.kind !== ts.SyntaxKind.ImportKeyword) return null;
@@ -106,13 +107,16 @@ interface OutputChunkLike {
 
 /**
  * Forbidden module patterns for `/` (entry + home static bundle graph):
- * zod, afd-core, server guild-kit (anything besides `tiers.ts`), the raid solver and schemas,
+ * zod, afd-core, server guild-kit (anything besides `tiers.ts` and `zoned.ts`), the raid solver and schemas,
  * raids' comp adapter, and wow-data's Zod schemas / journal parser.
  */
 const FORBIDDEN_HOME_MODULES: readonly { label: string; pattern: RegExp }[] = [
   { label: 'zod', pattern: /\/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?zod\// },
   { label: '@lushly-dev/afd-core', pattern: /afd-core/ },
-  { label: '@vintage/guild-kit (non-tiers)', pattern: /packages\/guild-kit\/src\/(?!tiers\.ts$)/ },
+  {
+    label: '@vintage/guild-kit (non-helper)',
+    pattern: /packages\/guild-kit\/src\/(?!tiers\.ts$|zoned\.ts$)/,
+  },
   {
     label: '@vintage/comp-solver (non-helper)',
     pattern: /libs\/comp-solver\/src\/(?!types\.ts$|kinds\.ts$|parts\.ts$)/,
@@ -191,6 +195,7 @@ describe('home bundle isolation checker (self-tests)', () => {
 
     const allowed = findForbiddenHomeModules([
       '/repo/packages/guild-kit/src/tiers.ts',
+      '/repo/packages/guild-kit/src/zoned.ts',
       '/repo/libs/comp-solver/src/types.ts',
       '/repo/libs/comp-solver/src/kinds.ts',
       '/repo/libs/wow-data/src/index.ts',
@@ -244,10 +249,10 @@ describe('shared package helper subpaths (static imports)', () => {
     expect(localNames).toEqual(['kinds.ts', 'parts.ts', 'types.ts']);
   });
 
-  it('keeps @vintage/guild-kit/tiers dependency-free', () => {
-    expect([...runtimeSpecifiers(readFileSync(GUILD_KIT_TIERS, 'utf8'), GUILD_KIT_TIERS)]).toEqual(
-      [],
-    );
+  it('keeps @vintage/guild-kit/tiers and /zoned dependency-free', () => {
+    for (const file of [GUILD_KIT_TIERS, GUILD_KIT_ZONED]) {
+      expect([...runtimeSpecifiers(readFileSync(file, 'utf8'), file)]).toEqual([]);
+    }
   });
 });
 

@@ -193,7 +193,7 @@ directly. Maturity: **core**.
   2026-12-05), keeping seats and groups, so a leader approves it again, which locks it),
   and a schedule's `notes`
   are the default `schedule-materialize` copies to each new raid. `instance` empty is refused
-  unless the kind allows it (`instanceForKind`, same rule as create); omitting it leaves the raid's
+  unless the kind allows it (`eventProblem`, same rule as create); omitting it leaves the raid's
   instance as is (`instanceUpdateSchema` carries no `.default()`, unlike create's
   `optionalInstanceSchema`, so "not given" and "given empty" stay distinct). Editing a raid's
   instance, size, or comp leaves its schedule untouched; before approval, shrinking clears manual
@@ -301,7 +301,7 @@ directly. Maturity: **core**.
   (`RAID_TYPE_LIMIT`). `raid-create`, `raid-update`, `schedule-create`, and `schedule-update` take
   an optional `raidTypeId` (`lookupRaidType` in `commands/shared.ts`) that fills `instance` and
   `size` from the type, overriding either given, and is skipped by `kindRules`
-  (`kindRulesOrRaidType`) so the handler's own `sizeForKind`/`instanceForKind` check the resolved
+  (`kindRulesOrRaidType`) so the handler's own `eventProblem` checks the resolved
   values instead. The event or schedule keeps the id (`raidTypeId`); `raid-update` also records
   `raidTypeChange` (`at`, `by`, `raidTypeId`, `name`, `size`, `raidsCount`) for the coordinator's
   `raid-type-changed` notice. `raid-convert` (leader) is the Tonight-board op: picks a new type for

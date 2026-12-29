@@ -1,4 +1,4 @@
-import { error, success } from '@vintage/guild-kit';
+import { error, instantSchema, success } from '@vintage/guild-kit';
 import { DEFAULT_GAME_FLAVOR, DIFFICULTY_LABELS } from '@vintage/wow-data';
 import { raidDifficultySchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
@@ -33,11 +33,6 @@ export function difficultyProblem(raid: Raid, difficulty: string | null | undefi
     },
   );
 }
-
-/** Epoch ms, or an ISO 8601 date-time with an offset (`2026-12-10T22:40:00-05:00`). */
-const instantSchema = z
-  .union([z.number().int().positive(), z.iso.datetime({ offset: true })])
-  .transform((value) => (typeof value === 'number' ? value : Date.parse(value)));
 
 const lootSchema = z
   .array(

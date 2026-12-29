@@ -1,28 +1,15 @@
 import { groupSizeSchema, keystoneLevelSchema } from '@vintage/comp-solver/schemas';
-import { type RoleTargets, totalRoleTargets } from '@vintage/comp-solver/types';
 import { type Caller, error, tierAllows } from '@vintage/guild-kit';
 import type { GuildRank } from '@vintage/identity/contract';
-import {
-  DEFAULT_GAME_FLAVOR,
-  DIFFICULTY_LABELS,
-  type GameFlavor,
-  type RaidDifficulty,
-} from '@vintage/wow-data';
+import { DEFAULT_GAME_FLAVOR, type GameFlavor, type RaidDifficulty } from '@vintage/wow-data';
 import { raidDifficultySchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
 import {
-  AKind,
-  aKind,
   EVENT_KINDS,
   type EventKind,
+  type eventProblem,
   findRaidTypeById,
-  instanceOptional,
-  KEYSTONE_LEVEL_MAX,
-  KEYSTONE_LEVEL_MIN,
-  KIND_LABELS,
-  kindInFlavor,
   kindRules,
-  kindsFor,
   mergeRaidTypes,
   partsInvalid,
   partsLabel,
@@ -35,12 +22,10 @@ import {
   type RaidType,
   type RemovedMember,
   type Signup,
-  sizeFits,
-  sizesText,
 } from '../contract';
 import type { RaidsDeps } from '../store';
 
-/** The kind of event; `raid` when left out. `mythic-plus` only on retail (`flavorProblem`). */
+/** The kind of event; `raid` when left out. `mythic-plus` only on retail (`eventProblem`). */
 export const kindSchema = z.enum(EVENT_KINDS);
 
 /** The deployment's game: Forever unless `deps.gameFlavor` says otherwise. */
@@ -72,37 +57,10 @@ export function withoutNoopClears<
   } as T;
 }
 
-/**
- * What the guild's game refuses on an event: a kind it doesn't have (Mythic+ on Forever), a
- * difficulty on anything but a retail raid, or a keystone level on anything but a Mythic+ run.
- * Null when it all fits.
- */
-export function flavorProblem(
-  flavor: GameFlavor,
-  event: { kind: EventKind; difficulty?: RaidDifficulty | null; keystoneLevel?: number | null },
-) {
-  if (!kindInFlavor(event.kind, flavor)) {
-    return error('KIND_NOT_IN_GAME', `${KIND_LABELS[event.kind]} isn't in this guild's game`, {
-      suggestion: `Use one of ${kindsFor(flavor).join(', ')}`,
-      retryable: false,
-    });
-  }
-  if (event.difficulty && (flavor !== 'retail' || event.kind !== 'raid')) {
-    return error(
-      'DIFFICULTY_NOT_ALLOWED',
-      flavor === 'retail'
-        ? `Only a raid has a difficulty, not ${aKind(event.kind)}`
-        : "This guild's raids have no difficulty",
-      { suggestion: 'Leave out difficulty', retryable: false },
-    );
-  }
-  if (event.keystoneLevel && event.kind !== 'mythic-plus') {
-    return error('KEYSTONE_NOT_ALLOWED', `Only a Mythic+ run has a keystone level`, {
-      suggestion: `Leave out keystoneLevel, or use kind "mythic-plus" (+${KEYSTONE_LEVEL_MIN} to +${KEYSTONE_LEVEL_MAX})`,
-      retryable: false,
-    });
-  }
-  return null;
+export function eventError(problem: ReturnType<typeof eventProblem>) {
+  return problem
+    ? error(problem.code, problem.message, { suggestion: problem.suggestion, retryable: false })
+    : null;
 }
 
 export const eventNotFound = () =>
@@ -316,12 +274,7 @@ export const signupsFor = (caller: Caller, signups: readonly Signup[]): Signup[]
 /** A raid that can still change (not cancelled or completed). */
 export const isLive = (event: RaidEvent) => event.status === 'open' || event.status === 'locked';
 
-/** Epoch ms, or an ISO 8601 date-time with an offset (`2026-11-10T20:00:00-05:00`). */
-export const instantSchema = z
-  .union([z.number().int().positive(), z.iso.datetime({ offset: true })])
-  .transform((value) => (typeof value === 'number' ? value : Date.parse(value)));
-
-/** Players in an event: 1 to 40 here, then checked against the kind by `sizeForKind`. */
+/** Players in an event: 1 to 40 here, then checked against the kind by `eventProblem`. */
 export const eventSizeSchema = groupSizeSchema;
 
 /**
@@ -372,43 +325,6 @@ export function kindRulesOrRaidType(
     return;
   }
   if (input.raidTypeId === undefined && input.parts === undefined) kindRules(input, ctx);
-}
-
-/**
- * A size the kind doesn't allow in the guild's game (a 7-player dungeon, a raid with none, a
- * 25-player Mythic raid), or null when it fits.
- */
-export function sizeForKind(
-  kind: EventKind,
-  size: number | null,
-  flavor: GameFlavor = DEFAULT_GAME_FLAVOR,
-  difficulty: RaidDifficulty | null = null,
-) {
-  if (sizeFits(kind, size, flavor, difficulty)) return null;
-  const what = size === null ? 'have no size' : `be ${size} players`;
-  const which = difficulty ? `A ${DIFFICULTY_LABELS[difficulty]} ${kind}` : AKind(kind);
-  return error('SIZE_NOT_ALLOWED', `${which} can't ${what}`, {
-    suggestion: `Use a size of ${sizesText(kind, flavor, difficulty)} for ${aKind(kind)}, or pick kind "other"`,
-    retryable: false,
-  });
-}
-
-/** Every kind but `other` names its instance (schedule-update checks the merged values). */
-export function instanceForKind(kind: EventKind, instance: string) {
-  if (instance || instanceOptional(kind)) return null;
-  return error('INSTANCE_REQUIRED', `${AKind(kind)} needs an instance`, {
-    suggestion: 'Give the instance, e.g. Molten Core, or pick kind "other"',
-    retryable: false,
-  });
-}
-
-/** A target total above the event size can never be met; an open event has no cap. */
-export function targetsTooBig(size: number | null, targets: RoleTargets | null) {
-  if (!targets || size === null || totalRoleTargets(targets) <= size) return null;
-  return error('ROLE_TARGETS_TOO_BIG', `Role targets add up to more than ${size}`, {
-    suggestion: 'Lower the role targets so they fit the size',
-    retryable: false,
-  });
 }
 
 /**

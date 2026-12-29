@@ -1,10 +1,10 @@
 import { roleTargetsSchema } from '@vintage/comp-solver/schemas';
 import type { SignupStatus } from '@vintage/comp-solver/types';
-import { error, success, type Tier, tierAllows } from '@vintage/guild-kit';
-import type { GameFlavor, RaidDifficulty } from '@vintage/wow-data';
+import { error, instantSchema, success, type Tier, tierAllows } from '@vintage/guild-kit';
 import { z } from 'zod';
 import {
   accessOf,
+  eventProblem,
   kindOf,
   normalizeShortCode,
   onDiscord,
@@ -18,16 +18,15 @@ import {
   sizeLabel,
 } from '../contract';
 import { localDateOf, resolveAbsenceCoverage } from '../domain/absence';
+import { eventCapacityProblem } from '../domain/event-check';
 import { locksAt, postsAt, timingsFor } from '../domain/timings';
 import { command, type RaidsDeps } from '../store';
 import {
   difficultySchema,
+  eventError,
   eventNotFound,
   flavorOf,
-  flavorProblem,
-  instanceForKind,
   instanceUpdateSchema,
-  instantSchema,
   isLive,
   keystoneSchema,
   kindRulesOrRaidType,
@@ -43,8 +42,6 @@ import {
   resolveTyped,
   rosterApproved,
   signupsFor,
-  sizeForKind,
-  targetsTooBig,
   withoutNoopClears,
 } from './shared';
 
@@ -129,11 +126,9 @@ export const raidCreate = command({
     });
     if (typed.error) return typed.error;
     const { raidType, night: parts, instance, size } = typed;
-    const invalid =
-      flavorProblem(flavor, { kind: input.kind, difficulty, keystoneLevel }) ??
-      sizeForKind(input.kind, size, flavor, difficulty ?? null) ??
-      instanceForKind(input.kind, instance) ??
-      targetsTooBig(size, input.roleTargets);
+    const invalid = eventError(
+      eventProblem(flavor, { ...input, instance, size, difficulty, keystoneLevel }),
+    );
     if (invalid) return invalid;
     if (input.startsAt <= now() && !outsideRun(input.access, caller.tier)) return inPast();
     const event = await deps.raids.insertEvent({
@@ -335,22 +330,6 @@ function raidUpdateReasoningWithType(
     : raidUpdateReasoning(updated, input);
 }
 
-/** The difficulty and keystone a raid would have after an update, checked with its size. */
-function retailUpdateProblem(
-  flavor: GameFlavor,
-  event: RaidEvent,
-  input: { difficulty?: RaidDifficulty | null; keystoneLevel?: number | null },
-  nextSize: number | null,
-) {
-  const difficulty = input.difficulty === undefined ? (event.difficulty ?? null) : input.difficulty;
-  const keystoneLevel =
-    input.keystoneLevel === undefined ? (event.keystoneLevel ?? null) : input.keystoneLevel;
-  return (
-    flavorProblem(flavor, { kind: event.kind, difficulty, keystoneLevel }) ??
-    sizeForKind(event.kind, nextSize, flavor, difficulty)
-  );
-}
-
 export const raidUpdate = command({
   name: 'raid-update',
   description:
@@ -419,12 +398,19 @@ export const raidUpdate = command({
     if (typed.error) return typed.error;
     const { raidType, night, instance, size } = typed;
     const nextSize = size === undefined ? event.size : size;
+    const { difficulty = event.difficulty, keystoneLevel = event.keystoneLevel } = input;
     const nextTargets = roleTargets === undefined ? event.roleTargets : roleTargets;
     const nextInstance = instance === undefined ? event.instance : instance;
-    const invalid =
-      retailUpdateProblem(flavorOf(deps), event, input, nextSize) ??
-      instanceForKind(event.kind, nextInstance) ??
-      targetsTooBig(nextSize, nextTargets);
+    const invalid = eventError(
+      eventProblem(flavorOf(deps), {
+        kind: event.kind,
+        size: nextSize,
+        instance: nextInstance,
+        roleTargets: nextTargets,
+        difficulty,
+        keystoneLevel,
+      }),
+    );
     if (invalid) return invalid;
 
     const at = now();
@@ -505,10 +491,13 @@ export const raidConvert = command({
     if (event.rosterApprovedAt !== null) return rosterApproved(event);
     const raidType = await lookupRaidType(deps, guildId, raidTypeId);
     if (!raidType) return raidTypeNotFound();
-    const invalid =
-      sizeForKind(event.kind, raidType.size, flavorOf(deps), event.difficulty ?? null) ??
-      instanceForKind(event.kind, raidType.name) ??
-      targetsTooBig(raidType.size, event.roleTargets);
+    const invalid = eventError(
+      eventCapacityProblem(flavorOf(deps), {
+        ...event,
+        size: raidType.size,
+        instance: raidType.name,
+      }),
+    );
     if (invalid) return invalid;
 
     const at = now();

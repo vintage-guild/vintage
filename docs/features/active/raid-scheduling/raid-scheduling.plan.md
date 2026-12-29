@@ -308,7 +308,7 @@ approved seats).
   `signupLink()`). Job J74.
 - [x] **Instance per occurrence** (raids, ui-kit): `raid-update` takes `instance` (`instanceUpdateSchema`,
   distinct from create's defaulted `optionalInstanceSchema` so "omitted" and "cleared" don't
-  collide), checked with the existing `instanceForKind`; quarters raid Edit form gets an Instance
+  collide), checked by `eventProblem`; quarters raid Edit form gets an Instance
   box (`VintageRaidForm.editProblem()`), `@command('vintage.raid-update')` parameters updated.
   Job J83.
 - [x] **Start and end dates** (raids, ui-kit): `Recurrence.startDate`/`endDate` (optional, unbounded

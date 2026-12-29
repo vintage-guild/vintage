@@ -39,6 +39,8 @@ the winner to become the raid, **so I can** skip counting replies and copying da
   with multi-select dates and a time picker (flagging past, DST-skipped, or before-close times
   and letting them remove mistakes), sets size and comp in **Set up event**, previews the draft
   privately (owner-bound, leader-only), and posts the vote on **Post vote**.
+- [ ] On retail, a partial pick-night command keeps Mythic+ and its keystone in **Set up event**.
+  The preview lets the leader change raid difficulty and shows 20 players for Mythic raids.
 - [ ] `raid-night-poll` (raid leader, or typed `/vintage event pick-night name:… times:…`) posts a
   poll of the start times in the signup channel, each labelled in Chicago time, with every reader's
   local time in the description. A raider can't start one.

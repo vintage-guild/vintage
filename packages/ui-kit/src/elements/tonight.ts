@@ -652,7 +652,7 @@ const template = html<VintageTonight>`
           (x) => x.raid && x.raid.rosterApprovedAt == null,
           html`<span
             class="pill saved"
-            title="Every move saves as you make it. Nothing goes to the signup channel until you approve."
+            title="Every move saves as you make it. Nothing is posted until you approve."
           >saved, not posted</span>`,
         )}
         ${when(
@@ -3055,14 +3055,14 @@ export class VintageTonight extends FASTElement {
 
   @command('vintage.roster-approve', {
     label: 'Approve and post',
-    description: 'Approve drafted party groups and post them to the signup channel.',
+    description: 'Approve drafted party groups and post the roster.',
     category: 'Officers',
   })
   async approveRoster(): Promise<ElementResult<unknown>> {
     return this.change(
       'roster-approve',
       { eventId: this.raid?.id },
-      'Parties approved; posting to the signup channel',
+      'Parties approved; posting the roster',
     );
   }
 

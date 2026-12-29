@@ -631,17 +631,17 @@ export const responseSet = command({
     if (!caller.memberId) return notSignedIn();
     const survey = await deps.polls.getSurvey(guildId, surveyId);
     if (!survey || !canSeeSurvey(caller, survey)) return surveyNotFound();
-    if (survey.status !== 'open') {
+    const at = now();
+    if (survey.status !== 'open' || (survey.closesAt !== null && survey.closesAt <= at)) {
       return invalid(
         'SURVEY_STATUS',
-        `"${survey.title}" is ${survey.status}`,
+        `"${survey.title}" is ${survey.status === 'open' ? 'closed' : survey.status}`,
         'Only open surveys accept responses',
       );
     }
     const validated = validateSurveyAnswers(survey, answers);
     if ('failure' in validated) return validated.failure;
 
-    const at = now();
     const saved = await deps.polls.upsertSurveyResponse({
       guildId,
       surveyId,

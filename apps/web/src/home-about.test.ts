@@ -52,6 +52,12 @@ async function mountHome() {
 
 await import('./pages/home');
 
+it('leaves member elements unregistered for a visitor', () => {
+  for (const tag of ['signup-card', 'raid-post', 'officer-strip', 'poll-card']) {
+    expect(customElements.get(`vintage-${tag}`)).toBeUndefined();
+  }
+});
+
 describe('the home page without an About block', () => {
   it('leaves who we are to /about, even for a visitor', async () => {
     client();

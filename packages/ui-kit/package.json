@@ -12,6 +12,7 @@
     "./labels": "./src/labels.ts",
     "./markdown": "./src/markdown.ts",
     "./result": "./src/result.ts",
+    "./signup-counts": "./src/signup-counts.ts",
     "./theme": "./src/theme.ts",
     "./zoned": "./src/zoned.ts",
     "./test-setup": "./src/test-setup.ts",

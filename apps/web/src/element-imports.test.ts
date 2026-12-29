@@ -21,10 +21,17 @@ const VIOLET_IMPORT_RE =
   /^@lushly-dev\/violet-elements\/dist\/(?:[^/]+\/)*(violet-[a-z0-9-]+)(?:\.js)?$/;
 
 /**
- * Tags intentionally loaded on demand (a tab whose element brings `@vintage/loot-table`).
+ * Tags intentionally loaded on demand by view or tab.
  * Every other `vintage-*` tag must be registered by a static runtime import.
  */
 const LAZY_TAGS: Readonly<Record<string, ReadonlyMap<string, string>>> = {
+  'src/main.ts': new Map([['vintage-member-menu', '@vintage/ui-kit/elements/member-menu']]),
+  'src/pages/home.ts': new Map([
+    ['vintage-signup-card', '@vintage/ui-kit/elements/signup-card'],
+    ['vintage-raid-post', '@vintage/ui-kit/elements/raid-post'],
+    ['vintage-officer-strip', '@vintage/ui-kit/elements/officer-strip'],
+    ['vintage-poll-card', '@vintage/ui-kit/elements/poll-card'],
+  ]),
   'src/pages/officers.ts': new Map([['vintage-loot-desk', '../gear/loot-desk']]),
 };
 
@@ -594,7 +601,13 @@ describe('vintage-* element imports across @vintage/web and @vintage/ui-kit', ()
     const html = readFileSync(join(WEB_ROOT, 'index.html'), 'utf8');
     const used = tagsInHtml(html);
     const { registeredTags } = collectReachable([mainFile]);
-    const missing = [...used].filter((tag) => !registeredTags.has(tag)).sort();
+    const missing = [...used]
+      .filter(
+        (tag) =>
+          !registeredTags.has(tag) &&
+          !isRegisteredLazyTag(mainFile, getParsed(mainFile), tag, LAZY_TAGS['src/main.ts']),
+      )
+      .sort();
     expect(missing).toEqual([]);
   });
 
@@ -654,18 +667,13 @@ describe('vintage-* element imports across @vintage/web and @vintage/ui-kit', ()
       'vintage-guild-theme-desk',
     ];
     expect(officerTools.filter((tag) => registeredTags.has(tag))).toEqual([]);
-    expect([...registeredVioletTags].sort()).toEqual(['violet-option', 'violet-select']);
+    expect([...registeredVioletTags].sort()).toEqual([]);
     expect([...registeredTags].sort()).toEqual([
       'vintage-boss-ledger',
       'vintage-figure',
       'vintage-hero',
       'vintage-home-page',
       'vintage-logo-header',
-      'vintage-member-menu',
-      'vintage-officer-strip',
-      'vintage-poll-card',
-      'vintage-raid-post',
-      'vintage-signup-card',
     ]);
   });
 });

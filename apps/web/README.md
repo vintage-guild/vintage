@@ -128,7 +128,9 @@ pnpm --filter @vintage/web build   # dist/
 - **Views** (`src/view.ts`, [feature plan](../../docs/features/active/role-aware-views/role-aware-views.plan.md)):
   the home page composes by the session's tier. Visitors get the storefront; members, recruits,
   and raiders get a compact hero with their own figures and "Your next raid" on top; leaders
-  and officers get the same plus the officer strip above the hero. The view only
+  and officers get the same plus the officer strip above the hero. The shell loads the member
+  menu only for signed-in sessions. Home waits for the elements its view needs before rendering,
+  so visitors skip the signup card, raid post, poll card and officer strip. The view only
   orders sections; each command's tier is still the gate. A section the session's tier can't read
   isn't rendered at all (`HOME_SECTIONS`): visitors get Progress and About; `member` tier and up
   get Raids, Progress, and News. The open roles are their own page, `/recruitment`. While a

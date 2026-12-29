@@ -369,7 +369,7 @@ export class VintageBattlenetConnect extends FASTElement {
   @observable busy = false;
   @observable pendingDisconnect: { token: string } | null = null;
   @observable statusText = '';
-  @observable statusKind: 'idle' | 'error' = 'idle';
+  @observable statusKind: 'idle' | 'error' | 'success' = 'idle';
 
   /** Confirmed characters the member hasn't registered (the server matched them). */
   get newCharacters(): BattleNetConnectCharacter[] {
@@ -489,6 +489,8 @@ export class VintageBattlenetConnect extends FASTElement {
       if (token) {
         this.pendingDisconnect = { token };
         this.say('idle', '');
+      } else {
+        this.disconnected();
       }
       return result;
     } finally {
@@ -497,6 +499,7 @@ export class VintageBattlenetConnect extends FASTElement {
   }
 
   async confirmDisconnect(): Promise<ElementResult<unknown>> {
+    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     const pending = this.pendingDisconnect;
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'No disconnect waiting' });
     this.busy = true;
@@ -513,12 +516,17 @@ export class VintageBattlenetConnect extends FASTElement {
         this.say('error', describeError(result));
         return result;
       }
-      this.link = null;
-      this.$emit('battlenet-changed');
+      this.disconnected();
       return result;
     } finally {
       this.busy = false;
     }
+  }
+
+  private disconnected(): void {
+    this.link = null;
+    this.say('success', 'Disconnected from Battle.net');
+    this.$emit('battlenet-changed');
   }
 
   cancelDisconnect(): void {
@@ -526,7 +534,7 @@ export class VintageBattlenetConnect extends FASTElement {
     this.say('idle', '');
   }
 
-  private say(kind: 'idle' | 'error', text: string): void {
+  private say(kind: 'idle' | 'error' | 'success', text: string): void {
     this.statusKind = kind;
     this.statusText = text;
   }

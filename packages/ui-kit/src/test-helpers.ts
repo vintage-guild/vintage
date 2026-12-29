@@ -1,5 +1,31 @@
 import { Updates } from '@lushly-dev/fast-element';
 
+import { expect, vi } from 'vitest';
+import type { CommandClient } from './client';
+import type { ElementResult } from './result';
+
+/** Hold the server reply until both clicks have reached the panel. */
+export async function expectSingleConfirm(
+  client: CommandClient,
+  confirm: () => Promise<ElementResult<unknown>>,
+) {
+  let finish!: () => void;
+  const reply = new Promise<Awaited<ReturnType<CommandClient['run']>>>((resolve) => {
+    finish = () => resolve({ success: true, data: {} });
+  });
+  vi.mocked(client.run).mockClear().mockReturnValue(reply);
+  const first = confirm();
+  const second = confirm();
+  finish();
+  const [done, duplicate] = await Promise.all([first, second]);
+  expect(client.run).toHaveBeenCalledOnce();
+  expect(client.run).toHaveBeenCalledWith(expect.any(String), expect.anything(), {
+    confirmToken: 'tok',
+  });
+  expect(done.success).toBe(true);
+  expect(duplicate).toMatchObject({ success: false, error: { code: 'COMMAND_DISABLED' } });
+}
+
 /** Mount an element, let FAST render, and return it. */
 export async function mount<T extends HTMLElement>(markup: string): Promise<T> {
   const host = document.createElement('div');

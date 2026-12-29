@@ -2,7 +2,7 @@ import { CommandRegistry } from '@lushly-dev/fast-element/command.js';
 import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CommandClient, setCommandClient } from '../client';
-import { cleanup, mount, settle, shadowText } from '../test-helpers';
+import { cleanup, expectSingleConfirm, mount, settle, shadowText } from '../test-helpers';
 import type { PollsDeskPoll, VintagePollsDesk } from './polls-desk';
 import './polls-desk';
 
@@ -126,6 +126,13 @@ describe('vintage-polls-desk', () => {
     expect(text).toContain('Yes won with 3 ballots. Quorum not met, so it doesn’t count.');
     expect(text).toContain('Yes ✓');
     expect(text).not.toContain('Thursday ✓');
+  });
+
+  it('sends only one confirmation while the first is in flight', async () => {
+    const client = useClient(() => ({ success: true, data: { confirmToken: 'tok', preview: {} } }));
+    const el = await mountDesk();
+    await el.close('p-open');
+    await expectSingleConfirm(client, () => el.confirm());
   });
 
   it('closes a poll only after the officer confirms the preview', async () => {

@@ -318,6 +318,7 @@ export class VintageCharacterList extends FASTElement {
   }
 
   async confirmRemove(): Promise<ElementResult<unknown>> {
+    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     const pending = this.pending;
     if (!pending) return failure({ code: 'NOTHING_TO_CONFIRM', message: 'No removal waiting' });
     this.busy = true;

@@ -688,6 +688,8 @@ export class VintageArmoryCard extends FASTElement {
       if (token) {
         this.pendingUnlink = { token };
         this.say('idle', '');
+      } else {
+        this.unlinked(character.id);
       }
       return result;
     } finally {
@@ -696,6 +698,7 @@ export class VintageArmoryCard extends FASTElement {
   }
 
   async confirmUnlink(): Promise<ElementResult<unknown>> {
+    if (this.busy) return failure({ code: 'COMMAND_DISABLED', message: 'Busy' });
     const pending = this.pendingUnlink;
     const character = this.character;
     if (!pending || !character) {
@@ -715,12 +718,16 @@ export class VintageArmoryCard extends FASTElement {
         this.say('error', describeError(result));
         return result;
       }
-      this.say('success', `Unlinked ${this.title}`);
-      this.$emit('armory-changed', character.id);
+      this.unlinked(character.id);
       return result;
     } finally {
       this.busy = false;
     }
+  }
+
+  private unlinked(characterId: string): void {
+    this.say('success', `Unlinked ${this.title}`);
+    this.$emit('armory-changed', characterId);
   }
 
   cancelUnlink(): void {

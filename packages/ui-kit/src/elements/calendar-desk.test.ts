@@ -2,7 +2,7 @@ import type { CommandResult } from '@vintage/guild-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetBrand, setBrand } from '../brand';
 import { type CommandClient, setCommandClient } from '../client';
-import { cleanup, mount, settle, shadowText } from '../test-helpers';
+import { cleanup, expectSingleConfirm, mount, settle, shadowText } from '../test-helpers';
 import type { VintageCalendarDesk } from './calendar-desk';
 import type { VintageRaidForm, VintageScheduleForm } from './calendar-forms';
 import {
@@ -411,6 +411,13 @@ describe('vintage-calendar-desk with Vintage’s progress', () => {
 });
 
 describe('vintage-calendar-desk actions', () => {
+  it('sends only one confirmation while the first is in flight', async () => {
+    const client = useClient(() => ({ success: true, data: { confirmToken: 'tok', preview: {} } }));
+    const el = await desk();
+    await el.cancel('r1');
+    await expectSingleConfirm(client, () => el.confirm());
+  });
+
   it('previews a cancel, then cancels with the token', async () => {
     const client = useClient((_name, _input, token) =>
       token

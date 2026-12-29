@@ -73,12 +73,21 @@ const startSignIn = (): void => {
 // The sign-in card and the header button ask; the shell starts Discord sign-in.
 document.addEventListener('sign-in-requested', () => startSignIn());
 
+async function loadMemberMenu(): Promise<boolean> {
+  try {
+    await import('@vintage/ui-kit/elements/member-menu');
+    return true;
+  } catch (cause) {
+    console.error('Could not load the member menu. Leaving it hidden.', cause);
+    return false;
+  }
+}
+
 const session = currentSession();
 const menu = document.getElementById('member-menu') as
   | (HTMLElement & { name: string; detail: string; avatarSrc: string })
   | null;
-if (menu && session) {
-  await import('@vintage/ui-kit/elements/member-menu');
+if (menu && session && (await loadMemberMenu())) {
   // Signed in with Discord but not in the guild's server: no rank, `public` tier.
   const rank = session.rank ? session.rank.replace('-', ' ') : 'not in the guild';
   menu.name = session.displayName;

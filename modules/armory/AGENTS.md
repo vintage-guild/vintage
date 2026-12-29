@@ -161,9 +161,10 @@ Every character in the Forever guild's in-game roster, independent of links
   repeated id or slug in Blizzard's list is ignored (the first wins). An empty member
   list is refused (`ARMORY_ROSTER_EMPTY`) while the table has rows: that's Blizzard failing, not
   the guild emptying.
-- **Enrichment is paced.** Each sync also enriches up to `ROSTER_SYNC_BATCH` (60) characters
-  whose last check is older than `ROSTER_STALE_MS` (24 h), never-checked first. `found` replaces
-  class, race, spec, professions, known recipes, portrait, and armory link; `error` keeps them.
+- **Enrichment is paced.** Each sync also enriches up to `ROSTER_SYNC_BATCH` (60) characters,
+  4 at a time, whose last check is older than `ROSTER_STALE_MS` (24 h), never-checked first.
+  `found` replaces class, race, spec, professions, known recipes, portrait, and armory link;
+  `error` keeps them.
   A request that failed (a 429 or 5xx on `/professions`, say) leaves its fields out of `found`,
   and the record keeps the stored ones rather than blanking them for a day.
 - **One bad answer never stalls the sync.** The record checks each enrichment on its own; one

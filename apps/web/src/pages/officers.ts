@@ -860,6 +860,7 @@ export class Page extends FASTElement {
   /** Bumped per roster read, as the calendar's is. */
   private rosterRead = 0;
   /** Active live-query subscriptions for Tonight (list + selected raid detail). */
+  private tonightWindow: RaidRow[] = [];
   private linkedRaidSub: Unsubscribe | undefined;
   private tonightSubs: Unsubscribe[] = [];
   private tonightDetailSubs: Unsubscribe[] = [];
@@ -1348,6 +1349,7 @@ export class Page extends FASTElement {
   pick(eventId: string): void {
     this.selectEvent(eventId);
     if (this.tab !== 'tonight' || !this.$fastController.isConnected) void this.load();
+    else if (this.outsideWindow(this.tonightWindow)) this.watchTonightSelection(this.tonightWindow);
   }
 
   /** Keep event settings and roster together on the deep-linkable Tonight management screen. */
@@ -1462,6 +1464,37 @@ export class Page extends FASTElement {
     ];
   }
 
+  private watchTonightSelection(rows: RaidRow[]): void {
+    this.linkedRaidSub?.();
+    this.linkedRaidSub = undefined;
+
+    const eventId = this.selectedId;
+    const update = (linked?: CommandResult<RaidRow>) => {
+      if (eventId !== this.selectedId) return;
+      this.applyTonightRaids(rows, linked);
+      if (this.loadError) {
+        this.loaded = true;
+        return;
+      }
+      if (!this.selectedId || this.selectedId !== this.watchedTonightId) {
+        this.watchTonightDetail(this.selectedId);
+      }
+      if (!this.selectedId) this.loaded = true;
+    };
+    if (this.outsideWindow(rows)) {
+      this.linkedRaidSub = watchCommand<RaidRow>(
+        getCommandClient(),
+        'raid-get',
+        { eventId },
+        update,
+        (err) => {
+          this.loadError = err.message || 'Could not read the linked raid';
+          this.loaded = true;
+        },
+      );
+    } else update();
+  }
+
   /** Subscribe live to Tonight's upcoming raids, recent raids, and selected raid detail. */
   private watchTonight(): void {
     this.stopWatchingTonight();
@@ -1480,34 +1513,8 @@ export class Page extends FASTElement {
             this.loaded = true;
             return;
           }
-          this.linkedRaidSub?.();
-          this.linkedRaidSub = undefined;
-          const rows = list.data ?? [];
-          const eventId = this.selectedId;
-          const update = (linked?: CommandResult<RaidRow>) => {
-            if (eventId !== this.selectedId) return;
-            this.applyTonightRaids(rows, linked);
-            if (this.loadError) {
-              this.loaded = true;
-              return;
-            }
-            if (!this.selectedId || this.selectedId !== this.watchedTonightId) {
-              this.watchTonightDetail(this.selectedId);
-            }
-            if (!this.selectedId) this.loaded = true;
-          };
-          if (this.outsideWindow(rows)) {
-            this.linkedRaidSub = watchCommand<RaidRow>(
-              client,
-              'raid-get',
-              { eventId },
-              update,
-              (err) => {
-                this.loadError = err.message || 'Could not read the linked raid';
-                this.loaded = true;
-              },
-            );
-          } else update();
+          this.tonightWindow = list.data ?? [];
+          this.watchTonightSelection(this.tonightWindow);
         },
         (err) => {
           this.loaded = true;

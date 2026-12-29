@@ -32,7 +32,8 @@ async function openTonight(index: number, now = FIXTURE_NOW) {
   const host = createFixtureHost(undefined, { now: () => clock });
   await seedFixtures(host);
   const me = (await host.member('Aeryn'))!;
-  restore = setCommandClient(createHostClient(host, host.callerFor(me)));
+  const client = createHostClient(host, host.callerFor(me));
+  restore = setCommandClient(client);
   setSession({ memberId: me.id, displayName: me.displayName, tier: me.tier, rank: me.rank });
   const list = await host.run<{ event: { id: string } }[]>(host.system, 'raid-list', {
     to: Date.parse('2027-01-01'),
@@ -45,7 +46,7 @@ async function openTonight(index: number, now = FIXTURE_NOW) {
   const page = new Page();
   document.body.append(page);
   await until(() => page.loaded);
-  return { page, ids };
+  return { page, ids, client };
 }
 
 describe('Tonight event links', () => {
@@ -63,6 +64,19 @@ describe('Tonight event links', () => {
     await page.load();
     expect(page.raid?.id).toBe(ids[index]);
     expect(location.pathname).toBe(`/officers/events/${ids[index]}`);
+  });
+
+  it('watches a started raid again after switching away and back', async () => {
+    const { page, ids, client } = await openTonight(0, Date.parse(RAIDS[0]!.startsAt) + 60_000);
+    page.pick(ids[1]!);
+    const watch = vi.spyOn(client, 'watch');
+    page.pick(ids[0]!);
+    await until(() => watch.mock.calls.some(([name]) => name === 'raid-get'));
+    expect(
+      watch.mock.calls.some(
+        ([name, input]) => name === 'raid-get' && (input as { eventId: string }).eventId === ids[0],
+      ),
+    ).toBe(true);
   });
 
   it('clears the Move event form and error on a raid switch', async () => {

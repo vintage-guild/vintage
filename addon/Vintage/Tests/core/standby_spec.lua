@@ -186,6 +186,36 @@ describe("Who stood by", function()
 		assert.are.same({ "Fenna", "Garrick" }, names(exportOf().standby))
 	end)
 
+	local function snapshot(name, offset)
+		session = Raid.Snapshot({
+			session = session,
+			members = { member("Aeryn"), member(name) },
+			now = STARTS_AT + offset,
+		}).data.session
+	end
+
+	it("keeps a realm-qualified bench player off standby after repeated short names", function()
+		snapshot("Hollis", 0)
+		assert.is_true(status({ "Aeryn" }, STARTS_AT).bench[3].attended)
+		snapshot("Hollis", 60)
+		assert.is_true(status({ "Aeryn" }, STARTS_AT + 60).bench[3].attended)
+		assert.are.same({ "Fenna", "Garrick" }, names(exportOf().standby))
+	end)
+
+	it("keeps a short bench name off standby when the same full name repeats with different case", function()
+		snapshot("Fenna-Stonemaul", 0)
+		snapshot("FENNA-stonemaul", 60)
+		assert.is_true(status({ "Aeryn" }, STARTS_AT + 60).bench[1].attended)
+		assert.are.same({ "Garrick", "Hollis-Stonemaul" }, names(exportOf().standby))
+	end)
+
+	it("leaves a short bench name on standby when two realms make it ambiguous", function()
+		snapshot("Fenna-Stonemaul", 0)
+		snapshot("Fenna-Other", 60)
+		assert.is_false(status({ "Aeryn" }, STARTS_AT + 60).bench[1].attended)
+		assert.are.same({ "Fenna", "Garrick", "Hollis-Stonemaul" }, names(exportOf().standby))
+	end)
+
 	it("makes the last export stale, and refuses someone not on the bench", function()
 		session.lastExport, session.lastExportAt = "!VIN:1!old", STARTS_AT
 		local updated = Raid.SetStandby({ session = session, characterId = "c_fenna", stoodBy = false }).data.session

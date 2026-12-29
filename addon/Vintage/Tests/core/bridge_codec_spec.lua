@@ -43,6 +43,36 @@ describe("Bridge golden fixtures", function()
 		codec = Load.codec()
 	end)
 
+	local function largeImport(items)
+		local payload = copy(F.fixtures["raid-import.v1"].payload)
+		payload.roster, payload.groups, payload.candidates = {}, {}, {}
+		local ranked = {}
+		for i = 1, 80 do
+			local id = tostring(i)
+			payload.roster[i] = { characterId = id, name = "Player" .. id, class = "warrior", role = "tank" }
+			ranked[i] = { characterId = id, reason = "Main spec" }
+		end
+		-- Repeated references still count in full on decode.
+		for i = 1, items do
+			payload.candidates[i] = { itemId = i, ranked = ranked }
+		end
+		return payload
+	end
+
+	it("reads back all 490 items with 80 ranked characters at default limits", function()
+		local payload = largeImport(490)
+		local encoded = codec:Encode(payload)
+		assert.is_true(encoded.success)
+		assert.are.same(payload, codec:DecodeKind(encoded.data, "raid-import").data)
+	end)
+
+	it("refuses 500 items with 80 ranked characters before issuing a paste", function()
+		local result = codec:Encode(largeImport(500))
+		assert.is_false(result.success)
+		assert.are.equal("TOO_LARGE", result.error.code)
+		assert.matches("candidate list", result.error.suggestion)
+	end)
+
 	it("covers every fixture with a Lua-made string, and nothing else", function()
 		if WRITING then
 			return

@@ -76,7 +76,7 @@ const template = html<VintageApplyForm>`
         <div class="pair">
           <div class="field">
             <label for="name">Character</label>
-            <input id="name" required maxlength="12" :value="${(x) => x.fields.characterName}" @input="${(x, c) => x.set('characterName', (c.event.target as HTMLInputElement).value)}" />
+            <input id="name" required maxlength="25" :value="${(x) => x.fields.characterName}" @input="${(x, c) => x.set('characterName', (c.event.target as HTMLInputElement).value)}" />
           </div>
           <div class="field">
             <label for="class">Class</label>

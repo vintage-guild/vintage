@@ -310,6 +310,9 @@ parity('applicationsStore', createMemoryApplicationsStore, applicationsStore, (s
       expect((await s.get(GUILD_A, appA.id))?.characterName).toBe('Daralis');
       expect(await s.get(GUILD_B, appA.id)).toBeNull();
       expect(await s.list(GUILD_B)).toEqual([]);
+      expect((await s.list(GUILD_A, { statuses: ['new'] })).map((a) => a.id)).toEqual([appA.id]);
+      expect(await s.list(GUILD_A, { statuses: ['declined'] })).toEqual([]);
+      expect(await s.list(GUILD_A, { statuses: [] })).toEqual([]);
       await expect(s.update(GUILD_B, appA.id, { status: 'declined' })).rejects.toThrow();
 
       await s.setConfig(GUILD_A, { channelId: 'ch-rec' }, 2000);

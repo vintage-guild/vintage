@@ -146,6 +146,51 @@ describe('/vintage apply', () => {
     expect(effects).toEqual([{ effect: 'submitted', applicationId: only().id }]);
   });
 
+  it.each([
+    ['a first and last name', 'Aeryn Sunblade'],
+    ['25 letters, one outside the basic plane', `A${'a'.repeat(11)} B${'b'.repeat(9)}\u{10428}c`],
+  ])('carries %s through the form whole', async (_, character) => {
+    const opened = (await handleApplicationInteraction(
+      slash('d-guest', 'apply', {
+        character,
+        class: 'shaman',
+        spec: 'restoration',
+      }),
+      ports,
+    )) as { type: number; data: { custom_id: string } };
+    expect(opened.type).toBe(9);
+    await handleApplicationInteraction(
+      modalSubmit('d-guest', opened.data.custom_id, {
+        about: 'Healer since vanilla.',
+        experience: 'MC and BWL.',
+        availability: 'Tue and Thu',
+      }),
+      ports,
+    );
+    expect(only()).toMatchObject({ characterName: character, spec: 'restoration' });
+  });
+
+  it('refuses a name or spec it could not submit before the form', async () => {
+    const start = async (character: string, spec: string) =>
+      content(
+        await handleApplicationInteraction(
+          slash('d-guest', 'apply', { character, class: 'shaman', spec }),
+          ports,
+        ),
+      );
+    for (const name of ['Kol:foo', ':::', 'K0l']) {
+      const refused = await start(name, 'restoration');
+      expect(refused).toMatch(/^\{"type":4/);
+      expect(refused).toMatch(/a first name of 2–12 letters, then an optional last name/);
+    }
+    // Valid, but over Discord's 100 characters for the id once each letter counts twice.
+    const wide = await start(`${'\u{10428}'.repeat(12)} ${'\u{10428}'.repeat(12)}`, 's'.repeat(40));
+    expect(wide).toMatch(/^\{"type":4/);
+    const noSpec = await start('Kol', ':::');
+    expect(noSpec).toMatch(/^\{"type":4/);
+    expect(noSpec).toMatch(/Give your character, class, and spec/);
+  });
+
   it('refuses a second open application before the form', async () => {
     await apply();
     const again = await handleApplicationInteraction(

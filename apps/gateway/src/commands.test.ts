@@ -127,6 +127,14 @@ describe('recipe-finder profession choices', () => {
   });
 });
 
+describe('apply options', () => {
+  it('takes a first and last character name', () => {
+    expect(subOptions(RANDOM_COMMAND, 'apply').find((o) => o.name === 'character')).toMatchObject({
+      max_length: 25,
+    });
+  });
+});
+
 describe('retail realm options (#513)', () => {
   it('leaves realm off WoW: Forever character commands', () => {
     for (const sub of ['add', 'main', 'remove'] as const) {

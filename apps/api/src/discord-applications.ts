@@ -45,6 +45,7 @@ import {
 import { type Caller, type CommandResult, publicCaller, tierAllows } from '@vintage/guild-kit';
 import type { Member } from '@vintage/identity/contract';
 import { CLASS_NAMES, type WowClass } from '@vintage/wow-data';
+import { characterNameSchema } from '@vintage/wow-data/schemas';
 import { brand } from './brand';
 import { titleCase } from './discord-common';
 import { slashCommand } from './discord-polls';
@@ -144,15 +145,18 @@ async function startApply(
   const o = options(interaction);
   const wowClass = CLASS_NAMES.find((c) => c === o.class);
   const role = o.role === 'flex-raider' ? 'flex-raider' : 'raider';
-  if (!wowClass || !o.character?.trim() || !o.spec?.trim()) {
+  const usage = ephemeral(
+    `Give your character, class, and spec: \`/${slashCommand()} apply character:Kol class:shaman spec:restoration\``,
+  );
+  if (!wowClass || !o.character?.trim() || !o.spec?.trim()) return usage;
+  // application-submit would refuse a bad name, but only after the typing.
+  const name = characterNameSchema.safeParse(o.character);
+  if (!name.success) {
     return ephemeral(
-      `Give your character, class, and spec: \`/${slashCommand()} apply character:Kol class:shaman spec:restoration\``,
+      `That character name won't work: use ${name.error.issues[0]?.message ?? 'letters only'}.`,
     );
   }
-  return applyModal(
-    { wowClass, role, characterName: o.character.trim(), spec: o.spec.trim() },
-    brand(),
-  );
+  return applyModal({ wowClass, role, characterName: name.data, spec: o.spec }, brand()) ?? usage;
 }
 
 async function postRecruiting(

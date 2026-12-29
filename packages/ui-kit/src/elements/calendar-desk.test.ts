@@ -517,6 +517,11 @@ describe('vintage-calendar-desk actions', () => {
                   { id: 'r1', name: 'Raid night', startsAt: Date.UTC(2026, 10, 11, 1) },
                   { id: 'r2', name: 'Alt night', startsAt: Date.UTC(2026, 10, 13, 1) },
                 ],
+                willRemove: [
+                  { startsAt: Date.UTC(2026, 10, 18, 1) },
+                  { startsAt: Date.UTC(2026, 10, 25, 1) },
+                  { startsAt: Date.UTC(2026, 11, 2, 1) },
+                ],
               },
               confirmToken: 't1',
             },
@@ -527,8 +532,9 @@ describe('vintage-calendar-desk actions', () => {
     el.addEventListener('calendar-changed', changed);
     button(el, 'Delete')?.click();
     await vi.waitFor(() => expect($(el, '.confirm')).toBeTruthy());
-    expect(text($(el, '.confirm'))).toContain(
-      'This cancels 2 upcoming raids. You can’t undo this.',
+    expect(text($(el, '.confirm'))).toContain('This cancels 2 upcoming raids.');
+    expect(text($(el, '#cal-confirm-also'))).toMatch(
+      /^3 later nights not on Discord yet will be removed, from .*Nov 1[78] to .*Dec [12]\. You can’t undo this\.$/,
     );
     const named = [...(el.shadowRoot?.querySelectorAll('.confirm li') ?? [])].map(text);
     expect(named).toHaveLength(2);
@@ -586,6 +592,26 @@ describe('vintage-calendar-desk actions', () => {
       { confirmToken: 't1' },
     );
     expect(text($(el, '.status'))).toBe('Deleted Raid night and 3 past raids');
+  });
+
+  it('names the nights a schedule delete removes when it cancels none', async () => {
+    useClient(() => ({
+      success: true,
+      data: {
+        preview: {
+          raids: 0,
+          willCancel: [],
+          willRemove: [{ startsAt: Date.UTC(2026, 10, 18, 1) }],
+        },
+        confirmToken: 't',
+      },
+    }));
+    const el = await desk();
+    await el.deleteSchedule('s1');
+    await settle();
+    expect(text($(el, '#cal-confirm-detail'))).toMatch(
+      /^1 upcoming night not on Discord yet will be removed, on .*Nov 1[78]\. You can’t undo this\.$/,
+    );
   });
 
   it('keeps the schedule when the officer backs out', async () => {

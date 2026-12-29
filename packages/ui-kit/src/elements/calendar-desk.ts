@@ -35,6 +35,7 @@ import {
   formatClock,
   formatDay,
   formatDuration,
+  formatShortDay,
   formatWhen,
   isLive,
   overlapping,
@@ -110,26 +111,81 @@ type Pending =
       raids: number;
       /** The raids it cancels, as "Raid night on Tue, Nov 10, 8:00 PM EST". */
       willCancel: string[];
+      /** The nights not on Discord yet, which it removes outright; null when there are none. */
+      willRemove: { nights: number; from: string; to: string } | null;
       pastRaids: number;
       deletePastRaids: boolean;
     }
   /** A `schedule-update` whose new dates would leave raids behind (`RAIDS_OUTSIDE_DATES`). */
   | { kind: 'dates'; submit: CalendarFormSubmit; summary: string };
 
-/** The schedule-delete confirm dialog's detail text; reacts to the past-raids checkbox. */
-function scheduleDeleteDetail(pending: Pending | null): string {
-  if (pending?.kind !== 'schedule') return '';
-  const { raids, willCancel, pastRaids, deletePastRaids } = pending;
-  const cancel = !raids
-    ? 'It has no upcoming raids.'
-    : raids === 1
-      ? `This cancels ${willCancel[0] ?? '1 upcoming raid'}.`
-      : `This cancels ${raids} upcoming raids.`;
-  if (!pastRaids) return `${cancel} You can’t undo this.`;
-  const past = deletePastRaids
-    ? `${pastRaids} past raid${pastRaids === 1 ? '' : 's'} will be deleted too, signups and all.`
-    : `It has ${pastRaids} past raid${pastRaids === 1 ? '' : 's'}, kept for history.`;
-  return `${cancel} ${past} You can’t undo this.`;
+type PendingDelete = Extract<Pending, { kind: 'schedule' }>;
+
+/** What `schedule-delete` previews; an API older than this page leaves fields out. */
+interface DeletePreview {
+  raids?: number;
+  willCancel?: { name: string; startsAt: number }[];
+  willRemove?: { startsAt: number }[];
+  pastRaids?: number;
+}
+
+/** A `schedule-delete` preview as the dialog shows it, with dates in the viewer's zone. */
+function deletePreview(
+  preview: DeletePreview | undefined,
+  zone: string,
+): Pick<PendingDelete, 'raids' | 'willCancel' | 'willRemove' | 'pastRaids'> {
+  const { raids = 0, willCancel = [], willRemove = [], pastRaids = 0 } = preview ?? {};
+  const [first] = willRemove;
+  const last = willRemove.at(-1);
+  return {
+    raids,
+    willCancel: willCancel.map((r) => `${r.name} on ${formatWhen(r.startsAt, zone)}`),
+    willRemove:
+      first && last
+        ? {
+            nights: willRemove.length,
+            from: formatShortDay(first.startsAt, zone),
+            to: formatShortDay(last.startsAt, zone),
+          }
+        : null,
+    pastRaids,
+  };
+}
+
+/** What a schedule-delete cancels; empty when it only removes nights not on Discord yet. */
+function cancelText({ raids, willCancel, willRemove }: PendingDelete): string {
+  if (!raids) return willRemove ? '' : 'It has no upcoming raids.';
+  return raids === 1
+    ? `This cancels ${willCancel[0] ?? '1 upcoming raid'}.`
+    : `This cancels ${raids} upcoming raids.`;
+}
+
+/** The later nights and past raids of a schedule-delete; reacts to the past-raids checkbox. */
+function alsoText({ raids, willRemove, pastRaids, deletePastRaids }: PendingDelete): string {
+  const parts: string[] = [];
+  if (willRemove) {
+    const { nights, from, to } = willRemove;
+    const what = `${nights} ${raids ? 'later' : 'upcoming'} night${nights === 1 ? '' : 's'}`;
+    const dates = nights === 1 ? `on ${from}` : `from ${from} to ${to}`;
+    parts.push(`${what} not on Discord yet will be removed, ${dates}.`);
+  }
+  if (pastRaids) {
+    const past = `${pastRaids} past raid${pastRaids === 1 ? '' : 's'}`;
+    parts.push(
+      deletePastRaids
+        ? `${past} will be deleted too, signups and all.`
+        : `It has ${past}, kept for history.`,
+    );
+  }
+  return [...parts, 'You can’t undo this.'].join(' ');
+}
+
+/** The confirm dialog's detail text; the rest follows the list when a schedule-delete has one. */
+function confirmDetail(pending: Pending | null): string {
+  if (!pending) return '';
+  if (pending.kind !== 'schedule') return pending.summary;
+  if (cancelList(pending).length > 0) return cancelText(pending);
+  return [cancelText(pending), alsoText(pending)].filter(Boolean).join(' ');
 }
 
 /** The raids the dialog lists under its detail: a schedule-delete's, when it cancels several. */
@@ -300,15 +356,16 @@ const template = html<VintageCalendarDesk>`
     ${when(
       (x) => x.pending,
       html<VintageCalendarDesk>`
-        <div class="confirm" role="alertdialog" aria-labelledby="cal-confirm" aria-describedby="cal-confirm-detail cal-confirm-raids">
+        <div class="confirm" role="alertdialog" aria-labelledby="cal-confirm" aria-describedby="cal-confirm-detail cal-confirm-raids cal-confirm-also">
           <p id="cal-confirm"><strong>${(x) => confirmTitle(x.pending)}</strong></p>
-          <p id="cal-confirm-detail">${(x) => (x.pending?.kind === 'schedule' ? scheduleDeleteDetail(x.pending) : x.pending?.summary)}</p>
+          <p id="cal-confirm-detail">${(x) => confirmDetail(x.pending)}</p>
           ${when(
             (x) => cancelList(x.pending).length > 0,
             html<VintageCalendarDesk>`
               <ul id="cal-confirm-raids">
                 ${repeat((x) => cancelList(x.pending), html<string>`<li>${(raid) => raid}</li>`)}
               </ul>
+              <p id="cal-confirm-also">${(x) => (x.pending?.kind === 'schedule' ? alsoText(x.pending) : '')}</p>
             `,
           )}
           ${when(
@@ -1365,11 +1422,7 @@ export class VintageCalendarDesk extends FASTElement {
     this.busy = true;
     try {
       const raw = await getCommandClient().run<{
-        preview?: {
-          raids?: number;
-          willCancel?: { name: string; startsAt: number }[];
-          pastRaids?: number;
-        };
+        preview?: DeletePreview;
         confirmToken?: string;
       }>('schedule-delete', { scheduleId });
       const result = toElementResult(raw);
@@ -1383,18 +1436,11 @@ export class VintageCalendarDesk extends FASTElement {
         this.$emit('calendar-changed');
         return result;
       }
-      const raids = (raw.success ? raw.data?.preview?.raids : undefined) ?? 0;
-      const willCancel = ((raw.success ? raw.data?.preview?.willCancel : undefined) ?? []).map(
-        (r) => `${r.name} on ${formatWhen(r.startsAt, this.viewerZone)}`,
-      );
-      const pastRaids = (raw.success ? raw.data?.preview?.pastRaids : undefined) ?? 0;
       this.editing = null;
       this.pending = {
         kind: 'schedule',
         schedule,
-        raids,
-        willCancel,
-        pastRaids,
+        ...deletePreview(raw.success ? raw.data?.preview : undefined, this.viewerZone),
         deletePastRaids: deletePastRaids === true,
       };
       this.say('idle', '');

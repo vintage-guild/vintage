@@ -494,6 +494,7 @@ describe('raids commands', () => {
             preview: {
               raids: 2,
               willCancel: posted.map(({ id, name, startsAt }) => ({ id, name, startsAt })),
+              willRemove: unseen.map(({ id, name, startsAt }) => ({ id, name, startsAt })),
             },
           },
         });

@@ -587,13 +587,16 @@ describe('discord schedules (/vintage schedule)', () => {
     const seen = created.filter((e) => onDiscord(e, existing.timings, NOW));
     expect(seen).toHaveLength(1);
     expect(created.length).toBeGreaterThan(seen.length);
+    const unseen = created.slice(1);
+    const day = (e: RaidEvent) => `<t:${e.startsAt / 1000}:D>`;
+    const later = `${unseen.length} later nights not on Discord yet will be removed, from ${day(unseen[0]!)} to ${day(unseen.at(-1)!)}.`;
 
     const asked = await handleScheduleInteraction(
       slash('rook', 'delete', { schedule: existing.id }),
       ports,
     );
     expect(dataOf(asked).content).toContain(
-      `This cancels **MC Night** on ${when(seen[0]!.startsAt)}. You can’t undo this.`,
+      `This cancels **MC Night** on ${when(seen[0]!.startsAt)}. ${later} You can’t undo this.`,
     );
 
     const confirmed = await handleScheduleInteraction(
@@ -642,6 +645,7 @@ describe('discord schedules (/vintage schedule)', () => {
       ...seen.slice(0, 5).map((e) => `• **MC Night** on ${when(e.startsAt)}`),
       '• and 1 more',
     ]);
+    expect(lines[7]).toMatch(/^ ?\d+ later nights not on Discord yet will be removed, from /);
   });
 
   it('also deletes past raids and their signups when delete_past_raids is set', async () => {

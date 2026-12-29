@@ -756,9 +756,12 @@ export const raidList = command({
     const events = tierAllows(caller.tier, 'member')
       ? allEvents
       : allEvents.filter((e) => accessOf(e) === 'open');
-    const schedules = events.some((event) => event.scheduleId)
-      ? await deps.raids.listSchedules(guildId)
-      : [];
+    const [schedules, myAbsences] = await Promise.all([
+      events.some((event) => event.scheduleId) ? deps.raids.listSchedules(guildId) : [],
+      caller.memberId
+        ? deps.raids.listAbsences(guildId, { memberId: caller.memberId, activeOnly: true })
+        : [],
+    ]);
     const byId = new Map(schedules.map((schedule) => [schedule.id, schedule]));
     const at = now();
     const visible = events.flatMap((event) => {
@@ -766,9 +769,6 @@ export const raidList = command({
       const posted = onDiscord(event, timings, at);
       return postedOnly && !posted ? [] : [{ event, timings, posted }];
     });
-    const myAbsences = caller.memberId
-      ? await deps.raids.listAbsences(guildId, { memberId: caller.memberId, activeOnly: true })
-      : [];
     const withCounts = await Promise.all(
       visible.map(async ({ event, timings, posted }) => {
         const signups = await deps.raids.listSignups(guildId, event.id);

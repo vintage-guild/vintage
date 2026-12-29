@@ -15,10 +15,10 @@
 // Commands decide everything; this file only translates.
 
 import {
-  APPLY_FIELDS,
   type ApplyForm,
   applyFullModal,
   applyModal,
+  fitsDiscord,
   parseApplicationCustomId,
   parseClassSpec,
   REPLY_FIELD,
@@ -26,10 +26,17 @@ import {
   renderApplicationPost,
   renderDeclinePreview,
   renderRecruitingPost,
+  renderTooManyQuestions,
   replyModal,
   START_FIELDS,
 } from '@vintage/applications/commands';
-import type { AcceptedApplication, Application, ApplyCheck } from '@vintage/applications/contract';
+import type {
+  AcceptedApplication,
+  Application,
+  ApplicationFormView,
+  ApplicationQuestion,
+  ApplyCheck,
+} from '@vintage/applications/contract';
 import { parseRaiseNeedCustomId } from '@vintage/coordinator/commands';
 import {
   type CommandInteractionOption,
@@ -37,6 +44,7 @@ import {
   type InteractionResponse,
   InteractionType,
   interactionUser,
+  modalSelections,
   modalValues,
   reply,
   subcommandPath,
@@ -134,6 +142,19 @@ async function applyRefusal(
   return ephemeral(`${check.message}. ${check.suggestion}.`);
 }
 
+/** The form's questions, or what to say instead when they can't be asked in Discord. */
+async function questionsFor(
+  ports: ApplicationDiscordPorts,
+  caller: Caller,
+): Promise<{ questions: ApplicationQuestion[] } | { instead: InteractionResponse }> {
+  const form = await ports.run(caller, 'application-form-get', {});
+  if (!form.success) return { instead: refusal(form) };
+  const { questions } = form.data as ApplicationFormView;
+  return fitsDiscord(questions)
+    ? { questions }
+    : { instead: reply(renderTooManyQuestions(ports.siteUrl, brand()), { ephemeral: true }) };
+}
+
 async function startApply(
   interaction: Interaction,
   ports: ApplicationDiscordPorts,
@@ -142,6 +163,8 @@ async function startApply(
   // Refuse before the form, so nobody types three answers only to be turned away.
   const refused = await applyRefusal(ports, caller);
   if (refused) return refused;
+  const form = await questionsFor(ports, caller);
+  if ('instead' in form) return form.instead;
   const o = options(interaction);
   const wowClass = CLASS_NAMES.find((c) => c === o.class);
   const role = o.role === 'flex-raider' ? 'flex-raider' : 'raider';
@@ -156,7 +179,25 @@ async function startApply(
       `That character name won't work: use ${name.error.issues[0]?.message ?? 'letters only'}.`,
     );
   }
-  return applyModal({ wowClass, role, characterName: name.data, spec: o.spec }, brand()) ?? usage;
+  return (
+    applyModal(
+      { wowClass, role, characterName: name.data, spec: o.spec },
+      form.questions,
+      brand(),
+    ) ?? usage
+  );
+}
+
+/** An Apply button on the recruiting post. */
+async function startFromPost(
+  ports: ApplicationDiscordPorts,
+  caller: Caller,
+  role: ApplyForm['role'],
+): Promise<InteractionResponse> {
+  const refused = await applyRefusal(ports, caller);
+  if (refused) return refused;
+  const form = await questionsFor(ports, caller);
+  return 'instead' in form ? form.instead : applyFullModal(role, form.questions, brand());
 }
 
 async function postRecruiting(
@@ -208,12 +249,21 @@ async function submit(
   who: { caller: Caller; name: string },
   form: ApplyForm,
 ): Promise<InteractionResponse> {
-  const values = modalValues(interaction);
+  // Every field but the two short ones is a question, under its id.
+  const {
+    [START_FIELDS.character]: _c,
+    [START_FIELDS.classSpec]: _s,
+    ...text
+  } = modalValues(interaction);
   const result = await ports.run(who.caller, 'application-submit', {
     ...form,
-    about: values[APPLY_FIELDS.about],
-    experience: values[APPLY_FIELDS.experience],
-    availability: values[APPLY_FIELDS.availability],
+    answers: [
+      ...Object.entries(text).map(([questionId, value]) => ({ questionId, values: [value] })),
+      ...Object.entries(modalSelections(interaction)).map(([questionId, values]) => ({
+        questionId,
+        values,
+      })),
+    ],
     applicantName: who.name,
   });
   return result.success
@@ -303,7 +353,7 @@ export async function handleApplicationInteraction(
   const parsed = parseApplicationCustomId(id);
   if (parsed?.action === 'form') return submit(interaction, ports, who, parsed.form);
   if (parsed?.action === 'start') {
-    return (await applyRefusal(ports, caller)) ?? applyFullModal(parsed.role, brand());
+    return startFromPost(ports, caller, parsed.role);
   }
   if (parsed?.action === 'open') {
     const form = formFromModal(interaction, parsed.role);

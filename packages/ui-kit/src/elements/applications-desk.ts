@@ -15,9 +15,7 @@ export interface ApplicationsDeskRow {
   wowClass: WowClass;
   spec: string;
   role: 'raider' | 'flex-raider';
-  about: string;
-  experience: string;
-  availability: string;
+  answers: { questionId: string; prompt: string; values: string[] }[];
   status: 'new' | 'in-review' | 'accepted' | 'declined' | 'withdrawn';
   labels: {
     role: 'raider' | 'flex-raider' | 'social' | null;
@@ -86,12 +84,14 @@ const template = html<VintageApplicationsDesk>`
           <h3>${(x) => `${x.selected()?.characterName} · ${titleCase(x.selected()?.spec ?? '')} ${titleCase(x.selected()?.wowClass ?? '')}`}</h3>
           <p class="meta">${(x) => `From ${x.selected()?.applicantName} · ${STATUS_LABEL[x.selected()?.status ?? 'new']}`}</p>
           <p class="labels" part="labels">${(x) => labelsText(x.selected()?.labels ?? null)}</p>
-          <h4>About</h4>
-          <p class="text">${(x) => x.selected()?.about}</p>
-          <h4>Raiding experience</h4>
-          <p class="text">${(x) => x.selected()?.experience}</p>
-          <h4>Availability</h4>
-          <p class="text">${(x) => x.selected()?.availability}</p>
+          ${repeat(
+            (x) => x.selected()?.answers ?? [],
+            html<ApplicationsDeskRow['answers'][number]>`
+              <h4>${(a) => a.prompt}</h4>
+              <p class="text">${(a) => a.values.join('\n')}</p>
+            `,
+            { recycle: false },
+          )}
           ${when(
             (x) => x.selected()?.reply,
             html<VintageApplicationsDesk>`<h4>Officers replied</h4><p class="text">${(x) => x.selected()?.reply}</p>`,

@@ -45,7 +45,12 @@ export interface ApplicationsStore {
     patch: Partial<
       Pick<
         ApplicationsConfig,
-        'channelId' | 'onboarding' | 'limitCount' | 'limitWindowMinutes' | 'limitAlertedAt'
+        | 'channelId'
+        | 'onboarding'
+        | 'limitCount'
+        | 'limitWindowMinutes'
+        | 'limitAlertedAt'
+        | 'questions'
       >
     >,
     now: number,

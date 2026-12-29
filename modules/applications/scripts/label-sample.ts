@@ -14,6 +14,15 @@ const needs = [
   { wowClass: 'warrior', specs: 'protection', need: 'medium' },
   { wowClass: 'rogue', specs: 'any', need: 'closed' },
 ];
+const answers = (about: string, experience: string, availability: string) => [
+  { questionId: 'about', prompt: 'A few words about you', values: [about] },
+  { questionId: 'experience', prompt: 'Your raiding experience', values: [experience] },
+  {
+    questionId: 'availability',
+    prompt: 'Which nights and times you can raid',
+    values: [availability],
+  },
+];
 const base = {
   guildId: 'sample',
   discordId: 'd',
@@ -36,9 +45,11 @@ const samples: Application[] = [
     wowClass: 'shaman',
     spec: 'restoration',
     role: 'raider',
-    about: 'Been healing since vanilla, calm on comms, I read logs after every raid.',
-    experience: 'Cleared MC, BWL and AQ40 on a resto shaman in 2019-2020, chain heal main.',
-    availability: 'Tuesday and Thursday 8-11 server, Sundays too',
+    answers: answers(
+      'Been healing since vanilla, calm on comms, I read logs after every raid.',
+      'Cleared MC, BWL and AQ40 on a resto shaman in 2019-2020, chain heal main.',
+      'Tuesday and Thursday 8-11 server, Sundays too',
+    ),
   },
   {
     ...base,
@@ -47,9 +58,7 @@ const samples: Application[] = [
     wowClass: 'rogue',
     spec: 'combat',
     role: 'raider',
-    about: 'hi',
-    experience: 'some',
-    availability: 'whenever',
+    answers: answers('hi', 'some', 'whenever'),
   },
 ];
 for (const app of samples) {

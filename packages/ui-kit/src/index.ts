@@ -31,12 +31,13 @@ export {
   toolRows,
   turnView,
 } from './elements/agent-panel-model';
+export { VintageApplicationQuestions } from './elements/application-questions';
 export {
   type ApplicationsDeskRow,
   labelsText,
   VintageApplicationsDesk,
 } from './elements/applications-desk';
-export { type OwnApplication, VintageApplyForm } from './elements/apply-form';
+export { type ApplyQuestion, type OwnApplication, VintageApplyForm } from './elements/apply-form';
 export {
   type ArmoryCardCharacter,
   type ArmoryCardEntry,

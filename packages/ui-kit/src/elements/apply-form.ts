@@ -36,9 +36,16 @@ interface Fields {
   wowClass: WowClass;
   spec: string;
   role: 'raider' | 'flex-raider';
-  about: string;
-  experience: string;
-  availability: string;
+}
+
+/** A question from `application-form-get` (the applications module's ApplicationQuestion). */
+export interface ApplyQuestion {
+  id: string;
+  prompt: string;
+  hint: string | null;
+  kind: 'short' | 'long' | 'single' | 'multi';
+  required: boolean;
+  options: string[];
 }
 
 const EMPTY: Fields = {
@@ -46,10 +53,63 @@ const EMPTY: Fields = {
   wowClass: 'warrior',
   spec: '',
   role: 'raider',
-  about: '',
-  experience: '',
-  availability: '',
 };
+
+const isChoice = (q: ApplyQuestion) => q.kind === 'single' || q.kind === 'multi';
+
+const optionTemplate = html<string, ApplyQuestion>`
+  <label class="option">
+    <input
+      type="${(_, c) => (c.parent.kind === 'single' ? 'radio' : 'checkbox')}"
+      name="${(_, c) => c.parent.id}"
+      value="${(o) => o}"
+      ?required="${(_, c) => c.parent.kind === 'single' && c.parent.required}"
+      :checked="${(o, c) => (c.parentContext.parent as unknown as VintageApplyForm).picked(c.parent.id, o)}"
+      @change="${(o, c) =>
+        (c.parentContext.parent as unknown as VintageApplyForm).pick(
+          c.parent,
+          o,
+          (c.event.target as HTMLInputElement).checked,
+        )}"
+    />
+    ${(o) => o}
+  </label>
+`;
+
+const questionTemplate = html<ApplyQuestion, VintageApplyForm>`
+  ${when(
+    (q) => isChoice(q),
+    html<ApplyQuestion, VintageApplyForm>`
+      <fieldset data-question="${(q) => q.id}">
+        <legend>${(q) => promptText(q)}</legend>
+        ${when((q) => q.hint, html<ApplyQuestion>`<small>${(q) => q.hint}</small>`)}
+        ${repeat((q) => q.options, optionTemplate, { recycle: false })}
+      </fieldset>
+    `,
+  )}
+  ${when(
+    (q) => q.kind === 'long',
+    html<ApplyQuestion, VintageApplyForm>`
+      <div class="field" data-question="${(q) => q.id}">
+        <label for="${(q) => `q-${q.id}`}">${(q) => promptText(q)}</label>
+        ${when((q) => q.hint, html<ApplyQuestion>`<small>${(q) => q.hint}</small>`)}
+        <textarea id="${(q) => `q-${q.id}`}" rows="4" maxlength="1000" ?required="${(q) => q.required}" :value="${(q, c) => c.parent.text(q.id)}" @input="${(q, c) => c.parent.answer(q.id, [(c.event.target as HTMLTextAreaElement).value])}"></textarea>
+      </div>
+    `,
+  )}
+  ${when(
+    (q) => q.kind === 'short',
+    html<ApplyQuestion, VintageApplyForm>`
+      <div class="field" data-question="${(q) => q.id}">
+        <label for="${(q) => `q-${q.id}`}">${(q) => promptText(q)}</label>
+        ${when((q) => q.hint, html<ApplyQuestion>`<small>${(q) => q.hint}</small>`)}
+        <input id="${(q) => `q-${q.id}`}" maxlength="400" ?required="${(q) => q.required}" :value="${(q, c) => c.parent.text(q.id)}" @input="${(q, c) => c.parent.answer(q.id, [(c.event.target as HTMLInputElement).value])}" />
+      </div>
+    `,
+  )}
+`;
+
+const promptText = (q: ApplyQuestion) => (q.required ? q.prompt : `${q.prompt} (optional)`);
 
 const template = html<VintageApplyForm>`
   ${when(
@@ -99,18 +159,7 @@ const template = html<VintageApplyForm>`
             </select>
           </div>
         </div>
-        <div class="field">
-          <label for="about">A few words about you</label>
-          <textarea id="about" required rows="4" maxlength="1000" :value="${(x) => x.fields.about}" @input="${(x, c) => x.set('about', (c.event.target as HTMLTextAreaElement).value)}"></textarea>
-        </div>
-        <div class="field">
-          <label for="experience">Your raiding experience</label>
-          <textarea id="experience" required rows="4" maxlength="1000" :value="${(x) => x.fields.experience}" @input="${(x, c) => x.set('experience', (c.event.target as HTMLTextAreaElement).value)}"></textarea>
-        </div>
-        <div class="field">
-          <label for="availability">Which nights and times you can raid</label>
-          <input id="availability" required maxlength="400" :value="${(x) => x.fields.availability}" @input="${(x, c) => x.set('availability', (c.event.target as HTMLInputElement).value)}" />
-        </div>
+        ${repeat((x) => x.questions, questionTemplate, { recycle: false })}
         <p class="actions">
           <button type="submit" class="primary" ?disabled="${(x) => x.busy}">Send my application</button>
         </p>
@@ -130,6 +179,13 @@ const styles = css`
   .reply {
     white-space: pre-wrap;
   }
+
+  .option {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-xs);
+    font-weight: var(--font-weight-regular);
+  }
 `;
 
 /**
@@ -140,6 +196,7 @@ const styles = css`
  * @tagname vintage-apply-form
  * @summary Apply to raid with the guild, and see where your application stands.
  * @fires application-changed - After a submit or withdraw succeeds.
+ * @fires form-changed - The officers changed the questions since they were read; read them again.
  * @csspart form - The application form.
  * @csspart status-card - The applicant's own application.
  * @csspart reply - The officers' reply, when there is one.
@@ -151,12 +208,42 @@ export class VintageApplyForm extends FASTElement {
   /** How officers see the applicant; the signed-in member's name. */
   @attr({ attribute: 'applicant-name' }) applicantName = '';
   @observable fields: Fields = { ...EMPTY };
+  /** What to ask after the character, class, spec, and role, from `application-form-get`. */
+  @observable questions: ApplyQuestion[] = [];
+  /** What is filled in so far, by question id. */
+  @observable answers: Record<string, string[]> = {};
   @observable busy = false;
   @observable statusText = '';
   @observable statusKind: 'idle' | 'error' | 'success' = 'idle';
 
   set(field: keyof Fields, value: string): void {
     this.fields = { ...this.fields, [field]: value } as Fields;
+  }
+
+  text(id: string): string {
+    return this.answers[id]?.[0] ?? '';
+  }
+
+  picked(id: string, option: string): boolean {
+    return this.answers[id]?.includes(option) ?? false;
+  }
+
+  answer(id: string, values: string[]): void {
+    this.answers = { ...this.answers, [id]: values };
+  }
+
+  pick(q: ApplyQuestion, option: string, on: boolean): void {
+    const others = q.kind === 'multi' ? (this.answers[q.id] ?? []).filter((o) => o !== option) : [];
+    this.answer(q.id, on ? [...others, option] : others);
+  }
+
+  /** The filled-in answers to the questions asked now. */
+  private sentAnswers(): { questionId: string; values: string[] }[] {
+    return this.questions.flatMap((q) => {
+      const given = (this.answers[q.id] ?? []).map((v) => v.trim()).filter(Boolean);
+      const values = isChoice(q) ? q.options.filter((o) => given.includes(o)) : given;
+      return values.length > 0 ? [{ questionId: q.id, values }] : [];
+    });
   }
 
   submit(event: Event): void {
@@ -180,18 +267,25 @@ export class VintageApplyForm extends FASTElement {
           wowClass: f.wowClass,
           spec: f.spec.trim(),
           role: f.role,
-          about: f.about.trim(),
-          experience: f.experience.trim(),
-          availability: f.availability.trim(),
+          answers: this.sentAnswers(),
           ...(this.applicantName ? { applicantName: this.applicantName } : {}),
         }),
       );
       if (!result.success) {
+        if (result.error?.code === 'APPLICATION_FORM_CHANGED') {
+          this.say(
+            'error',
+            'The questions changed while you were writing. Check your answers and send again.',
+          );
+          this.$emit('form-changed');
+          return result;
+        }
         this.say('error', describeError(result));
         return result;
       }
       this.application = result.data as OwnApplication;
       this.fields = { ...EMPTY };
+      this.answers = {};
       this.say('success', 'Sent. The officers answer in Discord.');
       this.$emit('application-changed');
       return result;

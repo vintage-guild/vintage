@@ -5,7 +5,7 @@ import type { ApplyCheck } from '@vintage/applications/contract';
 import { type Tier, tierAllows } from '@vintage/guild-kit/tiers';
 import { brand } from '@vintage/ui-kit/brand';
 import { getCommandClient } from '@vintage/ui-kit/client';
-import type { OwnApplication } from '@vintage/ui-kit/elements/apply-form';
+import type { ApplyQuestion, OwnApplication } from '@vintage/ui-kit/elements/apply-form';
 import { readGuildProfile } from '../guild-profile';
 import { canSignIn, currentSession } from '../session';
 import { pageStyles } from './page-styles';
@@ -39,6 +39,8 @@ const template = html<Page>`
         <vintage-apply-form
           applicant-name="${() => currentSession()?.displayName ?? ''}"
           :application="${(x) => x.application}"
+          :questions="${(x) => x.questions}"
+          @form-changed="${(x) => x.load()}"
           @application-changed="${(x) => x.load()}"
         ></vintage-apply-form>
       `,
@@ -132,6 +134,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export class Page extends FASTElement {
   @observable application: OwnApplication | null = null;
   @observable check: ApplyCheck | null = null;
+  @observable questions: ApplyQuestion[] = [];
   @observable invite: string | null = null;
   @observable loaded = false;
   @observable checking = false;
@@ -148,7 +151,10 @@ export class Page extends FASTElement {
    * itself can't be read (a backend from before it), the form shows and submit still refuses.
    */
   get showForm(): boolean {
-    return this.application !== null || this.check === null || this.check.canApply;
+    return (
+      this.application !== null ||
+      (this.questions.length > 0 && (this.check === null || this.check.canApply))
+    );
   }
 
   get joinFirst(): boolean {
@@ -169,9 +175,10 @@ export class Page extends FASTElement {
 
   async load(): Promise<void> {
     const client = getCommandClient();
-    const [own, check] = await Promise.all([
+    const [own, check, form] = await Promise.all([
       client.read<OwnApplication | null>('application-get', {}),
       client.read<ApplyCheck>('application-check', {}),
+      client.read<{ questions: ApplyQuestion[] }>('application-form-get', {}),
     ]);
     if (own.success) {
       this.application = own.data ?? null;
@@ -179,6 +186,8 @@ export class Page extends FASTElement {
     } else {
       this.error = own.error?.message ?? 'Could not read your application';
     }
+    if (form.success) this.questions = form.data?.questions ?? [];
+    else this.error ||= form.error?.message ?? 'Could not read the application questions';
     this.check = check.success ? (check.data ?? null) : null;
     if (this.joinFirst && this.invite === null) {
       this.invite = (await readGuildProfile()).discordInvite ?? null;

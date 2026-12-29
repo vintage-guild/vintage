@@ -23,6 +23,7 @@ import {
 } from '@vintage/raids/contract';
 import type { GuildProfile, GuildTheme, Recruiting } from '@vintage/site/contract';
 import '@vintage/ui-kit/elements/agent-panel';
+import '@vintage/ui-kit/elements/application-questions';
 import '@vintage/ui-kit/elements/applications-desk';
 import '@vintage/ui-kit/elements/calendar-desk';
 import '@vintage/ui-kit/elements/calendar-forms';
@@ -43,6 +44,7 @@ import {
   STARTER_PROMPTS,
 } from '@vintage/ui-kit/elements/agent-panel-model';
 import type { ApplicationsDeskRow } from '@vintage/ui-kit/elements/applications-desk';
+import type { ApplyQuestion } from '@vintage/ui-kit/elements/apply-form';
 import type { CalendarRaid, CalendarSchedule } from '@vintage/ui-kit/elements/calendar-shared';
 import type {
   CoordinatorDeskConfig,
@@ -424,6 +426,16 @@ const template = html<Page>`
               error="${(x) => x.applicationsError}"
               @applications-changed="${(x) => x.loadApplications()}"
             ></vintage-applications-desk>
+            ${when(
+              (x) => x.canEditRecruiting,
+              html<Page>`
+                <vintage-application-questions
+                  :questions="${(x) => x.applicationQuestions}"
+                  :error="${(x) => x.applicationQuestionsError}"
+                  @questions-changed="${(x) => x.loadApplicationQuestions()}"
+                ></vintage-application-questions>
+              `,
+            )}
           `,
         )}
 
@@ -770,6 +782,8 @@ export class Page extends FASTElement {
   @observable loaded = false;
   @observable applications: ApplicationsDeskRow[] = [];
   @observable applicationsError = '';
+  @observable applicationQuestions: ApplyQuestion[] | null = null;
+  @observable applicationQuestionsError = '';
   /** Events, Guild, or Bot, from the address (src/officer-sections.ts). */
   readonly section: OfficerSection = sectionForTier(
     sectionFromUrl(location.pathname, location.search),
@@ -1025,7 +1039,10 @@ export class Page extends FASTElement {
   private loadTab(id: TabId): void {
     if (id === 'polls') void this.loadPolls();
     if (id === 'recruiting') void this.loadRecruiting();
-    if (id === 'applications') void this.loadApplications();
+    if (id === 'applications') {
+      void this.loadApplications();
+      void this.loadApplicationQuestions();
+    }
     if (id === 'guild') void this.loadProfile();
     if (id === 'theme') void this.loadTheme();
     if (id === 'calendar') void this.loadCalendar();
@@ -1254,6 +1271,17 @@ export class Page extends FASTElement {
           ? 'Officers review applications. Raid leaders see them in the recruitment channel if an officer shares it.'
           : (result.error?.message ?? 'Could not read the applications');
     }
+  }
+
+  /** The application's questions, for the editor. */
+  async loadApplicationQuestions(): Promise<void> {
+    const result = await getCommandClient().read<{ questions: ApplyQuestion[] }>(
+      'application-form-get',
+    );
+    this.applicationQuestionsError = result.success
+      ? ''
+      : (result.error?.message ?? 'Could not read the questions');
+    if (result.success && result.data) this.applicationQuestions = result.data.questions;
   }
 
   async loadRecruiting(): Promise<void> {

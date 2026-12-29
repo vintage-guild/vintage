@@ -19,12 +19,80 @@ export const OPEN_STATUSES: readonly ApplicationStatus[] = ['new', 'in-review'];
 
 export const APPLICATION_LIMITS = {
   spec: 40,
-  about: 1000,
-  experience: 1000,
-  availability: 400,
   reply: 1500,
   onboarding: 1500,
 } as const;
+
+/** `short` is one line, `long` a paragraph, `single` picks one option, `multi` picks any. */
+export const QUESTION_KINDS = ['short', 'long', 'single', 'multi'] as const;
+export type QuestionKind = (typeof QUESTION_KINDS)[number];
+
+/** Prompt, hint, and option sizes are what a Discord modal field takes. */
+export const QUESTION_LIMITS = {
+  questions: 10,
+  prompt: 45,
+  hint: 100,
+  option: 100,
+  minOptions: 2,
+  maxOptions: 10,
+  shortAnswer: 400,
+  longAnswer: 1000,
+  /** A Discord modal holds five fields, and two ask the character and its spec and class. */
+  inDiscord: 3,
+} as const;
+
+/** A question officers put on the application, after the character, class, spec, and role. */
+export interface ApplicationQuestion {
+  /** Stable while the question is on the form; answers are sent by it. */
+  id: string;
+  prompt: string;
+  hint: string | null;
+  kind: QuestionKind;
+  required: boolean;
+  /** 2-10 for `single` and `multi`; empty for the text kinds. */
+  options: string[];
+}
+
+/** An answer with its question as it read then, so editing the form never rewrites it. */
+export interface ApplicationAnswer {
+  questionId: string;
+  prompt: string;
+  /** One for text and `single`; one or more for `multi`. */
+  values: string[];
+}
+
+/** The form until officers change it. */
+export const DEFAULT_QUESTIONS: readonly ApplicationQuestion[] = [
+  {
+    id: 'about',
+    prompt: 'A few words about you',
+    hint: null,
+    kind: 'long',
+    required: true,
+    options: [],
+  },
+  {
+    id: 'experience',
+    prompt: 'Your raiding experience',
+    hint: null,
+    kind: 'long',
+    required: true,
+    options: [],
+  },
+  {
+    id: 'availability',
+    prompt: 'Which nights and times you can raid',
+    hint: null,
+    kind: 'short',
+    required: true,
+    options: [],
+  },
+];
+
+/** What `application-form-get` answers. */
+export interface ApplicationFormView {
+  questions: ApplicationQuestion[];
+}
 
 /** Labels from one Decisions request (#134). Null fields: the model was unsure; show raw. */
 export interface ApplicationLabels {
@@ -49,9 +117,8 @@ export interface Application {
   wowClass: WowClass;
   spec: string;
   role: ApplyRole;
-  about: string;
-  experience: string;
-  availability: string;
+  /** In the form's order; an optional question left blank has none. */
+  answers: ApplicationAnswer[];
   status: ApplicationStatus;
   labels: ApplicationLabels | null;
   /** The officers' last reply, also sent to the applicant. */
@@ -114,6 +181,8 @@ export interface ApplicationsConfig {
   limitWindowMinutes: number;
   /** When the last limit alert went out, so one window alerts once. Null: never. */
   limitAlertedAt: number | null;
+  /** What the form asks after the character, class, spec, and role. */
+  questions: ApplicationQuestion[];
   updatedAt: number;
 }
 
@@ -152,6 +221,7 @@ export function defaultApplicationsConfig(guildId: string): ApplicationsConfig {
     limitCount: DEFAULT_APPLICATION_LIMIT.count,
     limitWindowMinutes: DEFAULT_APPLICATION_LIMIT.windowMinutes,
     limitAlertedAt: null,
+    questions: structuredClone([...DEFAULT_QUESTIONS]),
     updatedAt: 0,
   };
 }
@@ -178,5 +248,7 @@ export const APPLICATION_COMMANDS = [
   'application-onboard',
   'application-config-get',
   'application-config-set',
+  'application-form-get',
+  'application-form-set',
 ] as const;
 export type ApplicationCommandName = (typeof APPLICATION_COMMANDS)[number];

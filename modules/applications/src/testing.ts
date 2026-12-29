@@ -49,7 +49,7 @@ export function createMemoryApplicationsStore(): ApplicationsStore & {
     async setConfig(guildId, patch, now) {
       const saved = {
         ...(configs.get(guildId) ?? defaultApplicationsConfig(guildId)),
-        ...patch,
+        ...clone(patch),
         updatedAt: now,
       };
       configs.set(guildId, saved);

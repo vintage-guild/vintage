@@ -648,6 +648,7 @@ describe('vintage-* element imports across @vintage/web and @vintage/ui-kit', ()
       'vintage-polls-desk',
       'vintage-recruiting-desk',
       'vintage-roster-desk',
+      'vintage-application-questions',
       'vintage-applications-desk',
       'vintage-guild-profile-desk',
       'vintage-guild-theme-desk',

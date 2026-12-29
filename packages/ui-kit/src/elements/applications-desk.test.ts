@@ -40,9 +40,10 @@ const row = (id: string, status: ApplicationsDeskRow['status'] = 'new'): Applica
   wowClass: 'shaman',
   spec: 'restoration',
   role: 'raider',
-  about: 'About me.',
-  experience: 'MC.',
-  availability: 'Tue',
+  answers: [
+    { questionId: 'about', prompt: 'About you', values: ['About me.'] },
+    { questionId: 'nights', prompt: 'Which nights', values: ['Wed', 'Thu'] },
+  ],
   status,
   labels: { role: 'raider', complete: true, fit: 3 },
   reply: null,

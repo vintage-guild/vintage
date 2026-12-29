@@ -20,6 +20,7 @@
     "./elements/absences-panel": "./src/elements/absences-panel.ts",
     "./elements/agent-panel": "./src/elements/agent-panel.ts",
     "./elements/agent-panel-model": "./src/elements/agent-panel-model.ts",
+    "./elements/application-questions": "./src/elements/application-questions.ts",
     "./elements/applications-desk": "./src/elements/applications-desk.ts",
     "./elements/apply-form": "./src/elements/apply-form.ts",
     "./elements/armory-card": "./src/elements/armory-card.ts",

@@ -643,6 +643,22 @@ describe('raid-export-record', () => {
     ]);
   });
 
+  it('counts a standby player seen under Name-Realm once', async () => {
+    const payload = nightExport({
+      attendance: [
+        { at: 1_793_059_300, label: 'start', members: members('Aeryn', 'Cade-Stonemaul') },
+      ],
+      loot: [],
+      items: [],
+      standby: [{ characterId: 'cade', name: 'Cade', reason: 'benched' }],
+    });
+    await record({ exportString: encode(payload), eventId: raid.id });
+    const rows = (await attendance()).attendance.filter((p) => p.characterId === 'cade');
+    expect(rows.map((p) => [p.name, p.snapshots, p.stoodBy ?? false])).toEqual([
+      ['Cade-Stonemaul', 1, false],
+    ]);
+  });
+
   it('credits who stood by as attending, matched to their signup, once each', async () => {
     const payload = nightExport({
       standby: [
@@ -1078,6 +1094,40 @@ describe('raid-export-record: boss kills (#221)', () => {
       firstPullAt: (S + 10 * MIN) * 1000,
       lastEndAt: (S + 94 * MIN) * 1000,
     });
+  });
+
+  it('counts bosses from both raid parts and excludes encounters outside them', async () => {
+    const both = await raidAt({
+      name: 'Two raids',
+      startsAt: NIGHT,
+      instance: 'Two raids',
+      size: 40,
+      parts: [{ raidTypeId: 'onyxias-lair' }, { raidTypeId: 'barrow-deeps' }],
+    });
+    const payload = barrowNight({
+      encounters: [
+        attempt('Onyxia', 10, 4, true),
+        attempt('Chillhowl', 20, 3, false),
+        attempt('Chillhowl', 30, 5, true),
+        attempt('Gloomfang', 40, 4, true),
+        attempt('Bandalar', 50, 4, true), // Hyjal Summit isn't part of this night.
+      ],
+    });
+    await record(payload, both.id);
+    expect((await savedRecord(both.id)).bosses).toMatchObject({ killed: 2, total: 10, wipes: 1 });
+  });
+
+  it('keeps the raw kill count when no boss names match a typed raid', async () => {
+    const typed = await raidAt({
+      name: 'Barrow Deeps',
+      startsAt: NIGHT,
+      raidTypeId: 'barrow-deeps',
+      instance: 'Barrow Deeps',
+      size: 10,
+    });
+    expect(typed.raidTypeId).toBe('barrow-deeps');
+    await record(barrowNight({ encounters: [attempt('Gloomfang', 10, 4, true)] }), typed.id);
+    expect((await savedRecord(typed.id)).bosses).toMatchObject({ killed: 1, total: null });
   });
 
   it('a second paste, or a later export of the same night, adds no kills', async () => {

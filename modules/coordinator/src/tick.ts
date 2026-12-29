@@ -1138,8 +1138,8 @@ function cardAfter(
 /**
  * Posts the week post again at the bottom of the channel, points its action at the new message,
  * then deletes the old one. A bot can delete its own messages without Manage Messages. The move is
- * claimed once per card (rule `week-post-move`, target the card's action id), so two overlapping
- * ticks can't both post a copy. False when another tick has the claim.
+ * claimed once per card message because reposts reuse the card action. Two overlapping ticks
+ * can't both post a copy. False when another tick has the claim.
  */
 async function moveWeekPost(
   ports: TickPorts,
@@ -1155,7 +1155,7 @@ async function moveWeekPost(
       guildId: state.guildId,
       eventId: WEEK_POST_EVENT_ID,
       rule: WEEK_POST_MOVE_RULE,
-      target: card.id,
+      target: `${card.id}:${card.discordMessageId}`,
     },
     now,
     CLAIM_STALE_MS,
@@ -1210,11 +1210,12 @@ async function updateWeekPost(
   const card = cardAfter(state, current.target, current);
   if (card) {
     const moved = await moveWeekPost(ports, state, current, card, message, renderHash, now);
-    return moved ? [{ ...key, status: 'sent', detail: 'moved below the newest signup card' }] : [];
+    if (moved) return [{ ...key, status: 'sent', detail: 'moved below the newest signup card' }];
   }
   if (current.renderHash === renderHash) return [];
   await ports.discord.edit(current.target, current.discordMessageId, message);
-  await ports.store.setRenderHash(state.guildId, current.id, renderHash);
+  // After losing a move claim, the action may already point at a different message.
+  if (!card) await ports.store.setRenderHash(state.guildId, current.id, renderHash);
   return [{ ...key, status: 'edited' }];
 }
 
@@ -1283,6 +1284,10 @@ async function runWeekPost(
     }
   } catch (err) {
     if (current && err instanceof DiscordRestError && err.code === 10008) {
+      // A competing move records the replacement before deleting the message we tried to edit.
+      const latest = await loadTickState(ports.source, loaded.guildId, now, ports.gameFlavor);
+      const post = latest.actions.find((a) => a.id === current?.id);
+      if (post?.discordMessageId !== current.discordMessageId) return [];
       await ports.store.completeAction(
         loaded.guildId,
         current.id,

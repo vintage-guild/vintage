@@ -424,6 +424,20 @@ function planRaidTypeChange(state: TickState, tick: TickEvent, done: Set<string>
   return [{ kind: 'raid-type-changed', tick, rule, target: channel }];
 }
 
+function dropoutRule(dropout: DropoutAlert, previous: AnnouncedMemberState[]): string {
+  const key = hashJson({
+    m: dropout.memberId,
+    r: dropout.role,
+    s: dropout.nextState.status,
+    // An absence snapshot is stamped at tick time. Deduplicate by the seat it replaces.
+    u:
+      dropout.nextState.absenceSummary !== null
+        ? previous.find((row) => row.memberId === dropout.memberId)?.announcedAt
+        : dropout.nextState.updatedAt,
+  });
+  return `dropout-${dropout.memberId}-${key}`;
+}
+
 function planChanges(
   state: TickState,
   tick: TickEvent,
@@ -440,13 +454,7 @@ function planChanges(
   const dropoutMembers = new Set<string>();
   for (const dropout of diff.dropouts) {
     dropoutMembers.add(dropout.memberId);
-    const key = hashJson({
-      m: dropout.memberId,
-      r: dropout.role,
-      s: dropout.nextState.status,
-      u: dropout.nextState.updatedAt,
-    });
-    const rule = `dropout-${dropout.memberId}-${key}`;
+    const rule = dropoutRule(dropout, previous);
     if (!done.has(`${rule}|${leads}`)) {
       out.push({ kind: 'dropout', tick, rule, target: leads, dropout });
     }

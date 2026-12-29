@@ -75,7 +75,12 @@ http.route({
 const mcpRoutes = (ctx: Parameters<Parameters<typeof httpAction>[0]>[0]) =>
   createMcpGatewayRoutes({
     secret: process.env.VINTAGE_GATEWAY_SECRET,
-    tools: (token) => ctx.runQuery(internal.mcp.tools, { token }),
+    tools: async (token) => {
+      const result = await ctx.runQuery(internal.mcp.tools, { token });
+      return 'refused' in result
+        ? result
+        : { caller: result.caller, tools: JSON.parse(result.tools) };
+    },
     call: (token, request) => ctx.runMutation(internal.mcp.call, { token, ...request }),
   });
 

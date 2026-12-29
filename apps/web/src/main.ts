@@ -11,7 +11,6 @@ import './styles.css';
 // Before the elements: they read the guild's name as they render.
 import './brand-init';
 import '@vintage/ui-kit/elements/logo-header';
-import '@vintage/ui-kit/elements/member-menu';
 import { fastRouterRegistration } from '@microsoft/fast-router';
 import { featureOn } from '@vintage/features';
 import { setGameFlavor } from '@vintage/ui-kit/flavor';
@@ -79,6 +78,7 @@ const menu = document.getElementById('member-menu') as
   | (HTMLElement & { name: string; detail: string; avatarSrc: string })
   | null;
 if (menu && session) {
+  await import('@vintage/ui-kit/elements/member-menu');
   // Signed in with Discord but not in the guild's server: no rank, `public` tier.
   const rank = session.rank ? session.rank.replace('-', ' ') : 'not in the guild';
   menu.name = session.displayName;

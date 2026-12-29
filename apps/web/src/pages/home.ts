@@ -37,15 +37,12 @@ import {
 import '@vintage/ui-kit/elements/boss-ledger';
 import '@vintage/ui-kit/elements/figure';
 import '@vintage/ui-kit/elements/hero';
-import '@vintage/ui-kit/elements/officer-strip';
-import '@vintage/ui-kit/elements/poll-card';
-import '@vintage/ui-kit/elements/raid-post';
 import { brand } from '@vintage/ui-kit/brand';
 import { getCommandClient, type Unsubscribe, watchCommand } from '@vintage/ui-kit/client';
 import type { LedgerKill, LedgerRaid } from '@vintage/ui-kit/elements/boss-ledger';
 import type { CoordinatorState } from '@vintage/ui-kit/elements/officer-strip';
-import { EMPTY_COUNTS, type SignupCounts } from '@vintage/ui-kit/elements/signup-card';
 import { rankLabel, ruleWords } from '@vintage/ui-kit/labels';
+import { EMPTY_COUNTS, type SignupCounts } from '@vintage/ui-kit/signup-counts';
 import { characterLabel } from '../characters';
 import { ART, bossPortrait } from '../content/art';
 import { countdown, formatMonthDay, formatTime, formatWeekday, preferredTimeZone } from '../dates';
@@ -69,6 +66,17 @@ import {
 import { canSignUp, currentView, type HomeSection, sectionsFor, type View } from '../view';
 import { buttonStyles } from './button-styles';
 import { pageStyles } from './page-styles';
+
+// The router awaits this module. Register each view's elements before the first render.
+const view = currentView();
+if (view !== 'visitor') {
+  await Promise.all([
+    import('@vintage/ui-kit/elements/signup-card'),
+    import('@vintage/ui-kit/elements/raid-post'),
+    POLLS_ON && import('@vintage/ui-kit/elements/poll-card'),
+    view === 'officer' && import('@vintage/ui-kit/elements/officer-strip'),
+  ]);
+}
 
 /** How far ahead home reads: a one-off is posted as soon as it's made, however far out. */
 const CALENDAR_DAYS = SCHEDULE_AHEAD_DAYS + 1;

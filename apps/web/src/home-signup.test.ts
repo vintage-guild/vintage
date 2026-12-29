@@ -6,7 +6,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installFixtures } from './fixtures';
 import { setSession } from './session';
 
+// The shell resolves the session before the router imports home.
+setSession({ memberId: 'm1', displayName: 'Bloodfen', tier: 'raider', rank: 'raider' });
 await import('./pages/home');
+setSession(null);
+
+it('registers the signup card and raid post before the member route resolves', () => {
+  expect(customElements.get('vintage-signup-card')).toBeDefined();
+  expect(customElements.get('vintage-raid-post')).toBeDefined();
+});
 
 let restore: CommandClient | undefined;
 afterEach(() => {

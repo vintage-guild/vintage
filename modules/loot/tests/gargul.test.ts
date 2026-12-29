@@ -225,8 +225,31 @@ describe('a trade Gargul recorded more than once', () => {
     expect(await usedBy('Bram Ble')).toEqual({ 'finger-1': RING });
     const kept = (await list()).awards.filter((a) => !a.removed);
     expect(kept.map((a) => a.ref)).toEqual([first.checksum]);
-    expect((await load(all)).reasoning).toBe('No new awards, 3 already here, 2 corrections kept');
+    expect((await load(all)).reasoning).toBe('No new awards, 3 already here');
     // The addon skips them too.
+    expect((await bisWinsAt(deps, officer.guildId, NOW)).corrected).toHaveLength(2);
+  });
+
+  it('re-import does not count auto-removed duplicates as officer corrections', async () => {
+    const sameRolls = [roll('Bram Ble', 100, 50, { time: 777 })];
+    const a = exported('Bram Ble', HELM, sameRolls);
+    const b = exported('Bram Ble', HELM, sameRolls);
+    const first = await load([a, b]);
+    expect(first.data).toMatchObject({ added: 1, updated: 0, corrected: 0, duplicates: 1 });
+
+    const again = await load([a, b]);
+    expect(again.data).toMatchObject({ added: 0, updated: 2, corrected: 0, duplicates: 0 });
+    expect(again.reasoning).toBe('No new awards, 2 already here');
+    // The addon still needs the auto-removed duplicate in its corrected list.
+    expect((await bisWinsAt(deps, officer.guildId, NOW)).corrected).toEqual([
+      { itemId: HELM, at: b.timestamp * 1000 },
+    ]);
+
+    // An officer's own removal still counts, while the auto-removed duplicate does not.
+    await call('gargul-award-remove', { ref: a.checksum, reason: 'Traded back' });
+    const afterOfficerRemove = await load([a, b]);
+    expect(afterOfficerRemove.data).toMatchObject({ corrected: 1, duplicates: 0 });
+    expect(afterOfficerRemove.reasoning).toBe('No new awards, 2 already here, 1 correction kept');
     expect((await bisWinsAt(deps, officer.guildId, NOW)).corrected).toHaveLength(2);
   });
 
@@ -549,6 +572,40 @@ describe('correcting an award', () => {
     expect(awards[1]).toMatchObject({ night: '2026-12-21', exported: null, itemId: HELM });
     expect(await usedBy('Bram Ble')).toEqual({ hands: GLOVES, head: HELM });
     expect((await add({ reason: '' })).error?.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('keeps an officer-filled itemName when re-importing an export without an itemLink', async () => {
+    const award = exported('Bram Ble', BAG, [roll('Bram Ble', 100)], { itemLink: undefined });
+    await load([award]);
+    expect((await list()).awards[0]?.itemName).toBeNull();
+
+    const edited = await call('gargul-award-edit', {
+      ref: award.checksum,
+      itemId: BAG,
+      itemName: 'Big Bag',
+      winner: 'Bram Ble',
+      rollType: 'ms',
+      reason: 'Fill in missing item name',
+    });
+    expect(edited.success).toBe(true);
+    expect((await list()).awards[0]?.itemName).toBe('Big Bag');
+
+    const reimported = await load([award]);
+    expect(reimported.success).toBe(true);
+    expect(reimported.data).toMatchObject({ added: 0, updated: 1, corrected: 0, duplicates: 0 });
+    expect((await list()).awards[0]?.itemName).toBe('Big Bag');
+    // Name-only edits stay out of the addon's corrected list.
+    expect((await bisWinsAt(deps, officer.guildId, NOW)).corrected).toEqual([]);
+
+    // Once an export supplies a name, that name takes over; a different item does not inherit the old name.
+    const named = await load([{ ...award, itemLink: '[Real Bag]' }]);
+    expect(named.success).toBe(true);
+    expect(named.data).toMatchObject({ added: 0, updated: 1 });
+    expect((await list()).awards[0]?.itemName).toBe('Real Bag');
+    const changedItem = await load([{ ...award, itemID: BAG + 1, itemLink: undefined }]);
+    expect(changedItem.success).toBe(true);
+    expect(changedItem.data).toMatchObject({ added: 0, updated: 1 });
+    expect((await list()).awards[0]).toMatchObject({ itemId: BAG + 1, itemName: null });
   });
 });
 

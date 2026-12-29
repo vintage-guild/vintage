@@ -294,4 +294,46 @@ describe('the loot log’s unknown items', () => {
     );
     expect((await call('loot-items-pending')).error?.code).toBe('COMMAND_NOT_FOUND');
   });
+
+  it('keeps droppedBy on refresh when Blizzard answers and Wowhead fails', async () => {
+    const official = {
+      id: POLEARM,
+      name: 'Drazhuul, Harvester of Empires',
+      quality: { type: 'EPIC' },
+      level: 70,
+    };
+    const blizzard = { item: async () => official, itemIcon: async () => null };
+    const first = await fetchItem({ blizzard, wowhead: async () => polearm }, POLEARM);
+    expect((await record([first.item])).data).toEqual({ recorded: 1, unknown: [], refused: [] });
+    expect((await deps.loot.listItems(officer.guildId))[0]).toMatchObject({
+      source: 'blizzard',
+      itemLevel: 70,
+      iconUrl: read.iconUrl,
+      droppedBy: 'Umbrinoth',
+      checkedAt: NOW,
+    });
+
+    clock = NOW + 30 * 24 * HOUR;
+    const refresh = await fetchItem(
+      {
+        blizzard: { item: async () => ({ ...official, level: 71 }), itemIcon: async () => null },
+        wowhead: async () => {
+          throw new Error('503');
+        },
+      },
+      POLEARM,
+    );
+    expect(refresh.problems).toEqual(['Wowhead: 503']);
+    const recorded = await record([refresh.item]);
+    expect(recorded.success).toBe(true);
+    expect(recorded.data).toEqual({ recorded: 1, unknown: [], refused: [] });
+    const [saved] = await deps.loot.listItems(officer.guildId);
+    expect(saved).toMatchObject({
+      source: 'blizzard',
+      itemLevel: 71,
+      iconUrl: read.iconUrl,
+      droppedBy: 'Umbrinoth',
+      checkedAt: clock,
+    });
+  });
 });

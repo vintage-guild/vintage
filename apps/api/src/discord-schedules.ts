@@ -128,7 +128,7 @@ export const SCHEDULE_CANCELLED = 'Cancelled, nothing was saved.';
 export const OLD_SCHEDULE_DRAFT = () =>
   `That draft expired. Run \`/${slashCommand()} schedule create\` or \`/${slashCommand()} schedule edit\` to open the form again. Nothing was saved.`;
 
-const DRAFT_TAG = 's3.';
+const DRAFT_TAG = 's4.';
 const MAX = { name: 60, where: 60, hours: 4, count: COUNT_LENGTH } as const;
 const WEEKDAY_ORDER: readonly Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const WEEKDAY_PLURAL: Record<Weekday, string> = {
@@ -165,6 +165,7 @@ const scheduleDraftSchema = z
   .object({
     user: z.string().min(1).max(32),
     scheduleId: z.string().min(1).max(64).nullable(),
+    configVersion: z.number().int().positive().nullable(),
     name: z.string().max(MAX.name),
     kind: z.enum(EVENT_KINDS),
     access: z.enum(RAID_ACCESS),
@@ -204,7 +205,7 @@ export const { encode: encodeScheduleDraft, decode: decodeScheduleDraft } = draf
 );
 
 export const isOldScheduleDraft = (footer: string | undefined) =>
-  /(?:^|\s)s[12]\.[A-Za-z0-9_-]{1,1500}$/.test(footer ?? '');
+  /(?:^|\s)s[123]\.[A-Za-z0-9_-]{1,1500}$/.test(footer ?? '');
 
 const draftOf = (interaction: Interaction) => decodeScheduleDraft(footerOf(interaction));
 
@@ -295,6 +296,7 @@ export function draftFromSchedule(user: string, schedule: Schedule): ScheduleDra
   return {
     user,
     scheduleId: schedule.id,
+    configVersion: schedule.configVersion,
     name: schedule.name,
     kind: schedule.kind,
     access: accessOf(schedule),
@@ -408,6 +410,7 @@ function readDetailsForm(
   const parsed = scheduleDraftSchema.safeParse({
     user,
     scheduleId: earlier?.scheduleId ?? null,
+    configVersion: earlier?.configVersion ?? null,
     name: (text.name ?? '').trim(),
     kind,
     access: earlier ? earlier.access : 'guild',
@@ -729,6 +732,11 @@ async function saveSchedule(
   if (draft.scheduleId) {
     const existing = findSchedule(await allSchedules(ports, caller), draft.scheduleId);
     if (!existing) return done(NOT_FOUND());
+    if (draft.configVersion !== existing.configVersion) {
+      return done(
+        `This schedule changed while the form was open. Nothing was saved. Run \`/${slashCommand()} schedule edit\` to open it again.`,
+      );
+    }
     const patch = diffSchedulePatch(existing, check.fields);
     if (Object.keys(patch).length === 0) {
       return done(`No changes to save for **${existing.name}**.`);

@@ -8,6 +8,7 @@ import {
   when,
 } from '@lushly-dev/fast-element';
 import type { CoordinatorAction } from '@vintage/coordinator/contract';
+import type { CommandResult } from '@vintage/guild-kit';
 import { type Tier, tierAllows } from '@vintage/guild-kit/tiers';
 import type { KillLogEntry, Progress } from '@vintage/progress/contract';
 import {
@@ -22,6 +23,7 @@ import {
   targetsOf,
 } from '@vintage/raids/contract';
 import type { GuildProfile, GuildTheme, Recruiting } from '@vintage/site/contract';
+import { readCoordinatorLog } from '../coordinator-log';
 import '@vintage/ui-kit/elements/agent-panel';
 import '@vintage/ui-kit/elements/application-questions';
 import '@vintage/ui-kit/elements/applications-desk';
@@ -94,8 +96,6 @@ function readAssistantOpen(): boolean {
   }
 }
 
-/** How far ahead the raid picker looks. */
-const AHEAD_MS = 30 * 86_400_000;
 /** The raids an export can be checked against: the last week and the next day, as Discord offers. */
 const EXPORT_BEHIND_MS = 7 * 86_400_000;
 const EXPORT_AHEAD_MS = 86_400_000;
@@ -760,8 +760,7 @@ export class Page extends FASTElement {
   /** Leaders and officers see the room; everyone else gets the sign-in card or a note. */
   readonly allowed = currentView() === 'officer';
   @observable raids: RaidRow[] = [];
-  readonly eventUrlId = officerEventFromUrl(location.pathname);
-  @observable selectedId = this.eventUrlId ?? '';
+  @observable selectedId = officerEventFromUrl(location.pathname) ?? '';
   @observable signups: TonightSignup[] = [];
   @observable waiting: { memberId: string; displayName: string }[] = [];
   /** Each registered character's professions, by character id, from the guild roster. */
@@ -862,8 +861,11 @@ export class Page extends FASTElement {
   /** Bumped per roster read, as the calendar's is. */
   private rosterRead = 0;
   /** Active live-query subscriptions for Tonight (list + selected raid detail). */
+  private tonightWindow: RaidRow[] = [];
+  private linkedRaidSub: Unsubscribe | undefined;
   private tonightSubs: Unsubscribe[] = [];
   private tonightDetailSubs: Unsubscribe[] = [];
+  private tonightStatus: StatusData | undefined;
   private watchedTonightId = '';
   /**
    * Every calendar command is leader tier, as are Random's pause, resume, run, and repost, and
@@ -1026,8 +1028,8 @@ export class Page extends FASTElement {
     this.loadTab(this.tab);
     // An older `/officers?tab=…` link: show the section's own address, so its header link is marked.
     const href =
-      this.eventUrlId && this.section.id === 'events' && this.tab === 'tonight'
-        ? officerEventHref(this.eventUrlId)
+      this.selectedId && this.section.id === 'events' && this.tab === 'tonight'
+        ? officerEventHref(this.selectedId)
         : officerTabHref(this.section, this.tab);
     if (`${location.pathname}${location.search}` !== href) {
       history.replaceState(history.state, '', `${href}${location.hash}`);
@@ -1133,19 +1135,13 @@ export class Page extends FASTElement {
       const names = new Map(
         (members.success ? (members.data ?? []) : []).map((m) => [m.id, m.displayName]),
       );
-      const logs = await Promise.all(
-        [...raids].map(async ([eventId, name]) => {
-          const log = await client.read<CoordinatorAction[]>('coordinator-log', {
-            eventId,
-            limit: 50,
-          });
-          return (log.success ? (log.data ?? []) : []).map((a) => coordinatorEntry(a, name, names));
-        }),
-      );
+      const logs = await readCoordinatorLog([...raids.keys()], 50);
       if (read !== this.coordinatorRead) return;
       this.coordinatorError = '';
       this.coordinatorConfig = status.data.config;
-      this.coordinatorEntries = logs.flat();
+      this.coordinatorEntries = [...raids].flatMap(([eventId, name]) =>
+        (logs.get(eventId) ?? []).map((a) => coordinatorEntry(a, name, names)),
+      );
     } finally {
       if (read === this.coordinatorRead) this.coordinatorLoaded = true;
     }
@@ -1307,7 +1303,31 @@ export class Page extends FASTElement {
     }
   }
 
-  pick(eventId: string): void {
+  // An open raid can already have started or be beyond the calendar window.
+  private outsideWindow(rows: RaidRow[]): boolean {
+    return !!this.selectedId && !rows.some((r) => r.event.id === this.selectedId);
+  }
+
+  private applyTonightRaids(rows: RaidRow[], linked?: CommandResult<RaidRow>): void {
+    if (linked && !linked.success && linked.error?.code !== 'RAID_NOT_FOUND') {
+      this.loadError = linked.error?.message ?? 'Could not read the linked raid';
+      return;
+    }
+    this.loadError = '';
+    if (linked?.data) rows = [...rows, linked.data];
+    this.raids = rows.filter((r) => r.event.status === 'open' || r.event.status === 'locked');
+    if (this.raids.some((r) => r.event.id === this.selectedId)) return;
+    const next = this.raids[0]?.event.id ?? '';
+    // Keep the default tab URL on first load, but replace a selection that disappeared.
+    if (this.selectedId) this.selectEvent(next);
+    else this.selectedId = next;
+  }
+
+  private selectEvent(eventId: string): void {
+    this.linkedRaidSub?.();
+    this.linkedRaidSub = undefined;
+    this.editingEvent = null;
+    this.eventActionError = '';
     this.selectedId = eventId;
     if (this.section.id === 'events' && this.tab === 'tonight') {
       history.replaceState(
@@ -1319,9 +1339,13 @@ export class Page extends FASTElement {
     }
     if (this.tab === 'tonight' && this.$fastController.isConnected) {
       this.watchTonightDetail(eventId);
-    } else {
-      void this.load();
     }
+  }
+
+  pick(eventId: string): void {
+    this.selectEvent(eventId);
+    if (this.tab !== 'tonight' || !this.$fastController.isConnected) void this.load();
+    else if (this.outsideWindow(this.tonightWindow)) this.watchTonightSelection(this.tonightWindow);
   }
 
   /** Keep event settings and roster together on the deep-linkable Tonight management screen. */
@@ -1369,6 +1393,9 @@ export class Page extends FASTElement {
       this.eventActionError = result.error?.message ?? 'Could not cancel the event';
       return;
     }
+    if (this.selectedId === row.event.id) {
+      this.applyTonightRaids(this.raids.filter((r) => r.event.id !== row.event.id));
+    }
     await this.load();
   }
 
@@ -1384,20 +1411,25 @@ export class Page extends FASTElement {
   }
 
   private stopWatchingTonight(): void {
+    this.linkedRaidSub?.();
+    this.linkedRaidSub = undefined;
     for (const stop of this.tonightSubs) stop();
     this.tonightSubs = [];
+    this.tonightStatus = undefined;
     this.stopWatchingTonightDetail();
   }
 
-  /** Subscribe live to the selected Tonight raid's signups and non-responders. */
+  private showWaiting(status: StatusData | undefined): void {
+    this.waiting = status?.upcoming.find((u) => u.eventId === this.selectedId)?.waiting ?? [];
+  }
+
+  /** Signups follow the selection. Live status covers the entire tab. */
   private watchTonightDetail(eventId: string): void {
     this.stopWatchingTonightDetail();
     this.watchedTonightId = eventId;
-    if (!eventId) {
-      this.signups = [];
-      this.waiting = [];
-      return;
-    }
+    this.signups = [];
+    this.showWaiting(this.tonightStatus);
+    if (!eventId) return;
     const client = getCommandClient();
     this.tonightDetailSubs = [
       watchCommand<Signup[]>(
@@ -1415,22 +1447,45 @@ export class Page extends FASTElement {
           this.loaded = true;
         },
       ),
-      watchCommand<StatusData>(
-        client,
-        'coordinator-status',
-        {},
-        (status) => {
-          if (this.watchedTonightId !== eventId) return;
-          this.waiting = status.success
-            ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? [])
-            : [];
-        },
-        () => {
-          if (this.watchedTonightId !== eventId) return;
-          this.waiting = [];
-        },
-      ),
     ];
+    if (!client.watch) {
+      this.tonightDetailSubs.push(
+        watchCommand<StatusData>(client, 'coordinator-status', { eventId }, (status) => {
+          this.showWaiting(status.success ? status.data : undefined);
+        }),
+      );
+    }
+  }
+
+  private watchTonightSelection(rows: RaidRow[]): void {
+    this.linkedRaidSub?.();
+    this.linkedRaidSub = undefined;
+
+    const eventId = this.selectedId;
+    const update = (linked?: CommandResult<RaidRow>) => {
+      if (eventId !== this.selectedId) return;
+      this.applyTonightRaids(rows, linked);
+      if (this.loadError) {
+        this.loaded = true;
+        return;
+      }
+      if (!this.selectedId || this.selectedId !== this.watchedTonightId) {
+        this.watchTonightDetail(this.selectedId);
+      }
+      if (!this.selectedId) this.loaded = true;
+    };
+    if (this.outsideWindow(rows)) {
+      this.linkedRaidSub = watchCommand<RaidRow>(
+        getCommandClient(),
+        'raid-get',
+        { eventId },
+        update,
+        (err) => {
+          this.loadError = err.message || 'Could not read the linked raid';
+          this.loaded = true;
+        },
+      );
+    } else update();
   }
 
   /** Subscribe live to Tonight's upcoming raids, recent raids, and selected raid detail. */
@@ -1444,26 +1499,15 @@ export class Page extends FASTElement {
       watchCommand<RaidRow[]>(
         client,
         'raid-list',
-        { to: now + AHEAD_MS },
+        { to: now + CALENDAR_AHEAD_MS },
         (list) => {
           if (!list.success) {
             this.loadError = list.error?.message ?? 'Could not read the calendar';
             this.loaded = true;
             return;
           }
-          this.loadError = '';
-          this.raids = (list.data ?? []).filter(
-            (r) => r.event.status === 'open' || r.event.status === 'locked',
-          );
-          if (!this.eventUrlId && !this.raids.some((r) => r.event.id === this.selectedId)) {
-            this.selectedId = this.raids[0]?.event.id ?? '';
-          }
-          if (!this.selectedId) {
-            this.watchTonightDetail('');
-            this.loaded = true;
-          } else if (this.selectedId !== this.watchedTonightId) {
-            this.watchTonightDetail(this.selectedId);
-          }
+          this.tonightWindow = list.data ?? [];
+          this.watchTonightSelection(this.tonightWindow);
         },
         (err) => {
           this.loaded = true;
@@ -1492,6 +1536,21 @@ export class Page extends FASTElement {
         },
       ),
     ];
+    if (client.watch) {
+      const update = (data?: StatusData) => {
+        this.tonightStatus = data;
+        this.showWaiting(data);
+      };
+      this.tonightSubs.push(
+        watchCommand<StatusData>(
+          client,
+          'coordinator-status',
+          {},
+          (status) => update(status.success ? status.data : undefined),
+          () => update(),
+        ),
+      );
+    }
   }
 
   /** Read the calendar, then tonight's signups and non-responders for the picked raid. */
@@ -1507,7 +1566,7 @@ export class Page extends FASTElement {
     const client = getCommandClient();
     const now = Date.now();
     const [list, recent] = await Promise.all([
-      client.read<RaidRow[]>('raid-list', { to: now + AHEAD_MS }),
+      client.read<RaidRow[]>('raid-list', { to: now + CALENDAR_AHEAD_MS }),
       client.read<RaidRow[]>('raid-list', {
         from: now - EXPORT_BEHIND_MS,
         to: now + EXPORT_AHEAD_MS,
@@ -1525,13 +1584,14 @@ export class Page extends FASTElement {
       this.loadError = list.error?.message ?? 'Could not read the calendar';
       return;
     }
-    this.loadError = '';
-    this.raids = (list.data ?? []).filter(
-      (r) => r.event.status === 'open' || r.event.status === 'locked',
-    );
-    if (!this.eventUrlId && !this.raids.some((r) => r.event.id === this.selectedId)) {
-      this.selectedId = this.raids[0]?.event.id ?? '';
-    }
+    const rows = list.data ?? [];
+    const selected = this.selectedId;
+    const linked = this.outsideWindow(rows)
+      ? await client.read<RaidRow>('raid-get', { eventId: selected })
+      : undefined;
+    if (selected !== this.selectedId) return;
+    this.applyTonightRaids(rows, linked);
+    if (this.loadError) return;
     const eventId = this.selectedId;
     if (!eventId) {
       this.signups = [];
@@ -1540,14 +1600,13 @@ export class Page extends FASTElement {
     }
     const [signups, status] = await Promise.all([
       client.read<Signup[]>('signup-list', { eventId }),
-      client.read<StatusData>('coordinator-status', {}),
+      client.read<StatusData>('coordinator-status', { eventId }),
       this.loadProfessions(),
       this.loadMainCharacters(),
     ]);
+    if (eventId !== this.selectedId) return;
     this.signups = signups.success ? (signups.data ?? []).map(asTonightSignup) : [];
-    this.waiting = status.success
-      ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? [])
-      : [];
+    this.showWaiting(status.success ? status.data : undefined);
   }
 }
 

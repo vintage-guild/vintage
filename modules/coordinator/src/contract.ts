@@ -12,6 +12,9 @@ import type {
 } from '@vintage/raids/contract';
 import type { RaidDifficulty, Role } from '@vintage/wow-data';
 
+/** Maximum number of raids per coordinator-log request. */
+export const LOG_BATCH_SIZE = 50;
+
 /** Guild-wide coordinator settings. Timings live on each raids schedule (PLAN §6.2). */
 export interface CoordinatorConfig {
   guildId: string;

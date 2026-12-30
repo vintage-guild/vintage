@@ -53,6 +53,16 @@ async function open(name: string, raidName: string): Promise<{ page: Page; host:
   return { page, host };
 }
 
+it('updates live raid attendance when the guild switches to opt-out', async () => {
+  const { page, host } = await open('Bloodfen', 'Barrow Deeps, first pull');
+  expect(
+    (await host.run(host.system, 'coordinator-config-set', { attendance: 'opt-out' })).success,
+  ).toBe(true);
+  await until(() => page.optOut);
+  expect(page.optOut).toBe(true);
+  expect(card(page)?.getAttribute('attendance')).toBe('opt-out');
+});
+
 const post = (page: Page) =>
   page.shadowRoot?.querySelector('vintage-raid-post') as VintageRaidPost | null;
 const card = (page: Page) =>

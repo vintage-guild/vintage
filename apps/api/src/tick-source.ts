@@ -170,12 +170,13 @@ export function createTickSource(stores: {
     }
     return out;
   }
-  async function loadData(guildId: string, now: number): Promise<Omit<TickState, 'config'>> {
-    const upcoming = await raids.listEvents(guildId, {
+  async function visibleRaids(guildId: string, now: number, eventId?: string) {
+    const listed = await raids.listEvents(guildId, {
       from: now,
       to: now + LOOKAHEAD_MS,
       statuses: ['open', 'locked', 'cancelled'],
     });
+    const upcoming = eventId ? listed.filter((e) => e.id === eventId) : listed;
     const schedules = upcoming.some((e) => e.scheduleId) ? await raids.listSchedules(guildId) : [];
     const timings = new Map(schedules.map((s) => [s.id, s.timings]));
     const timingsOf = (event: RaidEvent) =>
@@ -183,6 +184,16 @@ export function createTickSource(stores: {
     const visible = upcoming.filter((e) => onDiscord(e, timingsOf(e), now));
     const events = visible.filter((e) => e.status !== 'cancelled');
     const cancelled = visible.filter((e) => e.status === 'cancelled');
+    return { events, cancelled, timingsOf };
+  }
+
+  async function loadData(
+    guildId: string,
+    now: number,
+    status?: { eventId?: string },
+  ): Promise<Omit<TickState, 'config'>> {
+    const { events, cancelled, timingsOf } = await visibleRaids(guildId, now, status?.eventId);
+    if (status && !events.length) return { guildId, events: [], members: [], actions: [] };
     const [membersRaw, activeAbsences] = await Promise.all([
       identity.listMembers(guildId),
       raids.listAbsences(guildId, { activeOnly: true }),
@@ -211,6 +222,15 @@ export function createTickSource(stores: {
       };
     };
     const ticks = await Promise.all(events.map(toTick));
+    const liveEventIds = events.map((e) => e.id);
+    // Status plans upcoming raids only. It never renders summaries or weekly posts.
+    if (status) {
+      const [actions, announced] = await Promise.all([
+        coordinator.listActions(guildId, { eventIds: liveEventIds }),
+        coordinator.listAnnouncedState?.(guildId, liveEventIds) ?? [],
+      ]);
+      return { guildId, events: ticks, members, actions, announced };
+    }
     const completed = await raids.listEvents(guildId, {
       from: now - SUMMARY_WINDOW_MS,
       to: now,
@@ -222,7 +242,6 @@ export function createTickSource(stores: {
       WEEK_POST_EVENT_ID,
       PLAN_POST_EVENT_ID,
     ];
-    const liveEventIds = events.map((e) => e.id);
     const [actions, announced, plans] = await Promise.all([
       coordinator.listActions(guildId, { eventIds }),
       liveEventIds.length && coordinator.listAnnouncedState
@@ -243,9 +262,9 @@ export function createTickSource(stores: {
       plans,
     };
   }
-  const load: TickSource['load'] = async (guildId, now, config) => ({
+  const load: TickSource['load'] = async (guildId, now, config, status) => ({
     config: config ?? (await coordinator.getConfig(guildId)),
-    ...(await loadData(guildId, now)),
+    ...(await loadData(guildId, now, status)),
   });
   return {
     loadData,

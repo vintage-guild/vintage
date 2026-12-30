@@ -95,9 +95,9 @@ describe('the Bot tab’s reads', () => {
   });
 
   it('logs the upcoming raids and last week’s, each once', async () => {
-    const asked: string[] = [];
+    const asked: unknown[] = [];
     restore = setCommandClient({
-      read: (async (name: string, input?: { eventId?: string }) => {
+      read: (async (name: string, input?: { eventIds?: string[] }) => {
         if (name === 'coordinator-status') {
           return {
             success: true,
@@ -127,25 +127,22 @@ describe('the Bot tab’s reads', () => {
           return { success: true, data: [{ id: 'm1', displayName: 'Aeryn' }] };
         }
         if (name === 'coordinator-plan-preview') return { success: true, data: null };
-        asked.push(input?.eventId ?? '');
+        expect(name).toBe('coordinator-log');
+        asked.push(input);
         return {
           success: true,
-          data: [
-            action({ id: `a-${input?.eventId}`, eventId: input?.eventId ?? '' }),
-            action({
-              id: `d-${input?.eventId}`,
-              eventId: input?.eventId ?? '',
-              rule: 'dm-24h',
-              target: 'm1',
-            }),
-          ],
+          data: (input?.eventIds ?? []).flatMap((eventId) => [
+            action({ id: `a-${eventId}`, eventId }),
+            action({ id: `d-${eventId}`, eventId, rule: 'dm-24h', target: 'm1' }),
+          ]),
         };
       }) as never,
       run: async () => ({ success: true }),
     });
     const page = document.createElement('vintage-officers-page') as Page;
     await page.loadCoordinator();
-    expect(asked.sort()).toEqual(['r0', 'r1']);
+    expect(asked).toHaveLength(1);
+    expect(asked).toEqual([{ eventIds: ['r1', 'r0'], limit: 50 }]);
     expect([...new Set(page.coordinatorEntries.map((e) => e.raidName))].sort()).toEqual([
       'Last Wednesday',
       'Raid night',

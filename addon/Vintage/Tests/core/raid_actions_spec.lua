@@ -137,6 +137,57 @@ describe("raid-export", function()
 		})
 	end
 
+	local function exportAtLimit(count, lastLabel)
+		local session = Session.New()
+		for i = 1, count do
+			session.attendance[i] = { at = NOW + i, label = "boss", members = { member("Aeryn") } }
+		end
+		session.attendance[count].label = lastLabel
+		local result = Raid.Export({
+			session = session,
+			codec = codec,
+			now = NOW + 3600,
+			exporter = "Aeryn",
+			addonVersion = "0.1.0",
+			inRaid = true,
+			members = { member("Brann") },
+		})
+		assert.is_true(result.success, result.error and result.error.message)
+		local decoded = codec:DecodeKind(result.data.exportString, "raid-export").data
+		assert.are.equal(100, #decoded.attendance)
+		assert.are.same(decoded.attendance, result.data.session.attendance)
+		return result, decoded.attendance
+	end
+
+	it("adds the current group after 99 snapshots", function()
+		local result, attendance = exportAtLimit(99, "boss")
+		assert.are.equal("boss", attendance[99].label)
+		assert.are.equal("end", attendance[100].label)
+		assert.are.same({ member("Brann") }, attendance[100].members)
+		assert.matches("^Exported 100 snapshots", result.reasoning)
+	end)
+
+	it("refreshes a trailing end snapshot even at 100", function()
+		local result, attendance = exportAtLimit(100, "end")
+		assert.are.equal("end", attendance[100].label)
+		assert.are.equal(NOW + 3600, attendance[100].at)
+		assert.are.same({ member("Brann") }, attendance[100].members)
+		assert.matches("^Exported 100 snapshots", result.reasoning)
+	end)
+
+	it("keeps all 100 snapshots and warns when the last one cannot be replaced", function()
+		local result, attendance = exportAtLimit(100, "boss")
+		for i = 1, 100 do
+			assert.are.same({ at = NOW + i, label = "boss", members = { member("Aeryn") } }, attendance[i])
+		end
+		assert.are.equal("exported", result.data.session.state)
+		assert.are.equal(result.data.exportString, result.data.session.lastExport)
+		assert.are.equal(
+			"Export created with 100 snapshots. The current group could not be added because the snapshot limit was reached.",
+			result.reasoning
+		)
+	end)
+
 	it("needs a snapshot first", function()
 		local result = exportOf(Session.New())
 		assert.are.equal("NOTHING_TO_EXPORT", result.error.code)

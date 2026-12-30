@@ -1,8 +1,9 @@
-import { runTick } from '@vintage/coordinator/commands';
+import { type CoordinatorDeps, coordinatorCommands, runTick } from '@vintage/coordinator/commands';
 import {
   createFakeDiscord,
   createFakePolls,
   createFakeRaids,
+  createMemoryCoordinatorDeps,
   createMemoryCoordinatorStore,
   messageText,
   tickStore,
@@ -11,7 +12,7 @@ import { createMemoryIdentityStore } from '@vintage/identity/testing';
 import { createMemoryLootStore } from '@vintage/loot/testing';
 import { DEFAULT_TIMINGS } from '@vintage/raids/contract';
 import { createMemoryRaidsStore } from '@vintage/raids/testing';
-
+import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
 import { describe, expect, it } from 'vitest';
 import { cameAndStoodBy, createTickSource } from '../src/tick-source';
 
@@ -38,7 +39,7 @@ describe('the summary post’s attendance', () => {
   });
 });
 
-it('uses 20 store calls on an idle tick and edits a corrected summary', async () => {
+async function warmCoordinator() {
   const calls: string[] = [];
   function counted<T extends object>(store: T): T {
     return new Proxy(store, {
@@ -127,6 +128,47 @@ it('uses 20 store calls on an idle tick and edits a corrected summary', async ()
     warm.outcomes.filter((o) => o.rule === 'raid-summary' && o.status === 'sent'),
   ).toHaveLength(2);
   calls.length = 0;
+  return { calls, source, ports, guildId, now, minute, raids, record, eventId };
+}
+
+it('reads just one raid for scoped status and keeps all eight without an event id', async () => {
+  const { calls, source, guildId, now, minute } = await warmCoordinator();
+  const registry = testRegistry<CoordinatorDeps>(
+    [...coordinatorCommands],
+    fixedClock(now + 5 * minute),
+  );
+  const deps = {
+    ...createMemoryCoordinatorDeps(() => ({ guildId, events: [], members: [] })),
+    tickSource: source,
+  };
+  const status = (input: unknown) =>
+    registry.execute(
+      { name: 'coordinator-status', input, caller: makeCaller('leader', { guildId }) },
+      deps,
+    );
+  // Compare the optimized path with the same command over a full tick.
+  const full = await registry.execute(
+    { name: 'coordinator-status', input: {}, caller: makeCaller('leader', { guildId }) },
+    { ...deps, tickSource: { load: (g, at) => source.load(g, at) } },
+  );
+  expect(calls).toHaveLength(19);
+  calls.length = 0;
+  const all = await status({});
+  expect(all.data).toEqual(full.data);
+  expect(calls).toHaveLength(15);
+  const { upcoming, config } = all.data as { upcoming: { eventId: string }[]; config: unknown };
+  expect(upcoming).toHaveLength(8);
+  calls.length = 0;
+  const selected = await status({ eventId: upcoming[3]!.eventId });
+  expect(selected.data).toEqual({ config, upcoming: [upcoming[3]] });
+  expect(calls).toHaveLength(8);
+  expect(calls.filter((name) => name === 'listSignups')).toHaveLength(1);
+  expect((await status({ eventId: 'missing' })).data).toEqual({ config, upcoming: [] });
+});
+
+it('uses 20 store calls on an idle tick and edits a corrected summary', async () => {
+  const { calls, source, ports, guildId, now, minute, raids, record, eventId } =
+    await warmCoordinator();
   const idle = await runTick(ports, guildId, now + 5 * minute);
   expect(idle.outcomes).toEqual([]);
   expect(calls).toHaveLength(20);

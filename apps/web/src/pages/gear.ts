@@ -896,6 +896,7 @@ export class Page extends FASTElement {
   openSlot(slot: GearSlot): void {
     if (!this.canEdit) return;
     this.slot = slot;
+    if (this.place && !this.places.includes(this.place)) this.place = '';
     this.query = '';
     this.type = '';
     this.shown = PAGE_SIZE;

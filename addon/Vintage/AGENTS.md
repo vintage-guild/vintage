@@ -109,7 +109,8 @@ the last kill within 5 minutes is the drop's `source`), `ENCOUNTER_END` becomes
 `encounter-record` (every attempt goes in the export's `encounters`, from the pull
 `encounter-start` remembered to its end; a kill takes a snapshot labelled with the boss), and the first pull
 (`ENCOUNTER_START`) or a finished Arrange takes the one "start" snapshot. `raid-export` in a
-raid records "end" first. With RCLootCouncil loaded, the export also carries its awards from the
+raid adds or refreshes a final "end" snapshot. At 100 snapshots with a different last label,
+the Export tab and `/vintage export` warn that the string omits the current group. With RCLootCouncil loaded, the export also carries its awards from the
 raid (`Bridge/RCLootCouncil.lua` reads its history, `Core/Awards.lua` picks the raid's window and
 people and marks each award verified when a recorded drop matches it;
 [loot-council](../../docs/features/active/loot-council/loot-council.plan.md) Part A). Nothing is recorded automatically outside a raid group, so a party

@@ -255,8 +255,11 @@ const template = html<Page>`
                           ${repeat(
                             (q: SurveyResults['questions'][number]) =>
                               q.kind === 'text' ? [] : q.tally.options,
-                            html<{ optionId: string; votes: number }>`
-                              <li>${(o) => `${o.optionId}: ${o.votes}`}</li>
+                            html<
+                              { optionId: string; votes: number },
+                              SurveyResults['questions'][number]
+                            >`
+                              <li>${(o, c) => pageOf(c).optionLabel(c.parent.questionId, o.optionId)}: ${(o) => o.votes}</li>
                             `,
                           )}
                         </ul>
@@ -477,6 +480,11 @@ export class Page extends FASTElement {
 
   setTextAnswer(questionId: string, value: string): void {
     this.draftText = { ...this.draftText, [questionId]: value };
+  }
+
+  optionLabel(questionId: string, optionId: string): string {
+    const question = this.detail?.survey.questions.find((q) => q.id === questionId);
+    return question?.options.find((o) => o.id === optionId)?.label ?? optionId;
   }
 
   hasChoice(questionId: string, optionId: string): boolean {

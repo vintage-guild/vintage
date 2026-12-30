@@ -1,5 +1,6 @@
 import { error, success, tierAllows } from '@vintage/guild-kit';
 import { z } from 'zod';
+import type { InsightFinding } from '../contract';
 import { characterLabel, clean, findingsFor, playerKey } from '../domain/findings';
 import { pickFindings, plainDm } from '../domain/gate';
 import type { RunUploadV1 } from '../farsight/run-summary';
@@ -211,7 +212,7 @@ export const insightsSend = command({
   handler: async ({ runId }, { guildId, deps, dryRun, now, brand }) => {
     const run = await deps.insights.getRun(guildId, runId);
     if (!run) return notFound(runId);
-    if (run.sentAt) {
+    if (run.sentAt !== null) {
       return error('ALREADY_SENT', 'This run’s notes were already sent', {
         suggestion: 'Each run sends once',
         retryable: false,
@@ -219,27 +220,24 @@ export const insightsSend = command({
     }
     const optedIn = new Set(await deps.insights.listOptedIn(guildId));
     const findings = await deps.insights.listFindings(guildId, runId);
-    const recipients = [
-      ...new Set(
-        findings.filter((f) => f.memberId && optedIn.has(f.memberId)).map((f) => f.character),
-      ),
-    ];
+    const byMember = new Map<string, InsightFinding[]>();
+    for (const finding of findings) {
+      const { memberId } = finding;
+      if (!memberId || !optedIn.has(memberId)) continue;
+      const group = byMember.get(memberId);
+      if (group) group.push(finding);
+      else byMember.set(memberId, [finding]);
+    }
     if (dryRun) {
+      // Preview each member's top findings. The delivery gate may filter them before selection.
+      const messages = [...byMember.values()].map((group) => ({
+        character: [...new Set(group.map((f) => f.character))].join(', '),
+        text: plainDm(run.zoneName, pickFindings(group, null), brand.slashCommand),
+      }));
       return success({
         run: { id: run.id, zoneName: run.zoneName },
-        wouldMessage: recipients,
-        /** Each DM's facts before the gate and the wording; the gate may drop one more. */
-        messages: recipients.map((character) => ({
-          character,
-          text: plainDm(
-            run.zoneName,
-            pickFindings(
-              findings.filter((f) => f.character === character),
-              null,
-            ),
-            brand.slashCommand,
-          ),
-        })),
+        wouldMessage: messages.map((message) => message.character),
+        messages,
         note: 'Members who turned off bot DMs are skipped when sending.',
         withFindingsButNotOptedIn: [
           ...new Set(
@@ -250,7 +248,7 @@ export const insightsSend = command({
     }
     const saved = await deps.insights.markSent(guildId, runId, now());
     await deps.insightsEffects.send(guildId, runId);
-    return success({ run: saved, recipients: recipients.length });
+    return success({ run: saved, recipients: byMember.size });
   },
 });
 

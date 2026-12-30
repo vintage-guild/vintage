@@ -34,18 +34,16 @@ import {
   STARTER_PROFILE,
   starterRecruiting,
 } from '@vintage/site/contract';
+import { readCoordinatorLog } from '../coordinator-log';
 import '@vintage/ui-kit/elements/boss-ledger';
 import '@vintage/ui-kit/elements/figure';
 import '@vintage/ui-kit/elements/hero';
-import '@vintage/ui-kit/elements/officer-strip';
-import '@vintage/ui-kit/elements/poll-card';
-import '@vintage/ui-kit/elements/raid-post';
 import { brand } from '@vintage/ui-kit/brand';
 import { getCommandClient, type Unsubscribe, watchCommand } from '@vintage/ui-kit/client';
 import type { LedgerKill, LedgerRaid } from '@vintage/ui-kit/elements/boss-ledger';
 import type { CoordinatorState } from '@vintage/ui-kit/elements/officer-strip';
-import { EMPTY_COUNTS, type SignupCounts } from '@vintage/ui-kit/elements/signup-card';
 import { rankLabel, ruleWords } from '@vintage/ui-kit/labels';
+import { EMPTY_COUNTS, type SignupCounts } from '@vintage/ui-kit/signup-counts';
 import { characterLabel } from '../characters';
 import { ART, bossPortrait } from '../content/art';
 import { countdown, formatMonthDay, formatTime, formatWeekday, preferredTimeZone } from '../dates';
@@ -69,6 +67,17 @@ import {
 import { canSignUp, currentView, type HomeSection, sectionsFor, type View } from '../view';
 import { buttonStyles } from './button-styles';
 import { pageStyles } from './page-styles';
+
+// The router awaits this module. Register each view's elements before the first render.
+const view = currentView();
+if (view !== 'visitor') {
+  await Promise.all([
+    import('@vintage/ui-kit/elements/signup-card'),
+    import('@vintage/ui-kit/elements/raid-post'),
+    POLLS_ON && import('@vintage/ui-kit/elements/poll-card'),
+    view === 'officer' && import('@vintage/ui-kit/elements/officer-strip'),
+  ]);
+}
 
 /** How far ahead home reads: a one-off is posted as soon as it's made, however far out. */
 const CALENDAR_DAYS = SCHEDULE_AHEAD_DAYS + 1;
@@ -904,6 +913,7 @@ export class Page extends FASTElement {
   }
   private stopWatching: (() => void) | null = null;
   private raidListSub: Unsubscribe | null = null;
+  private attendanceSub: Unsubscribe | null = null;
   private absenceSub: Unsubscribe | null = null;
   private nextRaidSubs: Unsubscribe[] = [];
   private watchedNextId: string | null = null;
@@ -1132,6 +1142,8 @@ export class Page extends FASTElement {
   private stopWatchingRaids(): void {
     this.raidListSub?.();
     this.raidListSub = null;
+    this.attendanceSub?.();
+    this.attendanceSub = null;
     this.absenceSub?.();
     this.absenceSub = null;
     this.stopWatchingNextRaid();
@@ -1159,6 +1171,17 @@ export class Page extends FASTElement {
     const client = getCommandClient();
     const to = Date.now() + CALENDAR_DAYS * DAY_MS;
     let firstList = true;
+    this.attendanceSub = watchCommand<{ attendance: string }>(
+      client,
+      'coordinator-attendance-get',
+      {},
+      (result) => {
+        this.guildAttendance = attendanceOf(result);
+      },
+      () => {
+        this.guildAttendance = 'signup';
+      },
+    );
     if (canSignUp(currentSession(), 'guild')) {
       this.absenceSub = watchCommand<{ absences: Absence[] }>(
         client,
@@ -1175,7 +1198,7 @@ export class Page extends FASTElement {
     this.raidListSub = watchCommand<RaidRow[]>(
       client,
       'raid-list',
-      { to },
+      { to, postedOnly: true },
       (list) => {
         this.raids = list.success ? postedOnly(list.data ?? []) : [];
         this.raidsFailed = !list.success;
@@ -1300,21 +1323,18 @@ export class Page extends FASTElement {
 
   /** The coordinator's log across the upcoming raids, newest first. */
   async loadFeed(): Promise<void> {
-    const client = getCommandClient();
-    const logs = await Promise.all(
-      this.raids.map(async (row) => {
-        const result = await client.read<CoordinatorAction[]>('coordinator-log', {
-          eventId: row.event.id,
-          limit: 20,
-        });
-        // A leader's test DMs belong on the Bot tab, not their home feed.
-        return (result.success ? (result.data ?? []) : [])
-          .filter((a) => !a.rule.startsWith(TEST_RULE_PREFIX))
-          .map((a) => describeAction(a, row));
-      }),
+    const raids = this.raids;
+    const logs = await readCoordinatorLog(
+      raids.map((row) => row.event.id),
+      20,
     );
-    this.feed = logs
-      .flat()
+    this.feed = raids
+      .flatMap((row) =>
+        (logs.get(row.event.id) ?? [])
+          // A leader's test DMs belong on the Bot tab, not their home feed.
+          .filter((a) => !a.rule.startsWith(TEST_RULE_PREFIX))
+          .map((a) => describeAction(a, row)),
+      )
       .sort((a, b) => b.at - a.at)
       .slice(0, 6);
     this.feedLoaded = true;
@@ -1405,6 +1425,7 @@ export class Page extends FASTElement {
     const client = getCommandClient();
     const list = await client.read<RaidRow[]>('raid-list', {
       to: Date.now() + CALENDAR_DAYS * DAY_MS,
+      postedOnly: true,
     });
     this.raids = list.success ? postedOnly(list.data ?? []) : [];
     this.raidsFailed = !list.success;

@@ -111,6 +111,11 @@ interface OutputChunkLike {
  * raids' comp adapter, and wow-data's Zod schemas / journal parser.
  */
 const FORBIDDEN_HOME_MODULES: readonly { label: string; pattern: RegExp }[] = [
+  {
+    label: 'signed-in elements',
+    pattern:
+      /packages\/ui-kit\/src\/elements\/(member-menu|signup-card|raid-post|poll-card|officer-strip)\.ts$/,
+  },
   { label: 'zod', pattern: /\/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?zod\// },
   { label: '@lushly-dev/afd-core', pattern: /afd-core/ },
   {
@@ -273,8 +278,8 @@ function collectStaticChunkGraph(
   return visited;
 }
 
-describe('production entry and home bundle (#591)', () => {
-  it('loads neither zod, afd-core, server guild-kit, nor the raid solver in entry or home chunks', {
+describe('production entry and home bundle (#591, #592)', () => {
+  it('keeps signed-in elements and server dependencies out of entry and home chunks', {
     timeout: 30_000,
   }, async () => {
     const prevNodeEnv = process.env.NODE_ENV;

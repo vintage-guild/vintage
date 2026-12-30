@@ -51,6 +51,16 @@ afterEach(() => {
 });
 
 describe('/gear', () => {
+  it('clears a location with no drops for the newly opened slot', async () => {
+    const { page } = await open('raider');
+    page.openSlot('head');
+    page.place = "Onyxia's Lair";
+    expect(page.found.length).toBeGreaterThan(0);
+    page.openSlot('chest');
+    expect(page.place).toBe('');
+    expect(page.found.length).toBeGreaterThan(0);
+  });
+
   it('shows visitors the sign-in card', async () => {
     const { root } = await open('visitor');
     expect(root.querySelector('vintage-sign-in-card')).not.toBeNull();

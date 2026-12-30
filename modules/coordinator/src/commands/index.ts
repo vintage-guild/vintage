@@ -15,7 +15,7 @@ import { error, success, tierAllows } from '@vintage/guild-kit';
 import { GUILD_RANKS } from '@vintage/identity/contract';
 import { WEEKDAYS } from '@vintage/raids/contract';
 import { z } from 'zod';
-import { ATTENDANCE_MODES, isOptOut, TEST_RULE_PREFIX } from '../contract';
+import { ATTENDANCE_MODES, isOptOut, LOG_BATCH_SIZE, TEST_RULE_PREFIX } from '../contract';
 import { renderSignupPost } from '../domain/card';
 import { runsWhole } from '../domain/kind-words';
 import { nonResponders, planTick } from '../domain/plan';
@@ -95,12 +95,20 @@ export const coordinatorStatus = command({
   name: 'coordinator-status',
   description:
     'Whether the coordinator is running, its settings, and for each upcoming raid what it has ' +
-    'done, what it will do next, and who among the expected ranks has not answered.',
+    'done, what it will do next, and who among the expected ranks has not answered. ' +
+    'Pass eventId to include only that upcoming raid.',
   tier: 'leader',
-  input: z.object({}),
-  handler: async (_input, { guildId, deps, now }) => {
+  input: z.object({ eventId: z.string().min(1).optional() }),
+  handler: async (input, { guildId, deps, now }) => {
     const at = now();
-    const state = await loadTickState(deps.tickSource, guildId, at, deps.gameFlavor);
+    const state = await loadTickState(
+      deps.tickSource,
+      guildId,
+      at,
+      deps.gameFlavor,
+      undefined,
+      input,
+    );
     const due = planTick(state, at, (tick) =>
       hashMessage(renderSignupPost(tick, state.members, { attendance: state.config.attendance })),
     );
@@ -264,14 +272,31 @@ export const coordinatorAttendanceGet = command({
 export const coordinatorLog = command({
   name: 'coordinator-log',
   description:
-    "What the coordinator did for a raid and why: posts, reminders, DMs, locks. Answers 'why did the bot ping me?'.",
+    'Read coordinator actions for one eventId or a list of eventIds. The limit applies per raid, newest first.',
   tier: 'member',
-  input: z.object({
-    eventId: z.string().min(1),
-    limit: z.number().int().min(1).max(200).default(50),
-  }),
-  handler: async ({ eventId, limit }, { caller, guildId, deps }) => {
-    const actions = await deps.coordinator.listActions(guildId, { eventIds: [eventId], limit });
+  input: z
+    .object({
+      eventId: z.string().min(1).optional(),
+      eventIds: z.array(z.string().min(1)).min(1).max(LOG_BATCH_SIZE).optional(),
+      limit: z.number().int().min(1).max(200).default(50),
+    })
+    .refine(({ eventId, eventIds }) => (eventId === undefined) !== (eventIds === undefined), {
+      message: 'Supply either eventId or eventIds.',
+    }),
+  handler: async ({ eventId, eventIds, limit }, { caller, guildId, deps }) => {
+    const ids = eventId === undefined ? [...new Set(eventIds)] : [eventId];
+    // The store sorts newest first, but its limit is global. Cap each raid before hiding tests.
+    const rows = await deps.coordinator.listActions(guildId, {
+      eventIds: ids,
+      ...(ids.length === 1 ? { limit } : {}),
+    });
+    const counts = new Map<string, number>();
+    const actions = rows.filter(({ eventId }) => {
+      const count = counts.get(eventId) ?? 0;
+      if (count >= limit) return false;
+      counts.set(eventId, count + 1);
+      return true;
+    });
     // Test DMs (coordinator-test-dm) are for the leads on the Bot tab, not members' feeds.
     return success(
       tierAllows(caller.tier, 'leader')

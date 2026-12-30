@@ -2596,7 +2596,7 @@
     },
     {
       "name": "coordinator-log",
-      "description": "What the coordinator did for a raid and why: posts, reminders, DMs, locks. Answers 'why did the bot ping me?'.",
+      "description": "Read coordinator actions for one eventId or a list of eventIds. The limit applies per raid, newest first.",
       "tier": "member",
       "mutation": false,
       "destructive": false,
@@ -2608,16 +2608,22 @@
             "type": "string",
             "minLength": 1
           },
+          "eventIds": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
           "limit": {
             "default": 50,
             "type": "integer",
             "minimum": 1,
             "maximum": 200
           }
-        },
-        "required": [
-          "eventId"
-        ]
+        }
       }
     },
     {
@@ -2774,14 +2780,19 @@
     },
     {
       "name": "coordinator-status",
-      "description": "Whether the coordinator is running, its settings, and for each upcoming raid what it has done, what it will do next, and who among the expected ranks has not answered.",
+      "description": "Whether the coordinator is running, its settings, and for each upcoming raid what it has done, what it will do next, and who among the expected ranks has not answered. Pass eventId to include only that upcoming raid.",
       "tier": "leader",
       "mutation": false,
       "destructive": false,
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
-        "properties": {}
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       }
     },
     {
@@ -5131,6 +5142,10 @@
                 "completed"
               ]
             }
+          },
+          "postedOnly": {
+            "description": "Only include raids whose signup is posted on Discord",
+            "type": "boolean"
           },
           "scheduleId": {
             "type": "string",

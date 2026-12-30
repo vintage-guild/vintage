@@ -153,6 +153,11 @@ export interface TickRecorded {
   /** The raid; its signups and timings don't matter to the summary. */
   tick: TickEvent;
   record: RaidRecord;
+  /**
+   * Every recorded export for this raid, ordered by sub-raid (#418). When present with sub-raid
+   * records, the summary renders each recorded sub-raid; absent falls back to `record`.
+   */
+  records?: RaidRecord[];
   /** Who came, as the game named them, sorted by name. */
   attended: string[];
   /** Who stood by on the bench and was credited for it (#222), sorted by name. */
@@ -199,7 +204,13 @@ export interface TickState {
 
 /** Reads raids, identity, and the coordinator's log. apps/api adapts this over the stores. */
 export interface TickSource {
-  load(guildId: string, now: number, config?: CoordinatorConfig): Promise<TickState>;
+  /** Status needs only upcoming raids. Sources may ignore the hint and return a full tick. */
+  load(
+    guildId: string,
+    now: number,
+    config?: CoordinatorConfig,
+    status?: { eventId?: string },
+  ): Promise<TickState>;
   /** BIS wins in the raid tier running at `at`, for the addon import. Read only when one is made. */
   bisSlots?(guildId: string, at: number): Promise<TickBisSlots | null>;
 }

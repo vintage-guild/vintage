@@ -156,24 +156,28 @@ export function raidsOpenFor(flavor: GameFlavor = DEFAULT_GAME_FLAVOR): {
 const nameKey = (name: string) => name.toLocaleLowerCase('en-US').replace(/[^\p{L}\p{N}]/gu, '');
 
 /**
- * The launch boss a game encounter is, or null. When both the boss and the encounter have an id,
- * the id decides; otherwise (every boss until the Forever spike, or an attempt the game kept
- * secret) the name does, ignoring case and punctuation.
+ * Search every raid for an exact encounter id before falling back to a name match.
+ * Names ignore case and punctuation and can match only when at least one id is missing.
  */
 export function findBoss(
   encounter: { encounterId?: number | null; name: string },
   raids: readonly Raid[] = LAUNCH_RAIDS,
 ): { raid: Raid; boss: Boss } | null {
   const id = encounter.encounterId ?? null;
+  if (id !== null) {
+    for (const raid of raids) {
+      const boss = raid.bosses.find((candidate) => candidate.encounterId === id);
+      if (boss) return { raid, boss };
+    }
+  }
+
   const key = nameKey(encounter.name);
   for (const raid of raids) {
-    for (const boss of raid.bosses) {
-      const same =
-        boss.encounterId !== null && id !== null
-          ? boss.encounterId === id
-          : nameKey(boss.name) === key;
-      if (same) return { raid, boss };
-    }
+    const boss = raid.bosses.find(
+      (candidate) =>
+        (candidate.encounterId === null || id === null) && nameKey(candidate.name) === key,
+    );
+    if (boss) return { raid, boss };
   }
   return null;
 }

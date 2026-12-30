@@ -1,7 +1,7 @@
 // The /mcp caller (#9): turns an OAuth bearer token into the member it runs as, and serves the
 // gateway's two MCP routes (src/mcp-gateway.ts): the tools that member may use, and one command
 // run as them. The /mcp endpoint itself is apps/gateway, on AFD's stateless handler.
-import { toManifest } from '@vintage/guild-kit';
+import { type Caller, type Tier, toManifest } from '@vintage/guild-kit';
 import { v } from 'convex/values';
 import {
   type McpCallerResult,
@@ -54,11 +54,26 @@ export const caller = internalQuery({
   handler: (ctx, { token }): Promise<McpCallerResult> => resolve(ctx, token),
 });
 
+// A warm isolate can reuse command metadata. MCP visibility depends only on tier
+// (the surface is always mcp), never on the token or the member's identity.
+// Keep JSON Schema keys such as $schema out of Convex's reserved field namespace.
+let discoveryRegistry: ReturnType<typeof registry> | undefined;
+const toolsByTier = new Map<Tier, string>();
+
+function manifestJson(caller: Caller): string {
+  const cached = toolsByTier.get(caller.tier);
+  if (cached !== undefined) return cached;
+  discoveryRegistry ??= registry();
+  const json = JSON.stringify(toManifest(discoveryRegistry.visibleTo(caller)).commands);
+  toolsByTier.set(caller.tier, json);
+  return json;
+}
+
 /** The tools a token's member may use: their visible commands, as manifest entries. */
 export const tools = internalQuery({
   args: { token: v.string() },
-  handler: async (ctx, { token }): Promise<McpTools> =>
-    toolsFor(await resolve(ctx, token), (c) => toManifest(registry().visibleTo(c)).commands),
+  handler: async (ctx, { token }): Promise<McpTools<string>> =>
+    toolsFor(await resolve(ctx, token), manifestJson),
 });
 
 /** Consume one call from the caller's rolling window, or return RATE_LIMITED (#175). */

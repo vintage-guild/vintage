@@ -370,7 +370,8 @@ RaidActions.AWARDS_LEFT_OUT = " RCLootCouncil's awards were left out: its histor
 
 --- raid-export: the night as a string for the website. Carries the import's guild and raid
 --- when there is one, so the website matches it without being told. In a raid, it first
---- records who is here at the end (replacing the last "end" when exporting again). With
+--- tries to record who is here at the end, refreshing a trailing "end" even at the cap.
+--- If the cap blocks a new snapshot, the export succeeds with a warning. With
 --- RCLootCouncil's history, it carries the loot council's awards from this raid too.
 ---@param context table { session, codec, now, exporter, addonVersion, members, inRaid, items,
 ---   rclcHistory, unknownBoss }
@@ -381,8 +382,16 @@ function RaidActions.Export(context)
 		return Result.error("INVALID_CONTEXT", "Session context is missing")
 	end
 	local attendance = session.attendance or {}
+	local snapshotWarning
 	if context.inRaid and #(context.members or {}) > 0 then
-		attendance = addSnapshot(session, context.members, context.now, "end", true) or attendance
+		local updated, err = addSnapshot(session, context.members, context.now, "end", true)
+		attendance = updated or attendance
+		if err and err.error.code == "TOO_MANY_SNAPSHOTS" then
+			snapshotWarning = string.format(
+				"Export created with %d snapshots. The current group could not be added because the snapshot limit was reached.",
+				#attendance
+			)
+		end
 	end
 	if #attendance == 0 then
 		return Result.error("NOTHING_TO_EXPORT", "No attendance recorded yet", "Take a snapshot first")
@@ -435,7 +444,7 @@ function RaidActions.Export(context)
 			items = #payload.items,
 			awards = #awards,
 		},
-		string.format(
+		snapshotWarning and (snapshotWarning .. (awardsLeftOut and RaidActions.AWARDS_LEFT_OUT or "")) or string.format(
 			"Exported %s%s and %s.%s Copy the string into the website.",
 			Core.Plural(#attendance, "snapshot", "snapshots"),
 			#awards > 0 and (", " .. Core.Plural(#payload.loot, "drop", "drops")) or "",

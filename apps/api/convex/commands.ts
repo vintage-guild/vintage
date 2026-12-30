@@ -7,7 +7,7 @@ import {
   createGuildRegistry,
   systemCaller,
 } from '@vintage/guild-kit';
-import type { RoleRankMap } from '@vintage/identity/contract';
+import type { GuildRank, Member, RoleRankMap } from '@vintage/identity/contract';
 import { type Infer, v } from 'convex/values';
 import { hasAdminAccess } from '../src/admin-access';
 import { brand } from '../src/brand';
@@ -179,7 +179,11 @@ async function schedulePostRefresh(
     (name === 'vote-cast' ||
       (name === 'vote-retract' && (data as { retracted: boolean }).retracted));
   if (
-    (voteChanged || name === 'poll-update' || name === 'poll-open') &&
+    (voteChanged ||
+      name === 'poll-update' ||
+      name === 'poll-open' ||
+      name === 'poll-close' ||
+      name === 'poll-cancel') &&
     'pollId' in input &&
     typeof input.pollId === 'string'
   ) {
@@ -272,22 +276,24 @@ const memberSyncInput = v.object({
   roleIds: v.array(v.string()),
 });
 
+export type MemberSyncResult = CommandResult<{ member: Member; previousRank: GuildRank | null }>;
+
 /** member-sync, then onboarding if it promoted an accepted applicant (src/onboarding.ts). */
-async function runMemberSync(
+export async function runMemberSync(
   ctx: Ctx,
   input: Infer<typeof memberSyncInput>,
-  runtime: CommandRuntime,
-  caller: Caller,
-) {
+  runtime: CommandRuntime = { reg: registry(), deps: deps(ctx) },
+  caller: Caller = systemCaller(GUILD_ID),
+): Promise<MemberSyncResult> {
   const adminAccess = hasAdminAccess(input, process.env);
-  const result = await runtime.reg.execute(
+  const result = (await runtime.reg.execute(
     {
       name: 'member-sync',
       input: adminAccess ? { ...input, adminAccess: true } : input,
       caller,
     },
     runtime.deps,
-  );
+  )) as MemberSyncResult;
   // Onboarding must never stop rank sync: a throw here would roll back the whole batch.
   try {
     await onboardAfterSync(result, (name, onboardInput) =>
@@ -302,10 +308,7 @@ async function runMemberSync(
 /** System entry point for sign-in and the role-sync cron: runs `member-sync` as the system caller. */
 export const syncMember = internalMutation({
   args: memberSyncInput.fields,
-  handler: async (ctx, input) =>
-    toConvex(
-      await runMemberSync(ctx, input, { reg: registry(), deps: deps(ctx) }, systemCaller(GUILD_ID)),
-    ),
+  handler: async (ctx, input) => toConvex(await runMemberSync(ctx, input)),
 });
 
 /** A batch of `member-sync` calls in one transaction, for the role-sync cron (roleSync.ts). */

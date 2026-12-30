@@ -2596,7 +2596,7 @@
     },
     {
       "name": "coordinator-log",
-      "description": "What the coordinator did for a raid and why: posts, reminders, DMs, locks. Answers 'why did the bot ping me?'.",
+      "description": "Read coordinator actions for one eventId or a list of eventIds. The limit applies per raid, newest first.",
       "tier": "member",
       "mutation": false,
       "destructive": false,
@@ -2608,16 +2608,22 @@
             "type": "string",
             "minLength": 1
           },
+          "eventIds": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
           "limit": {
             "default": 50,
             "type": "integer",
             "minimum": 1,
             "maximum": 200
           }
-        },
-        "required": [
-          "eventId"
-        ]
+        }
       }
     },
     {

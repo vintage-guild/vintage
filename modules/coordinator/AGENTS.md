@@ -54,6 +54,7 @@ and posts the final roster and addon import string. Maturity: **core**.
 | `plan-post-<week>` | if `planPost` (off by default), from the week's post time (`planPostDay` at `planPostTime` in `planPostTimeZone`, else the guild's default zone, `TickPorts.timeZone`) to the next week's; filed under event id `plan-post`, target the plan channel (`planPostChannelId`, else the signup channel) | one **Plan for the week of …** post: the officers' plan (`coordinator-plan-set`, or "No plan from the officers yet"), then each guild raid left in the week with who's out (declined answers and absences, as the raid post's Out/Absent). Claimed once per week and channel; edited in place when its render hash changes (saving the live week's plan runs a tick at once); posted again when deleted in Discord (10008). Turned on mid-week, it posts the live week at once |
 | `raid-summary` | a raid that started in the last `SUMMARY_WINDOW_MS` (7 days) has a recorded export | signup channel; edited in place when a different export replaces the record (not logged) |
 
+- **`coordinator-log`** accepts either `eventId` or up to 50 `eventIds`. Its limit applies to each raid before member filtering.
 - **Claim before send.** Every action is claimed in the component (one transaction) before it
   touches Discord, keyed by (guild, raid, rule, target). Re-running a tick, or two ticks at once,
   never sends anything twice. Keep new rules on this path.

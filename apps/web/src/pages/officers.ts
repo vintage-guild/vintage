@@ -23,6 +23,7 @@ import {
   targetsOf,
 } from '@vintage/raids/contract';
 import type { GuildProfile, GuildTheme, Recruiting } from '@vintage/site/contract';
+import { readCoordinatorLog } from '../coordinator-log';
 import '@vintage/ui-kit/elements/agent-panel';
 import '@vintage/ui-kit/elements/application-questions';
 import '@vintage/ui-kit/elements/applications-desk';
@@ -1133,19 +1134,13 @@ export class Page extends FASTElement {
       const names = new Map(
         (members.success ? (members.data ?? []) : []).map((m) => [m.id, m.displayName]),
       );
-      const logs = await Promise.all(
-        [...raids].map(async ([eventId, name]) => {
-          const log = await client.read<CoordinatorAction[]>('coordinator-log', {
-            eventId,
-            limit: 50,
-          });
-          return (log.success ? (log.data ?? []) : []).map((a) => coordinatorEntry(a, name, names));
-        }),
-      );
+      const logs = await readCoordinatorLog([...raids.keys()], 50);
       if (read !== this.coordinatorRead) return;
       this.coordinatorError = '';
       this.coordinatorConfig = status.data.config;
-      this.coordinatorEntries = logs.flat();
+      this.coordinatorEntries = [...raids].flatMap(([eventId, name]) =>
+        (logs.get(eventId) ?? []).map((a) => coordinatorEntry(a, name, names)),
+      );
     } finally {
       if (read === this.coordinatorRead) this.coordinatorLoaded = true;
     }

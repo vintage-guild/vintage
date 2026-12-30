@@ -1143,7 +1143,7 @@ export class Page extends FASTElement {
       if (this.view === 'officer') void this.loadOfficer();
       return;
     }
-    void this.loadRaids().then(() => (this.view === 'officer' ? this.loadOfficer() : undefined));
+    void this.loadRaids(true);
   }
 
   private stopWatchingNextRaid(): void {
@@ -1179,12 +1179,12 @@ export class Page extends FASTElement {
   private watchRaids(): void {
     this.stopWatchingRaids();
     if (this.view === 'visitor') {
-      void this.loadRaids().then(() => this.loadFeed());
+      void this.loadRaids();
       return;
     }
     const client = getCommandClient();
     const to = Date.now() + CALENDAR_DAYS * DAY_MS;
-    let firstList = true;
+
     this.attendanceSub = watchCommand<{ attendance: string }>(
       client,
       'coordinator-attendance-get',
@@ -1214,13 +1214,7 @@ export class Page extends FASTElement {
       'raid-list',
       { to, postedOnly: true },
       (list) => {
-        this.raids = list.success ? postedOnly(list.data ?? []) : [];
-        this.raidsFailed = !list.success;
-        this.raidsLoaded = true;
-        if (firstList) {
-          firstList = false;
-          void Promise.all([this.loadFeed(), this.view === 'officer' ? this.loadOfficer() : null]);
-        }
+        this.applyRaidList(list.success ? postedOnly(list.data ?? []) : [], !list.success);
         const next = this.next;
         if (!next) {
           this.stopWatchingNextRaid();
@@ -1278,20 +1272,45 @@ export class Page extends FASTElement {
         this.nextRaidSubs = subs;
       },
       () => {
-        this.raids = [];
-        this.raidsFailed = true;
-        this.raidsLoaded = true;
+        this.applyRaidList([], true);
         this.stopWatchingNextRaid();
         this.nextCounts = EMPTY_COUNTS;
         this.guess = null;
         this.mySignup = null;
         this.nextNeeded = [];
-        if (firstList) {
-          firstList = false;
-          void Promise.all([this.loadFeed(), this.view === 'officer' ? this.loadOfficer() : null]);
-        }
       },
     );
+  }
+
+  private officerRequest = 0;
+  private feedRequest = 0;
+
+  private applyRaidList(raids: RaidRow[], failed: boolean, afterSignup = false): void {
+    const previous = this.raids;
+    const first = !this.raidsLoaded;
+    this.raids = raids;
+    this.raidsFailed = failed;
+    this.raidsLoaded = true;
+
+    if (
+      first ||
+      previous.length !== raids.length ||
+      raids.some((row, i) => row.event.id !== previous[i]?.event.id)
+    ) {
+      this.feed = [];
+      this.feedLoaded = false;
+      void this.loadFeed();
+    }
+    if (this.view !== 'officer') return;
+    if (first || previous[0]?.event.id !== this.next?.event.id) {
+      this.officerWaiting = [];
+      this.officerGaps = [];
+      this.coordinator = { state: 'unknown', detail: '' };
+      this.officerLoaded = !this.next;
+      void this.loadOfficer();
+    } else if (afterSignup) {
+      void this.loadOfficer();
+    }
   }
 
   /**
@@ -1300,19 +1319,20 @@ export class Page extends FASTElement {
    * comp gaps from `comp-suggest`. Refreshed after the member answers too.
    */
   async loadOfficer(): Promise<void> {
+    const request = ++this.officerRequest;
+    const eventId = this.next?.event.id;
+    if (!eventId) return;
     const client = getCommandClient();
-    const next = this.next;
     const [status, comp] = await Promise.all([
-      client.read<CoordinatorStatusData>('coordinator-status', {}),
-      next
-        ? client.read<CompSuggestData>('comp-suggest', { eventId: next.event.id })
-        : Promise.resolve(null),
+      client.read<CoordinatorStatusData>('coordinator-status', { eventId }),
+      client.read<CompSuggestData>('comp-suggest', { eventId }),
     ]);
+    if (request !== this.officerRequest || this.next?.event.id !== eventId) return;
     const mine = status.success
-      ? status.data?.upcoming.find((u) => u.eventId === next?.event.id)
+      ? status.data?.upcoming.find((u) => u.eventId === eventId)
       : undefined;
     this.officerWaiting = (mine?.waiting ?? []).map((w) => w.displayName);
-    this.officerGaps = comp?.success ? (comp.data?.gaps ?? []).map((g) => g.reason) : [];
+    this.officerGaps = comp.success ? (comp.data?.gaps ?? []).map((g) => g.reason) : [];
     if (!status.success || !status.data) {
       this.coordinator = { state: 'unknown', detail: '' };
       this.officerLoaded = true;
@@ -1337,11 +1357,13 @@ export class Page extends FASTElement {
 
   /** The coordinator's log across the upcoming raids, newest first. */
   async loadFeed(): Promise<void> {
+    const request = ++this.feedRequest;
     const raids = this.raids;
     const logs = await readCoordinatorLog(
       raids.map((row) => row.event.id),
       20,
     );
+    if (request !== this.feedRequest) return;
     this.feed = raids
       .flatMap((row) =>
         (logs.get(row.event.id) ?? [])
@@ -1438,15 +1460,13 @@ export class Page extends FASTElement {
   }
 
   /** The calendar, soonest first, plus the role counts for the next raid. */
-  async loadRaids(): Promise<void> {
+  async loadRaids(afterSignup = false): Promise<void> {
     const client = getCommandClient();
     const list = await client.read<RaidRow[]>('raid-list', {
       to: Date.now() + CALENDAR_DAYS * DAY_MS,
       postedOnly: true,
     });
-    this.raids = list.success ? postedOnly(list.data ?? []) : [];
-    this.raidsFailed = !list.success;
-    this.raidsLoaded = true;
+    this.applyRaidList(list.success ? postedOnly(list.data ?? []) : [], !list.success, afterSignup);
     const next = this.next;
     if (!next) {
       this.nextCounts = EMPTY_COUNTS;

@@ -33,6 +33,7 @@ async function openTonight(index: number, now = FIXTURE_NOW) {
   await seedFixtures(host);
   const me = (await host.member('Aeryn'))!;
   const client = createHostClient(host, host.callerFor(me));
+  const subscriptions = vi.spyOn(client, 'watch');
   restore = setCommandClient(client);
   setSession({ memberId: me.id, displayName: me.displayName, tier: me.tier, rank: me.rank });
   const list = await host.run<{ event: { id: string } }[]>(host.system, 'raid-list', {
@@ -46,10 +47,39 @@ async function openTonight(index: number, now = FIXTURE_NOW) {
   const page = new Page();
   document.body.append(page);
   await until(() => page.loaded);
-  return { page, ids, client };
+  return { page, ids, client, subscriptions };
 }
 
 describe('Tonight event links', () => {
+  it('keeps one live coordinator subscription through three raid changes', async () => {
+    const { page, ids, client, subscriptions } = await openTonight(0);
+    const status = await client.read<{
+      upcoming: { eventId: string; waiting: typeof page.waiting }[];
+    }>('coordinator-status', {});
+    const waitingFor = (index: number) =>
+      status.data!.upcoming.find((row) => row.eventId === ids[index])?.waiting ?? [];
+    expect(
+      new Set(ids.slice(0, 3).map((_, i) => JSON.stringify(waitingFor(i)))).size,
+    ).toBeGreaterThan(1);
+    for (const index of [1, 2, 0]) {
+      page.pick(ids[index]!);
+      await Updates.next();
+      expect(page.waiting).toEqual(waitingFor(index));
+    }
+    const count = (command: string) =>
+      subscriptions.mock.calls.filter(([name]) => name === command).length;
+    expect(count('signup-list')).toBe(4);
+    expect(count('coordinator-status')).toBe(1);
+  });
+
+  it('scopes a one-shot status read to the picked raid', async () => {
+    const { page, ids, client } = await openTonight(0);
+    const read = vi.spyOn(client, 'read');
+    page.pick(ids[1]!);
+    await page.load();
+    expect(read).toHaveBeenCalledWith('coordinator-status', { eventId: ids[1] });
+  });
+
   it('opens a raid 45 days ahead', async () => {
     const { page, ids } = await openTonight(2, Date.parse(RAIDS[2]!.startsAt) - 45 * 86_400_000);
     expect(page.raid?.id).toBe(ids[2]);

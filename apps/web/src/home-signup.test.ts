@@ -6,7 +6,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installFixtures } from './fixtures';
 import { setSession } from './session';
 
+// The shell resolves the session before the router imports home.
+setSession({ memberId: 'm1', displayName: 'Bloodfen', tier: 'raider', rank: 'raider' });
 await import('./pages/home');
+setSession(null);
+
+it('registers the signup card and raid post before the member route resolves', () => {
+  expect(customElements.get('vintage-signup-card')).toBeDefined();
+  expect(customElements.get('vintage-raid-post')).toBeDefined();
+});
 
 let restore: CommandClient | undefined;
 afterEach(() => {
@@ -116,6 +124,44 @@ const reader = (name: string): CommandResult => {
   return { success: true, data: null };
 };
 
+it('reads the home feed once for four raids', async () => {
+  const eventIds = ['r1', 'r2', 'r3', 'r4'];
+  const inputs: unknown[] = [];
+  client((name, input) => {
+    if (name === 'raid-list') {
+      const [row] = reader(name).data as object[];
+      return {
+        success: true,
+        data: eventIds.map((id) => ({ ...row, event: { ...event, id, name: id } })),
+      };
+    }
+    if (name === 'coordinator-log') {
+      inputs.push(input);
+      return {
+        success: true,
+        data: [
+          { eventId: 'r1', rule: 'post', status: 'sent', claimedAt: 1 },
+          { eventId: 'r4', rule: 'post', status: 'sent', claimedAt: 2 },
+          { eventId: 'r2', rule: 'test-dm', status: 'sent', claimedAt: 3 },
+        ],
+      };
+    }
+    return reader(name);
+  });
+  const page = document.createElement('vintage-home-page') as HomePage & {
+    loadFeed(): Promise<void>;
+    feed: { title: string }[];
+  };
+  await page.loadRaids();
+  await page.loadFeed();
+  expect(inputs).toHaveLength(1);
+  expect(inputs).toEqual([{ eventIds, limit: 20 }]);
+  expect(page.feed.map((item) => item.title)).toEqual([
+    expect.stringContaining('r4'),
+    expect.stringContaining('r1'),
+  ]);
+});
+
 describe('the home signup card', () => {
   it("reads the guess for the next raid and the roles it's short of, not counting me", async () => {
     const reads = client(reader);
@@ -153,8 +199,10 @@ describe('the home signup card', () => {
     const later = { ...event, id: 'r2', startsAt: event.startsAt + 7 * 86_400_000 };
     const farOut = { ...event, id: 'r3', startsAt: event.startsAt + 30 * 86_400_000 };
     const counts = { accepted: 0, late: 0, tentative: 0, bench: 0, declined: 0 };
-    client((name) =>
-      name === 'raid-list'
+    let listInput: unknown;
+    client((name, input) => {
+      if (name === 'raid-list') listInput = input;
+      return name === 'raid-list'
         ? {
             success: true,
             data: [
@@ -163,14 +211,15 @@ describe('the home signup card', () => {
               { event: farOut, counts, myStatus: null, posted: true },
             ],
           }
-        : reader(name),
-    );
+        : reader(name);
+    });
     setSession({ memberId: 'm1', tier: 'raider', rank: 'raider' } as never);
     const page = document.createElement('vintage-home-page') as HomePage & {
       raids: { event: RaidEvent }[];
       raidsNote: string;
     };
     await page.loadRaids();
+    expect(listInput).toMatchObject({ postedOnly: true });
     expect(page.raids.map((r) => r.event.id)).toEqual(['r1', 'r3']);
     expect(page.raidsNote).toBe('2 raids posted');
   });
@@ -265,13 +314,15 @@ describe('the home signup card on raid day', () => {
   });
 
   it('updates upcoming raids and next-raid counts live, and unsubscribes on remove (#17)', async () => {
+    let listInput: unknown;
     const watchers = new Map<string, (r: CommandResult) => void>();
     const unsubs: (() => void)[] = [];
     let unsubCount = 0;
     restore = setCommandClient({
       read: (async (name: string) => reader(name)) as CommandClient['read'],
       run: async () => ({ success: true }),
-      watch: ((name: string, _input: unknown, onUpdate: (r: CommandResult) => void) => {
+      watch: ((name: string, input: unknown, onUpdate: (r: CommandResult) => void) => {
+        if (name === 'raid-list') listInput = input;
         watchers.set(name, onUpdate);
         onUpdate(reader(name));
         const stop = () => {
@@ -288,6 +339,7 @@ describe('the home signup card on raid day', () => {
     document.body.append(page);
     try {
       await new Promise((r) => setTimeout(r, 20));
+      expect(listInput).toMatchObject({ postedOnly: true });
       expect(page.nextCounts.accepted).toBe(2);
       expect(page.nextCounts.tentative).toBe(0);
 

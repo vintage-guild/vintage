@@ -5,13 +5,16 @@ import { type Caller, createGuildRegistry } from '@vintage/guild-kit';
 import type { Character, Member } from '@vintage/identity/contract';
 import { RAIDS_OPEN_AT } from '@vintage/progress/contract';
 import type { RaidEvent, Signup, SignupGuess } from '@vintage/raids/contract';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../../convex/_generated/api';
+import { GUILD_ID } from '../../convex/commands';
 import {
   agentDeps,
   applicationsDeps,
   armoryDeps,
   coordinatorDeps,
   identityDeps,
+  identityStore,
   insightsDeps,
   lootDeps,
   pollsDeps,
@@ -315,5 +318,84 @@ describe('commands over convex-test adapters', () => {
 
     const rows = await t.run((ctx) => ctx.db.query('events').collect());
     expect(rows.map((r) => r._id)).toEqual([kept]);
+  });
+});
+
+describe('commands.run poll post refresh scheduling (#633)', () => {
+  beforeEach(() => {
+    vi.stubEnv('VINTAGE_CONFIRM_SECRET', 'convex-test-secret');
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('schedules internal.pollPosts.refresh on confirmed poll-close and poll-cancel, not on preview', async () => {
+    const t = await createConvexBackend();
+    const officerDiscordId = '100000000000000001';
+    await t.run((ctx) =>
+      identityStore(ctx).upsertMember({
+        guildId: GUILD_ID,
+        discordId: officerDiscordId,
+        displayName: 'Ana',
+        roleIds: [],
+        inServer: true,
+        rank: 'officer',
+        tier: 'officer',
+        syncedAt: NOW,
+        rankSince: NOW,
+      }),
+    );
+
+    const asOfficer = t.withIdentity({ discordId: officerDiscordId });
+    const createPoll = async (question: string) => {
+      const res = (await asOfficer.mutation(api.commands.run, {
+        name: 'poll-create',
+        input: { question, options: ['Wed', 'Thu'], eligibleTier: 'member' },
+      })) as { success: boolean; data?: { id: string } };
+      expect(res.success).toBe(true);
+      return res.data!.id;
+    };
+    const refreshJobs = async () => {
+      const all = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
+      return all.filter((j) => j.name === 'pollPosts:refresh');
+    };
+
+    const closePollId = await createPoll('Close me?');
+    const cancelPollId = await createPoll('Cancel me?');
+
+    // Previews must not schedule a Discord post refresh.
+    const closePreview = (await asOfficer.mutation(api.commands.run, {
+      name: 'poll-close',
+      input: { pollId: closePollId },
+    })) as { success: boolean; data?: { confirmToken: string } };
+    expect(closePreview.success).toBe(true);
+    expect(await refreshJobs()).toEqual([]);
+
+    const cancelPreview = (await asOfficer.mutation(api.commands.run, {
+      name: 'poll-cancel',
+      input: { pollId: cancelPollId },
+    })) as { success: boolean; data?: { confirmToken: string } };
+    expect(cancelPreview.success).toBe(true);
+    expect(await refreshJobs()).toEqual([]);
+
+    // Confirmed poll-close and poll-cancel each schedule internal.pollPosts.refresh for their pollId.
+    const closed = (await asOfficer.mutation(api.commands.run, {
+      name: 'poll-close',
+      input: { pollId: closePollId },
+      confirmToken: closePreview.data!.confirmToken,
+    })) as { success: boolean };
+    expect(closed.success).toBe(true);
+
+    const cancelled = (await asOfficer.mutation(api.commands.run, {
+      name: 'poll-cancel',
+      input: { pollId: cancelPollId },
+      confirmToken: cancelPreview.data!.confirmToken,
+    })) as { success: boolean };
+    expect(cancelled.success).toBe(true);
+
+    expect((await refreshJobs()).map((j) => j.args)).toEqual([
+      [{ pollId: closePollId }],
+      [{ pollId: cancelPollId }],
+    ]);
   });
 });

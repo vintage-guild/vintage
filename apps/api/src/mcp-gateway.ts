@@ -16,7 +16,9 @@ export interface McpCallerView {
   memberId?: string;
 }
 
-export type McpTools = { refused: McpTokenRefusal } | { caller: McpCallerView; tools: unknown[] };
+export type McpTools<T = unknown[]> =
+  | { refused: McpTokenRefusal }
+  | { caller: McpCallerView; tools: T };
 export type McpCall = { refused: McpTokenRefusal } | { result: CommandResult<unknown> };
 
 export interface McpCallRequest {
@@ -39,10 +41,10 @@ export const viewOf = (caller: Caller): McpCallerView => ({
 });
 
 /** The tools for a resolved token: the manifest entries the caller may run (src/registry.ts). */
-export function toolsFor(
+export function toolsFor<T>(
   resolved: McpCallerResult,
-  visibleManifest: (caller: Caller) => unknown[],
-): McpTools {
+  visibleManifest: (caller: Caller) => T,
+): McpTools<T> {
   if ('refused' in resolved) return resolved;
   return { caller: viewOf(resolved.caller), tools: visibleManifest(resolved.caller) };
 }

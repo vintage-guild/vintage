@@ -20,11 +20,17 @@ please report anything that goes wrong in the guild Discord. What each version a
 |---|---|
 | `/vintage` or `/vin` | Opens or closes the raid window |
 | `/vintage status` | Shows the current raid session |
+| `/vintage export` | Makes the export string and opens the Export tab so you can copy it |
 | `/vintage clear` | Starts an empty raid session (asks you to confirm) |
 | `/vintage settings` | Opens the settings |
 | `/vintage about` | What Vintage does on a raid night, and where (the settings' About tab) |
 | `/vintage debug` | Turns debug logging on or off |
 | `/vintage help` | Lists the commands |
+
+A raid holds 100 attendance snapshots. At the limit, exporting can still refresh a final
+`end` snapshot. If the last snapshot has another label, the Export tab and `/vintage export`
+warn that the current group could not be added. The string still contains all 100 snapshots.
+Anyone who joined after the last snapshot may be missing from attendance.
 
 Left-click the minimap button for the raid window and right-click it for the settings.
 

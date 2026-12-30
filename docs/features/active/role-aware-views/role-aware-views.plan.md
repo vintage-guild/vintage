@@ -120,6 +120,9 @@ confirm button, never a one-click delete.
 - **An officer strip** element, `vintage-officer-strip`: non-responders, comp gaps, coordinator
   status, a link. Reads `coordinator-status` (which reports each raid's non-responders, by the
   coordinator's own rule) and `comp-suggest`.
+- **Tonight** keeps one live `coordinator-status` subscription while officers switch raids and
+  shows the selected raid's waiting list. One-shot reads pass `eventId` to get just that raid.
+  A raid outside the upcoming list returns no rows. Omitting `eventId` keeps the full list.
 - **The `/officers` route** with the tier guard in `apps/web`, and officer composites in ui-kit:
   a digest table, a non-responder list, a roster-control card, a coordinator-status card, a
   calendar list with its actions, a kill form. Every action a `@command` with `canExecute`

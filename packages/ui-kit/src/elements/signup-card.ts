@@ -28,6 +28,9 @@ import '../primitives/select';
 import { brand } from '../brand';
 import { describeError, type ElementResult, toElementResult } from '../result';
 
+import { EMPTY_COUNTS, type SignupCounts } from '../signup-counts';
+
+export { EMPTY_COUNTS, type SignupCounts } from '../signup-counts';
 export { SIGNUP_STATUSES, type SignupStatus };
 
 /** Minutes late a member can pick when answering Late (more than 30 is Absent). */
@@ -108,25 +111,6 @@ const STATUS_LABELS: Record<SignupStatus | 'none', string> = {
   bench: 'Standby',
   declined: 'Absent',
   none: 'No answer yet',
-};
-
-/** Counts the card shows: `raid-list` gives the answers, `signup-list` the legacy queue. */
-export interface SignupCounts {
-  accepted: number;
-  late: number;
-  tentative: number;
-  bench: number;
-  declined: number;
-  queued: number;
-}
-
-export const EMPTY_COUNTS: SignupCounts = {
-  accepted: 0,
-  late: 0,
-  tentative: 0,
-  bench: 0,
-  declined: 0,
-  queued: 0,
 };
 
 /** Optional extra values when answering through `answer(...)`. */

@@ -188,8 +188,14 @@ export async function loadTickState(
   now: number,
   flavor: GameFlavor | undefined,
   config?: CoordinatorConfig,
+  status?: { eventId?: string },
 ): Promise<TickState> {
-  const state = withRemovedAway(await source.load(guildId, now, config));
+  const loaded = await source.load(guildId, now, config, status);
+  const state = withRemovedAway(
+    status?.eventId
+      ? { ...loaded, events: loaded.events.filter((t) => t.event.id === status.eventId) }
+      : loaded,
+  );
   if (!flavor || flavor === 'forever') return state;
   const stamp = (tick: TickEvent): TickEvent => ({ ...tick, flavor });
   return {

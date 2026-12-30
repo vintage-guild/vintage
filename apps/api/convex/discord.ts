@@ -34,7 +34,7 @@ import { handleTentativeInteraction } from '../src/discord-tentative';
 import { handleWeekInteraction, type WeekPorts } from '../src/discord-week';
 import { internal } from './_generated/api';
 import { internalMutation, internalQuery, type MutationCtx } from './_generated/server';
-import { askAs, GUILD_ID, runCommandAs, runSystemCommand } from './commands';
+import { askAs, GUILD_ID, runCommandAs, runMemberSync } from './commands';
 import { REFRESH_DELAY_MS } from './pollPosts';
 import {
   agentStore,
@@ -229,8 +229,8 @@ export const interaction = internalMutation({
         absences: await raids.listAbsences(GUILD_ID, { activeOnly: true }),
       }),
       syncMember: async (input) => {
-        const res = (await runSystemCommand(ctx, 'member-sync', input)) as CommandResult<Member>;
-        return res.success ? (res.data ?? null) : null;
+        const res = await runMemberSync(ctx, input);
+        return res.success ? (res.data?.member ?? null) : null;
       },
       afterChange: () => coordinatorScheduler(ctx).runTickNow(GUILD_ID),
     });

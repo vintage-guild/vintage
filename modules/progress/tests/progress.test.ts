@@ -82,6 +82,20 @@ describe('findBoss', () => {
     expect(where({ name: 'Ragnaros' })).toBeNull();
   });
 
+  it('prefers a later encounter id match over an earlier name match with a null id', () => {
+    const barrow = LAUNCH_RAIDS[0]!;
+    const raids = [
+      {
+        ...barrow,
+        bosses: barrow.bosses.map((boss) => ({
+          ...boss,
+          encounterId: boss.id === 'amethrax' ? 3004 : null,
+        })),
+      },
+    ];
+    expect(where({ name: 'Chillhowl', encounterId: 3004 }, raids)).toBe('barrow-deeps/amethrax');
+  });
+
   it('prefers the encounter id once a boss has one', () => {
     const [barrow] = LAUNCH_RAIDS;
     const raids = [

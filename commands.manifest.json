@@ -2780,14 +2780,19 @@
     },
     {
       "name": "coordinator-status",
-      "description": "Whether the coordinator is running, its settings, and for each upcoming raid what it has done, what it will do next, and who among the expected ranks has not answered.",
+      "description": "Whether the coordinator is running, its settings, and for each upcoming raid what it has done, what it will do next, and who among the expected ranks has not answered. Pass eventId to include only that upcoming raid.",
       "tier": "leader",
       "mutation": false,
       "destructive": false,
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
-        "properties": {}
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       }
     },
     {

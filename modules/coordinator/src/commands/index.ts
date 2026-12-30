@@ -95,12 +95,20 @@ export const coordinatorStatus = command({
   name: 'coordinator-status',
   description:
     'Whether the coordinator is running, its settings, and for each upcoming raid what it has ' +
-    'done, what it will do next, and who among the expected ranks has not answered.',
+    'done, what it will do next, and who among the expected ranks has not answered. ' +
+    'Pass eventId to include only that upcoming raid.',
   tier: 'leader',
-  input: z.object({}),
-  handler: async (_input, { guildId, deps, now }) => {
+  input: z.object({ eventId: z.string().min(1).optional() }),
+  handler: async (input, { guildId, deps, now }) => {
     const at = now();
-    const state = await loadTickState(deps.tickSource, guildId, at, deps.gameFlavor);
+    const state = await loadTickState(
+      deps.tickSource,
+      guildId,
+      at,
+      deps.gameFlavor,
+      undefined,
+      input,
+    );
     const due = planTick(state, at, (tick) =>
       hashMessage(renderSignupPost(tick, state.members, { attendance: state.config.attendance })),
     );

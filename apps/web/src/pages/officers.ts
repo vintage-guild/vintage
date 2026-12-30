@@ -865,6 +865,7 @@ export class Page extends FASTElement {
   private linkedRaidSub: Unsubscribe | undefined;
   private tonightSubs: Unsubscribe[] = [];
   private tonightDetailSubs: Unsubscribe[] = [];
+  private tonightStatus: StatusData | undefined;
   private watchedTonightId = '';
   /**
    * Every calendar command is leader tier, as are Random's pause, resume, run, and repost, and
@@ -1414,15 +1415,20 @@ export class Page extends FASTElement {
     this.linkedRaidSub = undefined;
     for (const stop of this.tonightSubs) stop();
     this.tonightSubs = [];
+    this.tonightStatus = undefined;
     this.stopWatchingTonightDetail();
   }
 
-  /** Subscribe live to the selected Tonight raid's signups and non-responders. */
+  private showWaiting(status: StatusData | undefined): void {
+    this.waiting = status?.upcoming.find((u) => u.eventId === this.selectedId)?.waiting ?? [];
+  }
+
+  /** Signups follow the selection. Live status covers the entire tab. */
   private watchTonightDetail(eventId: string): void {
     this.stopWatchingTonightDetail();
     this.watchedTonightId = eventId;
     this.signups = [];
-    this.waiting = [];
+    this.showWaiting(this.tonightStatus);
     if (!eventId) return;
     const client = getCommandClient();
     this.tonightDetailSubs = [
@@ -1441,22 +1447,14 @@ export class Page extends FASTElement {
           this.loaded = true;
         },
       ),
-      watchCommand<StatusData>(
-        client,
-        'coordinator-status',
-        {},
-        (status) => {
-          if (this.watchedTonightId !== eventId) return;
-          this.waiting = status.success
-            ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? [])
-            : [];
-        },
-        () => {
-          if (this.watchedTonightId !== eventId) return;
-          this.waiting = [];
-        },
-      ),
     ];
+    if (!client.watch) {
+      this.tonightDetailSubs.push(
+        watchCommand<StatusData>(client, 'coordinator-status', { eventId }, (status) => {
+          this.showWaiting(status.success ? status.data : undefined);
+        }),
+      );
+    }
   }
 
   private watchTonightSelection(rows: RaidRow[]): void {
@@ -1538,6 +1536,21 @@ export class Page extends FASTElement {
         },
       ),
     ];
+    if (client.watch) {
+      const update = (data?: StatusData) => {
+        this.tonightStatus = data;
+        this.showWaiting(data);
+      };
+      this.tonightSubs.push(
+        watchCommand<StatusData>(
+          client,
+          'coordinator-status',
+          {},
+          (status) => update(status.success ? status.data : undefined),
+          () => update(),
+        ),
+      );
+    }
   }
 
   /** Read the calendar, then tonight's signups and non-responders for the picked raid. */
@@ -1587,15 +1600,13 @@ export class Page extends FASTElement {
     }
     const [signups, status] = await Promise.all([
       client.read<Signup[]>('signup-list', { eventId }),
-      client.read<StatusData>('coordinator-status', {}),
+      client.read<StatusData>('coordinator-status', { eventId }),
       this.loadProfessions(),
       this.loadMainCharacters(),
     ]);
     if (eventId !== this.selectedId) return;
     this.signups = signups.success ? (signups.data ?? []).map(asTonightSignup) : [];
-    this.waiting = status.success
-      ? (status.data?.upcoming.find((u) => u.eventId === eventId)?.waiting ?? [])
-      : [];
+    this.showWaiting(status.success ? status.data : undefined);
   }
 }
 

@@ -1,4 +1,4 @@
-import type { GuildRank } from '@vintage/identity/contract';
+import type { Character, GuildRank } from '@vintage/identity/contract';
 
 /** The signed-in person. */
 export interface Session {
@@ -70,8 +70,18 @@ export function currentSession(): Session | null {
   return { ...session, tier, rank: PREVIEW_TIERS[tier] };
 }
 
-export function setSession(next: Session | null): void {
+let homeCharacters: Character[] | undefined;
+
+/** Only the initial home mount can reuse sign-in data. Later visits must see character edits. */
+export function takeHomeCharacters(): Character[] | undefined {
+  const characters = homeCharacters;
+  homeCharacters = undefined;
+  return characters;
+}
+
+export function setSession(next: Session | null, initialCharacters?: Character[]): void {
   session = next;
+  homeCharacters = initialCharacters;
 }
 
 /** What the shell can do about signing in, once a backend is connected. */

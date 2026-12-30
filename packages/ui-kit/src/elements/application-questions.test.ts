@@ -43,6 +43,22 @@ const change = (el: Element | null, value: string, type = 'input') => {
 };
 
 describe('vintage-application-questions', () => {
+  it('sends the opened revision and keeps unsaved wording on conflict', async () => {
+    const run = useClient({
+      success: false,
+      error: { code: 'APPLICATION_FORM_CHANGED', message: 'changed', retryable: false },
+    });
+    const { el, root } = await editor();
+    el.revision = 'old';
+    change(root.querySelector('.prompt'), 'My draft');
+    await el.save();
+    await settle();
+    expect(run.mock.calls[0]?.[1]).toMatchObject({ revision: 'old' });
+    expect(shadowText(el)).toContain('Someone else changed the questions');
+    expect(root.querySelector<HTMLInputElement>('.prompt')?.value).toBe('My draft');
+    expect(el.dirty).toBe(true);
+  });
+
   it('edits wording, type, and options, and saves the whole list', async () => {
     const run = useClient();
     const { el, root } = await editor();

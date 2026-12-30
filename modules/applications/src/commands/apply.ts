@@ -19,6 +19,7 @@ import {
 import { readAnswers } from '../domain/answers';
 import { blocksFor, checkApply, SUBMIT_LIMIT } from '../domain/eligibility';
 import { command } from '../store';
+import { formChanged } from './form';
 
 export { SUBMIT_LIMIT };
 
@@ -50,6 +51,7 @@ export const applicationSubmit = command({
     wowClass: classSchema,
     spec: text(APPLICATION_LIMITS.spec),
     role: z.enum(APPLY_ROLES),
+    revision: z.string().optional(),
     /** By question id: one value for text and pick-one questions, any number for pick-any. */
     answers: z
       .array(
@@ -90,6 +92,12 @@ export const applicationSubmit = command({
       });
     }
     const { questions } = await deps.applications.getConfig(guildId);
+    if (await formChanged(questions, input.revision)) {
+      return error('APPLICATION_FORM_CHANGED', 'The application questions changed', {
+        suggestion: 'Open the form again and check your answers',
+        retryable: false,
+      });
+    }
     const named = (['about', 'experience', 'availability'] as const).flatMap((id) =>
       input[id] ? [{ questionId: id, values: [input[id]] }] : [],
     );

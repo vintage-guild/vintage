@@ -545,7 +545,7 @@
     },
     {
       "name": "application-form-get",
-      "description": "The questions the guild’s application asks after the character, class, spec, and role, in order. Answer them by id in application-submit.",
+      "description": "The questions the guild’s application asks after the character, class, spec, and role, in order. Send the revision back with application-submit or application-form-set.",
       "tier": "public",
       "mutation": false,
       "destructive": false,
@@ -565,6 +565,9 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
+          "revision": {
+            "type": "string"
+          },
           "questions": {
             "minItems": 1,
             "maxItems": 10,
@@ -780,6 +783,9 @@
               "raider",
               "flex-raider"
             ]
+          },
+          "revision": {
+            "type": "string"
           },
           "answers": {
             "default": [],

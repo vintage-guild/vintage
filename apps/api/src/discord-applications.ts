@@ -1,7 +1,7 @@
 // Applications and recruiting in Discord (#135). Pure over ports, so Convex (convex/discord.ts)
 // and tests run the same flow:
 //   button app:start:<role>      → the full apply modal, from the recruiting post (anyone may apply)
-//   modal  app:open:<role>       → application-submit as the applicant
+//   modal  app:open:<role>:<revision>       → application-submit as the applicant
 //   /vintage apply character class spec role → the apply modal (the long answers only)
 //   modal  app:form:…            → application-submit as the applicant
 //   button app:ok:<id>           → application-review accepted (officers); a private reply names
@@ -34,7 +34,6 @@ import type {
   AcceptedApplication,
   Application,
   ApplicationFormView,
-  ApplicationQuestion,
   ApplyCheck,
 } from '@vintage/applications/contract';
 import { parseRaiseNeedCustomId } from '@vintage/coordinator/commands';
@@ -146,12 +145,12 @@ async function applyRefusal(
 async function questionsFor(
   ports: ApplicationDiscordPorts,
   caller: Caller,
-): Promise<{ questions: ApplicationQuestion[] } | { instead: InteractionResponse }> {
+): Promise<ApplicationFormView | { instead: InteractionResponse }> {
   const form = await ports.run(caller, 'application-form-get', {});
   if (!form.success) return { instead: refusal(form) };
-  const { questions } = form.data as ApplicationFormView;
+  const { questions, revision } = form.data as ApplicationFormView;
   return fitsDiscord(questions)
-    ? { questions }
+    ? { questions, revision }
     : { instead: reply(renderTooManyQuestions(ports.siteUrl, brand()), { ephemeral: true }) };
 }
 
@@ -181,7 +180,7 @@ async function startApply(
   }
   return (
     applyModal(
-      { wowClass, role, characterName: name.data, spec: o.spec },
+      { wowClass, role, characterName: name.data, spec: o.spec, revision: form.revision },
       form.questions,
       brand(),
     ) ?? usage
@@ -197,7 +196,9 @@ async function startFromPost(
   const refused = await applyRefusal(ports, caller);
   if (refused) return refused;
   const form = await questionsFor(ports, caller);
-  return 'instead' in form ? form.instead : applyFullModal(role, form.questions, brand());
+  return 'instead' in form
+    ? form.instead
+    : applyFullModal(role, form.questions, brand(), form.revision);
 }
 
 async function postRecruiting(
@@ -266,6 +267,9 @@ async function submit(
     ],
     applicantName: who.name,
   });
+  if (!result.success && result.error?.code === 'APPLICATION_FORM_CHANGED') {
+    return ephemeral('The questions changed. Open the form again to send your application.');
+  }
   return result.success
     ? ephemeral('Thanks! Your application is with the officers; they answer here in Discord.')
     : refusal(result);
@@ -362,7 +366,7 @@ export async function handleApplicationInteraction(
         'Name your class in "Spec and class", like Restoration Shaman or Fury Warrior, and try again.',
       );
     }
-    return submit(interaction, ports, who, form);
+    return submit(interaction, ports, who, { ...form, revision: parsed.revision });
   }
   return officerAction(interaction, ports, caller);
 }

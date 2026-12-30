@@ -1,4 +1,4 @@
-import { error, success } from '@vintage/guild-kit';
+import { error, hashInput, success } from '@vintage/guild-kit';
 import { z } from 'zod';
 import {
   type ApplicationFormView,
@@ -9,17 +9,28 @@ import {
 } from '../contract';
 import { command } from '../store';
 
+// 96 bits in base64url leave room for the longest Discord name and spec.
+async function formRevision(questions: ApplicationQuestion[]) {
+  return (await hashInput(questions)).slice(0, 16);
+}
+
+export async function formChanged(questions: ApplicationQuestion[], revision: string | undefined) {
+  return revision !== undefined && revision !== (await formRevision(questions));
+}
+
+async function formView(questions: ApplicationQuestion[]) {
+  return success<ApplicationFormView>({ questions, revision: await formRevision(questions) });
+}
+
 export const applicationFormGet = command({
   name: 'application-form-get',
   description:
     'The questions the guild’s application asks after the character, class, spec, and role, in ' +
-    'order. Answer them by id in application-submit.',
+    'order. Send the revision back with application-submit or application-form-set.',
   tier: 'public',
   input: z.object({}),
   handler: async (_input, { guildId, deps }) =>
-    success<ApplicationFormView>({
-      questions: (await deps.applications.getConfig(guildId)).questions,
-    }),
+    formView((await deps.applications.getConfig(guildId)).questions),
 });
 
 const questionInput = z.object({
@@ -67,13 +78,19 @@ export const applicationFormSet = command({
   tier: 'officer',
   mutation: true,
   input: z.object({
+    revision: z.string().optional(),
     questions: z.array(questionInput).min(1).max(QUESTION_LIMITS.questions),
   }),
-  handler: async ({ questions }, { guildId, deps, now }) => {
+  handler: async ({ questions, revision }, { guildId, deps, now }) => {
     const at = now();
-    const current = new Set(
-      (await deps.applications.getConfig(guildId)).questions.map((q) => q.id),
-    );
+    const { questions: existing } = await deps.applications.getConfig(guildId);
+    if (await formChanged(existing, revision)) {
+      return error('APPLICATION_FORM_CHANGED', 'Someone else changed the questions', {
+        suggestion: 'Read the latest form and reapply your edits',
+        retryable: false,
+      });
+    }
+    const current = new Set(existing.map((q) => q.id));
     const kept = questions.flatMap((q) => (q.id === undefined ? [] : [q.id]));
     const missing = questions.find((q) => q.id !== undefined && !current.has(q.id));
     if (missing || new Set(kept).size !== kept.length) {
@@ -101,6 +118,6 @@ export const applicationFormSet = command({
       }),
     );
     const config = await deps.applications.setConfig(guildId, { questions: saved }, at);
-    return success<ApplicationFormView>({ questions: config.questions });
+    return formView(config.questions);
   },
 });

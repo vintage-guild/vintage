@@ -1,6 +1,8 @@
+import { DEFAULT_QUESTIONS } from '@vintage/applications/contract';
 import type { CommandResult } from '@vintage/guild-kit';
 import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import type { VintageApplicationQuestions } from '@vintage/ui-kit/elements/application-questions';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from './session';
 
 const { tabFromUrl } = await import('./pages/officers');
@@ -30,6 +32,43 @@ const session = (tier: string) => ({
 });
 
 describe('the quarters’ Applications tab', () => {
+  it('passes the revision read by the officer page through to the editor save', async () => {
+    const url = location.href;
+    const page = document.createElement('div');
+    try {
+      setSession(session('officer') as never);
+      history.replaceState(null, '', '/officers?tab=applications');
+      const run = vi.fn(async () => ({ success: true }));
+      restore = setCommandClient({
+        read: (async (name: string) => ({
+          success: true,
+          data:
+            name === 'application-form-get'
+              ? { questions: DEFAULT_QUESTIONS, revision: 'opened' }
+              : [],
+        })) as CommandClient['read'],
+        run,
+      });
+      document.body.append(page);
+      page.innerHTML = '<vintage-officers-page></vintage-officers-page>';
+      const editor = () =>
+        page.firstElementChild?.shadowRoot?.querySelector<VintageApplicationQuestions>(
+          'vintage-application-questions',
+        );
+      await vi.waitFor(() => expect(editor()?.rows.length).toBeGreaterThan(0));
+      const el = editor()!;
+      el.edit(el.rows[0]!, { prompt: 'New wording' });
+      await el.save();
+      expect(run).toHaveBeenCalledWith(
+        'application-form-set',
+        expect.objectContaining({ revision: 'opened' }),
+      );
+    } finally {
+      page.remove();
+      history.replaceState(null, '', url);
+    }
+  });
+
   it('opens from ?tab=applications', () => {
     expect(tabFromUrl('?tab=applications')).toBe('applications');
   });

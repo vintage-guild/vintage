@@ -23,6 +23,33 @@ describe('JTBD: applications and the weekly check', () => {
     availability: 'Tue and Thu evenings',
   };
 
+  it('J76 · a visitor checks revised questions before retrying a stale application', async () => {
+    const host = createHost(NOW);
+    const ana = await host.discordMember('500000000000000001', 'Ana', [ROLES.officer]);
+    const visitor = await host.discordMember(GUEST, 'Thrall', []);
+    const { revision } = await host.ok<{ revision: string }>(visitor, 'application-form-get');
+    await host.ok(ana, 'application-form-set', {
+      revision,
+      questions: [{ id: 'about', kind: 'short', prompt: 'Can you raid Sunday?' }],
+    });
+    const send = (revision: string) =>
+      host.run(visitor, 'application-submit', {
+        characterName: 'Thrall',
+        wowClass: 'shaman',
+        spec: 'restoration',
+        role: 'raider',
+        revision,
+        about: 'Yes',
+      });
+    expect(await send(revision)).toMatchObject({
+      success: false,
+      error: { code: 'APPLICATION_FORM_CHANGED' },
+    });
+    expect(host.applicationEffects).toEqual([]);
+    const latest = await host.ok<{ revision: string }>(visitor, 'application-form-get');
+    expect(await send(latest.revision)).toMatchObject({ success: true });
+  });
+
   it('J76 · a player applies from Discord, an officer replies and accepts', async () => {
     const host = createHost(NOW);
     const ana = await host.discordMember('500000000000000001', 'Ana', [ROLES.officer]);

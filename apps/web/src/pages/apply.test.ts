@@ -73,6 +73,46 @@ afterEach(() => {
 });
 
 describe('/apply (#145)', () => {
+  it('reloads a stale form in place and retries with the new revision', async () => {
+    const client = useClient([OK]);
+    restore = client.previous;
+    let revision = 'old';
+    const original = client.read.getMockImplementation()!;
+    client.read.mockImplementation(async (name) =>
+      name === 'application-form-get'
+        ? { success: true, data: { revision, questions: DEFAULT_QUESTIONS.map((q) => ({ ...q })) } }
+        : original(name),
+    );
+    client.run.mockResolvedValueOnce({
+      success: false,
+      error: { code: 'APPLICATION_FORM_CHANGED', message: 'changed', retryable: false },
+    });
+    const root = await open();
+    const form = root.querySelector('vintage-apply-form') as HTMLElement & {
+      send(): Promise<unknown>;
+      answer(id: string, values: string[]): void;
+    };
+    form.answer('about', ['Healer']);
+    revision = 'new';
+    await form.send();
+    await flush();
+    expect(root.querySelector('vintage-apply-form')).toBe(form);
+    await form.send();
+    expect(client.run).toHaveBeenNthCalledWith(
+      1,
+      'application-submit',
+      expect.objectContaining({ revision: 'old' }),
+    );
+    expect(client.run).toHaveBeenNthCalledWith(
+      2,
+      'application-submit',
+      expect.objectContaining({
+        revision: 'new',
+        answers: [{ questionId: 'about', values: ['Healer'] }],
+      }),
+    );
+  });
+
   it('asks someone outside the Discord to join first, then shows the form once they have', async () => {
     const client = useClient([NOT_IN, OK]);
     restore = client.previous;

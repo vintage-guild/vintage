@@ -1,8 +1,8 @@
 // Applications in Discord (#135). Pure: data in, discord-kit shapes out.
-//   button app:start:<role> on the recruiting post → the full apply modal; modal app:open:<role>
+//   button app:start:<role> on the recruiting post → the full apply modal; modal app:open:<role>:<revision>
 //                       → application-submit
 //   /vintage apply character class spec role → the apply modal (the long answers)
-//   modal  app:form:<class>:<role>:<name>:<spec> → application-submit
+//   modal  app:form:<class>:<role>:<name>:<spec>:<revision> → application-submit
 //   button app:ok:<id>  → application-review accepted; the officer is told which role to give
 //   button app:re:<id>  → the Ask more modal; modal app:rs:<id> → application-review in-review + reply
 //   button app:no:<id>  → application-decline preview, with a Confirm button
@@ -61,6 +61,7 @@ export interface ApplyForm {
   role: ApplyRole;
   characterName: string;
   spec: string;
+  revision?: string;
 }
 
 /** The longest name `characterNameSchema` takes: a first and a last name of 12 letters each. */
@@ -78,30 +79,35 @@ export function applyFormCustomId(form: ApplyForm): string | null {
   const characterName = idPart(form.characterName);
   const spec = idPart(form.spec).slice(0, APPLICATION_LIMITS.spec);
   if (!characterName || !spec) return null;
-  const id = `${PREFIX}:form:${CLASS_NAMES.indexOf(form.wowClass)}:${APPLY_ROLES.indexOf(form.role)}:${characterName}:${spec}`;
+  const id = `${PREFIX}:form:${CLASS_NAMES.indexOf(form.wowClass)}:${APPLY_ROLES.indexOf(form.role)}:${characterName}:${spec}${form.revision ? `:${form.revision}` : ''}`;
   return id.length <= 100 ? id : null;
 }
 
 export type ParsedApplicationId =
   | { action: 'form'; form: ApplyForm }
-  | { action: 'start' | 'open'; role: ApplyRole }
+  | { action: 'start' | 'open'; role: ApplyRole; revision?: string }
   | { action: ReviewAction; applicationId: string };
+
+function parseForm(parts: string[]): ParsedApplicationId | null {
+  const wowClass = CLASS_NAMES[Number(parts[2])];
+  const role = APPLY_ROLES[Number(parts[3])];
+  const characterName = parts[4];
+  const spec = parts[5];
+  const revision = parts[6];
+  if (!wowClass || !role || !characterName || !spec) return null;
+  return { action: 'form', form: { wowClass, role, characterName, spec, revision } };
+}
 
 export function parseApplicationCustomId(customId: string | undefined): ParsedApplicationId | null {
   const parts = (customId ?? '').split(':');
   if (parts[0] !== PREFIX) return null;
   const action = parts[1] as ApplicationAction;
-  if (action === 'form') {
-    const wowClass = CLASS_NAMES[Number(parts[2])];
-    const role = APPLY_ROLES[Number(parts[3])];
-    const characterName = parts[4];
-    const spec = parts.slice(5).join(':');
-    if (!wowClass || !role || !characterName || !spec) return null;
-    return { action, form: { wowClass, role, characterName, spec } };
-  }
+  if (action === 'form') return parseForm(parts);
   if (action === 'start' || action === 'open') {
     const role = APPLY_ROLES[Number(parts[2])];
-    return role && parts.length === 3 ? { action, role } : null;
+    if (!role) return null;
+    if (parts.length === 3) return { action, role };
+    return action === 'open' && parts.length === 4 ? { action, role, revision: parts[3] } : null;
   }
   if (!APPLICATION_ACTIONS.includes(action) || !parts[2]) return null;
   return { action, applicationId: parts[2] };
@@ -172,9 +178,10 @@ export function applyFullModal(
   role: ApplyRole,
   questions: readonly ApplicationQuestion[],
   brand: BrandNames = DEFAULT_BRAND,
+  revision?: string,
 ): InteractionResponse {
   return modal(
-    applyStartCustomId('open', role),
+    applyStartCustomId('open', role) + (revision ? `:${revision}` : ''),
     role === 'raider'
       ? modalTitle(`Apply to raid with ${brand.guildName}`, 'Apply to raid with us')
       : 'Apply as a flex raider',

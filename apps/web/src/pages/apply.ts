@@ -39,6 +39,7 @@ const template = html<Page>`
         <vintage-apply-form
           applicant-name="${() => currentSession()?.displayName ?? ''}"
           :application="${(x) => x.application}"
+          :revision="${(x) => x.revision}"
           :questions="${(x) => x.questions}"
           @form-changed="${(x) => x.load()}"
           @application-changed="${(x) => x.load()}"
@@ -134,6 +135,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export class Page extends FASTElement {
   @observable application: OwnApplication | null = null;
   @observable check: ApplyCheck | null = null;
+  @observable revision: string | undefined;
   @observable questions: ApplyQuestion[] = [];
   @observable invite: string | null = null;
   @observable loaded = false;
@@ -178,7 +180,7 @@ export class Page extends FASTElement {
     const [own, check, form] = await Promise.all([
       client.read<OwnApplication | null>('application-get', {}),
       client.read<ApplyCheck>('application-check', {}),
-      client.read<{ questions: ApplyQuestion[] }>('application-form-get', {}),
+      client.read<{ questions: ApplyQuestion[]; revision: string }>('application-form-get', {}),
     ]);
     if (own.success) {
       this.application = own.data ?? null;
@@ -186,8 +188,10 @@ export class Page extends FASTElement {
     } else {
       this.error = own.error?.message ?? 'Could not read your application';
     }
-    if (form.success) this.questions = form.data?.questions ?? [];
-    else this.error ||= form.error?.message ?? 'Could not read the application questions';
+    if (form.success) {
+      this.revision = form.data?.revision;
+      this.questions = form.data?.questions ?? [];
+    } else this.error ||= form.error?.message ?? 'Could not read the application questions';
     this.check = check.success ? (check.data ?? null) : null;
     if (this.joinFirst && this.invite === null) {
       this.invite = (await readGuildProfile()).discordInvite ?? null;

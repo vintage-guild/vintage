@@ -136,6 +136,38 @@ describe('application-form-get and application-form-set', () => {
   const send = (answers: unknown[], caller = guest) =>
     run('application-submit', { ...bare, answers }, caller);
 
+  const opened = async () =>
+    data<{ revision: string; questions: ApplicationQuestion[] }>(
+      await run('application-form-get', {}, guest),
+    );
+
+  it.each(['reword', 'require'])(
+    'refuses an old application after a %s change before validating answers',
+    async (change) => {
+      const { revision, questions: list } = await opened();
+      if (change === 'reword') list[0]!.prompt = 'Can you raid Sunday?';
+      expect(
+        code(
+          await save(change === 'require' ? [...list, { prompt: 'When?', kind: 'short' }] : list),
+        ),
+      ).toBe('OK');
+      expect(code(await run('application-submit', { ...form, revision }, guest))).toBe(
+        'APPLICATION_FORM_CHANGED',
+      );
+      expect(harness.deps.applications.rows.size).toBe(0);
+      expect(harness.effects).toEqual([]);
+    },
+  );
+
+  it('keeps the first of two officer edits from the same revision', async () => {
+    const { revision } = await opened();
+    const edit = (prompt: string) =>
+      run('application-form-set', { revision, questions: [{ ...about, prompt }] }, officer);
+    expect(code(await edit('First'))).toBe('OK');
+    expect(code(await edit('Second'))).toBe('APPLICATION_FORM_CHANGED');
+    expect((await questions())[0]?.prompt).toBe('First');
+  });
+
   it('starts with the default questions, and only officers change them', async () => {
     expect(await questions()).toEqual(DEFAULT_QUESTIONS);
     expect(code(await save([about], raider))).toBe('COMMAND_NOT_FOUND');
@@ -495,6 +527,19 @@ describe('Discord rendering', () => {
     expect(roundTrip(longest, 's'.repeat(40))).toMatchObject({
       form: { characterName: longest, spec: 's'.repeat(40) },
     });
+  });
+
+  it('fits the revision alongside the longest name and spec without truncation', () => {
+    const form = {
+      wowClass: 'demonhunter',
+      role: 'raider',
+      characterName: 'A'.repeat(25),
+      spec: 's'.repeat(40),
+      revision: 'r'.repeat(16),
+    } as const;
+    const id = applyFormCustomId(form);
+    expect(id?.length).toBeLessThanOrEqual(100);
+    expect(parseApplicationCustomId(id ?? '')).toEqual({ action: 'form', form });
   });
 
   it('gives no apply form id when the answers could not be read back', () => {

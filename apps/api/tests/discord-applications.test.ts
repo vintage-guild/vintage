@@ -254,7 +254,7 @@ describe('Apply buttons on the recruiting post', () => {
       ports,
     )) as { type: number; data: { custom_id: string; components: unknown[] } };
     expect(opened.type).toBe(9);
-    expect(opened.data.custom_id).toBe('app:open:1');
+    expect(opened.data.custom_id).toMatch(/^app:open:1:[A-Za-z0-9_-]{16}$/);
     expect(opened.data.components).toHaveLength(5);
     const sent = await handleApplicationInteraction(
       modalSubmit('d-guest', opened.data.custom_id, fields),
@@ -303,6 +303,34 @@ describe('the officers’ own questions', () => {
     kind,
     required,
     options: ['Yes', 'No'],
+  });
+
+  it.each(['slash', 'button'])('asks the applicant to reopen a stale %s modal', async (entry) => {
+    await setForm([{ id: 'about', prompt: 'Tuesday?', kind: 'short' }]);
+    const open =
+      entry === 'slash'
+        ? slash('d-guest', 'apply', {
+            character: 'Kol',
+            class: 'shaman',
+            spec: 'restoration',
+            role: 'raider',
+          })
+        : component('d-guest', 'app:start:0');
+    const opened = (await handleApplicationInteraction(open, ports)) as {
+      data: { custom_id: string };
+    };
+    expect(opened.data.custom_id.length).toBeLessThanOrEqual(100);
+    await setForm([{ id: 'about', prompt: 'Sunday?', kind: 'short' }]);
+    const sent = await handleApplicationInteraction(
+      modalSubmit('d-guest', opened.data.custom_id, {
+        about: 'Yes',
+        ...(entry === 'button' ? { character: 'Kol', 'class-spec': 'Restoration Shaman' } : {}),
+      }),
+      ports,
+    );
+    expect(content(sent)).toMatch(/open the form again/i);
+    expect(deps.applications.rows.size).toBe(0);
+    expect(effects).toEqual([]);
   });
 
   it('asks each by its type and saves what was picked', async () => {

@@ -91,6 +91,7 @@ export const DEFAULT_QUESTIONS: readonly ApplicationQuestion[] = [
 
 /** What `application-form-get` answers. */
 export interface ApplicationFormView {
+  revision: string;
   questions: ApplicationQuestion[];
 }
 

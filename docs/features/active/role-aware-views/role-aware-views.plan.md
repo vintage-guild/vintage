@@ -247,7 +247,10 @@ New jobs for [docs/jtbd](../../../jtbd/README.md), each as a scenario test and a
 - `vintage-officer-strip` (ui-kit): "Waiting on n" with the first four names, "Comp: n gaps"
   with `comp-suggest`'s reasons, and the coordinator's state (running, paused, not set up) with
   what is due now or what it did last. It sits above the hero for leaders and officers and
-  refreshes after they answer. The quarters link is hidden until `/officers` exists.
+  refreshes after they answer. When the next raid changes, Home clears the old details while
+  it loads the new raid and ignores late replies. The activity feed refreshes only when the
+  list of raid IDs changes (#704). With no posted raid, the strip shows “no status” because
+  an unfiltered coordinator query would also load unrelated raids.
 - The page doesn't decide who is a non-responder or what a gap is; both come from commands, so
   Discord, the site, and an agent agree.
 

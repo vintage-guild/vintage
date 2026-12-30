@@ -149,11 +149,11 @@ it('reads the home feed once for four raids', async () => {
     return reader(name);
   });
   const page = document.createElement('vintage-home-page') as HomePage & {
-    loadFeed(): Promise<void>;
+    feedLoaded: boolean;
     feed: { title: string }[];
   };
   await page.loadRaids();
-  await page.loadFeed();
+  await vi.waitFor(() => expect(page.feedLoaded).toBe(true));
   expect(inputs).toHaveLength(1);
   expect(inputs).toEqual([{ eventIds, limit: 20 }]);
   expect(page.feed.map((item) => item.title)).toEqual([

@@ -1096,6 +1096,90 @@ describe('raid-export-record: boss kills (#221)', () => {
     });
   });
 
+  describe('editing a typed raid or schedule (#703)', () => {
+    const barrow = { name: 'Thursday', raidTypeId: 'barrow-deeps' };
+    const ony = { instance: "Onyxia's Lair", size: 40 };
+    const scheduleInput = {
+      ...barrow,
+      weekdays: ['thu'],
+      time: '20:00',
+      timeZone: 'America/New_York',
+    };
+    const recordOnyxia = async (event: RaidEvent) => {
+      await record(barrowNight({ encounters: [attempt('Onyxia', 10, 4, true)] }), event.id);
+      expect((await savedRecord(event.id)).bosses).toMatchObject({ killed: 1, total: 1 });
+    };
+
+    it('counts Onyxia after changing the instance by hand', async () => {
+      const typed = await raidAt({ ...barrow, startsAt: NIGHT });
+      const edited = await ok<RaidEvent>('raid-update', { eventId: typed.id, ...ony }, leader);
+      await recordOnyxia(edited);
+      expect(edited.raidTypeId).toBeNull();
+    });
+
+    it('counts Onyxia in the raid made by an edited schedule', async () => {
+      clock.advance(-2 * DAY);
+      const { id } = await ok<{ id: string }>('schedule-create', scheduleInput, leader);
+      const edited = await ok<{ raidTypeId: string | null }>(
+        'schedule-update',
+        { scheduleId: id, ...ony },
+        leader,
+      );
+      const [first] = await deps.raids.listEvents(G, { scheduleId: id });
+      expect(first?.startsAt).toBe(NIGHT);
+      clock.advance(2 * DAY);
+      await recordOnyxia(first!);
+      expect(edited.raidTypeId).toBeNull();
+      expect(first?.raidTypeId).toBeNull();
+    });
+
+    it('drops an unsent type notice even without a split or size change', async () => {
+      const eventId = raid.id;
+      const typed = await ok<RaidEvent>('raid-update', { eventId, ...barrow }, leader);
+      expect(typed.raidTypeChange?.raidTypeId).toBe(barrow.raidTypeId);
+      const edited = await ok<RaidEvent>(
+        'raid-update',
+        { eventId, instance: ony.instance },
+        leader,
+      );
+      expect(edited.raidTypeChange).toBeNull();
+      expect(edited.raidTypeId).toBeNull();
+    });
+
+    it.each([
+      { notes: 'Bring potions' },
+      { size: 20 },
+      { instance: 'Barrow Deeps' },
+      { instance: 'barrow  deeps' },
+    ])('keeps the raid and schedule type for %o', async (edit) => {
+      const typed = await raidAt({ ...barrow, startsAt: NIGHT });
+      const schedule = await ok<{ id: string }>('schedule-create', scheduleInput, leader);
+      expect(await ok('raid-update', { eventId: typed.id, ...edit }, leader)).toMatchObject({
+        raidTypeId: barrow.raidTypeId,
+      });
+      expect(
+        await ok('schedule-update', { scheduleId: schedule.id, ...edit }, leader),
+      ).toMatchObject({ raidTypeId: barrow.raidTypeId });
+    });
+
+    it('keeps the raw count for an unknown boss after the edit', async () => {
+      const typed = await raidAt({ ...barrow, startsAt: NIGHT });
+      await ok('raid-update', { eventId: typed.id, ...ony }, leader);
+      await record(barrowNight({ encounters: [attempt('Gloomfang', 10, 4, true)] }), typed.id);
+      expect((await savedRecord(typed.id)).bosses).toMatchObject({ killed: 1, total: null });
+    });
+
+    it('counts the explicitly chosen type over a typed instance', async () => {
+      const edited = await ok<RaidEvent>(
+        'raid-update',
+        { eventId: raid.id, instance: 'Other', raidTypeId: 'onyxias-lair' },
+        leader,
+      );
+      expect(edited.raidTypeId).toBe('onyxias-lair');
+      await recordOnyxia(edited);
+    });
+  });
+
   it('counts bosses from both raid parts and excludes encounters outside them', async () => {
     const both = await raidAt({
       name: 'Two raids',

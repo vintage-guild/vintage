@@ -305,7 +305,9 @@ directly. Maturity: **core**.
   (`kindRulesOrRaidType`) so the handler's own `eventProblem` checks the resolved
   values instead. The event or schedule keeps the id (`raidTypeId`); `raid-update` also records
   `raidTypeChange` (`at`, `by`, `raidTypeId`, `name`, `size`, `raidsCount`) for the coordinator's
-  `raid-type-changed` notice. `raid-convert` (leader) is the Tonight-board op: picks a new type for
+  `raid-type-changed` notice. Changing the instance by hand to a different name without a type
+  or parts clears the raid or schedule's type and any pending raid type notice (#703). A size,
+  notes, or time edit alone keeps the type. `raid-convert` (leader) is the Tonight-board op: picks a new type for
   one raid, moves anyone whose `rostered` group exceeds the new size's group count to `benched`
   (`benchOutOfRangeGroups`), and refuses once the roster is approved and posted (`ROSTER_APPROVED`,
   shared by split, PR3) or when the raid's own `roleTargets` no longer fit the new size

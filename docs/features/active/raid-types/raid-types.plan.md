@@ -51,6 +51,7 @@ event is made, not only on roster night.
 | 16 | A split raid in the night is the event's sub-raid split (`subRaidCount`), so decisions 9 and 10 apply as is: each half has its own leader, import, and export. The Discord sections read "Barrow Deeps 1 of 2" instead of "Raid 1 of 2". A night that also runs a raid with everyone together (Onyxia) gets a whole-roster import too. |
 | 17 | `raid-split` refuses a night split by its raids (`SPLIT_BY_PARTS`); change its raids with `raid-update parts`. A raid type, instance, or size by hand, or `raid-convert`, makes it one raid again. New raids for the night are refused after **Approve and post**, like convert and split. |
 | 18 | The site's event and recurring event forms pick the raids (Groups beside each raid type, **Add a raid**). Discord's create forms type the instance by hand and don't pick raid types, so they don't set up a night of several raids; the signup post shows the label either way. |
+| 19 | Changing the instance by hand to a different name clears the old raid or schedule type and any pending type notice (#703). A type or parts chosen in the edit take precedence. Size, notes and time alone keep the type. |
 
 ## Tasks
 

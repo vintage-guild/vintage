@@ -16,6 +16,7 @@ import { localDateOf, parseCalendarDate } from '../domain/absence';
 import { isValidTime, isValidTimeZone, nextOccurrence, occurrences } from '../domain/recurrence';
 import { command, type RaidsDeps } from '../store';
 import {
+  changedInstanceByHand,
   difficultySchema,
   eventError,
   eventSizeSchema,
@@ -26,9 +27,9 @@ import {
   kindSchema,
   notesSchema,
   partsSchema,
-  type ResolvedParts,
   resolveTyped,
   scheduleNotFound,
+  type Typed,
   withoutNoopClears,
 } from './shared';
 
@@ -273,9 +274,10 @@ const typeOrParts = () =>
  */
 function schedulePartsPatch(
   current: Schedule,
-  night: ResolvedParts | null,
+  typed: Typed<string | undefined, unknown>,
   { handTyped, kind }: { handTyped: boolean; kind: Schedule['kind'] },
 ): Partial<Schedule> {
+  const { night, raidType } = typed;
   if (night) {
     return {
       instance: night.instance,
@@ -284,7 +286,13 @@ function schedulePartsPatch(
       parts: night.parts,
     };
   }
-  return current.parts && (handTyped || kind !== 'raid') ? { parts: null } : {};
+  const clearParts = current.parts && (handTyped || kind !== 'raid') ? { parts: null } : {};
+  if (raidType) {
+    return { ...clearParts, instance: raidType.name, size: raidType.size, raidTypeId: raidType.id };
+  }
+  return changedInstanceByHand(current.instance, typed)
+    ? { ...clearParts, raidTypeId: null }
+    : clearParts;
 }
 
 /** What's wrong with a merged schedule update, if anything (kind/size/instance/targets/timings/dates). */
@@ -366,7 +374,7 @@ export const scheduleUpdate = command({
       size: input.size === undefined ? current.size : input.size,
     });
     if (typed.error) return typed.error;
-    const { raidType, night, instance, size } = typed;
+    const { raidType, instance, size } = typed;
     const endDate =
       input.endDate === undefined ? (current.recurrence.endDate ?? null) : input.endDate;
     const invalid = invalidScheduleUpdate(
@@ -386,10 +394,7 @@ export const scheduleUpdate = command({
 
     const patch = buildSchedulePatch(current, {
       ...input,
-      ...(raidType
-        ? { instance: raidType.name, size: raidType.size, raidTypeId: raidType.id }
-        : {}),
-      ...schedulePartsPatch(current, night, {
+      ...schedulePartsPatch(current, typed, {
         handTyped: raidType !== null || input.instance !== undefined || input.size !== undefined,
         kind,
       }),

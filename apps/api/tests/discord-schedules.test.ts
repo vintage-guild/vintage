@@ -417,6 +417,31 @@ describe('discord schedules (/vintage schedule)', () => {
     return res.data as Schedule;
   };
 
+  it('refuses a length edit after another save changed the name and DPS', async () => {
+    const raid = await insertMcNight({ tank: 4, healer: 10, dps: 20 });
+    const opened = await openEdit(raid.id);
+    const updated = await ports.run(makeCaller('leader', { guildId: GUILD }), 'schedule-update', {
+      scheduleId: raid.id,
+      name: 'New name',
+      roleTargets: { tank: 4, healer: 10, dps: 26 },
+    });
+    expect(updated.success).toBe(true);
+
+    const longer = await handleScheduleInteraction(selectHours('rook', '4', opened), ports);
+    const run = vi.spyOn(ports, 'run');
+    const reply = await save(dataOf(longer));
+    expect(dataOf(reply).content).toBe(
+      'This schedule changed while the form was open. Nothing was saved. Run `/vintage schedule edit` to open it again.',
+    );
+    expect(run.mock.calls.map(([, name]) => name)).not.toContain('schedule-update');
+    expect(deps.raids.schedules.get(raid.id)).toMatchObject({
+      name: 'New name',
+      roleTargets: { tank: 4, healer: 10, dps: 26 },
+      durationMinutes: 180,
+      configVersion: 2,
+    });
+  });
+
   it('editing length preserves a saved combined DPS count on a raid and on an open event', async () => {
     const raid = await insertMcNight({ tank: 4, healer: 10, dps: 20 });
     for (const existing of [raid, await insertFarm()]) {
@@ -511,7 +536,7 @@ describe('discord schedules (/vintage schedule)', () => {
     },
   );
 
-  it.each(['s1.', 's2.'])(
+  it.each(['s1.', 's2.', 's3.'])(
     'says an older %s draft expired and how to open the form again',
     async (tag) => {
       const res = await save({

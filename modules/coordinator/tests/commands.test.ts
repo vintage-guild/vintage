@@ -1,7 +1,7 @@
 import { decodeRaidImport } from '@vintage/bridge-format';
 import { DEFAULT_TIMINGS, type RaidEvent, type Signup } from '@vintage/raids/contract';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { coordinatorCommands } from '../src/commands';
 import type { CoordinatorDeps } from '../src/store';
 import { createMemoryCoordinatorDeps } from '../src/testing';
@@ -299,6 +299,44 @@ describe('coordinator commands', () => {
     await run('coordinator-resume', {});
     expect(await run('coordinator-run', {})).toMatchObject({ success: true });
     expect(deps.ticks).toEqual(['guild-test']);
+  });
+
+  it('reads distinct raids together and limits each before filtering test DMs', async () => {
+    for (const [guildId, eventId, rule, at] of [
+      ['guild-test', 'quiet', 'post', 1],
+      ['guild-test', 'busy', 'post', 2],
+      ['guild-test', 'busy', 'digest', 3],
+      ['guild-test', 'busy', 'test-dm', 4],
+      ['other', 'quiet', 'post', 5],
+      ['guild-test', 'outside', 'post', 6],
+    ] as const) {
+      await deps.coordinator.claimAction({ guildId, eventId, rule, target: CHANNEL }, at, 1000);
+    }
+    const list = vi.spyOn(deps.coordinator, 'listActions');
+    const input = { eventIds: ['busy', 'quiet', 'busy'], limit: 2 };
+    expect(await run('coordinator-log', input)).toMatchObject({
+      success: true,
+      data: [{ rule: 'test-dm' }, { rule: 'digest' }, { eventId: 'quiet', claimedAt: 1 }],
+    });
+    expect(list).toHaveBeenCalledExactlyOnceWith('guild-test', { eventIds: ['busy', 'quiet'] });
+    expect(await run('coordinator-log', input, makeCaller('member'))).toMatchObject({
+      success: true,
+      data: [{ rule: 'digest' }, { eventId: 'quiet', claimedAt: 1 }],
+    });
+  });
+
+  it('requires exactly one nonempty raid selector', async () => {
+    for (const input of [
+      {},
+      { eventIds: [] },
+      { eventIds: [''] },
+      { eventIds: Array(51).fill('r') },
+      { eventId: 'r', eventIds: ['s'] },
+    ]) {
+      expect(await run('coordinator-log', input)).toMatchObject({
+        error: { code: 'VALIDATION_ERROR' },
+      });
+    }
   });
 
   it('shows the action log to members', async () => {

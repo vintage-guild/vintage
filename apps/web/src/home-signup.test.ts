@@ -124,6 +124,44 @@ const reader = (name: string): CommandResult => {
   return { success: true, data: null };
 };
 
+it('reads the home feed once for four raids', async () => {
+  const eventIds = ['r1', 'r2', 'r3', 'r4'];
+  const inputs: unknown[] = [];
+  client((name, input) => {
+    if (name === 'raid-list') {
+      const [row] = reader(name).data as object[];
+      return {
+        success: true,
+        data: eventIds.map((id) => ({ ...row, event: { ...event, id, name: id } })),
+      };
+    }
+    if (name === 'coordinator-log') {
+      inputs.push(input);
+      return {
+        success: true,
+        data: [
+          { eventId: 'r1', rule: 'post', status: 'sent', claimedAt: 1 },
+          { eventId: 'r4', rule: 'post', status: 'sent', claimedAt: 2 },
+          { eventId: 'r2', rule: 'test-dm', status: 'sent', claimedAt: 3 },
+        ],
+      };
+    }
+    return reader(name);
+  });
+  const page = document.createElement('vintage-home-page') as HomePage & {
+    loadFeed(): Promise<void>;
+    feed: { title: string }[];
+  };
+  await page.loadRaids();
+  await page.loadFeed();
+  expect(inputs).toHaveLength(1);
+  expect(inputs).toEqual([{ eventIds, limit: 20 }]);
+  expect(page.feed.map((item) => item.title)).toEqual([
+    expect.stringContaining('r4'),
+    expect.stringContaining('r1'),
+  ]);
+});
+
 describe('the home signup card', () => {
   it("reads the guess for the next raid and the roles it's short of, not counting me", async () => {
     const reads = client(reader);

@@ -34,6 +34,7 @@ import {
   STARTER_PROFILE,
   starterRecruiting,
 } from '@vintage/site/contract';
+import { readCoordinatorLog } from '../coordinator-log';
 import '@vintage/ui-kit/elements/boss-ledger';
 import '@vintage/ui-kit/elements/figure';
 import '@vintage/ui-kit/elements/hero';
@@ -1322,21 +1323,18 @@ export class Page extends FASTElement {
 
   /** The coordinator's log across the upcoming raids, newest first. */
   async loadFeed(): Promise<void> {
-    const client = getCommandClient();
-    const logs = await Promise.all(
-      this.raids.map(async (row) => {
-        const result = await client.read<CoordinatorAction[]>('coordinator-log', {
-          eventId: row.event.id,
-          limit: 20,
-        });
-        // A leader's test DMs belong on the Bot tab, not their home feed.
-        return (result.success ? (result.data ?? []) : [])
-          .filter((a) => !a.rule.startsWith(TEST_RULE_PREFIX))
-          .map((a) => describeAction(a, row));
-      }),
+    const raids = this.raids;
+    const logs = await readCoordinatorLog(
+      raids.map((row) => row.event.id),
+      20,
     );
-    this.feed = logs
-      .flat()
+    this.feed = raids
+      .flatMap((row) =>
+        (logs.get(row.event.id) ?? [])
+          // A leader's test DMs belong on the Bot tab, not their home feed.
+          .filter((a) => !a.rule.startsWith(TEST_RULE_PREFIX))
+          .map((a) => describeAction(a, row)),
+      )
       .sort((a, b) => b.at - a.at)
       .slice(0, 6);
     this.feedLoaded = true;

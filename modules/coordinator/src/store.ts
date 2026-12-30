@@ -153,6 +153,11 @@ export interface TickRecorded {
   /** The raid; its signups and timings don't matter to the summary. */
   tick: TickEvent;
   record: RaidRecord;
+  /**
+   * Every recorded export for this raid, ordered by sub-raid (#418). When present with sub-raid
+   * records, the summary renders each recorded sub-raid; absent falls back to `record`.
+   */
+  records?: RaidRecord[];
   /** Who came, as the game named them, sorted by name. */
   attended: string[];
   /** Who stood by on the bench and was credited for it (#222), sorted by name. */

@@ -5,6 +5,7 @@ import {
   createFakeRaids,
   createMemoryCoordinatorDeps,
   createMemoryCoordinatorStore,
+  messageText,
   tickStore,
 } from '@vintage/coordinator/testing';
 import { createMemoryIdentityStore } from '@vintage/identity/testing';
@@ -24,6 +25,17 @@ describe('the summary post’s attendance', () => {
         { name: 'Doran-Stonemaul', stoodBy: false },
       ]),
     ).toEqual({ attended: ['Aeryn', 'Doran-Stonemaul'], stoodBy: ['Cade'] });
+  });
+
+  it('deduplicates players who appear across multiple sub-raid records', () => {
+    expect(
+      cameAndStoodBy([
+        { name: 'Aeryn' },
+        { name: 'Aeryn', stoodBy: true },
+        { name: 'Cade', stoodBy: true },
+        { name: 'Cade', stoodBy: true },
+      ]),
+    ).toEqual({ attended: ['Aeryn'], stoodBy: ['Cade'] });
   });
 });
 
@@ -163,7 +175,7 @@ it('uses 20 store calls on an idle tick and edits a corrected summary', async ()
   expect(calls.filter((name) => name === 'getConfig')).toHaveLength(1);
   expect(calls.filter((name) => name === 'listEvents')).toHaveLength(2);
   expect(calls.filter((name) => name === 'listSchedules')).toHaveLength(1);
-  expect(calls.filter((name) => name === 'getRecord')).toHaveLength(2);
+  expect(calls.filter((name) => name === 'listRecords')).toHaveLength(2);
   expect(calls).not.toContain('getSchedule');
   expect(calls).not.toContain('listAttendance');
   expect(calls).not.toContain('listDrops');
@@ -187,4 +199,149 @@ it('uses 20 store calls on an idle tick and edits a corrected summary', async ()
   expect((await runTick(ports, guildId, now + 10 * minute)).outcomes).toMatchObject([
     { eventId, rule: 'summary-update', status: 'edited' },
   ]);
+});
+
+it('loads completed split raids whose exports are recorded per subRaid and edits when later sub-raids arrive (#633)', async () => {
+  const guildId = 'test';
+  const now = Date.UTC(2026, 10, 2);
+  const minute = 60_000;
+  const raids = createMemoryRaidsStore();
+  const coordinator = createMemoryCoordinatorStore();
+  await coordinator.setConfig(guildId, { signupChannelId: 'signup', dmReminders: false }, now);
+
+  const split = await raids.insertEvent({
+    guildId,
+    scheduleId: null,
+    name: 'Barrow nights',
+    instance: 'Barrow Deeps',
+    kind: 'raid',
+    access: 'guild',
+    size: 20,
+    subRaidCount: 2,
+    startsAt: now - 4 * 60 * minute,
+    durationMinutes: 180,
+    status: 'completed',
+    roleTargets: null,
+    lootMethodId: null,
+    notes: null,
+    rosterApprovedAt: null,
+    rosterApprovedBy: null,
+    configVersion: 1,
+  });
+
+  await raids.putRecord(
+    {
+      guildId,
+      eventId: split.id,
+      subRaid: 1,
+      exporter: 'Aeryn',
+      exportKey: 'Aeryn@1',
+      exportedAt: now - 60 * minute,
+      addonVersion: '0.2.0',
+      snapshots: 2,
+      attended: 1,
+      drops: 0,
+      recordedAt: now - 30 * minute,
+      recordedBy: 'officer-1',
+      bosses: {
+        killed: 6,
+        total: 8,
+        wipes: 4,
+        firstPullAt: now - 3 * 60 * minute,
+        lastEndAt: now - 60 * minute,
+      },
+    },
+    [
+      {
+        name: 'Aeryn',
+        class: 'paladin',
+        characterId: null,
+        memberId: null,
+        snapshots: 2,
+        labels: ['start', 'end'],
+        firstSeenAt: now - 3 * 60 * minute,
+        lastSeenAt: now - 60 * minute,
+        subRaid: 1,
+      },
+    ],
+  );
+
+  const discord = createFakeDiscord();
+  const source = createTickSource({
+    raids,
+    coordinator,
+    identity: createMemoryIdentityStore(),
+    loot: createMemoryLootStore(),
+  });
+  const ports = {
+    source,
+    store: tickStore(coordinator),
+    raids: createFakeRaids(),
+    polls: createFakePolls(),
+    discord,
+  };
+
+  const state1 = await source.load(guildId, now);
+  expect(state1.recorded).toHaveLength(1);
+  expect(state1.recorded![0]!.records).toHaveLength(1);
+
+  const posted = await runTick(ports, guildId, now);
+  expect(posted.outcomes).toMatchObject([
+    { eventId: split.id, rule: 'raid-summary', status: 'sent' },
+  ]);
+  expect(messageText(discord.sent[0]!.message)).toContain('Raid 1 of 2');
+  expect(messageText(discord.sent[0]!.message)).toContain('from Aeryn’s export');
+
+  // Recording sub-raid 2 later must not be skipped by sub-raid 1's earlier recordedAt; it edits in place.
+  await raids.putRecord(
+    {
+      guildId,
+      eventId: split.id,
+      subRaid: 2,
+      exporter: 'Bramble',
+      exportKey: 'Bramble@1',
+      exportedAt: now + 5 * minute,
+      addonVersion: '0.2.0',
+      snapshots: 2,
+      attended: 1,
+      drops: 0,
+      recordedAt: now + 5 * minute,
+      recordedBy: 'officer-2',
+      bosses: {
+        killed: 8,
+        total: 8,
+        wipes: 1,
+        firstPullAt: now - 3 * 60 * minute,
+        lastEndAt: now - 90 * minute,
+      },
+    },
+    [
+      {
+        name: 'Bramble',
+        class: 'warrior',
+        characterId: null,
+        memberId: null,
+        snapshots: 2,
+        labels: ['start', 'end'],
+        firstSeenAt: now - 3 * 60 * minute,
+        lastSeenAt: now - 90 * minute,
+        subRaid: 2,
+      },
+    ],
+  );
+
+  const state2 = await source.load(guildId, now + 10 * minute);
+  expect(state2.recorded).toHaveLength(1);
+  expect(state2.recorded![0]!.records).toHaveLength(2);
+
+  const edited = await runTick(ports, guildId, now + 10 * minute);
+  expect(edited.outcomes).toMatchObject([
+    { eventId: split.id, rule: 'summary-update', status: 'edited' },
+  ]);
+  const edits = discord.sent.filter((m) => m.kind === 'edit');
+  expect(edits).toHaveLength(1);
+  expect(messageText(edits[0]!.message)).toContain('Raid 1 of 2');
+  expect(messageText(edits[0]!.message)).toContain('from Aeryn’s export');
+  expect(messageText(edits[0]!.message)).toContain('Raid 2 of 2');
+  expect(messageText(edits[0]!.message)).toContain('from Bramble’s export');
 });

@@ -45,10 +45,23 @@ export function cameAndStoodBy(attendance: Pick<RaidAttendance, 'name' | 'stoodB
   attended: string[];
   stoodBy: string[];
 } {
-  return {
-    attended: attendance.filter((a) => !a.stoodBy).map((a) => a.name),
-    stoodBy: attendance.filter((a) => a.stoodBy).map((a) => a.name),
-  };
+  const attended: string[] = [];
+  const seenAttended = new Set<string>();
+  for (const a of attendance) {
+    if (!a.stoodBy && !seenAttended.has(a.name)) {
+      seenAttended.add(a.name);
+      attended.push(a.name);
+    }
+  }
+  const stoodBy: string[] = [];
+  const seenStoodBy = new Set<string>();
+  for (const a of attendance) {
+    if (a.stoodBy && !seenAttended.has(a.name) && !seenStoodBy.has(a.name)) {
+      seenStoodBy.add(a.name);
+      stoodBy.push(a.name);
+    }
+  }
+  return { attended, stoodBy };
 }
 
 const WEEKDAY_PLURAL: Record<Weekday, string> = {
@@ -126,15 +139,16 @@ export function createTickSource(stores: {
   async function recordings(guildId: string, done: RaidEvent[], actions: TickState['actions']) {
     const out: TickRecorded[] = [];
     for (const event of done) {
-      const record = await raids.getRecord(guildId, event.id);
-      if (!record) continue;
+      const records = await raids.listRecords(guildId, event.id);
+      if (records.length === 0) continue;
+      const latestRecordedAt = Math.max(...records.map((r) => r.recordedAt));
       const summary = actions.find(
         (a) => a.eventId === event.id && a.rule === 'raid-summary' && a.status === 'sent',
       );
       if (
         summary?.renderHash &&
         summary.discordMessageId &&
-        Math.max(record.recordedAt, event.updatedAt ?? 0) < summary.claimedAt - SUMMARY_OVERLAP_MS
+        Math.max(latestRecordedAt, event.updatedAt ?? 0) < summary.claimedAt - SUMMARY_OVERLAP_MS
       )
         continue;
       const [attendance, drops] = await Promise.all([
@@ -143,7 +157,8 @@ export function createTickSource(stores: {
       ]);
       out.push({
         tick: { event, timings: DEFAULT_TIMINGS, signups: [] },
-        record,
+        record: records[0]!,
+        records,
         ...cameAndStoodBy(attendance),
         drops: drops.map(({ itemId, itemName, count, looter }) => ({
           itemId,

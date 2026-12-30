@@ -3,6 +3,8 @@
 import type { CommandResult, Tier } from '@vintage/guild-kit';
 
 export interface WebSession {
+  /** Snapshot from member-me. Character changes alone do not trigger session notifications. */
+  characters?: unknown[];
   /** Their guild member id; null when signed in but not in the Discord server. */
   memberId: string | null;
   displayName: string;
@@ -24,6 +26,7 @@ export interface AuthUser {
 
 /** What `member-me` returns, the fields read here. */
 export interface MemberMe {
+  characters?: unknown[];
   member: {
     id: string;
     displayName: string;
@@ -53,6 +56,7 @@ export function toWebSession(user: AuthUser, me: CommandResult<MemberMe>): WebSe
   const { member } = me.data;
   return {
     memberId: member.id,
+    ...(me.data.characters ? { characters: me.data.characters } : {}),
     displayName: member.displayName,
     tier: member.tier,
     rank: member.rank,

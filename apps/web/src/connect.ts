@@ -1,6 +1,6 @@
 // The site's connection to the guild server: Discord sign-in and commands over Convex, through
 // @vintage/web-session (which keeps Better Auth and Convex out of page code).
-import type { GuildRank } from '@vintage/identity/contract';
+import type { Character, GuildRank } from '@vintage/identity/contract';
 import { setCommandClient } from '@vintage/ui-kit/client';
 import { connectVintage, type WebSession } from '@vintage/web-session';
 import { setOAuth } from './oauth';
@@ -50,7 +50,7 @@ export async function connectSite(convexUrl: string): Promise<Session | null> {
   const vintage = connectVintage({ convexUrl });
   setCommandClient(vintage.commands);
   let current = toSession(await vintage.ready);
-  setSession(current);
+
   setSignInHandlers({
     signIn: () => void vintage.signIn(),
     signOut: () => void vintage.signOut(),
@@ -59,7 +59,9 @@ export async function connectSite(convexUrl: string): Promise<Session | null> {
     },
   });
   setOAuth(vintage.oauth);
-  // The first call repeats `ready`'s value; the guard skips it.
+  // onSession immediately supplies the current session. A deep link may edit characters
+  // before visiting home, so only seed a direct home load.
+  let initialHome = location.pathname === '/';
   vintage.onSession((next) => {
     const session = toSession(next);
     if (needsRemount(current, session)) {
@@ -67,7 +69,8 @@ export async function connectSite(convexUrl: string): Promise<Session | null> {
       return;
     }
     current = session;
-    setSession(session);
+    setSession(session, initialHome ? (next?.characters as Character[] | undefined) : undefined);
+    initialHome = false;
   });
   // Rank changes from role sync arrive without a sign-in; pick them up when the tab comes back.
   window.addEventListener('focus', () => void vintage.refresh());

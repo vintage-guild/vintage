@@ -49,7 +49,10 @@ pnpm --filter @vintage/web build   # dist/
   and the `CommandClient` over Convex. The shell waits for the first known session (including
   the return from Discord) before the router mounts a page, then reloads when who is signed in
   or their tier changes, so the page is composed for them; a new time zone just updates the
-  session. Tab focus re-reads the session for rank changes from role sync. The sign-in card and
+  session. A direct home load reuses the characters from `member-me` once. Returning home after
+  editing characters reads `character-list` again. Signed-out and public visitors skip both
+  `raid-list` and `character-list` on home. Tab focus re-reads the session for rank changes from role sync.
+  The sign-in card and
   the header button raise `sign-in-requested` and the shell answers, so ui-kit never sees the
   auth client. Someone signed in with Discord who isn't in the guild's server has no member id
   and is `public`, so they see the storefront. The server is the build's `VITE_CONVEX_URL`

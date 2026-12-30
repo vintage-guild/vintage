@@ -56,7 +56,7 @@ const POLLS_ON = featureOn('polls');
 
 import { playersLabel, raidHref, signupCounts } from '../raids';
 import { attendanceOf, describeNights, describeTimings, lockLabel } from '../schedules';
-import { currentSession } from '../session';
+import { currentSession, takeHomeCharacters } from '../session';
 import {
   consumePendingSection,
   scrollToSection,
@@ -64,7 +64,14 @@ import {
   setSiteContext,
   watchSections,
 } from '../site-context';
-import { canSignUp, currentView, type HomeSection, sectionsFor, type View } from '../view';
+import {
+  canSignUp,
+  canViewRaids,
+  currentView,
+  type HomeSection,
+  sectionsFor,
+  type View,
+} from '../view';
 import { buttonStyles } from './button-styles';
 import { pageStyles } from './page-styles';
 
@@ -831,7 +838,7 @@ export class Page extends FASTElement {
   @observable guildAttendance = 'signup';
   @observable nextCounts: SignupCounts = EMPTY_COUNTS;
   @observable main: Character | null = null;
-  /** The member's characters (`character-list`), for the signup card's Switch character. */
+  /** The member's characters (`member-me` or `character-list`), for the signup card's Switch character. */
   @observable characters: Character[] = [];
   /** `signup-suggest` for the next raid: who they're likely bringing, and why. */
   @observable guess: SignupGuess | null = null;
@@ -1098,8 +1105,15 @@ export class Page extends FASTElement {
     void this.loadRecruiting();
     void this.loadGuild();
     if (this.shows('raids')) void this.loadSchedules();
-    this.watchRaids();
-    void this.loadMain();
+    // Both raid-list and character-list require Friend or higher.
+    if (canViewRaids(currentSession())) {
+      this.watchRaids();
+      void this.loadMain();
+    } else {
+      this.raidsFailed = true;
+      this.raidsLoaded = true;
+      this.feedLoaded = true;
+    }
     void this.loadProgress();
     void this.loadPoll();
     const sections = this.shadowRoot?.querySelectorAll('[data-section]') ?? [];
@@ -1365,8 +1379,11 @@ export class Page extends FASTElement {
   }
 
   async loadMain(): Promise<void> {
-    const result = await getCommandClient().read<Character[]>('character-list');
-    const characters = result.success ? (result.data ?? []) : [];
+    let characters = takeHomeCharacters();
+    if (!characters) {
+      const result = await getCommandClient().read<Character[]>('character-list');
+      characters = result.success ? (result.data ?? []) : [];
+    }
     this.characters = characters;
     this.main = characters.find((c) => c.isMain) ?? characters[0] ?? null;
   }

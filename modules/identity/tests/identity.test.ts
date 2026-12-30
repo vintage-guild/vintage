@@ -386,6 +386,38 @@ describe('identity commands', () => {
     expect(anon).toMatchObject({ success: false, error: { code: 'COMMAND_NOT_FOUND' } });
   });
 
+  it('member-prefs-set rejects unknown time zones without changing saved preferences', async () => {
+    const saved = await run('member-prefs-set', { timezone: 'America/Chicago' }, asAeryn);
+    expect(saved.success).toBe(true);
+    const invalid = await run(
+      'member-prefs-set',
+      { timezone: 'Mars/Olympus', dmOptOut: true },
+      asAeryn,
+    );
+    expect(invalid).toMatchObject({ success: false, error: { code: 'VALIDATION_ERROR' } });
+    expect(deps.identity.members.get(aeryn.id)?.prefs).toStrictEqual({
+      dmOptOut: false,
+      timezone: 'America/Chicago',
+    });
+  });
+
+  it('member-prefs-set trims a zone and keeps it when only DM preferences change', async () => {
+    await run('member-prefs-set', { timezone: ' America/Chicago ' }, asAeryn);
+    await run('member-prefs-set', { dmOptOut: true }, asAeryn);
+    expect(deps.identity.members.get(aeryn.id)?.prefs).toStrictEqual({
+      dmOptOut: true,
+      timezone: 'America/Chicago',
+    });
+  });
+
+  it.each(['', '   '])('member-prefs-set clears the zone for %j', async (timezone) => {
+    await run('member-prefs-set', { timezone: 'America/Chicago', dmOptOut: true }, asAeryn);
+    const cleared = await run('member-prefs-set', { timezone }, asAeryn);
+    expect(cleared.success).toBe(true);
+    expect(cleared.data).toStrictEqual({ dmOptOut: true });
+    expect(deps.identity.members.get(aeryn.id)?.prefs).toStrictEqual({ dmOptOut: true });
+  });
+
   it('member-list is for recruits and up, shows rank and main, and hides friends', async () => {
     await run('character-add', { name: 'Aeryn', class: 'druid', spec: 'balance' }, asAeryn);
     await run(

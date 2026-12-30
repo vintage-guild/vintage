@@ -178,7 +178,8 @@ directly. Maturity: **core**.
   the field keeps its old name.
   `raid-list` rows also carry `postsAt` (`domain/timings.ts`: `leadDays` before a recurring
   raid, null for a one-off) and `posted` (`onDiscord`), so the website lists the same raids the
-  bot has posted.
+  bot has posted. Home requests `postedOnly: true` to skip signup reads for unposted raids.
+  Omit it to include the full window.
 - **Short site links** (`domain/short-code.ts`): every new raid gets a 6-character lowercase
   `shortCode` from the unambiguous alphabet `23456789abcdefghjkmnpqrstuvwxyz` (no `0/o/1/l/i`),
   unique per guild with collision retry on insert (`by_guild_short_code` index; optional in Convex

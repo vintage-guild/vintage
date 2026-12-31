@@ -42,3 +42,10 @@ export type {
   Recipe,
   UserWowProfile,
 } from './schemas';
+export {
+  itemSlotParts,
+  itemStats,
+  itemTooltipLines,
+  type TooltipLimits,
+  tidyTooltipLines,
+} from './tooltip';

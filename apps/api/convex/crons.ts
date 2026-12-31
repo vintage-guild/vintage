@@ -22,8 +22,12 @@ crons.interval('armory-sweep', { hours: 1 }, internal.armory.sweep);
 /** Guild roster: Blizzard's current membership, plus a stale enrichment batch (armory.ts). */
 crons.interval('armory-roster-sync', { minutes: 30 }, internal.armory.rosterSweep);
 
-/** Every profession's recipe catalog from Blizzard's game data; it rarely changes (armory.ts). */
-crons.interval('armory-catalog-sync', { hours: 24 }, internal.armory.catalogSweep);
+/**
+ * Every profession's recipe catalog from Blizzard's game data; it rarely changes (armory.ts).
+ * An interval's first run is when its name is first deployed, so a change that needs every recipe
+ * fetched again right away renames this (last: recipe icons and effects, 2026-12-31).
+ */
+crons.interval('armory-recipe-catalog-sync', { hours: 24 }, internal.armory.catalogSweep);
 
 /** Loot log items the item table doesn't have: icon, tooltip and slot (lootItems.ts). */
 crons.interval('loot-items-sync', { hours: 1 }, internal.lootItems.sync);

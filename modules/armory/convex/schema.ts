@@ -179,6 +179,10 @@ export const recipeDetailFields = {
   quantity: v.number(),
   lines: v.array(v.string()),
   reagents: v.array(v.object({ name: v.string(), quantity: v.number() })),
+  // Absent on rows from before 2026-12-31; the next catalog sync fills them in.
+  itemLevel: v.optional(nullableNumber),
+  iconUrl: v.optional(nullableString),
+  summary: v.optional(nullableString),
   syncedAt: v.number(),
 };
 

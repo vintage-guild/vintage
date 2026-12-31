@@ -22,7 +22,7 @@ import {
   type GuildRoster,
   guildRosterSchema,
   type Item,
-  itemMediaSchema,
+  iconMediaSchema,
   itemSchema,
   type Profession,
   type ProfessionIndex,
@@ -312,6 +312,8 @@ export interface ForeverApi {
   item(id: number): Promise<Item | null>;
   /** The address of an item's icon; null when Blizzard has none. */
   itemIcon(id: number): Promise<string | null>;
+  /** The address of a recipe's icon, for one that makes no item; null when Blizzard has none. */
+  recipeIcon(id: number): Promise<string | null>;
 }
 
 const EXPIRY_MARGIN_MS = 60_000;
@@ -405,6 +407,11 @@ export function createForeverApi(options: ForeverApiOptions): ForeverApi {
     return parsed.data;
   }
 
+  async function icon(path: string): Promise<string | null> {
+    const media = await get(path, iconMediaSchema, ns.static);
+    return media?.assets.find((asset) => asset.key === 'icon')?.value ?? null;
+  }
+
   /** Forever: `/character/{name}-{surname}`; a realm character: `/character/{realm}/{name}`. */
   const character = (ref: CharacterRef, suffix = '') => {
     const key = ref.realm
@@ -438,10 +445,8 @@ export function createForeverApi(options: ForeverApiOptions): ForeverApi {
       ),
     recipe: (id) => get(`/data/wow/recipe/${id}`, recipeSchema, ns.static),
     item: (id) => get(`/data/wow/item/${id}`, itemSchema, ns.static),
-    itemIcon: async (id) => {
-      const media = await get(`/data/wow/media/item/${id}`, itemMediaSchema, ns.static);
-      return media?.assets.find((asset) => asset.key === 'icon')?.value ?? null;
-    },
+    itemIcon: (id) => icon(`/data/wow/media/item/${id}`),
+    recipeIcon: (id) => icon(`/data/wow/media/recipe/${id}`),
   };
 }
 

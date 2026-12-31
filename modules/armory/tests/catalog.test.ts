@@ -1,7 +1,14 @@
+import type { Item } from '@vintage/forever-api';
 import { type Caller, systemCaller } from '@vintage/guild-kit';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { armoryCommands, catalogProfessions, fetchCatalog, toRecipeDetail } from '../src/commands';
+import {
+  armoryCommands,
+  catalogProfessions,
+  fetchCatalog,
+  fetchRecipeDetail,
+  toRecipeDetail,
+} from '../src/commands';
 import type {
   CharacterRecipes,
   ProfessionDetail,
@@ -15,6 +22,7 @@ import type { ArmoryDeps } from '../src/store';
 import { createMemoryArmoryDeps, type MemoryArmoryDeps } from '../src/testing';
 
 const GUILD = 'g1';
+const HELM_ICON = 'https://render.worldofwarcraft.com/forever-us/icons/56/133122.jpg';
 const NOW = Date.UTC(2026, 10, 20);
 const visitor = makeCaller('public');
 const officer = makeCaller('officer', { memberId: 'm-olga' });
@@ -186,6 +194,8 @@ describe('armory-recipe-search with the catalog', () => {
         profession: 'Blacksmithing',
         itemId: null,
         quality: null,
+        iconUrl: null,
+        summary: null,
         crafters: [],
       },
     ]);
@@ -297,6 +307,9 @@ describe('recipe details', () => {
     quantity: 1,
     lines: ['Binds when equipped', '+18 Strength'],
     reagents: [{ name: 'Thorium Bar', quantity: 80 }],
+    itemLevel: 61,
+    iconUrl: HELM_ICON,
+    summary: 'Head, Plate · +18 Strength',
   };
 
   it('records details for the system, answers them to anyone, and lists the item and its quality', async () => {
@@ -320,11 +333,33 @@ describe('recipe details', () => {
       name: 'Lionheart Helm',
       itemId: 12640,
       quality: 'epic',
+      iconUrl: HELM_ICON,
+      summary: 'Head, Plate · +18 Strength',
     });
     const found = await ok<{ recipes: RecipeMatch[] }>('armory-recipe-search', {
       query: 'lionheart',
     });
     expect(found.recipes[0]).toMatchObject({ itemId: 12640, quality: 'epic' });
+  });
+
+  it('refuses an icon that isn’t on Blizzard’s image server', async () => {
+    const odd = { ...lionheart, iconUrl: 'https://example.com/a.jpg' };
+    expect(await ok('armory-recipe-detail-record', { details: [odd] }, system)).toMatchObject({
+      recorded: 0,
+      refused: [{ recipeId: helm.id }],
+    });
+  });
+
+  it('lists a row from before icons were kept without one', async () => {
+    await recordCatalog();
+    const { itemLevel: _l, iconUrl: _i, summary: _s, ...old } = lionheart;
+    await deps.armoryCatalog.putRecipeDetails([{ ...old, guildId: GUILD, syncedAt: NOW }]);
+    // The sync tells such a row by its absent icon, and fetches it again.
+    expect((await deps.armoryCatalog.listRecipeItems(GUILD))[0]).not.toHaveProperty('iconUrl');
+    const found = await ok<{ recipes: RecipeMatch[] }>('armory-recipe-search', {
+      query: 'lionheart',
+    });
+    expect(found.recipes[0]).toMatchObject({ itemId: 12640, iconUrl: null, summary: null });
   });
 
   it('answers null for a recipe whose details have not synced', async () => {
@@ -343,10 +378,33 @@ describe('armory-character-recipes', () => {
         skill: 255,
         maxSkill: 300,
         known: [
-          { id: forever.id, name: forever.name, itemId: null, quality: null },
-          { id: stone.id, name: stone.name, itemId: null, quality: null },
+          {
+            id: forever.id,
+            name: forever.name,
+            itemId: null,
+            quality: null,
+            iconUrl: null,
+            summary: null,
+          },
+          {
+            id: stone.id,
+            name: stone.name,
+            itemId: null,
+            quality: null,
+            iconUrl: null,
+            summary: null,
+          },
         ],
-        missing: [{ id: helm.id, name: helm.name, itemId: null, quality: null }],
+        missing: [
+          {
+            id: helm.id,
+            name: helm.name,
+            itemId: null,
+            quality: null,
+            iconUrl: null,
+            summary: null,
+          },
+        ],
       },
     ]);
   });
@@ -357,12 +415,13 @@ describe('armory-character-recipes', () => {
   });
 });
 
-describe('itemLines and toRecipeDetail', () => {
+describe('toRecipeDetail', () => {
   it('reads Blizzard’s display strings in tooltip order, marking equip bonuses', () => {
     const detail = toRecipeDetail(
       9331,
       {
         id: 9331,
+        name: 'Lionheart Helm',
         crafted_item: { id: 12640, name: 'Lionheart Helm' },
         crafted_quantity: { value: 1 },
         reagents: [{ reagent: { id: 12359, name: 'Thorium Bar' }, quantity: 80 }],
@@ -370,6 +429,7 @@ describe('itemLines and toRecipeDetail', () => {
       {
         id: 12640,
         name: 'Lionheart Helm',
+        level: 61,
         quality: { type: 'EPIC', name: 'Epic' },
         preview_item: {
           binding: { name: 'Binds when equipped' },
@@ -384,6 +444,7 @@ describe('itemLines and toRecipeDetail', () => {
           requirements: { level: { display_string: 'Requires Level 56' } },
         },
       },
+      HELM_ICON,
     );
     expect(detail).toEqual({
       recipeId: 9331,
@@ -393,13 +454,93 @@ describe('itemLines and toRecipeDetail', () => {
       quantity: 1,
       lines: [
         'Binds when equipped',
-        'Head, Plate',
+        'Head\tPlate',
         '565 Armor',
         '+18 Strength',
-        'Equip: +20 Hit',
         'Requires Level 56',
+        '~Equip: +20 Hit',
       ],
       reagents: [{ name: 'Thorium Bar', quantity: 80 }],
+      itemLevel: 61,
+      iconUrl: HELM_ICON,
+      summary: 'Head, Plate · +18 Strength',
     });
+  });
+
+  it('says what an enchant does, since it makes no item', () => {
+    const detail = toRecipeDetail(
+      52088,
+      {
+        id: 52088,
+        name: 'Tinker: Teleport',
+        description: 'Augment your belt:\r\n\r\nTeleport forward 20 yds.',
+        reagents: [{ reagent: { id: 238737, name: 'Tinkerbox' }, quantity: 1 }],
+      },
+      null,
+      'https://example.com/odd.jpg',
+    );
+    expect(detail).toMatchObject({
+      itemId: null,
+      quality: null,
+      lines: ['~Augment your belt:', '~Teleport forward 20 yds.'],
+      iconUrl: null,
+      summary: 'Augment your belt: Teleport forward 20 yds.',
+    });
+  });
+
+  it('sums up what a recipe makes when its name doesn’t say', () => {
+    const summary = (name: string, item: Item) =>
+      toRecipeDetail(
+        1,
+        { id: 1, name, crafted_item: { id: item.id, name: item.name }, reagents: [] },
+        item,
+        null,
+      ).summary;
+    const item = (
+      name: string,
+      preview: Partial<NonNullable<Item['preview_item']>> = {},
+    ): Item => ({
+      id: 5,
+      name,
+      preview_item: { stats: [], spells: [], ...preview },
+    });
+    expect(summary('Smelt Copper', item('Copper Bar'))).toBe('Makes Copper Bar');
+    expect(summary('Mooncloth', item('Mooncloth'))).toBeNull();
+    expect(
+      summary(
+        'Runecloth Bag',
+        item('Runecloth Bag', {
+          inventory_type: { type: 'BAG', name: 'Bag' },
+          container_slots: { display_string: '14 Slot Bag' },
+        }),
+      ),
+    ).toBe('14 Slot Bag');
+    expect(
+      summary(
+        'Rough Bomb',
+        item('Rough Bomb', {
+          spells: [{ description: 'Use: Inflicts 22 damage.  Stuns. (1 Min Cooldown)' }],
+        }),
+      ),
+    ).toBe('Inflicts 22 damage. Stuns.');
+  });
+});
+
+describe('fetchRecipeDetail', () => {
+  const client = (craftedItem: boolean) => ({
+    recipe: async () => ({
+      id: 1,
+      name: 'R',
+      reagents: [],
+      ...(craftedItem ? { crafted_item: { id: 5, name: 'R' } } : {}),
+    }),
+    item: async () => ({ id: 5, name: 'R' }),
+    itemIcon: async () => HELM_ICON,
+    recipeIcon: async () => HELM_ICON.replace('133122', '135913'),
+  });
+
+  it('takes the item’s icon, and the recipe’s own when it makes no item', async () => {
+    expect((await fetchRecipeDetail(client(true), 1)).iconUrl).toContain('133122');
+    expect((await fetchRecipeDetail(client(false), 1)).iconUrl).toContain('135913');
   });
 });

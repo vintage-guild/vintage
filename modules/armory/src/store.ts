@@ -7,11 +7,11 @@ import type {
   BattleNetRefusal,
   ProfessionCatalog,
   RecipeDetail,
-  RecipeItem,
   RosterEntry,
   RosterRecipe,
   RosterRecipes,
   RosterRole,
+  StoredRecipeItem,
 } from './contract';
 
 /**
@@ -173,7 +173,7 @@ export interface CatalogStore {
   /** Inserts or replaces one profession's catalog. */
   putCatalog(catalog: Omit<ProfessionCatalog, 'id'>): Promise<void>;
   /** Every recipe with details, the item it makes and its quality: small, for lists and the sync. */
-  listRecipeItems(guildId: string): Promise<({ recipeId: number } & RecipeItem)[]>;
+  listRecipeItems(guildId: string): Promise<StoredRecipeItem[]>;
   getRecipeDetail(guildId: string, recipeId: number): Promise<RecipeDetail | null>;
   /** Inserts or replaces each recipe's details. */
   putRecipeDetails(details: Omit<RecipeDetail, 'id'>[]): Promise<void>;

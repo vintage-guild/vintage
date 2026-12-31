@@ -173,13 +173,16 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         {
           details: Array<{
             guildId: string;
+            iconUrl?: string | null;
             itemId: number | null;
+            itemLevel?: number | null;
             itemName: string | null;
             lines: Array<string>;
             quality: string | null;
             quantity: number;
             reagents: Array<{ name: string; quantity: number }>;
             recipeId: number;
+            summary?: string | null;
             syncedAt: number;
           }>;
         },

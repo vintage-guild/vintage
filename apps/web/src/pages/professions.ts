@@ -24,6 +24,7 @@ import { characterLabel } from '@vintage/ui-kit/flavor';
 import { wowheadUrl as wowhead } from '@vintage/wow-data';
 import { professionIcon } from '../class-icons';
 import { GAME_FLAVOR } from '../game-flavor';
+import { installTips, itemStyles, tipHead, tipLine } from '../gear/item-view';
 import { pageStyles } from './page-styles';
 
 /** Wait this long after the last keystroke before asking the server. */
@@ -65,13 +66,21 @@ const backLink = html`<a class="back" href="/professions"><svg viewBox="0 0 16 1
 /** "Opens in a new tab": an arrow leaving a box, in the link's own color. */
 const newTab = html`<svg class="new-tab" viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3.5a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V5a.5.5 0 0 1 .5-.5h3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-/** `q-epic` for an epic item, colored like the tooltip; common and unsynced keep the text color. */
+/** The item's quality as a class name, for its color; an enchant has none. */
 export const qualityClass = (quality: string | null) =>
-  quality && /^[a-z]+$/.test(quality) ? `q-${quality}` : '';
+  quality && /^[a-z]+$/.test(quality) ? quality : '';
 
-/** A recipe's name: links to Wowhead; hovering or focusing it opens the page's tooltip. */
-const recipeLink = <T extends RecipeRef>() =>
-  html<T>`<a class="recipe-name recipe-link ${(r) => qualityClass(r.quality)}" href="${(r) => wowheadUrl(r.name, r.itemId)}" target="_blank" rel="noopener noreferrer" data-recipe="${(r) => r.id}">${(r) => r.name}${newTab}<span class="visually-hidden"> (Wowhead, opens in a new tab)</span></a>`;
+/** A recipe's icon and name, linking to Wowhead with the page's tooltip, and what it does. */
+const recipeLabel = <T extends RecipeRef>(profession: (r: T, c: ExecutionContext) => string) =>
+  html<T>`
+    <a class="item recipe-link" href="${(r) => wowheadUrl(r.name, r.itemId)}" target="_blank" rel="noopener noreferrer" data-recipe="${(r) => r.id}" data-recipe-name="${(r) => r.name}">
+      <img class="${(r) => `icon ${qualityClass(r.quality)}`}" src="${(r, c) => r.iconUrl ?? professionIcon(profession(r, c))}" alt="" loading="lazy" />
+      <span class="recipe-text">
+        <span class="${(r) => `item-name ${qualityClass(r.quality)}`}">${(r) => r.name}${newTab}<span class="visually-hidden"> (Wowhead, opens in a new tab)</span></span>
+        ${when((r) => r.summary, html<T>`<span class="summary">${(r) => r.summary}</span>`)}
+      </span>
+    </a>
+  `;
 
 const characterPath = (slug: string) => `/professions/character/${encodeURIComponent(slug)}`;
 
@@ -85,13 +94,12 @@ const crafter = html<RecipeCrafter>`
 
 const nobody = html`<span class="nobody">No one yet</span>`;
 
-/** A search result: any profession, so it carries the profession's icon and name. */
+/** A search result: any profession, so it carries the profession's name. */
 const match = html<RecipeMatch>`
   <li class="recipe">
-    <img class="icon" src="${(r) => professionIcon(r.profession)}" alt="" loading="lazy" />
     <div class="what">
-      ${recipeLink<RecipeMatch>()}
-      <a class="sub" href="${(r) => `/professions/${professionSlug(r.profession)}`}">${(r) => r.profession}</a>
+      ${recipeLabel<RecipeMatch>((r) => r.profession)}
+      <a class="from" href="${(r) => `/professions/${professionSlug(r.profession)}`}">${(r) => r.profession}</a>
     </div>
     ${when(
       (r) => r.crafters.length > 0,
@@ -111,7 +119,7 @@ const isOpen = (r: CatalogRecipe, c: ExecutionContext<Category>) =>
 /** A recipe in a profession's list: the best crafters, the rest behind "+N more". */
 const catalogRecipe = html<CatalogRecipe, Category>`
   <li class="row">
-    ${recipeLink<CatalogRecipe>()}
+    ${recipeLabel<CatalogRecipe>((_, c) => pageOf(c as ExecutionContext<Category>).detail?.profession ?? '')}
     ${when(
       (r) => r.crafters.length > 0,
       html<
@@ -136,7 +144,7 @@ const card = html<ProfessionSummary>`
   <li>
     <a class="card" href="${(p) => `/professions/${professionSlug(p.profession)}`}">
       <span class="card-head">
-        <img class="icon" src="${(p) => professionIcon(p.profession)}" alt="" loading="lazy" />
+        <img class="prof-icon" src="${(p) => professionIcon(p.profession)}" alt="" loading="lazy" />
         <span>
           <span class="card-name">${(p) => p.profession}</span>
           <small>${(p) => plural(p.crafterCount, 'crafter')}${(p) => (p.recipeCount === null ? '' : ` · ${p.knownCount} of ${p.recipeCount} recipes`)}</small>
@@ -215,7 +223,7 @@ const detail = html<Page>`
     (x) => x.detail,
     html<Page>`
       <div class="title">
-        <img class="icon big" src="${(x) => professionIcon(x.detail?.profession ?? '')}" alt="" />
+        <img class="prof-icon big" src="${(x) => professionIcon(x.detail?.profession ?? '')}" alt="" />
         <h1>${(x) => x.detail?.profession}</h1>
         <span class="muted">${(x) => x.detail?.knownCount} of ${(x) => x.detail?.recipeCount} recipes known in the guild</span>
       </div>
@@ -249,13 +257,16 @@ const detail = html<Page>`
 
 type CharacterProfession = CharacterRecipes['professions'][number];
 
-const refRow = html<RecipeRef>`<li class="ref">${recipeLink<RecipeRef>()}</li>`;
+const refRow = html<
+  RecipeRef,
+  CharacterProfession
+>`<li class="ref">${recipeLabel<RecipeRef>((_, c) => (c.parent as CharacterProfession).profession)}</li>`;
 
 const characterProfession = html<CharacterProfession, Page>`
   <section class="category" id="${(p) => professionSlug(p.profession)}" aria-label="${(p) => p.profession}">
     <h2 class="category-head">
       <span class="with-icon">
-        <img class="icon" src="${(p) => professionIcon(p.profession)}" alt="" loading="lazy" />
+        <img class="prof-icon" src="${(p) => professionIcon(p.profession)}" alt="" loading="lazy" />
         ${(p) => p.profession}
         <span class="skill">${(p) => p.skill}${(p) => (p.maxSkill ? ` / ${p.maxSkill}` : '')}</span>
       </span>
@@ -315,56 +326,30 @@ const characterView = html<Page>`
   ${when((x) => x.error, html<Page>`<p class="error" role="alert">${(x) => x.error}</p>`)}
 `;
 
-/**
- * The recipe tooltip: what the item does and takes. One for the page, placed by the hovered link.
- * A popover, so it sits in the top layer over the footer and the fixed bars, whatever their order.
- */
-const tooltip = html<Page>`
-  <div
-    class="tip"
-    role="tooltip"
-    id="recipe-tip"
-    popover="manual"
-    style="${(x) => `left: ${x.tipX}px; ${x.tipPlace}`}"
-  >
-    ${when((x) => x.tipLoading, html`<span class="muted">Loading…</span>`)}
-    ${when(
-      (x) => !x.tipLoading && !x.tipDetail,
-      html<Page>`<strong>${(x) => x.tipName}</strong><span class="muted">Details load after the next daily sync.</span>`,
-    )}
-    ${when(
-      (x) => !x.tipLoading && x.tipDetail,
-      html<Page>`
-        <strong class="${(x) => `q-${x.tipDetail?.quality ?? 'common'}`}">${(x) => x.tipDetail?.itemName ?? x.tipName}${(x) => ((x.tipDetail?.quantity ?? 1) > 1 ? ` ×${x.tipDetail?.quantity}` : '')}</strong>
-        ${repeat((x) => x.tipDetail?.lines ?? [], html<string>`<span>${(l) => l}</span>`)}
-        ${when(
-          (x) => (x.tipDetail?.reagents.length ?? 0) > 0,
-          html<Page>`<span class="tip-head">Reagents</span>${repeat(
-            (x) => x.tipDetail?.reagents ?? [],
-            html<{
-              name: string;
-              quantity: number;
-            }>`<span>${(r) => r.quantity} × ${(r) => r.name}</span>`,
-          )}`,
-        )}
-        <span class="tip-foot">Open it on Wowhead to see where it’s learned.</span>
-      `,
-    )}
-  </div>
-`;
+/** What the recipe makes or does, then what it takes. */
+function recipeTip(name: string, detail: RecipeDetail | null | undefined): HTMLElement[] {
+  const title = detail?.itemName ?? name;
+  const head = tipHead({
+    name: (detail?.quantity ?? 1) > 1 ? `${title} ×${detail?.quantity}` : title,
+    quality: qualityClass(detail?.quality ?? null),
+    level: detail?.itemLevel,
+    lines: detail?.lines ?? [],
+  });
+  if (detail === undefined) return [...head, tipLine('Loading…', 'sub')];
+  if (!detail) return [...head, tipLine('Details load after the next daily sync.', 'sub')];
+  const reagents = detail.reagents.map((r) => tipLine(`${r.quantity} × ${r.name}`));
+  return [
+    ...head,
+    ...(reagents.length ? [tipLine('Reagents', 'tip-head'), ...reagents] : []),
+    tipLine('Open it on Wowhead to see where it’s learned.', 'sub source'),
+  ];
+}
 
 const template = html<Page>`
-  <div
-    class="page wide"
-    @mouseover="${(x, c) => x.onPointer(c.event as MouseEvent, true)}"
-    @mouseout="${(x, c) => x.onPointer(c.event as MouseEvent, false)}"
-    @focusin="${(x, c) => x.onPointer(c.event, true)}"
-    @focusout="${(x, c) => x.onPointer(c.event, false)}"
-  >
+  <div class="page wide">
     ${when((x) => x.view.kind === 'overview', overview)}
     ${when((x) => x.view.kind === 'profession', detail)}
     ${when((x) => x.view.kind === 'character', characterView)}
-    ${tooltip}
   </div>
 `;
 
@@ -377,9 +362,15 @@ const styles = css`
   .recipe-link {
     color: var(--color-text-primary);
     text-decoration: none;
+    cursor: pointer;
   }
 
-  .recipe-link:hover {
+  .recipe-text {
+    display: grid;
+    min-inline-size: 0;
+  }
+
+  .recipe-link:hover .item-name {
     text-decoration: underline;
   }
 
@@ -387,59 +378,28 @@ const styles = css`
     opacity: 0.45;
   }
 
-  .tip {
-    position: fixed;
-    inset: auto;
-    margin: 0;
-    overflow: visible;
-    inline-size: 18rem;
-    padding: var(--space-sm);
-    color: var(--color-text-primary);
-    border: var(--border-width-thin) solid var(--color-border-strong);
-    border-radius: 0.3rem;
-    background: var(--color-surface-raised);
-    box-shadow: var(--shadow-low);
+  .summary,
+  .from {
     font-size: var(--font-size-xs);
-    pointer-events: none;
+    color: var(--color-text-secondary);
   }
 
-  .tip:popover-open {
-    display: grid;
-    gap: 0.15rem;
+  .summary {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
-  .tip strong {
-    font-size: var(--font-size-sm);
+  /* Under the name, beside the icon. */
+  .from {
+    justify-self: start;
+    margin-inline-start: calc(2.5rem + var(--space-sm));
   }
 
   .tip-head {
     margin-block-start: var(--space-xs);
     font-weight: var(--font-weight-bold);
-  }
-
-  .tip-foot {
-    margin-block-start: var(--space-xs);
-    color: var(--color-text-secondary);
-  }
-
-  .q-poor {
-    color: var(--color-quality-poor);
-  }
-
-  .q-uncommon {
-    color: var(--color-quality-uncommon);
-  }
-
-  .q-rare {
-    color: var(--color-quality-rare);
-  }
-
-  .q-epic {
-    color: var(--color-quality-epic);
-  }
-
-  .q-legendary {
-    color: var(--color-quality-legendary);
   }
 
   .with-icon {
@@ -463,15 +423,11 @@ const styles = css`
 
   .refs {
     display: grid;
-    gap: 0.2rem;
+    gap: var(--space-xs);
     margin: 0;
     padding: 0;
     list-style: none;
     font-size: var(--font-size-sm);
-  }
-
-  .refs .recipe-name {
-    font-weight: var(--font-weight-regular);
   }
 
   .muted {
@@ -557,14 +513,14 @@ const styles = css`
     color: var(--color-text-secondary);
   }
 
-  .icon {
+  .prof-icon {
     inline-size: 1.75rem;
     block-size: 1.75rem;
     border: var(--border-width-thin) solid var(--color-border-strong);
     border-radius: 0.3rem;
   }
 
-  .icon.big {
+  .prof-icon.big {
     inline-size: 2.5rem;
     block-size: 2.5rem;
   }
@@ -613,7 +569,6 @@ const styles = css`
   }
 
   .card small,
-  .what .sub,
   .category-head small {
     font-size: var(--font-size-xs);
     color: var(--color-text-secondary);
@@ -650,7 +605,7 @@ const styles = css`
 
   .recipe {
     display: grid;
-    grid-template-columns: 1.75rem minmax(10rem, 16rem) 1fr;
+    grid-template-columns: minmax(10rem, 26rem) 1fr;
     align-items: center;
     gap: var(--space-sm);
     padding: var(--space-xs) var(--space-sm);
@@ -665,15 +620,11 @@ const styles = css`
     display: grid;
   }
 
-  .recipe-name {
-    font-weight: var(--font-weight-bold);
-  }
-
-  .what .sub {
+  .from {
     text-decoration: none;
   }
 
-  .what .sub:hover {
+  .from:hover {
     text-decoration: underline;
   }
 
@@ -745,16 +696,12 @@ const styles = css`
 
   .row {
     display: grid;
-    grid-template-columns: minmax(10rem, 18rem) 1fr;
-    align-items: baseline;
+    grid-template-columns: minmax(10rem, 26rem) 1fr;
+    align-items: center;
     gap: var(--space-sm);
     padding: var(--space-xs) 0;
     border-block-end: var(--border-width-thin) solid var(--color-border-default);
     font-size: var(--font-size-sm);
-  }
-
-  .row .recipe-name {
-    font-weight: var(--font-weight-medium);
   }
 
   .crafters {
@@ -817,7 +764,7 @@ const styles = css`
 
   @media (max-width: 44rem) {
     .recipe {
-      grid-template-columns: 1.75rem 1fr;
+      grid-template-columns: 1fr;
     }
 
     .recipe .crafters,
@@ -847,17 +794,9 @@ export class Page extends FASTElement {
   /** "First Last" for each roster character, for the character search's suggestions. */
   @observable rosterNames: string[] = [];
   @observable characterMiss = false;
-  @observable tipOpen = false;
-  @observable tipLoading = false;
-  @observable tipName = '';
-  @observable tipDetail: RecipeDetail | null = null;
-  @observable tipX = 0;
-  /** `top: …` below the link, or `bottom: …` above it when the window has no room below. */
-  @observable tipPlace = 'top: 0px';
   private slugByName = new Map<string, string>();
-  /** Recipe details already read, by recipe id; null when not synced yet. */
-  private tips = new Map<number, RecipeDetail | null>();
-  private tipFor = 0;
+  /** Recipe details asked for, by recipe id: undefined on the way, null when not synced yet. */
+  private details = new Map<number, RecipeDetail | null | undefined>();
   @observable query = '';
   @observable results: RecipeMatch[] = [];
   @observable truncated = false;
@@ -869,13 +808,20 @@ export class Page extends FASTElement {
   /** Recipes whose whole crafter list is open. */
   @observable expanded: number[] = [];
   @observable error = '';
+  private removeTips: (() => void) | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** Bumped per search, so an older answer that lands last changes nothing. */
   private asked = 0;
 
   connectedCallback(): void {
     super.connectedCallback();
-    window.addEventListener('scroll', this.onScroll, { capture: true, passive: true });
+    if (this.shadowRoot) {
+      this.removeTips = installTips(this.shadowRoot, '[data-recipe]', (el, redraw) => {
+        const id = Number(el.dataset.recipe);
+        if (!this.details.has(id)) void this.loadRecipe(id).then((read) => read && redraw());
+        return recipeTip(el.dataset.recipeName ?? '', this.details.get(id));
+      });
+    }
     if (this.view.kind === 'profession') void this.loadDetail(this.view.value);
     else if (this.view.kind === 'character') void this.loadCharacter(this.view.value);
     else {
@@ -941,69 +887,22 @@ export class Page extends FASTElement {
     return needle ? recipes.filter((r) => r.name.toLowerCase().includes(needle)) : recipes;
   }
 
-  /** Hover or focus moving onto or off a recipe link opens or closes its tooltip. */
-  onPointer(event: Event, entering: boolean): void {
-    const link = (event.composedPath()[0] as Element | undefined)?.closest?.(
-      'a[data-recipe]',
-    ) as HTMLAnchorElement | null;
-    if (!link) return;
-    const next = (event as MouseEvent | FocusEvent).relatedTarget as Node | null;
-    if (!entering && next && link.contains(next)) return;
-    if (entering) void this.openTip(link);
-    else this.closeTip();
-  }
-
-  private get tipEl(): HTMLElement | null {
-    return this.shadowRoot?.querySelector<HTMLElement>('#recipe-tip') ?? null;
-  }
-
-  /** The tooltip is placed for where the link was, so a scroll closes it. */
-  private readonly onScroll = () => {
-    if (this.tipOpen) this.closeTip();
-  };
-
-  closeTip(): void {
-    this.tipOpen = false;
-    const tip = this.tipEl;
-    if (tip?.matches(':popover-open')) tip.hidePopover();
-  }
-
-  async openTip(link: HTMLAnchorElement): Promise<void> {
-    const id = Number(link.dataset.recipe);
-    const tip = this.tipEl;
-    if (!tip || !id) return;
-    const at = link.getBoundingClientRect();
-    const width = 18 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-    this.tipX = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
-    this.tipPlace =
-      window.innerHeight - at.bottom >= 320 || at.top < 320
-        ? `top: ${at.bottom + 6}px`
-        : `bottom: ${window.innerHeight - at.top + 6}px`;
-    this.tipName = link.firstChild?.textContent?.trim() ?? '';
-    this.tipFor = id;
-    this.tipOpen = true;
-    if (!tip.matches(':popover-open')) tip.showPopover();
-    link.setAttribute('aria-describedby', 'recipe-tip');
-    if (this.tips.has(id)) {
-      this.tipDetail = this.tips.get(id) ?? null;
-      this.tipLoading = false;
-      return;
-    }
-    this.tipLoading = true;
+  /** Read one recipe's details for its tooltip; a read that fails is tried again on the next hover. */
+  private async loadRecipe(id: number): Promise<boolean> {
+    this.details.set(id, undefined);
     const result = await getCommandClient().read<{ detail: RecipeDetail | null }>(
       'armory-recipe-get',
       { recipeId: id },
     );
-    const detail = result.success ? (result.data?.detail ?? null) : null;
-    if (result.success) this.tips.set(id, detail);
-    if (this.tipFor !== id) return;
-    this.tipDetail = detail;
-    this.tipLoading = false;
+    if (result.success) this.details.set(id, result.data?.detail ?? null);
+    // Not redrawn: that would ask again at once.
+    else this.details.delete(id);
+    return result.success;
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
-    window.removeEventListener('scroll', this.onScroll, true);
+    this.removeTips?.();
     clearTimeout(this.timer);
     this.asked++;
   }
@@ -1080,5 +979,5 @@ export class Page extends FASTElement {
 await Page.define({
   name: 'vintage-professions-page',
   template,
-  styles: [pageStyles, styles],
+  styles: [pageStyles, itemStyles, styles],
 });

@@ -10,6 +10,7 @@ import type {
 import { titleCase } from '@vintage/ui-kit/labels';
 import type { WowClass } from '@vintage/wow-data';
 import { type FixtureMember, MEMBERS } from './data';
+import recipeDetails from './recipe-details.json';
 
 /**
  * The guild's in-game rank index for each site rank (the game has no raid-leader rank; they
@@ -193,6 +194,18 @@ export function fixtureCatalog(): {
     };
   });
 }
+
+/**
+ * What Blizzard answered for the recipes above on 2026-12-31, by name. The few it doesn't have by
+ * that name stay without details, as a recipe the sync hasn't reached would.
+ */
+export const fixtureRecipeDetails = () =>
+  fixtureCatalog()
+    .flatMap((p) => p.categories.flatMap((c) => c.recipes))
+    .flatMap(({ id, name }) => {
+      const detail = (recipeDetails as Record<string, object>)[name];
+      return detail ? [{ recipeId: id, ...detail }] : [];
+    });
 
 /** Every recipe the character's professions are high enough to know. */
 const knownRecipes = (professions: RosterProfession[]): RosterRecipe[] =>

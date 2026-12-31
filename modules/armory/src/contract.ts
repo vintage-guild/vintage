@@ -310,13 +310,22 @@ export interface RecipeCrafter {
 }
 
 /**
- * The item a recipe makes, for a Wowhead link, and its quality (`uncommon`, `rare`, …), for the
- * name's color. Both null until the recipe's details sync.
+ * What a recipe list shows about each recipe. All null until the recipe's details sync.
  */
 export interface RecipeItem {
+  /** The item it makes, for a Wowhead link; null for an enchant. */
   itemId: number | null;
+  /** The item's quality (`uncommon`, `rare`, …), for the name's color. */
   quality: string | null;
+  /** The item's icon, or the recipe's own for an enchant, on Blizzard's image server. */
+  iconUrl: string | null;
+  /** What it does or makes, on one line: "Head, Plate · +18 Strength". */
+  summary: string | null;
 }
+
+/** A recipe's stored list details; `iconUrl` and `summary` are absent on rows older than them. */
+export type StoredRecipeItem = { recipeId: number } & Pick<RecipeItem, 'itemId' | 'quality'> &
+  Partial<Pick<RecipeItem, 'iconUrl' | 'summary'>>;
 
 /** One recipe `armory-recipe-search` found, with everyone on the roster who knows it. */
 export interface RecipeMatch extends RecipeItem {
@@ -486,7 +495,8 @@ export const isSkillRank = (recipe: { name: string }, profession: string) =>
 
 /**
  * What a recipe makes and takes, from Blizzard's `/recipe/{id}` and the crafted item's
- * `/item/{id}`, for the website's tooltip. Blizzard doesn't say where a recipe is learned; the
+ * `/item/{id}`, for the website's tooltip. For an enchant or a tinker, which make no item, `lines`
+ * is what it does. Blizzard doesn't say where a recipe is learned; the
  * website links the item on Wowhead for that.
  */
 export interface RecipeDetail {
@@ -499,9 +509,14 @@ export interface RecipeDetail {
   quality: string | null;
   /** How many one craft makes. */
   quantity: number;
-  /** Tooltip lines in Blizzard's own words: binding, slot, armor, stats, use effects, level. */
+  /** Tooltip lines in Blizzard's own words; a tab puts the rest on the right, a leading `~` is
+   *  effect text. */
   lines: string[];
   reagents: { name: string; quantity: number }[];
+  /** This and the two below are absent on a row synced before 2026-12-31, until the next sync. */
+  itemLevel?: number | null;
+  iconUrl?: string | null;
+  summary?: string | null;
   syncedAt: number;
 }
 
@@ -531,7 +546,7 @@ export interface CharacterRecipes {
   }[];
 }
 
-/** Recipe details one daily sync fetches at most (two Blizzard calls each), so a run stays short. */
+/** Recipe details one daily sync fetches at most (three Blizzard calls each), so a run stays short. */
 export const RECIPE_DETAIL_SYNC_LIMIT = 2500;
 /** Recipe details one record call carries. */
 export const RECIPE_DETAIL_BATCH = 50;

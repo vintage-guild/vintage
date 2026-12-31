@@ -32,6 +32,10 @@ and the guild roster sync already fetches that endpoint.
   recipes that have none yet, up to 2,500 a run, into `recipeDetails`. The first run took about 2
   minutes for 2,484 recipes. `armory-recipe-get` answers one for the website's tooltip, and every
   recipe list carries the item's quality, which colors the recipe's name.
+- **Icons and effects** (2026-12-31): the sync also keeps each recipe's icon, item level, and a
+  one-line summary of what it does or makes. Enchants and tinkers make no item, so theirs come from
+  the recipe's `description` and `/data/wow/media/recipe/{id}`. The website draws them like the loot
+  pages do (`apps/web/src/gear/item-view.ts`). Until a recipe syncs it shows its profession's icon.
 - **Where a recipe is learned** isn't in Blizzard's API (trainer, vendor, drop). Each recipe name
   links to its crafted item on Wowhead's Forever section (`wowhead.com/forever/item=<id>`; the
   ids match), or a Wowhead search when the item isn't synced. We link rather than scrape.

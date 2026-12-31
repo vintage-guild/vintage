@@ -136,12 +136,14 @@ export function createMemoryCatalogStore(): CatalogStore & {
     async listRecipeItems(guildId) {
       return details
         .filter((d) => d.guildId === guildId)
-        .map(({ recipeId, itemId, quality, iconUrl, summary }) => ({
+        .map(({ recipeId, itemId, quality, iconUrl, summary, itemLevel, reagents }) => ({
           recipeId,
           itemId,
           quality,
           ...(iconUrl === undefined ? {} : { iconUrl }),
           ...(summary === undefined ? {} : { summary }),
+          ...(itemLevel === undefined ? {} : { itemLevel }),
+          ...(itemId === null ? { materials: reagents.map((r) => r.name) } : {}),
         }));
     },
     async getRecipeDetail(guildId, recipeId) {

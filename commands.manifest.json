@@ -1712,7 +1712,7 @@
     },
     {
       "name": "armory-profession-get",
-      "description": "One profession’s whole recipe catalog, in Blizzard’s categories, each recipe with everyone on the roster who knows it (best skill first) or none. Recipes the roster knows that the catalog lacks are listed under \"Other\". The profession may be written any case, with spaces or hyphens (`first-aid`). Errors: PROFESSION_NOT_FOUND.",
+      "description": "One profession’s whole recipe catalog, in Blizzard’s categories, each recipe with everyone on the roster who knows it (best skill first) or none, highest item level first (an enchant goes by its best material), then rarity. Recipes the roster knows that the catalog lacks are listed under \"Other\". The profession may be written any case, with spaces or hyphens (`first-aid`). Errors: PROFESSION_NOT_FOUND.",
       "tier": "public",
       "mutation": false,
       "destructive": false,

@@ -323,9 +323,15 @@ export interface RecipeItem {
   summary: string | null;
 }
 
-/** A recipe's stored list details; `iconUrl` and `summary` are absent on rows older than them. */
+/**
+ * A recipe's stored list details; `iconUrl`, `summary` and `itemLevel` are absent on rows older than
+ * them. `materials` names the reagents of one that makes no item, for its place in the lists.
+ */
 export type StoredRecipeItem = { recipeId: number } & Pick<RecipeItem, 'itemId' | 'quality'> &
-  Partial<Pick<RecipeItem, 'iconUrl' | 'summary'>>;
+  Partial<Pick<RecipeItem, 'iconUrl' | 'summary'>> & {
+    itemLevel?: number | null;
+    materials?: string[];
+  };
 
 /** One recipe `armory-recipe-search` found, with everyone on the roster who knows it. */
 export interface RecipeMatch extends RecipeItem {
@@ -539,9 +545,9 @@ export interface CharacterRecipes {
     profession: string;
     skill: number;
     maxSkill: number | null;
-    /** By name; includes recipes it knows that the catalog lacks. */
+    /** Highest level first; includes recipes it knows that the catalog lacks. */
     known: RecipeRef[];
-    /** Catalog recipes it doesn't know, by name. */
+    /** Catalog recipes it doesn't know, highest level first. */
     missing: RecipeRef[];
   }[];
 }

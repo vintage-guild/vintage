@@ -3,6 +3,7 @@
 import { success } from '@vintage/guild-kit';
 import { z } from 'zod';
 import { RECIPE_SEARCH_LIMIT, type RecipeMatch } from '../contract';
+import { recipeOrder } from '../domain/recipe-order';
 import { command } from '../store';
 import { itemLookup } from './catalog';
 import { knownRecipes } from './crafters';
@@ -50,7 +51,7 @@ export const armoryRecipeSearch = command({
         }
       }
     }
-    const all = [...matches.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const all = [...matches.values()].sort(recipeOrder(items));
     return success(
       { recipes: all.slice(0, RECIPE_SEARCH_LIMIT), truncated: all.length > RECIPE_SEARCH_LIMIT },
       { reasoning: `${all.length} recipe(s) match "${query}"` },

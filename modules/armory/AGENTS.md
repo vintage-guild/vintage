@@ -233,6 +233,9 @@ so the website can show recipes nobody in the guild knows
   `PROFESSION_NOT_FOUND`. Each recipe carries `itemId`, the item it makes, which the website
   links to Wowhead, the item's `quality`, which colors the name, its `iconUrl`, and a one-line
   `summary` of what it does or makes. All are null until the recipe's details sync. The search and `armory-character-recipes` carry them too.
+- **Order.** Each category, the search, and a character's lists go by item level, then rarity, then
+  name (`src/domain/recipe-order.ts`). Blizzard gives no skill requirement, and an enchant has no
+  item level, so it goes by its best enchanting material. Unknown levels come last.
 - **Recipe details** (`recipeDetails`, one row per recipe): after the catalog, the sync fetches
   each recipe without details (Blizzard's recipe, then its crafted item and icon), up to
   `RECIPE_DETAIL_SYNC_LIMIT` (2,500) a run, 6 at a time and at least 250 ms apart (Blizzard allows

@@ -626,6 +626,25 @@ parity('catalogStore', createMemoryCatalogStore, catalogStore, (setup) => {
       expect((await s.getRecipeDetail(GUILD_A, 201))?.itemName).toBe('Flask of the Titans');
       expect(await s.getRecipeDetail(GUILD_B, 201)).toBeNull();
       expect(await s.listRecipeItems(GUILD_B)).toEqual([]);
+
+      // An enchant makes no item, so its materials come along to place it in the lists.
+      await s.putRecipeDetails([
+        {
+          guildId: GUILD_A,
+          recipeId: 202,
+          itemId: null,
+          itemName: null,
+          quality: null,
+          quantity: 1,
+          lines: [],
+          reagents: [{ name: 'Strange Dust', quantity: 2 }],
+          itemLevel: null,
+          syncedAt: 1000,
+        },
+      ]);
+      const items = await s.listRecipeItems(GUILD_A);
+      expect(items.find((i) => i.recipeId === 202)?.materials).toEqual(['Strange Dust']);
+      expect(items.find((i) => i.recipeId === 201)?.materials).toBeUndefined();
     });
   });
 });

@@ -362,6 +362,34 @@ describe('recipe details', () => {
     expect(found.recipes[0]).toMatchObject({ itemId: 12640, iconUrl: null, summary: null });
   });
 
+  it('lists the highest item level first on every page', async () => {
+    const recipes = [
+      { id: 1, name: 'Copper Axe' },
+      { id: 2, name: 'Thorium Axe' },
+      { id: 3, name: 'Arcanite Axe' },
+    ];
+    await ok(
+      'armory-catalog-record',
+      { profession: 'Blacksmithing', professionId: 164, categories: [{ name: 'Axes', recipes }] },
+      system,
+    );
+    const details = [
+      { ...lionheart, recipeId: 1, itemLevel: 9, quality: 'common' },
+      { ...lionheart, recipeId: 2, itemLevel: 60, quality: 'rare' },
+      { ...lionheart, recipeId: 3, itemLevel: 60, quality: 'epic' },
+    ];
+    await ok('armory-recipe-detail-record', { details }, system);
+    const sorted = ['Arcanite Axe', 'Thorium Axe', 'Copper Axe'];
+    const page = await ok<ProfessionDetail>('armory-profession-get', {
+      profession: 'Blacksmithing',
+    });
+    expect(page.categories[0]?.recipes.map((r) => r.name)).toEqual(sorted);
+    const found = await ok<{ recipes: RecipeMatch[] }>('armory-recipe-search', { query: 'axe' });
+    expect(found.recipes.map((r) => r.name)).toEqual(sorted);
+    const brick = await ok<CharacterRecipes>('armory-character-recipes', { slug: 'brick-stone' });
+    expect(brick.professions[0]?.missing.map((r) => r.name)).toEqual(sorted);
+  });
+
   it('answers null for a recipe whose details have not synced', async () => {
     expect(await ok('armory-recipe-get', { recipeId: 1 })).toEqual({ detail: null });
   });

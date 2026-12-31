@@ -24,10 +24,10 @@ crons.interval('armory-roster-sync', { minutes: 30 }, internal.armory.rosterSwee
 
 /**
  * Every profession's recipe catalog from Blizzard's game data; it rarely changes (armory.ts).
- * An interval's first run is when its name is first deployed, so a change that needs every recipe
- * fetched again right away renames this (last: recipe icons and effects, 2026-12-31).
+ * An interval's first run is when its name is first deployed, so a change that needs the
+ * catalog fetched again right away renames this (last: no Season of Discovery, 2026-12-31).
  */
-crons.interval('armory-recipe-catalog-sync', { hours: 24 }, internal.armory.catalogSweep);
+crons.interval('armory-forever-catalog-sync', { hours: 24 }, internal.armory.catalogSweep);
 
 /** Loot log items the item table doesn't have: icon, tooltip and slot (lootItems.ts). */
 crons.interval('loot-items-sync', { hours: 1 }, internal.lootItems.sync);

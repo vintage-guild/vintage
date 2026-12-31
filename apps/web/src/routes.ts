@@ -30,6 +30,12 @@ export class VintageRoutes extends RouterConfiguration {
         title: 'Loot',
         element: page(() => import('./pages/character-loot')),
       },
+      {
+        // The week's raid recap: /recaps/<post day>, or the newest one.
+        path: 'recaps/{week?}',
+        title: 'Weekly Raid Recap',
+        element: page(() => import('./pages/recap')),
+      },
       // Gear replaced the wishlist (#420); older links and bookmarks still work.
       { path: 'wishlist', redirect: 'gear/{characterId?}' },
       { path: 'roster', title: 'Roster', element: page(() => import('./pages/roster')) },

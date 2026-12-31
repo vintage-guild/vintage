@@ -8,6 +8,7 @@ import {
   normalizeShortCode,
   type RaidAttendance,
   type RaidEvent,
+  type RaidGroup,
   type RaidRecord,
   type RaidsEvents,
   type RaidTypeRecord,
@@ -45,6 +46,7 @@ export function createMemoryRaidsStore(): RaidsStore & {
   attendance: Map<string, RaidAttendance>;
   absences: Map<string, Absence>;
   raidTypes: Map<string, RaidTypeRecord>;
+  raidGroups: Map<string, RaidGroup>;
 } {
   const schedules = new Map<string, Schedule>();
   const events = new Map<string, RaidEvent>();
@@ -53,6 +55,7 @@ export function createMemoryRaidsStore(): RaidsStore & {
   const attendance = new Map<string, RaidAttendance>();
   const absences = new Map<string, Absence>();
   const raidTypes = new Map<string, RaidTypeRecord>();
+  const raidGroups = new Map<string, RaidGroup>();
   let seq = 0;
   const id = (prefix: string) => `${prefix}_${++seq}`;
   const inGuild = <T extends { guildId: string }>(value: T | undefined, guildId: string) =>
@@ -70,6 +73,7 @@ export function createMemoryRaidsStore(): RaidsStore & {
     attendance,
     absences,
     raidTypes,
+    raidGroups,
     async listSchedules(guildId) {
       return [...schedules.values()]
         .filter((s) => s.guildId === guildId)
@@ -262,6 +266,25 @@ export function createMemoryRaidsStore(): RaidsStore & {
       const raidType = { ...input, id: id('raidType') };
       raidTypes.set(raidType.id, raidType);
       return raidType;
+    },
+
+    async listRaidGroups(guildId) {
+      return [...raidGroups.values()]
+        .filter((g) => g.guildId === guildId)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async insertRaidGroup(input) {
+      const group = { ...input, id: id('raidGroup') };
+      raidGroups.set(group.id, group);
+      return group;
+    },
+    async updateRaidGroup(guildId, group) {
+      must(inGuild(raidGroups.get(group.id), guildId), 'raid group');
+      raidGroups.set(group.id, group);
+      return group;
+    },
+    async deleteRaidGroup(guildId, groupId) {
+      if (inGuild(raidGroups.get(groupId), guildId)) raidGroups.delete(groupId);
     },
   };
 }

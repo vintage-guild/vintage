@@ -37,6 +37,7 @@ import type { Character } from '@vintage/identity/contract';
 import { createMemoryIdentityDeps } from '@vintage/identity/testing';
 import { ownersByName } from '@vintage/insights/commands';
 import { createMemoryInsightsStore } from '@vintage/insights/testing';
+import { createMemoryLogsStore } from '@vintage/logs/testing';
 import { createMemoryLootStore } from '@vintage/loot/testing';
 import {
   buildPollCard,
@@ -153,6 +154,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
   /** Guild ids the guild-roster sync was asked for. */
   const rosterSyncs: string[] = [];
   const wishlist = createMemoryWishlistStore();
+  const logs = createMemoryLogsStore();
   const deps: VintageDeps = {
     identity,
     memberRefresh: { request: async (_g, discordId) => void memberRefreshes.push(discordId) },
@@ -178,6 +180,7 @@ export function createHost(start = Date.UTC(2026, 9, 26, 16)) {
     lootPeople: createLootPeople(identity, armoryStore, armoryRosterStore),
     lootWishlist: createWishlistReader(wishlist),
     wishlist,
+    logs,
     wishlistCharacters: {
       getCharacter: async (g, id) => {
         const c = await identity.getCharacter(g, id);

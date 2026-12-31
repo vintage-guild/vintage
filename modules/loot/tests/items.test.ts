@@ -1,6 +1,7 @@
+import { findGearItem } from '@vintage/loot-table';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { bisWinsAt, lootCommands } from '../src/commands';
+import { bisWinsAt, itemFacts, lootCommands } from '../src/commands';
 import type { GargulAwardView, LootItemDetails, LootLog } from '../src/contract';
 import { fetchItem, fromBlizzard, fromWowhead, type ItemFacts } from '../src/domain/item-lookup';
 import type { LootDeps } from '../src/store';
@@ -246,8 +247,21 @@ describe('the loot log’s unknown items', () => {
     };
   });
 
-  it('starts a lookup only for an import with an item the table lacks', async () => {
+  it('looks up an item in the table only when it was won as BIS, for its icon', async () => {
     await load([win('Aeryn Il', ROBES)]);
+    expect(lookups).toEqual([officer.guildId]);
+    expect(await pending()).toEqual([ROBES]);
+    await record([{ ...read, itemId: ROBES }]);
+    expect(await pending()).toEqual([]);
+    // The table still names it, and pages already have what they need.
+    expect((await listed()).items).toEqual([]);
+    const [facts] = await itemFacts(deps, officer.guildId, [ROBES]);
+    expect(facts).toMatchObject({ iconUrl: read.iconUrl, name: findGearItem(ROBES)?.itemName });
+  });
+
+  it('starts a lookup only for an import with an item it wants', async () => {
+    const offspec = win('Aeryn Il', ROBES);
+    await load([{ ...offspec, Rolls: [{ ...offspec.Rolls[0], max: 99 }] }]);
     expect(lookups).toEqual([]);
     expect(await pending()).toEqual([]);
     await load([win('Aeryn Il', POLEARM), win('Mina Il', SHARD), win('Bram Il', SHARD)]);

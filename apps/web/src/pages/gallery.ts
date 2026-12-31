@@ -10,6 +10,8 @@ import {
   type LedgerRaid,
   type ListedCharacter,
   type PollCardOption,
+  type RaidGroupRow,
+  type RaidRecapPreview,
   type RaidRosterSignup,
   type RosterDeskMember,
   type RosterMember,
@@ -134,6 +136,51 @@ const GALLERY_PLAN: WeeklyPlanPreview = {
     { eventId: 'r2', name: 'Gruul and Magtheridon', startsAt: nyEvening(10, 2), out: [] },
   ],
 };
+
+/** A recap waiting for an officer, with a missing export and a half to give a raid group. */
+const GALLERY_RECAP: RaidRecapPreview = {
+  week: '2026-10-29',
+  dates: 'Oct 23 to 30',
+  postsAt: Date.UTC(2026, 9, 29, 14),
+  recapPost: true,
+  channelId: '1300000000000000001',
+  needsApproval: true,
+  approved: null,
+  posted: null,
+  canApprove: true,
+  raids: [
+    {
+      eventId: 'r1',
+      name: 'Raid night',
+      half: 'Team 2',
+      subRaid: 2,
+      startsAt: nyEvening(9, 25),
+    },
+  ],
+  missing: [
+    { eventId: 'r2', name: 'OnO night', startsAt: nyEvening(9, 24), exports: [''], loot: true },
+  ],
+  ungrouped: [{ eventId: 'r1', subRaid: 2 }],
+  names: { '1': 'Morwenna' },
+  message: {
+    components: [
+      {
+        type: 17,
+        accent_color: 0xd79b2f,
+        components: [
+          { type: 10, content: '# Weekly Raid Recap\nOct 23 to 30\n**8** bosses down' },
+          { type: 12, items: [{ media: { url: '/art/barrow-deeps.webp' } }] },
+          { type: 10, content: '## Barrow Deeps\n**Group 1** · **8/8, full clear**' },
+          { type: 10, content: '### Prism of Duality\n**Morwenna** <@1>' },
+        ],
+      },
+    ],
+  },
+};
+const GALLERY_RAID_GROUPS: RaidGroupRow[] = [
+  { id: 'g1', name: 'Group 1', ono: false, scheduleIds: ['s1'], coreMemberIds: ['m1'] },
+  { id: 'g2', name: 'OnO', ono: true, scheduleIds: [], coreMemberIds: [] },
+];
 
 /** Two raids this week: Wednesday's locked tonight, Thursday's still chasing answers. */
 const GALLERY_COORDINATOR_RAIDS: CoordinatorDeskRaid[] = [
@@ -484,6 +531,20 @@ const template = html<Page>`
           time-zone="America/New_York"
           :preview="${() => GALLERY_PLAN}"
         ></vintage-weekly-plan>
+        <vintage-raid-recap
+          slot="plan"
+          can-edit
+          time-zone="America/New_York"
+          :preview="${() => GALLERY_RECAP}"
+          :groups="${() => GALLERY_RAID_GROUPS}"
+        ></vintage-raid-recap>
+        <vintage-raid-groups
+          slot="plan"
+          can-edit
+          :groups="${() => GALLERY_RAID_GROUPS}"
+          :schedules="${() => [{ id: 's1', name: 'Raid night' }]}"
+          :members="${() => [{ id: 'm1', name: 'Garrick' }]}"
+        ></vintage-raid-groups>
       </vintage-coordinator-desk>
       <h3>Paused and opt-out, as a raid leader sees it</h3>
       <vintage-coordinator-desk

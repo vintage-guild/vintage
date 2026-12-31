@@ -25,6 +25,7 @@ import type * as mcp from "../mcp.js";
 import type * as opsAlerts from "../opsAlerts.js";
 import type * as pollPosts from "../pollPosts.js";
 import type * as polls from "../polls.js";
+import type * as raidLogs from "../raidLogs.js";
 import type * as roleSync from "../roleSync.js";
 import type * as stores from "../stores.js";
 import type * as wording from "../wording.js";
@@ -53,6 +54,7 @@ declare const fullApi: ApiFromModules<{
   opsAlerts: typeof opsAlerts;
   pollPosts: typeof pollPosts;
   polls: typeof polls;
+  raidLogs: typeof raidLogs;
   roleSync: typeof roleSync;
   stores: typeof stores;
   wording: typeof wording;
@@ -98,4 +100,5 @@ export declare const components: {
   loot: import("@vintage/loot/_generated/component.js").ComponentApi<"loot">;
   armory: import("@vintage/armory/_generated/component.js").ComponentApi<"armory">;
   wishlist: import("@vintage/wishlist/_generated/component.js").ComponentApi<"wishlist">;
+  logs: import("@vintage/logs/_generated/component.js").ComponentApi<"logs">;
 };

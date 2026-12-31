@@ -33,6 +33,7 @@
     "@vintage/guild-kit": "workspace:*",
     "@vintage/identity": "workspace:*",
     "@vintage/insights": "workspace:*",
+    "@vintage/logs": "workspace:*",
     "@vintage/loot": "workspace:*",
     "@vintage/polls": "workspace:*",
     "@vintage/progress": "workspace:*",

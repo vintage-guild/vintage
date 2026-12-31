@@ -1,0 +1,1032 @@
+import {
+  css,
+  FASTElement,
+  html,
+  observable,
+  repeat,
+  volatile,
+  when,
+} from '@lushly-dev/fast-element';
+import { type Tier, tierAllows } from '@vintage/guild-kit/tiers';
+import type { RecordBosses } from '@vintage/raids/contract';
+import '@vintage/ui-kit/elements/sign-in-card';
+import { getCommandClient } from '@vintage/ui-kit/client';
+import { classIcon } from '../class-icons';
+import { ART, bossPortrait } from '../content/art';
+import { formatDateTime } from '../dates';
+import {
+  classColor,
+  dropsFrom,
+  installItemTips,
+  itemIcon,
+  itemName,
+  itemQuality,
+  itemStyles,
+  loadItemBook,
+} from '../gear/items';
+import { canSignIn, currentSession } from '../session';
+import { pageStyles } from './page-styles';
+
+interface Run {
+  eventId: string;
+  subRaid: number | null;
+  place: string;
+}
+
+interface Lesson {
+  boss: string;
+  text: string;
+  raidId: string | null;
+  bossId: string | null;
+}
+
+interface PageBest {
+  boss: string;
+  percent: number;
+  before: number;
+  url: string;
+}
+
+interface PageParse extends PageBest {
+  name: string;
+  class: string | null;
+  others: PageBest[];
+}
+
+export interface RecapPageRaid extends Run {
+  name: string;
+  half: string | null;
+  /** Nobody logged this half: its team is who the groups had in it. */
+  unlogged: boolean;
+  startsAt: number;
+  group: string | null;
+  ono: boolean;
+  bosses: RecordBosses | null;
+  art: string | null;
+  team: { name: string; class: string | null }[];
+  logUrl: string | null;
+  highlights: {
+    lines: string[];
+    faster: { boss: string; ms: number; lastMs: number }[];
+    parses: PageParse[];
+  };
+  lessons: Lesson[];
+}
+
+export interface RecapPageKill {
+  raidId: string;
+  raid: string;
+  bossId: string;
+  boss: string;
+  ono: boolean;
+  run: Run | null;
+}
+
+export interface RecapPageWin {
+  winner: string;
+  class: string | null;
+  ono: boolean;
+  itemId: number;
+  itemName: string;
+  quality: string | null;
+  iconUrl: string | null;
+  run: Run | null;
+}
+
+/** What `coordinator-recap-get` answers. */
+export interface RecapPageData {
+  week: string;
+  dates: string;
+  postsAt: number;
+  posted: boolean;
+  raids: RecapPageRaid[];
+  firstKills: RecapPageKill[];
+  bis: RecapPageWin[];
+  others: { week: string; dates: string }[];
+}
+
+/** One raid with what happened in it. */
+interface Chapter {
+  raid: RecapPageRaid | null;
+  kills: RecapPageKill[];
+  wins: RecapPageWin[];
+}
+
+interface Figure {
+  value: string;
+  label: string;
+}
+
+/** One team's week: the main raid's, or the OnO Raiders'. */
+interface Side {
+  ono: boolean;
+  figures: Figure[];
+  chapters: Chapter[];
+}
+
+const figure = (value: number, one: string, many: string): Figure[] =>
+  value ? [{ value: String(value), label: value === 1 ? one : many }] : [];
+
+/** The group, half, or raid night; nothing when that would only repeat the place. */
+const whoRan = (raid: RecapPageRaid | null) => {
+  const who = raid?.group ?? raid?.half ?? raid?.name ?? '';
+  return who === raid?.place ? '' : who;
+};
+
+/** Two teams in one raid each get their own heading: "Barrow Deeps, Team 1". */
+const titleOf = (raid: RecapPageRaid | null) =>
+  raid?.half ? `${raid.place}, ${whoRan(raid)}` : raid?.place;
+
+const sameRun = (run: Run | null, raid: Run) =>
+  run?.eventId === raid.eventId && run.subRaid === raid.subRaid && run.place === raid.place;
+
+function duration(ms: number): string {
+  const minutes = Math.round(Math.max(0, ms) / 60_000);
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60];
+  if (!h) return `${m}m`;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+/** A team's raids in order, then anything that couldn't be placed in one. */
+export function sideOf(data: RecapPageData, ono: boolean): Side {
+  const raids = data.raids.filter((r) => r.ono === ono);
+  const kills = data.firstKills.filter((k) => k.ono === ono);
+  const wins = data.bis.filter((w) => w.ono === ono);
+  const placed = (run: Run | null) => raids.some((r) => sameRun(run, r));
+  const chapters: Chapter[] = raids.map((raid) => ({
+    raid,
+    kills: kills.filter((k) => sameRun(k.run, raid)),
+    wins: wins.filter((w) => sameRun(w.run, raid)),
+  }));
+  const rest = {
+    raid: null,
+    kills: kills.filter((k) => !placed(k.run)),
+    wins: wins.filter((w) => !placed(w.run)),
+  };
+  if (rest.kills.length || rest.wins.length) chapters.push(rest);
+  const down = raids.reduce((n, r) => n + (r.bosses?.killed ?? 0), 0);
+  return {
+    ono,
+    chapters,
+    figures: [
+      ...figure(down, 'boss down', 'bosses down'),
+      ...figure(kills.length, 'first kill', 'first kills'),
+      ...figure(wins.length, 'BIS win', 'BIS wins'),
+    ],
+  };
+}
+
+function raidFigures(raid: RecapPageRaid): Figure[] {
+  const { bosses } = raid;
+  if (!bosses) return [];
+  const killed = bosses.total === null ? `${bosses.killed}` : `${bosses.killed}/${bosses.total}`;
+  return [
+    { value: killed, label: 'bosses' },
+    { value: `${bosses.wipes}`, label: bosses.wipes === 1 ? 'wipe' : 'wipes' },
+    { value: duration(bosses.lastEndAt - bosses.firstPullAt), label: 'raid time' },
+  ];
+}
+
+const cleared = (raid: RecapPageRaid) =>
+  raid.bosses !== null && raid.bosses.total !== null && raid.bosses.killed >= raid.bosses.total;
+
+const artStyle = (art: string | null) => {
+  const scene = art ? ART.raids[art] : undefined;
+  return scene
+    ? `--art: url("${scene.src}"); --at: ${scene.position}`
+    : `--art: url("${ART.dusk}"); --at: center`;
+};
+
+const figures = html<Figure>`
+  <div class="figure"><dt>${(f) => f.label}</dt><dd>${(f) => f.value}</dd></div>
+`;
+
+const kill = html<RecapPageKill>`
+  <li class="kill">
+    ${when(
+      (k) => bossPortrait(k.raidId, k.bossId),
+      html<RecapPageKill>`<img src="${(k) => bossPortrait(k.raidId, k.bossId)}" alt="" width="128" height="128" />`,
+    )}
+    <span class="first">First kill</span>
+    <strong>${(k) => k.boss}</strong>
+  </li>
+`;
+
+const win = html<RecapPageWin>`
+  <tr>
+    <td>
+      <span class="${(w) => `drop ${w.quality ?? itemQuality(w.itemId)}`}" tabindex="0" data-item="${(w) => w.itemId}">
+        ${when(
+          (w) => w.iconUrl,
+          html<RecapPageWin>`<img class="art" src="${(w) => w.iconUrl}" alt="" width="28" height="28" loading="lazy" />`,
+        )}
+        ${when(
+          (w) => !w.iconUrl,
+          itemIcon<RecapPageWin>((w) => w.itemId),
+        )}
+        ${(w) => itemName(w.itemId, w.itemName)}
+      </span>
+    </td>
+    <td>
+      <span class="winner">
+        ${when((w) => w.class, html<RecapPageWin>`<img src="${(w) => classIcon(w.class ?? '')}" alt="" />`)}
+        <span style="${(w) => classColor(w.class)}">${(w) => w.winner}</span>
+      </span>
+    </td>
+    <td class="from">${(w) => dropsFrom(w.itemId)}</td>
+  </tr>
+`;
+
+const portraitOf = ({ raidId, bossId }: Lesson) =>
+  raidId && bossId ? bossPortrait(raidId, bossId) : undefined;
+
+const lesson = html<Lesson>`
+  <li>
+    ${when(portraitOf, html<Lesson>`<img src="${portraitOf}" alt="" loading="lazy" />`)}
+    <div><strong>${(l) => l.boss}</strong><p>${(l) => l.text}</p></div>
+  </li>
+`;
+
+/** "2:04" */
+const clockText = (ms: number) => {
+  const seconds = Math.round(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+
+/** "-1:12", from the times as shown, so the row adds up. */
+const savedText = ({ ms, lastMs }: { ms: number; lastMs: number }) =>
+  `-${clockText((Math.round(lastMs / 1000) - Math.round(ms / 1000)) * 1000)}`;
+
+/** The game's quality colors, as Warcraft Logs colors a parse. */
+const parseTier = (percent: number) => {
+  if (percent >= 99) return 'top';
+  return percent >= 95 ? 'legendary' : 'epic';
+};
+
+/** A parse links to that kill's parses on Warcraft Logs. */
+const parseLink = html<PageBest>`<a class="${(b) => `parse ${parseTier(b.percent)}`}" href="${(b) => b.url}" target="_blank" rel="noopener" aria-label="${(b) => `${b.percent} on ${b.boss}, on Warcraft Logs`}">${(b) => b.percent}</a>`;
+
+/** Shows or hides the rest of a raider's personal bests. */
+function toggleBests(event: Event): void {
+  const button = event.currentTarget as HTMLElement;
+  const open = button.closest('tbody')?.toggleAttribute('data-open') ?? false;
+  button.setAttribute('aria-expanded', String(open));
+}
+
+/** A raider's highest personal best, and the others under it once opened. */
+const raiderBests = html<PageParse>`
+  <tbody class="bests">
+    <tr>
+      <td>
+        <span class="winner">
+          ${when((p) => p.class, html<PageParse>`<img src="${(p) => classIcon(p.class ?? '')}" alt="" loading="lazy" />`)}
+          <span style="${(p) => classColor(p.class)}">${(p) => p.name}</span>
+        </span>
+      </td>
+      <td>
+        ${(p) => p.boss}
+        ${when(
+          (p) => p.others.length,
+          html<PageParse>`<button type="button" class="more" aria-expanded="false" aria-label="${(p) => `${p.others.length} more by ${p.name}`}" @click="${(_, c) => toggleBests(c.event)}">+${(p) => p.others.length} more</button>`,
+        )}
+      </td>
+      <td class="num">${parseLink}</td><td class="num was">${(b) => b.before}</td>
+    </tr>
+    ${repeat((p) => p.others, html<PageBest>`<tr class="other"><td></td><td>${(b) => b.boss}</td><td class="num">${parseLink}</td><td class="num was">${(b) => b.before}</td></tr>`)}
+  </tbody>
+`;
+
+const highlightsOf = (c: Chapter) => c.raid?.highlights;
+const celebrates = (c: Chapter) => {
+  const h = highlightsOf(c);
+  return c.kills.length > 0 || !!(h && (h.lines.length || h.faster.length || h.parses.length));
+};
+
+const highlights = html<Chapter>`
+  <section class="part">
+    <h5>Highlights</h5>
+    ${when((c) => c.kills.length, html<Chapter>`<ul class="kills">${repeat((c) => c.kills, kill)}</ul>`)}
+    ${when((c) => highlightsOf(c)?.lines.length, html<Chapter>`<p>${(c) => highlightsOf(c)?.lines.join(' ')}</p>`)}
+    <div class="records">
+      ${when(
+        (c) => highlightsOf(c)?.parses.length,
+        html<Chapter>`
+          <div class="wins">
+            <table>
+              <caption>Personal best parses</caption>
+              <thead><tr><th scope="col">Raider</th><th scope="col">Boss</th><th scope="col" class="num">Parse</th><th scope="col" class="num">Was</th></tr></thead>
+              ${repeat((c) => highlightsOf(c)?.parses ?? [], raiderBests)}
+            </table>
+          </div>
+        `,
+      )}
+      ${when(
+        (c) => highlightsOf(c)?.faster.length,
+        html<Chapter>`
+          <div class="wins">
+            <table>
+              <caption>Faster kills</caption>
+              <thead><tr><th scope="col">Boss</th><th scope="col" class="num">Difference</th><th scope="col" class="num">This week</th><th scope="col" class="num">Last week</th></tr></thead>
+              <tbody>
+                ${repeat(
+                  (c) => highlightsOf(c)?.faster ?? [],
+                  html<RecapPageRaid['highlights']['faster'][number]>`
+                    <tr>
+                      <td>${(k) => k.boss}</td>
+                      <td class="num faster">${savedText}</td>
+                      <td class="num"><strong>${(k) => clockText(k.ms)}</strong></td>
+                      <td class="num was">${(k) => clockText(k.lastMs)}</td>
+                    </tr>
+                  `,
+                )}
+              </tbody>
+            </table>
+          </div>
+        `,
+      )}
+    </div>
+  </section>
+`;
+
+const chapter = html<Chapter>`
+  <article class="chapter">
+    ${when(
+      (c) => c.raid,
+      html<Chapter>`
+        <header class="${(c) => (c.raid && cleared(c.raid) ? 'scene cleared' : 'scene')}" style="${(c) => artStyle(c.raid?.art ?? null)}">
+          <time datetime="${(c) => new Date(c.raid?.startsAt ?? 0).toISOString()}">${(c) => formatDateTime(c.raid?.startsAt ?? 0)}</time>
+          <h3>${(c) => titleOf(c.raid)}</h3>
+          <p>
+            ${(c) => (c.raid?.half ? '' : whoRan(c.raid))}
+            ${when((c) => c.raid?.unlogged, html`No log for this team`)}
+            ${when((c) => c.raid && cleared(c.raid), html`<span class="stamp">Full clear</span>`)}
+            ${when(
+              (c) => c.raid?.logUrl,
+              html`<a class="logs" href="${(c) => c.raid?.logUrl}" target="_blank" rel="noopener">Warcraft Logs</a>`,
+            )}
+          </p>
+          <dl>${repeat((c) => (c.raid ? raidFigures(c.raid) : []), figures)}</dl>
+        </header>
+      `,
+    )}
+    ${when(
+      (c) => c.raid?.team.length,
+      html<Chapter>`
+        <h4>${(c) => (c.raid?.unlogged ? 'Signed up' : 'The team')}</h4>
+        <ul class="team">
+          ${repeat(
+            (c) => c.raid?.team ?? [],
+            html<RecapPageRaid['team'][number]>`
+              <li>
+                ${when((p) => p.class, html<RecapPageRaid['team'][number]>`<img src="${(p) => classIcon(p.class ?? '')}" alt="" loading="lazy" />`)}
+                <span style="${(p) => classColor(p.class)}">${(p) => p.name}</span>
+              </li>
+            `,
+          )}
+        </ul>
+      `,
+    )}
+    ${when(
+      (c) => celebrates(c) || c.raid?.lessons.length,
+      html<Chapter>`
+        <h4>Takeaways</h4>
+        ${when(celebrates, highlights)}
+        ${when(
+          (c) => c.raid?.lessons.length,
+          html<Chapter>`
+            <section class="part">
+              <h5>Lessons learned</h5>
+              <ul class="lessons">${repeat((c) => c.raid?.lessons ?? [], lesson)}</ul>
+            </section>
+          `,
+        )}
+      `,
+    )}
+    ${when(
+      (c) => c.wins.length,
+      html<Chapter>`
+        <h4>BIS loot</h4>
+        <div class="wins">
+          <table>
+            <thead><tr><th scope="col">Item</th><th scope="col">Winner</th><th scope="col" class="from">Dropped by</th></tr></thead>
+            <tbody>${repeat((c) => c.wins, win)}</tbody>
+          </table>
+        </div>
+      `,
+    )}
+  </article>
+`;
+
+const template = html<Page>`
+  ${when(
+    (x) => x.data,
+    html<Page>`
+        <header class="hero" style="${(x) => artStyle(x.heroArt)}">
+          <p class="dates">${(x) => x.data?.dates}</p>
+          <h1>Weekly Raid Recap</h1>
+          <dl>${repeat((x) => x.main?.figures ?? [], figures)}</dl>
+        </header>
+    `,
+  )}
+  <div class="page">
+    ${when(
+      (x) => !x.allowed,
+      html`
+        <vintage-sign-in-card heading="Raid recaps are for members" ?available="${() => canSignIn()}">
+          Sign in with Discord to read them.
+        </vintage-sign-in-card>
+      `,
+    )}
+    ${when((x) => x.error, html<Page>`<h1>Weekly Raid Recap</h1><p class="lead" role="alert">${(x) => x.error}</p>`)}
+    ${when(
+      (x) => x.data,
+      html<Page>`
+        ${when(
+          (x) => !x.data?.posted,
+          html<Page>`<p class="draft">Draft. Only raiders and officers can see it.</p>`,
+        )}
+        ${repeat((x) => x.main?.chapters ?? [], chapter)}
+        ${when(
+          (x) => x.ono?.chapters.length,
+          html<Page>`
+            <section class="ono" aria-labelledby="h-ono">
+              <header class="ono-head">
+                <h2 id="h-ono">OnO Raiders</h2>
+                <dl>${repeat((x) => x.ono?.figures ?? [], figures)}</dl>
+              </header>
+              ${repeat((x) => x.ono?.chapters ?? [], chapter)}
+            </section>
+          `,
+        )}
+        ${when(
+          (x) => x.data?.others.length,
+          html<Page>`
+            <nav class="others" aria-labelledby="h-others">
+              <h2 id="h-others">More recaps</h2>
+              <ul>
+                ${repeat(
+                  (x) => x.data?.others ?? [],
+                  html<
+                    RecapPageData['others'][number]
+                  >`<li><a href="${(o) => `/recaps/${o.week}`}">${(o) => o.dates}</a></li>`,
+                )}
+              </ul>
+            </nav>
+          `,
+        )}
+      `,
+    )}
+  </div>
+`;
+
+const styles = css`
+  .page {
+    max-inline-size: 70rem;
+    gap: var(--space-2xl);
+  }
+
+  dl,
+  dd,
+  h3,
+  h4 {
+    margin: 0;
+  }
+
+  dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-md) var(--space-2xl);
+  }
+
+  .figure {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+
+  dt {
+    color: rgb(255 255 255 / 0.78);
+    font-size: var(--font-size-sm);
+  }
+
+  dd {
+    font-family: var(--font-family-display);
+    font-size: clamp(1.5rem, 3vw, 2.25rem);
+    font-weight: var(--font-weight-bold);
+    line-height: 1.1;
+  }
+
+  /* Text sits on the art, which is dark in both themes. */
+  .hero,
+  .scene {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    align-content: end;
+    color: #fff;
+    text-shadow: 0 1px 0.75rem rgb(0 0 0 / 0.75);
+  }
+
+  .hero::before,
+  .scene::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      linear-gradient(to top, rgb(8 8 14 / 0.94), rgb(8 8 14 / 0.35) 55%, rgb(8 8 14 / 0.1)),
+      linear-gradient(to right, rgb(8 8 14 / 0.75), transparent 65%), var(--art) var(--at) / cover;
+  }
+
+  .hero {
+    gap: var(--space-md);
+    min-block-size: clamp(22rem, 56vh, 36rem);
+    margin-block-start: calc(var(--space-xl) * -1);
+    margin-block-end: var(--space-2xl);
+    margin-inline: calc(var(--space-inset) * -1);
+    padding: var(--space-2xl) max(var(--space-inset), calc(50% - 35rem));
+  }
+
+  .hero::before {
+    animation: drift 14s ease-out both;
+  }
+
+  .hero h1 {
+    color: inherit;
+    font-size: clamp(3rem, 9vw, 7rem);
+    line-height: 0.95;
+  }
+
+  .hero dd {
+    color: var(--color-accent-secondary);
+    font-size: clamp(2.5rem, 6vw, 4.5rem);
+  }
+
+  .dates {
+    font-size: var(--font-size-lg);
+  }
+
+  @keyframes drift {
+    from {
+      transform: scale(1.08);
+    }
+  }
+
+  .draft {
+    padding: var(--space-sm) var(--space-md);
+    border-inline-start: 0.3rem solid var(--color-accent-secondary);
+    border-radius: 0.5rem;
+    background: var(--color-surface-raised);
+  }
+
+  .chapter {
+    display: grid;
+    gap: var(--space-lg);
+    min-inline-size: 0;
+  }
+
+  .scene {
+    gap: var(--space-xs);
+    min-block-size: 19rem;
+    padding: var(--space-lg) var(--space-xl);
+    border-radius: 0.75rem;
+  }
+
+  .scene.cleared {
+    box-shadow:
+      0 0 0 2px var(--color-accent-secondary),
+      0 0 2.5rem color-mix(in srgb, var(--color-accent-secondary) 35%, transparent);
+  }
+
+  .scene h3 {
+    font-family: var(--font-family-display);
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    line-height: 1;
+  }
+
+  .scene p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: var(--font-size-lg);
+  }
+
+  .scene dl {
+    margin-block-start: var(--space-sm);
+  }
+
+  .logs {
+    color: inherit;
+    font-size: var(--font-size-sm);
+  }
+  .stamp {
+    padding: 0.1rem 0.7rem;
+    border-radius: 99rem;
+    background: var(--color-accent-secondary);
+    color: var(--color-accent-on-secondary);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
+    text-shadow: none;
+  }
+
+  h4 {
+    font-family: var(--font-family-display);
+    font-size: var(--font-size-xl);
+    line-height: 1;
+  }
+
+  .kills,
+  .team,
+  .lessons,
+  .others ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  .part {
+    display: grid;
+    gap: var(--space-md);
+    min-inline-size: 0;
+  }
+
+  .part > p {
+    margin: 0;
+  }
+
+  h5 {
+    margin: 0;
+    font-size: var(--font-size-lg);
+    line-height: 1.2;
+  }
+
+  .records {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+    align-items: start;
+    gap: var(--space-md);
+  }
+
+  .records .wins table {
+    table-layout: auto;
+  }
+
+  .records .wins th:first-child {
+    inline-size: auto;
+  }
+
+  .records .wins caption {
+    padding: 0.4rem 0.75rem;
+    font-weight: var(--font-weight-bold);
+    text-align: start;
+  }
+
+  .wins .num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .more {
+    padding: 0.1rem 0.45rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 99rem;
+    background: none;
+    font: inherit;
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .more:hover,
+  .more[aria-expanded='true'] {
+    color: var(--color-text-primary);
+    border-color: currentColor;
+  }
+
+  .more:focus-visible {
+    outline: 2px solid var(--color-accent-secondary);
+    outline-offset: 2px;
+  }
+
+  .bests:not([data-open]) .other {
+    display: none;
+  }
+
+  .parse {
+    font-weight: var(--font-weight-bold);
+  }
+
+  .was,
+  .more {
+    color: var(--color-text-secondary);
+  }
+
+  .faster {
+    color: color-mix(in srgb, var(--color-quality-uncommon) 72%, var(--color-text-primary));
+  }
+
+  .parse.top {
+    color: color-mix(in srgb, #e268a8 80%, var(--color-text-primary));
+  }
+
+  .parse.legendary {
+    color: color-mix(in srgb, var(--color-quality-legendary) 72%, var(--color-text-primary));
+  }
+
+  .parse.epic {
+    color: color-mix(in srgb, var(--color-quality-epic) 62%, var(--color-text-primary));
+  }
+
+  .kills {
+    grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+    gap: var(--space-md);
+  }
+
+  .kill {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    column-gap: var(--space-md);
+    padding: var(--space-md);
+    border: var(--border-width-thin) solid var(--color-accent-secondary);
+    border-radius: 0.75rem;
+    background: linear-gradient(
+      120deg,
+      color-mix(in srgb, var(--color-accent-secondary) 22%, var(--color-surface-raised)),
+      var(--color-surface-raised) 70%
+    );
+  }
+
+  .kill img {
+    grid-row: 1 / span 2;
+    inline-size: 5.5rem;
+    block-size: 5.5rem;
+    border: 3px solid var(--color-accent-secondary);
+    border-radius: 50%;
+    background: var(--color-surface-sunken);
+    object-fit: cover;
+  }
+
+  .kill .first {
+    align-self: end;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+  }
+
+  .kill strong {
+    font-family: var(--font-family-display);
+    font-size: var(--font-size-lg);
+    line-height: 1.15;
+  }
+
+  .lessons {
+    display: grid;
+    gap: var(--space-sm);
+  }
+
+  .lessons li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    padding: var(--space-sm) var(--space-md);
+    border-inline-start: 0.3rem solid var(--color-accent-secondary);
+    border-radius: 0.5rem;
+    background: var(--color-surface-raised);
+  }
+
+  .lessons img {
+    flex: none;
+    inline-size: 3rem;
+    block-size: 3rem;
+    border-radius: 50%;
+    background: var(--color-surface-sunken);
+    object-fit: cover;
+  }
+
+  .lessons p {
+    margin: 0;
+    color: var(--color-text-secondary);
+  }
+
+  .wins {
+    border: var(--border-width-thin) solid var(--color-border-default);
+    border-radius: 0.5rem;
+    overflow: hidden;
+  }
+
+  .wins table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: var(--font-size-sm);
+    line-height: 1.3;
+  }
+
+  .wins th:first-child {
+    inline-size: 44%;
+  }
+
+  .wins th,
+  .wins td {
+    padding: 0.25rem 0.75rem;
+    text-align: start;
+    vertical-align: middle;
+  }
+
+  .wins th {
+    color: var(--color-text-secondary);
+  }
+
+  .wins td {
+    border-block-start: var(--border-width-thin) solid var(--color-border-default);
+    background: var(--color-surface-raised);
+  }
+
+  .drop {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-weight: var(--font-weight-bold);
+    cursor: help;
+  }
+
+  .drop:focus-visible {
+    outline: var(--border-width-thin) solid var(--color-focus-ring);
+    outline-offset: 0.15rem;
+  }
+
+  .drop .art,
+  .drop .icon {
+    --icon: 1.75rem;
+    flex: none;
+    box-sizing: border-box;
+    border: 2px solid currentColor;
+    border-radius: 0.25rem;
+  }
+
+  .wins td.from {
+    color: var(--color-text-secondary);
+  }
+
+  .winner,
+  .team li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    color: var(--color-text-primary);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .winner img,
+  .team img {
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    border-radius: 0.25rem;
+  }
+
+  .team {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+
+  .team li {
+    padding: 0.25rem 0.7rem 0.25rem 0.3rem;
+    border-radius: 0.4rem;
+    background: var(--color-surface-raised);
+    font-size: var(--font-size-sm);
+  }
+
+  .ono {
+    gap: var(--space-xl);
+    padding-block-start: var(--space-2xl);
+    border-block-start: 3px solid var(--color-accent-primary);
+  }
+
+  .ono-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: var(--space-md) var(--space-2xl);
+  }
+
+  .ono-head h2 {
+    font-size: clamp(2.25rem, 6vw, 4rem);
+    line-height: 1;
+  }
+
+  .ono-head dt {
+    color: var(--color-text-secondary);
+  }
+
+  .others {
+    display: grid;
+    gap: var(--space-sm);
+  }
+
+  .others ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm) var(--space-lg);
+  }
+
+  @media (max-width: 40rem) {
+    .wins .from {
+      display: none;
+    }
+
+    .wins th:first-child {
+      inline-size: 58%;
+    }
+
+    .wins th,
+    .wins td {
+      padding-inline: 0.5rem;
+    }
+
+    .scene {
+      padding: var(--space-md);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero::before {
+      animation: none;
+    }
+  }
+`;
+
+const weekFromPath = (path: string) => /^\/?recaps\/([\d-]+)\/?$/.exec(path)?.[1] ?? '';
+
+/** `/recaps/<post day>`: one week's raid recap in full; `/recaps` is the newest. */
+export class Page extends FASTElement {
+  /** Set by the router; a link to another week keeps the page and changes only this. */
+  @observable week = weekFromPath(location.pathname);
+  @observable data: RecapPageData | null = null;
+  @observable error = '';
+  private removeTips?: () => void;
+  private reads = 0;
+
+  get allowed(): boolean {
+    return tierAllows((currentSession()?.tier ?? 'public') as Tier, 'friend');
+  }
+
+  @volatile
+  get main(): Side | null {
+    return this.data && sideOf(this.data, false);
+  }
+
+  @volatile
+  get ono(): Side | null {
+    return this.data && sideOf(this.data, true);
+  }
+
+  /** The art of the raid with the week's newest first kill, else of its last raid. */
+  @volatile
+  get heroArt(): string | null {
+    const raids = (this.data?.raids ?? []).filter((r) => r.art);
+    const news = this.data?.firstKills.filter((k) => !k.ono).at(-1)?.raidId;
+    return (
+      (raids.find((r) => r.art === news) ?? raids.filter((r) => !r.ono).at(-1) ?? raids[0])?.art ??
+      null
+    );
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (this.shadowRoot) this.removeTips = installItemTips(this.shadowRoot);
+    if (!this.allowed) return;
+    void loadItemBook();
+    void this.load();
+  }
+
+  disconnectedCallback(): void {
+    this.removeTips?.();
+    super.disconnectedCallback();
+  }
+
+  weekChanged(before: string | undefined, week: string | undefined): void {
+    if (before !== undefined && week !== before && this.isConnected && this.allowed)
+      void this.load();
+  }
+
+  async load(): Promise<void> {
+    const read = ++this.reads;
+    const result = await getCommandClient().read<RecapPageData>(
+      'coordinator-recap-get',
+      this.week ? { week: this.week } : {},
+    );
+    if (read !== this.reads) return;
+    this.data = result.success ? (result.data ?? null) : null;
+    this.error = result.success ? '' : (result.error?.message ?? 'Couldn’t load the recap.');
+  }
+}
+
+if (!customElements.get('vintage-recap-page')) {
+  await Page.define({
+    name: 'vintage-recap-page',
+    template,
+    styles: [pageStyles, itemStyles, styles],
+  });
+}

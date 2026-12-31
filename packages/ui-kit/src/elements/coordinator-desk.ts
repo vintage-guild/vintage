@@ -38,6 +38,13 @@ export interface CoordinatorDeskConfig {
   planPostTime?: string;
   planPostTimeZone?: string | null;
   planPostChannelId?: string | null;
+  /** The weekly raid recap; older servers leave these out, read as the coordinator's defaults. */
+  recapPost?: boolean;
+  recapPostDay?: string;
+  recapPostTime?: string;
+  recapPostTimeZone?: string | null;
+  recapChannelId?: string | null;
+  recapApproval?: boolean;
   paused: boolean;
 }
 
@@ -60,6 +67,9 @@ const ATTENDANCE_CHOICES: readonly { mode: AttendanceMode; label: string; hint: 
 
 /** The weekly plan post's defaults, as the coordinator reads a config that leaves them out. */
 const PLAN_POST_DEFAULTS = { day: 'wed', time: '18:00' } as const;
+
+/** The raid recap's defaults, read the same way. */
+const RECAP_DEFAULTS = { day: 'fri', time: '09:00' } as const;
 
 /** A 24-hour `HH:MM`, as `coordinator-config-set` checks `planPostTime`. */
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -102,7 +112,14 @@ const RANK_CHOICES: readonly { rank: string; label: string }[] = [
 ];
 
 /** The settings checkboxes, as config fields. */
-const TOGGLES = ['dmReminders', 'tentativeCheck', 'weekPost', 'planPost'] as const;
+const TOGGLES = [
+  'dmReminders',
+  'tentativeCheck',
+  'weekPost',
+  'planPost',
+  'recapPost',
+  'recapApproval',
+] as const;
 type Toggle = (typeof TOGGLES)[number];
 /** The settings typed or picked, as desk fields. */
 type TextField =
@@ -113,7 +130,11 @@ type TextField =
   | 'planPostDay'
   | 'planPostTime'
   | 'planPostZone'
-  | 'planPostChannel';
+  | 'planPostChannel'
+  | 'recapPostDay'
+  | 'recapPostTime'
+  | 'recapPostZone'
+  | 'recapChannel';
 
 /** The posting channels that differ from the saved config; an empty id is null. */
 function changedChannels(
@@ -360,6 +381,74 @@ const template = html<VintageCoordinatorDesk>`
             </div>
             <small>Leave the zone empty for the guild’s, and the channel empty for the signup channel.</small>
           </fieldset>
+          <fieldset class="raid-recap" ?disabled="${(x) => !x.canConfigure || x.busy}">
+            <legend>Weekly raid recap</legend>
+            <label class="check">
+              <input
+                type="checkbox"
+                :checked="${(x) => x.recapPost}"
+                @change="${(x, c) => x.edit('recapPost', (c.event.target as HTMLInputElement).checked)}"
+              />
+              Post the week’s raids, first kills, and BIS loot
+            </label>
+            <label class="check">
+              <input
+                type="checkbox"
+                :checked="${(x) => x.recapApproval}"
+                @change="${(x, c) => x.edit('recapApproval', (c.event.target as HTMLInputElement).checked)}"
+              />
+              Wait for an officer to approve each one
+            </label>
+            <small>Officers get a draft in Discord the day before.</small>
+            <div class="grid">
+              <div class="field">
+                <label for="recap-day">Day</label>
+                <select
+                  id="recap-day"
+                  :value="${(x) => x.recapPostDay}"
+                  @change="${(x, c) => x.edit('recapPostDay', (c.event.target as HTMLSelectElement).value)}"
+                >
+                  <option value="sun">Sunday</option>
+                  <option value="mon">Monday</option>
+                  <option value="tue">Tuesday</option>
+                  <option value="wed">Wednesday</option>
+                  <option value="thu">Thursday</option>
+                  <option value="fri">Friday</option>
+                  <option value="sat">Saturday</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="recap-time">Time</label>
+                <input
+                  id="recap-time"
+                  type="time"
+                  :value="${(x) => x.recapPostTime}"
+                  @input="${(x, c) => x.edit('recapPostTime', (c.event.target as HTMLInputElement).value)}"
+                />
+              </div>
+              <div class="field">
+                <label for="recap-zone">Time zone</label>
+                <input
+                  id="recap-zone"
+                  list="plan-zones"
+                  autocomplete="off"
+                  placeholder="The guild’s zone"
+                  :value="${(x) => x.recapPostZone}"
+                  @input="${(x, c) => x.edit('recapPostZone', (c.event.target as HTMLInputElement).value)}"
+                />
+              </div>
+              <div class="field">
+                <label for="recap-channel">Channel id</label>
+                <input
+                  id="recap-channel"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  :value="${(x) => x.recapChannel}"
+                  @input="${(x, c) => x.edit('recapChannel', (c.event.target as HTMLInputElement).value)}"
+                />
+              </div>
+            </div>
+          </fieldset>
           ${when(
             (x) => x.canConfigure,
             html<VintageCoordinatorDesk>`
@@ -562,6 +651,14 @@ export class VintageCoordinatorDesk extends FASTElement {
   @observable planPostZone = '';
   /** The plan post's channel id as typed; empty is the signup channel. */
   @observable planPostChannel = '';
+  @observable recapPost = false;
+  @observable recapApproval = true;
+  @observable recapPostDay: string = RECAP_DEFAULTS.day;
+  @observable recapPostTime: string = RECAP_DEFAULTS.time;
+  /** The recap's zone as typed; empty is the guild's zone. */
+  @observable recapPostZone = '';
+  /** The announcement channel id as typed; the recap needs one. */
+  @observable recapChannel = '';
   @observable dirty = false;
   @observable busy = false;
   @observable statusText = '';
@@ -648,7 +745,17 @@ export class VintageCoordinatorDesk extends FASTElement {
     this.planPostTime = this.config?.planPostTime ?? PLAN_POST_DEFAULTS.time;
     this.planPostZone = this.config?.planPostTimeZone ?? '';
     this.planPostChannel = this.config?.planPostChannelId ?? '';
+    this.resetRecap();
     this.dirty = false;
+  }
+
+  private resetRecap(): void {
+    this.recapPost = this.config?.recapPost ?? false;
+    this.recapApproval = this.config?.recapApproval ?? true;
+    this.recapPostDay = this.config?.recapPostDay ?? RECAP_DEFAULTS.day;
+    this.recapPostTime = this.config?.recapPostTime ?? RECAP_DEFAULTS.time;
+    this.recapPostZone = this.config?.recapPostTimeZone ?? '';
+    this.recapChannel = this.config?.recapChannelId ?? '';
   }
 
   edit(field: TextField, value: string): void;
@@ -686,6 +793,7 @@ export class VintageCoordinatorDesk extends FASTElement {
       ['roster channel', roster],
       ['officer channel', ops],
       ['plan post channel', planChannel],
+      ['raid recap channel', this.recapChannel.trim()],
     ] as const) {
       if (id && !SNOWFLAKE.test(id)) {
         return { problem: `The ${label} id should be 17 to 20 digits, copied from Discord` };
@@ -697,7 +805,36 @@ export class VintageCoordinatorDesk extends FASTElement {
     if (this.ranks.join() !== saved.expectedRanks.join()) input.expectedRanks = this.ranks;
     const plan = this.planPostPatch(saved, planChannel);
     if ('problem' in plan) return plan;
-    return { input: { ...input, ...plan.input, ...this.changedToggles(saved) } };
+    const recap = this.recapPatch(saved);
+    if ('problem' in recap) return recap;
+    return { input: { ...input, ...plan.input, ...recap.input, ...this.changedToggles(saved) } };
+  }
+
+  /** The raid recap's day, time, zone, and channel that differ from the saved config. */
+  private recapPatch(
+    saved: CoordinatorDeskConfig,
+  ): { input: Record<string, unknown> } | { problem: string } {
+    const time = this.recapPostTime.trim();
+    const zone = this.recapPostZone.trim();
+    const channel = this.recapChannel.trim();
+    if (!CLOCK.test(time)) return { problem: 'Give the raid recap a time, like 09:00' };
+    if (zone && !isTimeZone(zone)) {
+      return { problem: 'Use a time zone from the list, like America/Chicago, or leave it empty' };
+    }
+    if (this.recapPost && !channel) return { problem: 'Give the raid recap a channel to post in' };
+    const form: Record<string, string | null> = {
+      recapPostDay: this.recapPostDay,
+      recapPostTime: time,
+      recapPostTimeZone: zone || null,
+      recapChannelId: channel || null,
+    };
+    const was: Record<string, string | null> = {
+      recapPostDay: saved.recapPostDay ?? RECAP_DEFAULTS.day,
+      recapPostTime: saved.recapPostTime ?? RECAP_DEFAULTS.time,
+      recapPostTimeZone: saved.recapPostTimeZone ?? null,
+      recapChannelId: saved.recapChannelId ?? null,
+    };
+    return { input: Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== was[k])) };
   }
 
   /**
@@ -738,6 +875,8 @@ export class VintageCoordinatorDesk extends FASTElement {
       tentativeCheck: saved.tentativeCheck ?? false,
       weekPost: saved.weekPost ?? false,
       planPost: saved.planPost ?? false,
+      recapPost: saved.recapPost ?? false,
+      recapApproval: saved.recapApproval ?? true,
     };
     const changed: Record<string, boolean> = {};
     for (const key of TOGGLES) {
@@ -748,7 +887,7 @@ export class VintageCoordinatorDesk extends FASTElement {
 
   @command('vintage.coordinator-config-save', {
     label: `Save ${brand().assistantName}’s settings`,
-    description: `Save the channels, how attendance works, the ranks ${brand().assistantName} chases, DM reminders, the Tentative check, the week post, and the weekly plan post as the form shows them.`,
+    description: `Save the channels, how attendance works, the ranks ${brand().assistantName} chases, DM reminders, the Tentative check, the week post, the weekly plan post, and the weekly raid recap as the form shows them.`,
     category: 'Officers',
   })
   async save(): Promise<ElementResult<unknown>> {

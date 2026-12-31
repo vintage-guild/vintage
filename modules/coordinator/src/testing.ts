@@ -16,6 +16,7 @@ import {
   PLAN_POST_EVENT_ID,
   planLookback,
   type RaidNight,
+  RECAP_EVENT_ID,
   WEEK_POST_EVENT_ID,
   type WeeklyPlan,
 } from './contract';
@@ -320,8 +321,10 @@ export function tickStore(store: CoordinatorStore): CoordinatorStore {
 export function createStateSource(
   state: () => Omit<TickState, 'actions' | 'config'>,
   store: CoordinatorStore,
+  recap?: TickSource['recap'],
 ): TickSource {
   return {
+    ...(recap ? { recap } : {}),
     async load(guildId, now) {
       const base = state();
       const eventIds = [
@@ -335,7 +338,7 @@ export function createStateSource(
         config: await store.getConfig(guildId),
         // The week and plan posts' rows too, as apps/api's tick source loads them.
         actions: await store.listActions(guildId, {
-          eventIds: [...eventIds, WEEK_POST_EVENT_ID, PLAN_POST_EVENT_ID],
+          eventIds: [...eventIds, WEEK_POST_EVENT_ID, PLAN_POST_EVENT_ID, RECAP_EVENT_ID],
         }),
         plans: await store.listWeeklyPlans(guildId, { from: planLookback(now) }),
         ...(store.listAnnouncedState

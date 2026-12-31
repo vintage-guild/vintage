@@ -39,6 +39,8 @@ import '@vintage/ui-kit/elements/roster-desk';
 import '@vintage/ui-kit/elements/sign-in-card';
 import '@vintage/ui-kit/elements/tonight';
 import '@vintage/ui-kit/elements/weekly-plan';
+import '@vintage/ui-kit/elements/raid-groups';
+import '@vintage/ui-kit/elements/raid-recap';
 import { brand } from '@vintage/ui-kit/brand';
 import { getCommandClient, type Unsubscribe, watchCommand } from '@vintage/ui-kit/client';
 import {
@@ -54,6 +56,8 @@ import type {
   CoordinatorDeskRaid,
 } from '@vintage/ui-kit/elements/coordinator-desk';
 import type { PollsDeskPoll, PollsDeskResults } from '@vintage/ui-kit/elements/polls-desk';
+import type { RaidGroupOption, RaidGroupRow } from '@vintage/ui-kit/elements/raid-groups';
+import type { RaidRecapPreview, RecapWeekChoice } from '@vintage/ui-kit/elements/raid-recap';
 import type { RosterDeskMember, RosterDeskRoles } from '@vintage/ui-kit/elements/roster-desk';
 import type {
   TonightBuff,
@@ -198,6 +202,25 @@ interface StatusData {
 interface RosterProfessions {
   characterId: string | null;
   professions: { name: string }[];
+}
+
+/** Members with a tank or healer character, and anyone already a group's regular, by name. */
+function coreChoices(
+  members: readonly { id: string; displayName: string }[],
+  characters: readonly { memberId: string; role: string; alsoRoles?: string[] }[],
+  groups: readonly RaidGroupRow[],
+): RaidGroupOption[] {
+  const holds = (role: string) => role === 'tank' || role === 'healer';
+  const core = new Set([
+    ...characters
+      .filter((c) => [c.role, ...(c.alsoRoles ?? [])].some(holds))
+      .map((c) => c.memberId),
+    ...groups.flatMap((g) => g.coreMemberIds),
+  ]);
+  return members
+    .filter((m) => core.has(m.id))
+    .map((m) => ({ id: m.id, name: m.displayName }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
@@ -368,6 +391,28 @@ const template = html<Page>`
                 @plan-week-changed="${(x, c) => x.showPlanWeek((c.event as CustomEvent<PlanWeekChoice>).detail)}"
                 @plan-changed="${(x) => x.loadPlan()}"
               ></vintage-weekly-plan>
+              <vintage-raid-recap
+                slot="plan"
+                time-zone="${() => preferredTimeZone() ?? ''}"
+                week="${(x) => x.recapWeek}"
+                ?can-edit="${(x) => x.canEditRecruiting}"
+                ?loading="${(x) => !x.recapLoaded}"
+                error="${(x) => x.recapError}"
+                :preview="${(x) => x.recapPreview}"
+                :groups="${(x) => x.raidGroups}"
+                @recap-week-changed="${(x, c) => x.showRecapWeek((c.event as CustomEvent<RecapWeekChoice>).detail)}"
+                @recap-changed="${(x) => x.loadRecap()}"
+              ></vintage-raid-recap>
+              <vintage-raid-groups
+                slot="plan"
+                ?can-edit="${(x) => x.canEditRecruiting}"
+                ?loading="${(x) => !x.raidGroupsLoaded}"
+                error="${(x) => x.raidGroupsError}"
+                :groups="${(x) => x.raidGroups}"
+                :schedules="${(x) => x.raidGroupSchedules}"
+                :members="${(x) => x.raidGroupMembers}"
+                @raid-groups-changed="${(x) => x.reloadRaidGroups()}"
+              ></vintage-raid-groups>
             </vintage-coordinator-desk>
           `,
         )}
@@ -851,6 +896,19 @@ export class Page extends FASTElement {
   @observable planLoaded = false;
   /** Bumped per plan read, as the calendar's is. */
   private planRead = 0;
+  /** The Bot tab's raid recap: the one shown and its `coordinator-recap-preview`. */
+  @observable recapWeek: RecapWeekChoice = 'next';
+  @observable recapPreview: RaidRecapPreview | null = null;
+  @observable recapError = '';
+  @observable recapLoaded = false;
+  private recapRead = 0;
+  /** The Bot tab's raid groups, and the recurring raids, tanks, and healers to pick from. */
+  @observable raidGroups: RaidGroupRow[] = [];
+  @observable raidGroupSchedules: RaidGroupOption[] = [];
+  @observable raidGroupMembers: RaidGroupOption[] = [];
+  @observable raidGroupsError = '';
+  @observable raidGroupsLoaded = false;
+  private raidGroupsRead = 0;
   @observable progress: Progress | null = null;
   @observable progressKills: KillLogEntry[] = [];
   @observable progressError = '';
@@ -1106,6 +1164,8 @@ export class Page extends FASTElement {
   async loadCoordinator(): Promise<void> {
     // A settings change (the plan post on or off, its day or channel) changes the week's preview.
     void this.loadPlan();
+    void this.loadRecap();
+    void this.loadRaidGroups();
     const client = getCommandClient();
     const now = Date.now();
     const read = ++this.coordinatorRead;
@@ -1171,6 +1231,74 @@ export class Page extends FASTElement {
       this.planPreview = preview.data;
     } finally {
       if (read === this.planRead) this.planLoaded = true;
+    }
+  }
+
+  /** Show the next recap or the last one. */
+  showRecapWeek(week: RecapWeekChoice): void {
+    if (week !== 'next' && week !== 'last') return;
+    this.recapWeek = week;
+    this.recapPreview = null;
+    void this.loadRecap();
+  }
+
+  /** The Bot tab's raid recap: `coordinator-recap-preview`. Only the latest read is kept. */
+  async loadRecap(): Promise<void> {
+    const read = ++this.recapRead;
+    this.recapLoaded = false;
+    try {
+      const preview = await getCommandClient().read<RaidRecapPreview>('coordinator-recap-preview', {
+        week: this.recapWeek,
+      });
+      if (read !== this.recapRead) return;
+      if (!preview.success || !preview.data) {
+        this.recapError = `Couldn’t read the raid recap: ${preview.error?.message ?? 'the server didn’t answer'}.`;
+        return;
+      }
+      this.recapError = '';
+      this.recapPreview = preview.data;
+    } finally {
+      if (read === this.recapRead) this.recapLoaded = true;
+    }
+  }
+
+  /** A group's regulars decide which raids are its, so the recap is read again too. */
+  reloadRaidGroups(): void {
+    void this.loadRaidGroups();
+    void this.loadRecap();
+  }
+
+  /**
+   * The Bot tab's raid groups: `raid-group-list`, with the recurring raids and the members who
+   * play a tank or healer to pick from. Only the latest read is kept.
+   */
+  async loadRaidGroups(): Promise<void> {
+    const client = getCommandClient();
+    const read = ++this.raidGroupsRead;
+    try {
+      const [groups, schedules, members, characters] = await Promise.all([
+        client.read<RaidGroupRow[]>('raid-group-list', {}),
+        client.read<RaidGroupOption[]>('schedule-list', {}),
+        client.read<{ id: string; displayName: string }[]>('member-list', {}),
+        client.read<{ memberId: string; role: string; alsoRoles?: string[] }[]>('character-list', {
+          allGuild: true,
+        }),
+      ]);
+      if (read !== this.raidGroupsRead) return;
+      if (!groups.success) {
+        this.raidGroupsError = `Couldn’t read the raid groups: ${groups.error?.message ?? 'the server didn’t answer'}.`;
+        return;
+      }
+      this.raidGroupsError = '';
+      this.raidGroups = groups.data ?? [];
+      this.raidGroupSchedules = (schedules.data ?? []).map(({ id, name }) => ({ id, name }));
+      this.raidGroupMembers = coreChoices(
+        members.data ?? [],
+        characters.data ?? [],
+        this.raidGroups,
+      );
+    } finally {
+      if (read === this.raidGroupsRead) this.raidGroupsLoaded = true;
     }
   }
 

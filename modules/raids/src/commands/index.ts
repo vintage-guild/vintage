@@ -12,6 +12,7 @@ import {
   raidList,
   raidUpdate,
 } from './raid';
+import { raidGroupDelete, raidGroupList, raidGroupPick, raidGroupSet } from './raid-group';
 import { raidTypeAdd, raidTypeList } from './raid-type';
 import {
   rosterApprove,
@@ -80,4 +81,8 @@ export const raidsCommands = [
   absenceList,
   raidTypeList,
   raidTypeAdd,
+  raidGroupList,
+  raidGroupSet,
+  raidGroupDelete,
+  raidGroupPick,
 ] as const;

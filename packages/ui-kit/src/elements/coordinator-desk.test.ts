@@ -358,6 +358,35 @@ describe('vintage-coordinator-desk', () => {
     });
   });
 
+  it('turns the raid recap on for Thursday at 9, and asks for its channel', async () => {
+    const client = useClient();
+    const el = await desk();
+    const check = (start: string) =>
+      $$(el, 'label.check')
+        .find((l) => text(l).startsWith(start))
+        ?.querySelector('input') as HTMLInputElement;
+    expect($<HTMLSelectElement>(el, '#recap-day').value).toBe('fri');
+    expect($<HTMLInputElement>(el, '#recap-time').value).toBe('09:00');
+    expect(check('Wait for an officer').checked).toBe(true);
+    const on = check('Post the week’s raids');
+    on.checked = true;
+    on.dispatchEvent(new Event('change'));
+    expect(await el.save()).toMatchObject({ success: false });
+    expect(client.run).not.toHaveBeenCalled();
+    typeInto($<HTMLInputElement>(el, '#recap-zone'), 'America/Chicago');
+    typeInto($<HTMLInputElement>(el, '#recap-channel'), '333333333333333333');
+    const approval = check('Wait for an officer');
+    approval.checked = false;
+    approval.dispatchEvent(new Event('change'));
+    await el.save();
+    expect(client.run).toHaveBeenCalledWith('coordinator-config-set', {
+      recapPost: true,
+      recapApproval: false,
+      recapPostTimeZone: 'America/Chicago',
+      recapChannelId: '333333333333333333',
+    });
+  });
+
   it('shows the saved plan post settings and clears the zone and channel back to null', async () => {
     const client = useClient();
     const el = await desk({

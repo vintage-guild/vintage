@@ -10,6 +10,8 @@ import {
 } from '@vintage/coordinator/testing';
 import { createMemoryIdentityStore } from '@vintage/identity/testing';
 import { createMemoryLootStore } from '@vintage/loot/testing';
+import { LAUNCH_RAIDS } from '@vintage/progress/contract';
+import { createMemoryProgressStore } from '@vintage/progress/testing';
 import { DEFAULT_TIMINGS } from '@vintage/raids/contract';
 import { createMemoryRaidsStore } from '@vintage/raids/testing';
 import { fixedClock, makeCaller, testRegistry } from '@vintage/testing';
@@ -344,4 +346,63 @@ it('loads completed split raids whose exports are recorded per subRaid and edits
   expect(messageText(edits[0]!.message)).toContain('from Aeryn’s export');
   expect(messageText(edits[0]!.message)).toContain('Raid 2 of 2');
   expect(messageText(edits[0]!.message)).toContain('from Bramble’s export');
+});
+
+it('reads a week’s recap from raids, loot, and progress', async () => {
+  const guildId = 'vintage';
+  const start = Date.UTC(2026, 11, 30, 1);
+  const loot = createMemoryLootStore();
+  const progress = createMemoryProgressStore();
+  const kill = (bossId: string, killedAt: number) =>
+    progress.insertKill({
+      guildId,
+      raidId: 'hyjal-summit',
+      bossId,
+      killedAt,
+      loot: [],
+      note: null,
+      recordedBy: 'm',
+      recordedAt: killedAt,
+    });
+  const [first, second] = LAUNCH_RAIDS.find((r) => r.id === 'hyjal-summit')!.bosses;
+  await kill(first!.id, start - 14 * 86_400_000);
+  await kill(first!.id, start + 60_000);
+  await kill(second!.id, start + 120_000);
+  await loot.saveGargulAwards(guildId, [
+    {
+      guildId,
+      ref: 'a',
+      awardedAt: start + 180_000,
+      awardedBy: null,
+      itemId: 1,
+      itemName: 'Band of Dusk',
+      winner: 'Oswyn Vale',
+      rollType: 'bis',
+      exported: null,
+      rolls: [],
+      removed: false,
+      changes: [],
+      recordedAt: start,
+    },
+  ]);
+  const source = createTickSource({
+    raids: createMemoryRaidsStore(),
+    coordinator: createMemoryCoordinatorStore(),
+    identity: createMemoryIdentityStore(),
+    loot,
+    recap: { people: { listCharacters: async () => [] }, progress },
+  });
+  const data = await source.recap?.(
+    guildId,
+    { from: start - 86_400_000, to: start + 86_400_000 },
+    start + 86_400_000,
+  );
+  expect(data).toMatchObject({
+    raids: [],
+    bis: [{ winner: 'Oswyn Vale', ono: false, itemName: 'Band of Dusk', iconUrl: null }],
+    firstKills: [
+      { raid: 'Hyjal Summit', bossId: second!.id, boss: second!.name, killedAt: start + 120_000 },
+    ],
+    hasGroups: false,
+  });
 });

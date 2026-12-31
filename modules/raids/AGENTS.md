@@ -15,12 +15,13 @@ directly. Maturity: **core**.
 | `src/domain/absence.ts` | Pure: `absenceCovers`, `resolveAbsenceCoverage` (`away` beats `late`), `excusedAtLock`, calendar date validation |
 | `src/domain/raid-types.ts` | Pure: the built-in launch raid types (from progress's `LAUNCH_RAIDS`), `mergeRaidTypes`, `findRaidType`, `raidTypeKey` (#418) |
 | `src/domain/sub-raids.ts` | Pure: splitting a raid's party groups into sub-raids (#418) — `SUB_RAID_COUNTS`, `groupsPerSubRaid`, `localGroupOf`, `signupsInSubRaid`, `subRaidGroupRange`, `subRaidOfGroup`, `subRaidSplitInvalid` |
+| `src/domain/raid-groups.ts` | Pure: which raid group ran a raid, or each half of a split one. `groupRuns`: an officer's pick wins, then the schedule's groups, told apart by which group's regular tanks and healers (`coreMemberIds`) attended; a tie or nobody's regulars is null, for an officer to pick |
 | `src/domain/export-check.ts` | Pure: an addon export (`@vintage/bridge-format` `raid-export`) matched to a raid's signups by name, with or without the realm |
 | `src/domain/export-record.ts` | Pure: the attendance, drops, kills (matched to progress bosses), and boss tally `raid-export-record` stores from a checked export |
 | `src/store.ts` | `RaidsStore` port, `RaidsMembers` (what raids reads from identity), `RaidsEventSink`, `RaidsLoot` (where recorded drops go: the loot module), `RaidsProgress` (where kills go: progress's `kill-record`), `RaidsArmory` (optional: professions by character from armory's `armory-guild-roster`), `RaidsDeps`, `command` |
-| `src/commands/` | `schedule-*`, `raid-*`, `signup-*`, `roster-*`, `comp-suggest`, `raid-split`, `raid-subraid-leader` (#418), `raid-export-check` (read-only: an addon export matched to its raid), `raid-export-record`, `attendance-list` (#29), `absence-*`, and `raid-type-*` (#418) |
+| `src/commands/` | `schedule-*`, `raid-*`, `signup-*`, `roster-*`, `comp-suggest`, `raid-group-list` (leader), `raid-group-set`/`-delete`/`-pick` (officer), `raid-split`, `raid-subraid-leader` (#418), `raid-export-check` (read-only: an addon export matched to its raid), `raid-export-record`, `attendance-list` (#29), `absence-*`, and `raid-type-*` (#418) |
 | `src/testing.ts` | Memory store, members, and a recording event sink, same behavior as the component |
-| `convex/` | The `raids` Convex component: `schedules`, `raidEvents`, `signups`, `raidRecords`, `attendance`, `absences`, `raidTypes` tables |
+| `convex/` | The `raids` Convex component: `schedules`, `raidEvents`, `signups`, `raidRecords`, `attendance`, `absences`, `raidTypes`, `raidGroups` tables |
 
 ## Rules
 

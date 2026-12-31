@@ -69,6 +69,15 @@ afterEach(() => {
   restore = undefined;
 });
 
+/** What the tab's weekly plan, raid recap, and raid groups read, empty. */
+const OTHER_READS: Record<string, unknown> = {
+  'coordinator-plan-preview': null,
+  'coordinator-recap-preview': null,
+  'raid-group-list': [],
+  'schedule-list': [],
+  'character-list': [],
+};
+
 describe('the Bot tab’s reads', () => {
   it('maps a log row, timing it by when it finished or else when it was claimed', () => {
     expect(coordinatorEntry(action(), 'Raid night')).toEqual({
@@ -126,7 +135,7 @@ describe('the Bot tab’s reads', () => {
         if (name === 'member-list') {
           return { success: true, data: [{ id: 'm1', displayName: 'Aeryn' }] };
         }
-        if (name === 'coordinator-plan-preview') return { success: true, data: null };
+        if (name in OTHER_READS) return { success: true, data: OTHER_READS[name] };
         expect(name).toBe('coordinator-log');
         asked.push(input);
         return {

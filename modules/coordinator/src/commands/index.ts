@@ -24,6 +24,7 @@ import { command } from '../store';
 import { importBisSlots, loadTickState } from '../tick';
 import { coordinatorPlanPreview, coordinatorPlanSet } from './plan-post';
 import { raidNightPoll } from './raid-night';
+import { coordinatorRecapApprove, coordinatorRecapGet, coordinatorRecapPreview } from './recap';
 
 export { type AppEmojiIds, appEmojiId, parseAppEmoji, useAppEmoji } from '../domain/app-emoji';
 export { renderRosterReply } from '../domain/card';
@@ -46,6 +47,8 @@ export {
   renderPlanPost,
   resolvePlanWeek,
 } from '../domain/plan-post';
+export { loadRecap } from '../domain/recap';
+export { renderRecap, renderRecapDraft } from '../domain/recap-post';
 export { renderStepFailure } from '../domain/render';
 export {
   cardLink,
@@ -62,6 +65,9 @@ export type {
   CoordinatorRaids,
   CoordinatorStore,
   OpsAlertPort,
+  RecapData,
+  RecapLogs,
+  RecapReads,
   TickAway,
   TickDrop,
   TickEvent,
@@ -213,7 +219,11 @@ export const coordinatorConfigSet = command({
     'planPostTime (HH:MM, default 18:00) in planPostTimeZone (null: the guild default zone), ' +
     "post the officers' plan for the week (coordinator-plan-set) and who's out of each guild " +
     'raid that week to planPostChannelId (null: the signup channel), kept up to date until the ' +
-    "next week's.",
+    "next week's. The weekly raid recap (recapPost, off by default): on recapPostDay (default " +
+    'fri) at recapPostTime (default 09:00) in recapPostTimeZone (null: the guild default zone), ' +
+    "post the last seven days' raids, first kills, and BIS loot to recapChannelId (required). A " +
+    'draft goes to the leads channel a day earlier; recapApproval (default true) holds the post ' +
+    'until an officer approves it (coordinator-recap-approve).',
   tier: 'officer',
   mutation: true,
   input: z.object({
@@ -239,6 +249,15 @@ export const coordinatorConfigSet = command({
       .optional(),
     planPostTimeZone: timeZone.nullable().optional(),
     planPostChannelId: snowflake.nullable().optional(),
+    recapPost: z.boolean().optional(),
+    recapPostDay: z.enum(WEEKDAYS).optional(),
+    recapPostTime: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'a 24h time, HH:MM')
+      .optional(),
+    recapPostTimeZone: timeZone.nullable().optional(),
+    recapChannelId: snowflake.nullable().optional(),
+    recapApproval: z.boolean().optional(),
   }),
   handler: async (input, { guildId, deps, now }) => {
     const patch = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
@@ -504,6 +523,9 @@ export const coordinatorCommands = [
   coordinatorAttendanceGet,
   coordinatorPlanSet,
   coordinatorPlanPreview,
+  coordinatorRecapGet,
+  coordinatorRecapPreview,
+  coordinatorRecapApprove,
   coordinatorLog,
   coordinatorRepost,
   coordinatorTestDm,

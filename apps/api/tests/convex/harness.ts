@@ -1,4 +1,4 @@
-// Shared convex-test harness for apps/api/convex and all 11 module components (#260).
+// Shared convex-test harness for apps/api/convex and all 13 module components (#260).
 // Resolves each module's `convex/` directory through its public `@vintage/<mod>/package.json`
 // export so layer/package boundaries (`pnpm check:boundaries`) stay intact.
 import { readdirSync } from 'node:fs';
@@ -24,6 +24,7 @@ const MODULE_COMPONENTS = [
   'loot',
   'armory',
   'wishlist',
+  'logs',
 ] as const;
 
 export type ComponentName = (typeof MODULE_COMPONENTS)[number];
@@ -138,7 +139,7 @@ function wrapComponentModules(
   );
 }
 
-/** Create a fresh convex-test backend with apps/api schema and all 11 module components registered. */
+/** Create a fresh convex-test backend with apps/api schema and all 13 module components registered. */
 export async function createConvexBackend(options?: {
   onComponentCall?: (call: ComponentCall) => void;
 }) {

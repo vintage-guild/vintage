@@ -109,7 +109,11 @@ export interface FixtureRaid {
 const raiders = MEMBERS.filter((m) => m.rank !== 'member');
 
 /** Discord channel ids for the example guild, for the coordinator's posts. */
-export const CHANNELS = { signups: '400000000000000001', ops: '400000000000000002' } as const;
+export const CHANNELS = {
+  signups: '400000000000000001',
+  ops: '400000000000000002',
+  news: '400000000000000003',
+} as const;
 
 /** The example poll, created by a raid leader for raiders and up (`poll-create`). */
 export const POLL = {

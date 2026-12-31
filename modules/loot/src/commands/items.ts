@@ -20,28 +20,60 @@ export const loadItems = async (
 ): Promise<ReadonlyMap<number, LootItemDetails>> =>
   new Map((await deps.loot.listItems(guildId)).map((item) => [item.itemId, item]));
 
-/** What was looked up about these awards' items, for a page to draw them. */
+/**
+ * Whether an award's item is looked up: the item table doesn't have it, or it was won as best in
+ * slot, which the raid recap announces with its icon (the table has no icon Discord can load).
+ */
+const wantsLookup = (award: { itemId: number; rollType: string | null }) =>
+  award.rollType === 'bis' || !findGearItem(award.itemId);
+
+/** What was looked up about these awards' items that the table lacks, for a page to draw them. */
 export function itemsOf(
   awards: readonly { itemId: number }[],
   items: ReadonlyMap<number, LootItemDetails>,
 ): LootItemDetails[] {
   const ids = new Set(awards.map((award) => award.itemId));
-  return [...items.values()].filter((item) => item.source !== null && ids.has(item.itemId));
+  return [...items.values()].filter(
+    (item) => item.source !== null && ids.has(item.itemId) && !findGearItem(item.itemId),
+  );
 }
 
-/** Starts a lookup when an award's item isn't in the item table. */
+/** Items by id: name, quality, and boss from the item table first, the icon from the lookups. */
+export async function itemFacts(
+  deps: { loot: Pick<LootStore, 'listItems'> },
+  guildId: string,
+  itemIds: readonly number[],
+) {
+  const lookedUp = await loadItems(deps, guildId);
+  return itemIds.map((itemId) => {
+    const known = findGearItem(itemId);
+    const found = lookedUp.get(itemId);
+    const boss = known?.boss ?? found?.droppedBy ?? null;
+    return {
+      itemId,
+      name: known?.itemName ?? found?.name ?? null,
+      quality: known?.quality ?? found?.quality ?? null,
+      iconUrl: found?.iconUrl ?? null,
+      boss: boss === 'Trash or shared' ? null : boss,
+      slot: known?.slot ?? found?.slot ?? null,
+    };
+  });
+}
+
+/** Starts a lookup when one of the awards' items wants one. */
 export async function lookUpItems(
   deps: LootDeps,
   guildId: string,
-  awards: readonly { itemId: number }[],
+  awards: readonly { itemId: number; rollType: string | null }[],
 ): Promise<void> {
-  if (awards.some((award) => !findGearItem(award.itemId))) await deps.lootItems?.lookUp(guildId);
+  if (awards.some(wantsLookup)) await deps.lootItems?.lookUp(guildId);
 }
 
 export const lootItemsPending = command({
   name: 'loot-items-pending',
   description:
-    'Items in the loot log that the item table doesn’t have and that are due to be looked up: ' +
+    'Items in the loot log that the item table doesn’t have, or that someone won as best in ' +
+    'slot (the raid recap shows their icon), and that are due to be looked up: ' +
     'never asked about, still missing or without an icon after 6 hours, or a month old. Up to ' +
     `${LOOT_ITEM_BATCH}, ones never asked about first. Read by the item sync.`,
   tier: 'officer',
@@ -53,8 +85,8 @@ export const lootItemsPending = command({
       loadItems(deps, guildId),
     ]);
     const at = now();
-    const due = [...new Set(awards.map((award) => award.itemId))]
-      .filter((id) => !findGearItem(id) && isDue(items.get(id), at))
+    const due = [...new Set(awards.filter(wantsLookup).map((award) => award.itemId))]
+      .filter((id) => isDue(items.get(id), at))
       .sort((a, b) => (items.get(a)?.checkedAt ?? 0) - (items.get(b)?.checkedAt ?? 0));
     return success(
       { itemIds: due.slice(0, LOOT_ITEM_BATCH) },

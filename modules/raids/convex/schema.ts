@@ -197,6 +197,13 @@ export const eventFields = {
   parts: v.optional(v.union(v.array(raidPart), v.null())),
   difficulty,
   keystoneLevel,
+  // The raid group an officer picked per half (weekly recap); optional so older rows stay valid.
+  raidGroupPicks: v.optional(
+    v.union(
+      v.array(v.object({ subRaid: v.union(v.number(), v.null()), groupId: v.string() })),
+      v.null(),
+    ),
+  ),
 };
 
 export const signupFields = {
@@ -333,6 +340,18 @@ export const raidTypeFields = {
   createdAt: v.number(),
 };
 
+// A raid group (weekly recap): the main raid, one of its halves, or the OnO raid.
+export const raidGroupFields = {
+  guildId: v.string(),
+  name: v.string(),
+  ono: v.boolean(),
+  scheduleIds: v.array(v.string()),
+  coreMemberIds: v.array(v.string()),
+  createdBy: v.string(),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+};
+
 // Every table carries guildId and is read through a guild-scoped index.
 export default defineSchema({
   schedules: defineTable(scheduleFields).index('by_guild', ['guildId']),
@@ -356,4 +375,5 @@ export default defineSchema({
     .index('by_guild', ['guildId'])
     .index('by_guild_member', ['guildId', 'memberId']),
   raidTypes: defineTable(raidTypeFields).index('by_guild', ['guildId']),
+  raidGroups: defineTable(raidGroupFields).index('by_guild', ['guildId']),
 });

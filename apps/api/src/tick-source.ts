@@ -1,22 +1,30 @@
 // The coordinator's read path over the module stores. Pure over ports, so Convex (stores.ts) and
 // the in-memory JTBD host read the same way.
-import type {
-  CoordinatorStore,
-  TickAway,
-  TickMember,
-  TickRecorded,
-  TickSource,
-  TickState,
-  TickUsuallyLate,
+import {
+  type CoordinatorStore,
+  loadRecap,
+  type RecapLogs,
+  type RecapReads,
+  type TickAway,
+  type TickMember,
+  type TickRecorded,
+  type TickSource,
+  type TickState,
+  type TickUsuallyLate,
 } from '@vintage/coordinator/commands';
 import {
   PLAN_POST_EVENT_ID,
   planLookback,
+  RECAP_EVENT_ID,
   SUMMARY_WINDOW_MS,
   WEEK_POST_EVENT_ID,
 } from '@vintage/coordinator/contract';
 import type { IdentityStore } from '@vintage/identity/commands';
-import { bisWinsAt, type LootStore } from '@vintage/loot/commands';
+import type { LogsStore } from '@vintage/logs/commands';
+import { logReportUrl } from '@vintage/logs/contract';
+import { bisWinsAt, itemFacts, type LootPeople, type LootStore } from '@vintage/loot/commands';
+import { firstKillsNamed, type ProgressStore } from '@vintage/progress/commands';
+import { raidsFor } from '@vintage/progress/contract';
 import type { RaidsStore } from '@vintage/raids/commands';
 import {
   type Absence,
@@ -29,6 +37,7 @@ import {
   type Signup,
   type Weekday,
 } from '@vintage/raids/contract';
+import type { GameFlavor } from '@vintage/wow-data';
 
 /** How far ahead the coordinator looks; longer than any schedule's lead window (28 days max). */
 export const LOOKAHEAD_MS = 29 * 24 * 60 * 60 * 1000;
@@ -129,13 +138,67 @@ function eventAbsences(
   return { away, usuallyLate };
 }
 
+type RecapLogsStore = Pick<LogsStore, 'listReports' | 'listFirstKills' | 'listBestParses'>;
+
+/** The guild's Warcraft Logs reports in a range, with what the recap needs to read them. */
+export async function recapLogs(
+  logs: RecapLogsStore,
+  guildId: string,
+  range: { from: number; to: number },
+  flavor?: GameFlavor,
+): Promise<RecapLogs> {
+  const [reports, kills] = await Promise.all([
+    logs.listReports(guildId, range),
+    logs.listFirstKills(guildId),
+  ]);
+  const raids = raidsFor(flavor);
+  return {
+    reports,
+    firstKills: kills.flatMap((kill) => {
+      const raid = raids.find((r) => r.id === kill.raidId);
+      const boss = raid?.bosses.find((b) => b.id === kill.bossId);
+      return raid && boss ? [{ ...kill, raid: raid.name, boss: boss.name }] : [];
+    }),
+    raids: raids.map((r) => ({
+      id: r.id,
+      name: r.name,
+      bosses: r.bosses.map(({ id, name }) => ({ id, name })),
+    })),
+    url: (code, fight) => logReportUrl(code, flavor, fight),
+    bestParses: (names, before) => logs.listBestParses(guildId, names, before),
+  };
+}
+
 export function createTickSource(stores: {
   raids: RaidsStore;
   identity: IdentityStore;
   coordinator: CoordinatorStore;
   loot: Pick<LootStore, 'listDrops' | 'listTiers' | 'listGargulAwards' | 'listItems'>;
+  /** For the weekly recap: whose character won, and the guild's first kills. Absent: no recap. */
+  recap?: {
+    people: LootPeople;
+    progress: Pick<ProgressStore, 'listKills'>;
+    logs?: RecapLogsStore;
+    gameFlavor?: GameFlavor;
+  };
 }) {
   const { raids, identity, coordinator, loot } = stores;
+  const extra = stores.recap;
+  const logs = extra?.logs;
+  const recapReads: RecapReads | null = extra
+    ? {
+        ...(logs
+          ? { logs: (guildId, range) => recapLogs(logs, guildId, range, extra.gameFlavor) }
+          : {}),
+        raids,
+        members: (guildId) => identity.listMembers(guildId),
+        characters: (guildId) => extra.people.listCharacters(guildId),
+        awards: (guildId, range) => loot.listGargulAwards(guildId, range),
+        firstKills: async (guildId) =>
+          firstKillsNamed(await extra.progress.listKills(guildId), extra.gameFlavor),
+        items: (guildId, itemIds) => itemFacts({ loot }, guildId, itemIds),
+      }
+    : null;
   async function recordings(guildId: string, done: RaidEvent[], actions: TickState['actions']) {
     const out: TickRecorded[] = [];
     for (const event of done) {
@@ -236,11 +299,12 @@ export function createTickSource(stores: {
       to: now,
       statuses: ['completed'],
     });
-    // The week and plan posts' rows too: a tick can't list actions itself, so it reads them here.
+    // The week, plan, and recap posts' rows too: a tick can't list actions itself, so it reads them here.
     const eventIds = [
       ...[...events, ...cancelled, ...completed].map((e) => e.id),
       WEEK_POST_EVENT_ID,
       PLAN_POST_EVENT_ID,
+      RECAP_EVENT_ID,
     ];
     const [actions, announced, plans] = await Promise.all([
       coordinator.listActions(guildId, { eventIds }),
@@ -270,5 +334,11 @@ export function createTickSource(stores: {
     loadData,
     load,
     bisSlots: (guildId: string, at: number) => bisWinsAt({ loot }, guildId, at),
+    ...(recapReads
+      ? {
+          recap: (guildId: string, range: { from: number; to: number }, now: number) =>
+            loadRecap(recapReads, guildId, range, now),
+        }
+      : {}),
   };
 }

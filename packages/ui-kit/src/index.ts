@@ -89,6 +89,12 @@ export {
   VintageCoordinatorDesk,
 } from './elements/coordinator-desk';
 export { deskStyles } from './elements/desk-styles';
+export {
+  type DiscordComponent,
+  type DiscordPiece,
+  discordPieces,
+  VintageDiscordMessage,
+} from './elements/discord-message';
 export { VintageFigure } from './elements/figure';
 export {
   type GuildProfileDeskProfile,
@@ -119,8 +125,19 @@ export {
   type ProgressKillEntry,
   VintageProgressDesk,
 } from './elements/progress-desk';
+export {
+  type RaidGroupOption,
+  type RaidGroupRow,
+  VintageRaidGroups,
+} from './elements/raid-groups';
 export { VintageRaidMonth } from './elements/raid-month';
 export { type RaidPostSignup, VintageRaidPost } from './elements/raid-post';
+export {
+  type RaidGroupChoice,
+  type RaidRecapPreview,
+  type RecapWeekChoice,
+  VintageRaidRecap,
+} from './elements/raid-recap';
 export {
   type RaidRosterComp,
   type RaidRosterCounts,

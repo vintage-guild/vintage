@@ -28,6 +28,15 @@ const RAIDER: Member = {
   tier: 'raider',
 };
 
+const OFFICER: Member = {
+  ...LEADER,
+  id: 'm_strid',
+  discordId: 'd_strid',
+  displayName: 'Stridulent',
+  rank: 'officer',
+  tier: 'officer',
+};
+
 const EVENT: RaidEvent = {
   id: 'evt_mc',
   guildId: 'g1',
@@ -72,7 +81,7 @@ function makePorts(event: RaidEvent = EVENT): {
 } {
   const ran: { name: string; input: unknown }[] = [];
   let ticks = 0;
-  const members = [LEADER, RAIDER];
+  const members = [LEADER, RAIDER, OFFICER];
   const ports: LeadsPorts = {
     discordGuildId: 'dg1',
     guildId: 'g1',
@@ -115,6 +124,25 @@ describe('discord-leads buttons (party-approve; party-redraft and seat retired, 
     expect(ctx.ran).toEqual([{ name: 'roster-approve', input: { eventId: 'evt_mc' } }]);
     expect(ctx.ticks).toBe(1);
     expect(replyText(res)).toContain('Approved parties');
+  });
+
+  it('approves a week’s raid recap for an officer, not a raid leader', async () => {
+    const click = async (discordId: string) => {
+      const ctx = makePorts();
+      const res = await handleLeadsInteraction(
+        buttonClick('recap-approve:2026-12-31', discordId),
+        ctx.ports,
+      );
+      return { said: replyText(res), ran: ctx.ran };
+    };
+    expect(await click(LEADER.discordId)).toEqual({
+      said: 'That needs the Officer rank.',
+      ran: [],
+    });
+    expect(await click(OFFICER.discordId)).toEqual({
+      said: 'Recap approved.',
+      ran: [{ name: 'coordinator-recap-approve', input: { week: '2026-12-31' } }],
+    });
   });
 
   it('points Redraft and Seat buttons on older posts to the website, changing nothing', async () => {

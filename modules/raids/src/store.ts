@@ -8,6 +8,7 @@ import type {
   RaidAttendance,
   RaidAttendanceInput,
   RaidEvent,
+  RaidGroup,
   RaidRecord,
   RaidStatus,
   RaidsEvents,
@@ -97,6 +98,13 @@ export interface RaidsStore {
   /** Raid types the guild added (#418), sorted by name. The built-in launch raids aren't stored. */
   listRaidTypes(guildId: string): Promise<RaidTypeRecord[]>;
   insertRaidType(raidType: Omit<RaidTypeRecord, 'id'>): Promise<RaidTypeRecord>;
+
+  /** The guild's raid groups for the weekly recap, sorted by name. */
+  listRaidGroups(guildId: string): Promise<RaidGroup[]>;
+  insertRaidGroup(group: Omit<RaidGroup, 'id'>): Promise<RaidGroup>;
+  /** Replaces a group's fields, keeping its id. */
+  updateRaidGroup(guildId: string, group: RaidGroup): Promise<RaidGroup>;
+  deleteRaidGroup(guildId: string, groupId: string): Promise<void>;
 }
 
 /**

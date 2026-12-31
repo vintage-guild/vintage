@@ -15,7 +15,7 @@ import {
 } from './data';
 import type { FixtureHost } from './host';
 import { GEAR_LISTS, gargulExport } from './loot';
-import { fixtureCatalog, fixtureRosterSync, fixtureSurname } from './roster';
+import { fixtureCatalog, fixtureRecipeDetails, fixtureRosterSync, fixtureSurname } from './roster';
 
 const discordIdOf = (m: FixtureMember) =>
   `2${String([...m.name].reduce((n, c) => n * 31 + c.charCodeAt(0), 7)).padStart(16, '0')}`;
@@ -194,6 +194,9 @@ async function seedArmory(
   for (const profession of fixtureCatalog()) {
     await must(host.run(host.system, 'armory-catalog-record', profession));
   }
+  await must(
+    host.run(host.system, 'armory-recipe-detail-record', { details: fixtureRecipeDetails() }),
+  );
 }
 
 /** Two raids of Gargul loot, as an officer would import them, and two BIS lists. */

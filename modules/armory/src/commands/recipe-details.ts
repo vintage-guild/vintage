@@ -8,27 +8,31 @@ import {
   RECIPE_DETAIL_BATCH,
   type RecipeRef,
 } from '../contract';
+import { RECIPE_LIMITS as LIMITS, RECIPE_ICON_URL } from '../domain/recipe';
 import { command } from '../store';
 import { itemLookup } from './catalog';
 
 const text = (max: number) => z.string().max(max);
-const count = z.number().min(0).max(1000);
+const count = z.number().min(0).max(LIMITS.quantity);
 
 const detailSchema = z.object({
   recipeId: z.number().int(),
   itemId: z.number().int().nullable(),
-  itemName: text(120).nullable(),
+  itemName: text(LIMITS.name).nullable(),
   quality: text(24).nullable(),
   quantity: count,
-  lines: z.array(text(300)).max(40),
-  reagents: z.array(z.object({ name: text(120), quantity: count })).max(20),
+  lines: z.array(text(LIMITS.line)).max(LIMITS.lines),
+  reagents: z.array(z.object({ name: text(LIMITS.name), quantity: count })).max(LIMITS.reagents),
+  itemLevel: z.number().int().min(0).max(LIMITS.level).nullable(),
+  iconUrl: z.string().regex(RECIPE_ICON_URL).max(300).nullable(),
+  summary: text(LIMITS.line).nullable(),
 });
 
 export const armoryRecipeDetailRecord = command({
   name: 'armory-recipe-detail-record',
   description:
-    'Record recipes’ details from Blizzard (the item each makes, its tooltip lines, and the ' +
-    'reagents), replacing what was there. Run by the catalog sync.',
+    'Record recipes’ details from Blizzard (the item each makes, its icon and tooltip lines, ' +
+    'and the reagents), replacing what was there. Run by the catalog sync.',
   tier: 'officer',
   systemOnly: true,
   mutation: true,
@@ -58,9 +62,9 @@ export const armoryRecipeDetailRecord = command({
 export const armoryRecipeGet = command({
   name: 'armory-recipe-get',
   description:
-    'One recipe’s details for a tooltip: the item it makes (name, quality, how many), the ' +
-    'item’s lines in Blizzard’s words (binding, slot, armor, stats, use effects, required ' +
-    'level), and the reagents. `detail` is null until the daily catalog sync has fetched it. ' +
+    'One recipe’s details for a tooltip: the item it makes (name, quality, level, how many), its ' +
+    'icon, the item’s lines in Blizzard’s words (binding, slot, armor, stats, use effects, ' +
+    'required level) or what the enchant does, and the reagents. `detail` is null until the daily catalog sync has fetched it. ' +
     'Blizzard doesn’t say where a recipe is learned.',
   tier: 'public',
   input: z.object({ recipeId: z.number().int() }),
@@ -75,7 +79,7 @@ export const armoryCharacterRecipes = command({
   description:
     'One roster character’s crafting, by slug (`strattaca-windfury`): for each ' +
     'profession it has with something to make, its skill, the recipes it knows, and the catalog’s recipes it doesn’t, ' +
-    'each with the item it makes (null until synced). Errors: CHARACTER_NOT_FOUND.',
+    'each with the item it makes, its icon, and what it does (null until synced). Errors: CHARACTER_NOT_FOUND.',
   tier: 'public',
   input: z.object({ slug: z.string().trim().toLowerCase().min(3).max(96) }),
   handler: async ({ slug }, { guildId, deps }) => {

@@ -156,10 +156,14 @@ export const professionSkillTierSchema = z.object({
 });
 export type ProfessionSkillTier = z.infer<typeof professionSkillTierSchema>;
 
-/** `/data/wow/recipe/{id}` (static): the item it makes and its reagents. No source (trainer, drop). */
+/**
+ * `/data/wow/recipe/{id}` (static): the item it makes and its reagents. `description` says what an
+ * enchant or a tinker does; those make no item. No source (trainer, drop).
+ */
 export const recipeSchema = z.object({
   id: z.number().int(),
   name: z.string().optional(),
+  description: z.string().optional(),
   crafted_item: named.optional(),
   crafted_quantity: z.object({ value: z.number().optional() }).optional(),
   reagents: z
@@ -186,6 +190,7 @@ export const itemSchema = z.object({
       inventory_type: z.object({ type: z.string(), name: z.string() }).optional(),
       is_subclass_hidden: z.boolean().optional(),
       unique_equipped: z.string().optional().catch(undefined),
+      container_slots: display.catch(undefined),
       armor: z.object({ display }).optional(),
       weapon: z
         .object({
@@ -210,11 +215,11 @@ export const itemSchema = z.object({
 });
 export type Item = z.infer<typeof itemSchema>;
 
-/** `/data/wow/media/item/{id}` (static): the item's icon is the asset keyed `icon`. */
-export const itemMediaSchema = z.object({
+/** `/data/wow/media/item/{id}` and `/media/recipe/{id}` (static): the icon is the asset keyed `icon`. */
+export const iconMediaSchema = z.object({
   assets: z.array(z.object({ key: z.string(), value: z.string() })).default([]),
 });
-export type ItemMedia = z.infer<typeof itemMediaSchema>;
+export type IconMedia = z.infer<typeof iconMediaSchema>;
 
 /** `https://oauth.battle.net/token` with `grant_type=client_credentials` or `authorization_code`. */
 export const tokenSchema = z.object({

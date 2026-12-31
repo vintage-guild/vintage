@@ -15,7 +15,7 @@ Blizzard hasn't documented the Forever API, so its shapes may change under us.
 | `src/store.ts` | `ArmoryStore` and `RosterStore` ports, `ArmoryCharacters` and `ArmoryMembers` (identity's characters and members, adapted by apps/api), `ArmoryEffects` (the fetch) and `RosterEffects` (the roster sync), both scheduled by apps/api, `command` |
 | `src/commands/` | `armory-link`, `armory-unlink` (destructive), `armory-refresh`, `armory-get`, `armory-list`, `armory-guild-roster`, `roster-rank-audit` (officer, read-only), `armory-recipe-search`, `armory-recipe-find` (member, read-only), `armory-profession-list`, `armory-profession-get`, `armory-recipe-get`, `armory-character-recipes`, `armory-battlenet-connect-start`, `armory-battlenet-get`, `armory-battlenet-add`, `armory-battlenet-claim`, `armory-battlenet-disconnect` (destructive), `armory-battlenet-release` (officer, destructive), `armory-battlenet-holder-get` (officer, read-only); system only: `armory-sweep`, `armory-record`, `armory-guild-roster-sync`, `armory-guild-roster-record`, `armory-catalog-sync`, `armory-catalog-record`, `armory-recipe-detail-record`, `armory-battlenet-hold`, `armory-battlenet-record` |
 | `src/testing.ts` | Memory stores and deps; deps record the fetches and roster syncs asked for |
-| `src/domain/catalog.ts`, `src/domain/recipe.ts`, `src/domain/recipe-finder.ts` | `fetchCatalog` (one profession's categories and recipes); `fetchRecipeDetail` (a recipe and its crafted item, as tooltip lines and reagents; throws when a request fails); `findRecipeMakers` & `suggestRecipes` (profession-filtered multi-recipe lookup, comma escaping, and 100-char autocomplete) |
+| `src/domain/catalog.ts`, `src/domain/recipe.ts`, `src/domain/recipe-finder.ts` | `fetchCatalog` (one profession's categories and recipes); `fetchRecipeDetail` (a recipe and its crafted item, as icon, one-line summary, tooltip lines and reagents; throws when a request fails); `findRecipeMakers` & `suggestRecipes` (profession-filtered multi-recipe lookup, comma escaping, and 100-char autocomplete) |
 | `convex/` | The `armory` Convex component: the `links`, `rosterEntries`, `rosterRecipes`, `professionCatalog`, `recipeDetails`, `battleNetLinks`, `battleNetPending`, and `battleNetRefusals` tables |
 
 ## Rules
@@ -231,15 +231,18 @@ so the website can show recipes nobody in the guild knows
   everyone who knows it, best first, or none; recipes the roster knows that the catalog lacks go
   under "Other". Takes the name in any case, with spaces or hyphens (`first-aid`). Errors:
   `PROFESSION_NOT_FOUND`. Each recipe carries `itemId`, the item it makes, which the website
-  links to Wowhead, and the item's `quality`, which colors the name. Both are null until the
-  recipe's details sync. The search and `armory-character-recipes` carry them too.
+  links to Wowhead, the item's `quality`, which colors the name, its `iconUrl`, and a one-line
+  `summary` of what it does or makes. All are null until the recipe's details sync. The search and `armory-character-recipes` carry them too.
 - **Recipe details** (`recipeDetails`, one row per recipe): after the catalog, the sync fetches
-  each recipe without details (Blizzard's recipe, then its crafted item), up to
-  `RECIPE_DETAIL_SYNC_LIMIT` (2,500) a run, 6 at a time, and records them in batches of
-  `RECIPE_DETAIL_BATCH` (50) through `armory-recipe-detail-record`. Details aren't refetched;
-  a recipe that fails is tried again the next day. `toRecipeDetail` trims to the record's bounds,
-  and the record checks each detail on its own, answering `refused` (recipe id and the first
-  issue) for any that don't fit, so one odd item never costs its batch.
+  each recipe without details (Blizzard's recipe, then its crafted item and icon), up to
+  `RECIPE_DETAIL_SYNC_LIMIT` (2,500) a run, 6 at a time and at least 250 ms apart (Blizzard allows
+  100 requests a second), and records them in batches of `RECIPE_DETAIL_BATCH` (50) through
+  `armory-recipe-detail-record`. Details aren't refetched, except once for a row from before
+  2026-12-31, which has no `iconUrl`. An enchant or a tinker makes no item, so its lines and
+  `summary` are the recipe's own `description` and its icon the recipe's; a recipe that fails
+  twice is tried again the next day. `toRecipeDetail` trims to the record's bounds, and the record
+  checks each detail on its own, answering `refused` (recipe id and the first issue) for any that
+  don't fit, so one odd item never costs its batch.
 - Blizzard has no source for a recipe (trainer, vendor, drop); the website links to Wowhead.
 - `armory-recipe-get` (public): one recipe's `detail` (the item's name, quality, quantity,
   Blizzard's tooltip lines, the reagents), null until synced.

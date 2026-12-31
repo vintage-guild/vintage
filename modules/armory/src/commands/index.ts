@@ -50,7 +50,6 @@ export { type CatalogClient, catalogProfessions, fetchCatalog } from '../domain/
 export { type ArmoryClient, fetchArmory } from '../domain/fetch';
 export {
   fetchRecipeDetail,
-  itemLines,
   type RecipeClient,
   type RecipeDetailFetch,
   toRecipeDetail,

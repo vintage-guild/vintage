@@ -1,0 +1,955 @@
+{
+  "Greater Fire Protection Potion": {
+    "itemId": 13457,
+    "itemName": "Greater Fire Protection Potion",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "Requires Level 48",
+      "~Use: Absorbs 1,950 to 3,250 fire damage.  Lasts 2 min. (2 Min Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Elemental Fire",
+        "quantity": 1
+      },
+      {
+        "name": "Dreamfoil",
+        "quantity": 1
+      },
+      {
+        "name": "Crystal Vial",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 58,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/134804.jpg",
+    "summary": "Absorbs 1,950 to 3,250 fire damage. Lasts 2 min."
+  },
+  "Flask of the Titans": {
+    "itemId": 13510,
+    "itemName": "Flask of the Titans",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "Requires Level 50",
+      "~Use: Increases the player's maximum health by 1,200 for 2 hrs. You can only have the effect of one flask at a time. This effect persists through death. (3 Sec Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Gromsblood",
+        "quantity": 20
+      },
+      {
+        "name": "Stonescale Oil",
+        "quantity": 6
+      },
+      {
+        "name": "Black Lotus",
+        "quantity": 1
+      },
+      {
+        "name": "Crystal Vial",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 60,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/134842.jpg",
+    "summary": "Increases the player's maximum health by 1,200 for 2 hrs. You can only have the effect of one flask at a time. This effect persists through death."
+  },
+  "Elixir of the Mongoose": {
+    "itemId": 13452,
+    "itemName": "Elixir of the Mongoose",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "Requires Level 46",
+      "~Use: Increases Agility by 25 and chance to get a critical hit by 2%. Lasts for 1 hour. (3 Sec Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Mountain Silversage",
+        "quantity": 2
+      },
+      {
+        "name": "Plaguebloom",
+        "quantity": 2
+      },
+      {
+        "name": "Crystal Vial",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 56,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/134812.jpg",
+    "summary": "Increases Agility by 25 and chance to get a critical hit by 2%. Lasts for 1 hour."
+  },
+  "Flask of Supreme Power": {
+    "itemId": 13512,
+    "itemName": "Flask of Supreme Power",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "Requires Level 50",
+      "~Use: Increases damage done by magical spells and effects by up to 150 for 2 hrs. You can only have the effect of one flask at a time. This effect persists through death. (3 Sec Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Dreamfoil",
+        "quantity": 20
+      },
+      {
+        "name": "Mountain Silversage",
+        "quantity": 6
+      },
+      {
+        "name": "Black Lotus",
+        "quantity": 1
+      },
+      {
+        "name": "Crystal Vial",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 60,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/134821.jpg",
+    "summary": "Increases damage done by magical spells and effects by up to 150 for 2 hrs. You can only have the effect of one flask at a time. This effect persists through death."
+  },
+  "Rough Sharpening Stone": {
+    "itemId": 2862,
+    "itemName": "Rough Sharpening Stone",
+    "quality": "common",
+    "quantity": 1,
+    "lines": ["~Use: Increase sharp weapon damage by 2 for 30 minutes. (1 Sec Cooldown)"],
+    "reagents": [
+      {
+        "name": "Rough Stone",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 5,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/135248.jpg",
+    "summary": "Increase sharp weapon damage by 2 for 30 minutes."
+  },
+  "Green Iron Bracers": {
+    "itemId": 3835,
+    "itemName": "Green Iron Bracers",
+    "quality": "uncommon",
+    "quantity": 1,
+    "lines": [
+      "Binds when equipped",
+      "Wrist\tMail",
+      "91 Armor",
+      "+4 Strength",
+      "+5 Stamina",
+      "Durability 35 / 35",
+      "Requires Level 28"
+    ],
+    "reagents": [
+      {
+        "name": "Iron Bar",
+        "quantity": 6
+      },
+      {
+        "name": "Green Dye",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 33,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/132605.jpg",
+    "summary": "Wrist, Mail · +4 Strength, +5 Stamina"
+  },
+  "Dense Sharpening Stone": {
+    "itemId": 12404,
+    "itemName": "Dense Sharpening Stone",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "Requires Level 35",
+      "~Use: Increase sharp weapon damage by 8 for 30 minutes. (1 Sec Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Dense Stone",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 45,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/135252.jpg",
+    "summary": "Increase sharp weapon damage by 8 for 30 minutes."
+  },
+  "Thorium Belt": {
+    "itemId": 12406,
+    "itemName": "Thorium Belt",
+    "quality": "uncommon",
+    "quantity": 1,
+    "lines": [
+      "Binds when equipped",
+      "Waist\tPlate",
+      "270 Armor",
+      "+12 Stamina",
+      "+6 to All Resistances",
+      "+6 Fire Resistance",
+      "+6 Frost Resistance",
+      "+6 Shadow Resistance",
+      "+6 Nature Resistance",
+      "+6 Arcane Resistance",
+      "Durability 40 / 40",
+      "Requires Level 45"
+    ],
+    "reagents": [
+      {
+        "name": "Thorium Bar",
+        "quantity": 12
+      },
+      {
+        "name": "Red Power Crystal",
+        "quantity": 4
+      }
+    ],
+    "itemLevel": 50,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/132519.jpg",
+    "summary": "Waist, Plate · +12 Stamina, +6 to All Resistances, +6 Fire Resistance, +6 Frost Resistance, +6 Shadow Resistance, +6 Nature Resistance, +6 Arcane Resistance"
+  },
+  "Lionheart Helm": {
+    "itemId": 12640,
+    "itemName": "Lionheart Helm",
+    "quality": "epic",
+    "quantity": 1,
+    "lines": [
+      "Binds when equipped",
+      "Head\tPlate",
+      "565 Armor",
+      "+18 Strength",
+      "Durability 100 / 100",
+      "Requires Level 56",
+      "~Equip: +20 Hit",
+      "~Equip: +28 Critical Strike"
+    ],
+    "reagents": [
+      {
+        "name": "Thorium Bar",
+        "quantity": 80
+      },
+      {
+        "name": "Arcanite Bar",
+        "quantity": 12
+      },
+      {
+        "name": "Wicked Claw",
+        "quantity": 40
+      },
+      {
+        "name": "Blue Sapphire",
+        "quantity": 10
+      },
+      {
+        "name": "Azerothian Diamond",
+        "quantity": 4
+      }
+    ],
+    "itemLevel": 61,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133138.jpg",
+    "summary": "Head, Plate · +18 Strength"
+  },
+  "Elemental Sharpening Stone": {
+    "itemId": 18262,
+    "itemName": "Elemental Sharpening Stone",
+    "quality": "uncommon",
+    "quantity": 1,
+    "lines": [
+      "Requires Level 50",
+      "~Use: Increase critical chance on a melee weapon by 2% for 30 minutes. (1 Sec Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Elemental Earth",
+        "quantity": 2
+      },
+      {
+        "name": "Dense Stone",
+        "quantity": 3
+      }
+    ],
+    "itemLevel": 60,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/135228.jpg",
+    "summary": "Increase critical chance on a melee weapon by 2% for 30 minutes."
+  },
+  "Dark Iron Plate": {
+    "itemId": 11604,
+    "itemName": "Dark Iron Plate",
+    "quality": "rare",
+    "quantity": 1,
+    "lines": [
+      "Binds when picked up",
+      "Chest\tPlate",
+      "617 Armor",
+      "+12 Stamina",
+      "+19 Fire Resistance",
+      "Durability 135 / 135",
+      "Requires Level 54",
+      "~Equip: +200 Bonus Armor"
+    ],
+    "reagents": [
+      {
+        "name": "Dark Iron Bar",
+        "quantity": 20
+      },
+      {
+        "name": "Heart of Fire",
+        "quantity": 8
+      }
+    ],
+    "itemLevel": 59,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/132743.jpg",
+    "summary": "Chest, Plate · +12 Stamina, +19 Fire Resistance"
+  },
+  "Runed Copper Rod": {
+    "itemId": 6218,
+    "itemName": "Runed Copper Rod",
+    "quality": "common",
+    "quantity": 1,
+    "lines": ["Binds when picked up"],
+    "reagents": [
+      {
+        "name": "Copper Rod",
+        "quantity": 1
+      },
+      {
+        "name": "Mote of Magic",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 5,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/135225.jpg",
+    "summary": null
+  },
+  "Enchant Weapon - Crusader": {
+    "itemId": null,
+    "itemName": null,
+    "quality": null,
+    "quantity": 1,
+    "lines": [
+      "~Permanently enchant a melee weapon so that often when attacking in melee it heals for 75 to 125 and increases Strength by 100 for 15 sec."
+    ],
+    "reagents": [
+      {
+        "name": "Large Brilliant Shard",
+        "quantity": 4
+      },
+      {
+        "name": "Righteous Orb",
+        "quantity": 2
+      }
+    ],
+    "itemLevel": null,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/135913.jpg",
+    "summary": "Permanently enchant a melee weapon so that often when attacking in melee it heals for 75 to 125 and increases Strength by 100 for 15 sec."
+  },
+  "Rough Copper Bomb": {
+    "itemId": 4360,
+    "itemName": "Rough Copper Bomb",
+    "quality": "common",
+    "quantity": 2,
+    "lines": [
+      "Requires Engineering (30)",
+      "~Use: Inflicts 22 to 28 Fire damage and stuns targets in a 3 yard radius for 1 sec. Any damage will break the effect. (1 Min Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Copper Bar",
+        "quantity": 1
+      },
+      {
+        "name": "Handful of Copper Bolts",
+        "quantity": 1
+      },
+      {
+        "name": "Rough Blasting Powder",
+        "quantity": 2
+      },
+      {
+        "name": "Linen Cloth",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 14,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133717.jpg",
+    "summary": "Inflicts 22 to 28 Fire damage and stuns targets in a 3 yard radius for 1 sec. Any damage will break the effect."
+  },
+  "Goblin Sapper Charge": {
+    "itemId": 10646,
+    "itemName": "Goblin Sapper Charge",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "Requires Engineering (205)",
+      "~Use: Explodes when triggered dealing 450 to 750 Fire damage to all enemies nearby and 375 to 625 damage to you. (5 Min Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Mageweave Cloth",
+        "quantity": 1
+      },
+      {
+        "name": "Solid Blasting Powder",
+        "quantity": 3
+      },
+      {
+        "name": "Unstable Trigger",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 41,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/135826.jpg",
+    "summary": "Explodes when triggered dealing 450 to 750 Fire damage to all enemies nearby and 375 to 625 damage to you."
+  },
+  "Thorium Grenade": {
+    "itemId": 15993,
+    "itemName": "Thorium Grenade",
+    "quality": "common",
+    "quantity": 3,
+    "lines": [
+      "Requires Engineering (260)",
+      "~Use: Inflicts 300 to 500 Fire damage and stuns targets for 3 sec in a 3 yard radius. Any damage will break the effect. (1 Min Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Thorium Widget",
+        "quantity": 1
+      },
+      {
+        "name": "Thorium Bar",
+        "quantity": 3
+      },
+      {
+        "name": "Dense Blasting Powder",
+        "quantity": 3
+      },
+      {
+        "name": "Runecloth",
+        "quantity": 3
+      }
+    ],
+    "itemLevel": 52,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133716.jpg",
+    "summary": "Inflicts 300 to 500 Fire damage and stuns targets for 3 sec in a 3 yard radius. Any damage will break the effect."
+  },
+  "Arcanite Dragonling": {
+    "itemId": 16022,
+    "itemName": "Arcanite Dragonling",
+    "quality": "rare",
+    "quantity": 1,
+    "lines": [
+      "Binds when equipped",
+      "Unique-Equipped",
+      "Trinket",
+      "Requires Engineering (300)",
+      "Requires Level 50",
+      "~Use: Activates your Arcanite Dragonling to fight for you for 1 min. (1 Hr Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Mithril Mechanical Dragonling",
+        "quantity": 1
+      },
+      {
+        "name": "Delicate Arcanite Converter",
+        "quantity": 8
+      },
+      {
+        "name": "Enchanted Thorium Bar",
+        "quantity": 10
+      },
+      {
+        "name": "Thorium Widget",
+        "quantity": 6
+      },
+      {
+        "name": "Gold Power Core",
+        "quantity": 4
+      },
+      {
+        "name": "Enchanted Leather",
+        "quantity": 6
+      }
+    ],
+    "itemLevel": 60,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/134153.jpg",
+    "summary": "Trinket · Activates your Arcanite Dragonling to fight for you for 1 min."
+  },
+  "Gnomish Battle Chicken": {
+    "itemId": 10725,
+    "itemName": "Gnomish Battle Chicken",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "Binds when picked up",
+      "Unique-Equipped",
+      "Trinket",
+      "Requires Engineering (230)",
+      "~Use: Creates a Battle Chicken that will fight for you for 1.5 min or until it is destroyed. (30 Min Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Mithril Casing",
+        "quantity": 1
+      },
+      {
+        "name": "Truesilver Bar",
+        "quantity": 6
+      },
+      {
+        "name": "Mithril Bar",
+        "quantity": 6
+      },
+      {
+        "name": "Inlaid Mithril Cylinder",
+        "quantity": 2
+      },
+      {
+        "name": "Gold Power Core",
+        "quantity": 1
+      },
+      {
+        "name": "Jade",
+        "quantity": 2
+      }
+    ],
+    "itemLevel": 46,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/135996.jpg",
+    "summary": "Trinket · Creates a Battle Chicken that will fight for you for 1.5 min or until it is destroyed."
+  },
+  "Light Armor Kit": {
+    "itemId": 2304,
+    "itemName": "Light Armor Kit",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "~Use: Permanently increase the Stamina value by 1 and the Armor value by 8 of an item worn on the chest, legs, hands or feet. (1 Sec Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Light Leather",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 5,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133611.jpg",
+    "summary": "Permanently increase the Stamina value by 1 and the Armor value by 8 of an item worn on the chest, legs, hands or feet."
+  },
+  "Thick Armor Kit": {
+    "itemId": 8173,
+    "itemName": "Thick Armor Kit",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "Requires Level 30",
+      "~Use: Permanently increase the Stamina value by 4 and armor value by 32 of an item worn on the chest, legs, hands or feet. Only usable on items level 25 and above. (1 Sec Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Thick Leather",
+        "quantity": 5
+      },
+      {
+        "name": "Silken Thread",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 40,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133602.jpg",
+    "summary": "Permanently increase the Stamina value by 4 and armor value by 32 of an item worn on the chest, legs, hands or feet. Only usable on items level 25 and above."
+  },
+  "Rugged Armor Kit": {
+    "itemId": 15564,
+    "itemName": "Rugged Armor Kit",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "Requires Level 40",
+      "~Use: Permanently increase the Stamina value by 5 and armor value by 40 of an item worn on the chest, legs, hands or feet. Only usable on items level 35 and above. (1 Sec Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Rugged Leather",
+        "quantity": 5
+      }
+    ],
+    "itemLevel": 50,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133604.jpg",
+    "summary": "Permanently increase the Stamina value by 5 and armor value by 40 of an item worn on the chest, legs, hands or feet. Only usable on items level 35 and above."
+  },
+  "Devilsaur Gauntlets": {
+    "itemId": 15063,
+    "itemName": "Devilsaur Gauntlets",
+    "quality": "rare",
+    "quantity": 1,
+    "lines": [
+      "Binds when equipped",
+      "Hands\tLeather",
+      "103 Armor",
+      "+9 Stamina",
+      "Durability 35 / 35",
+      "Requires Level 53",
+      "~Equip: +14 Critical Strike",
+      "~Equip: +28 Attack Power"
+    ],
+    "reagents": [
+      {
+        "name": "Rugged Leather",
+        "quantity": 30
+      },
+      {
+        "name": "Devilsaur Leather",
+        "quantity": 8
+      },
+      {
+        "name": "Rune Thread",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 58,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/132960.jpg",
+    "summary": "Hands, Leather · +9 Stamina"
+  },
+  "Onyxia Scale Cloak": {
+    "itemId": 15138,
+    "itemName": "Onyxia Scale Cloak",
+    "quality": "rare",
+    "quantity": 1,
+    "lines": [
+      "Binds when equipped",
+      "Back",
+      "43 Armor",
+      "+7 Stamina",
+      "+16 Fire Resistance",
+      "Requires Level 55",
+      "~Equip: Protects the wearer from being fully engulfed by Shadow Flame."
+    ],
+    "reagents": [
+      {
+        "name": "Scale of Onyxia",
+        "quantity": 1
+      },
+      {
+        "name": "Cindercloth Cloak",
+        "quantity": 1
+      },
+      {
+        "name": "Rune Thread",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 60,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133757.jpg",
+    "summary": "Back · +7 Stamina, +16 Fire Resistance"
+  },
+  "Linen Cloak": {
+    "itemId": 2570,
+    "itemName": "Linen Cloak",
+    "quality": "common",
+    "quantity": 1,
+    "lines": ["Back", "6 Armor"],
+    "reagents": [
+      {
+        "name": "Bolt of Linen Cloth",
+        "quantity": 1
+      },
+      {
+        "name": "Coarse Thread",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 6,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133766.jpg",
+    "summary": "Back"
+  },
+  "Mooncloth": {
+    "itemId": 14342,
+    "itemName": "Mooncloth",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [],
+    "reagents": [
+      {
+        "name": "Felcloth",
+        "quantity": 2
+      }
+    ],
+    "itemLevel": 55,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/132895.jpg",
+    "summary": null
+  },
+  "Runecloth Bag": {
+    "itemId": 14046,
+    "itemName": "Runecloth Bag",
+    "quality": "common",
+    "quantity": 1,
+    "lines": ["14 Slot Bag"],
+    "reagents": [
+      {
+        "name": "Bolt of Runecloth",
+        "quantity": 5
+      },
+      {
+        "name": "Rugged Leather",
+        "quantity": 2
+      },
+      {
+        "name": "Rune Thread",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 52,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133652.jpg",
+    "summary": "14 Slot Bag"
+  },
+  "Robe of the Void": {
+    "itemId": 14153,
+    "itemName": "Robe of the Void",
+    "quality": "epic",
+    "quantity": 1,
+    "lines": [
+      "Binds when picked up",
+      "Chest\tCloth",
+      "96 Armor",
+      "+9 Intellect",
+      "+10 Stamina",
+      "Durability 100 / 100",
+      "Classes: Warlock",
+      "Requires Level 57",
+      "~Equip: +46 Spell Power",
+      "~Use: Heal your pet for 450 to 750. (10 Min Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Bolt of Runecloth",
+        "quantity": 12
+      },
+      {
+        "name": "Demonic Rune",
+        "quantity": 20
+      },
+      {
+        "name": "Felcloth",
+        "quantity": 40
+      },
+      {
+        "name": "Essence of Fire",
+        "quantity": 8
+      },
+      {
+        "name": "Essence of Undeath",
+        "quantity": 8
+      },
+      {
+        "name": "Rune Thread",
+        "quantity": 2
+      },
+      {
+        "name": "Viridian Dye",
+        "quantity": 10
+      }
+    ],
+    "itemLevel": 62,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/132692.jpg",
+    "summary": "Chest, Cloth · +9 Intellect, +10 Stamina"
+  },
+  "Runecloth Robe": {
+    "itemId": 13858,
+    "itemName": "Runecloth Robe",
+    "quality": "uncommon",
+    "quantity": 1,
+    "lines": [
+      "Binds when equipped",
+      "Chest\tCloth",
+      "68 Armor",
+      "+17 Intellect",
+      "Durability 70 / 70",
+      "Requires Level 47",
+      "~Equip: +11 Spell Power"
+    ],
+    "reagents": [
+      {
+        "name": "Bolt of Runecloth",
+        "quantity": 5
+      },
+      {
+        "name": "Ironweb Spider Silk",
+        "quantity": 1
+      },
+      {
+        "name": "Rune Thread",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 52,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/132645.jpg",
+    "summary": "Chest, Cloth · +17 Intellect"
+  },
+  "Smelt Copper": {
+    "itemId": 2840,
+    "itemName": "Copper Bar",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [],
+    "reagents": [
+      {
+        "name": "Copper Ore",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 10,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133216.jpg",
+    "summary": "Makes Copper Bar"
+  },
+  "Smelt Iron": {
+    "itemId": 3575,
+    "itemName": "Iron Bar",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [],
+    "reagents": [
+      {
+        "name": "Iron Ore",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 30,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133232.jpg",
+    "summary": "Makes Iron Bar"
+  },
+  "Smelt Dark Iron": {
+    "itemId": 11371,
+    "itemName": "Dark Iron Bar",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [],
+    "reagents": [
+      {
+        "name": "Dark Iron Ore",
+        "quantity": 8
+      }
+    ],
+    "itemLevel": 50,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133233.jpg",
+    "summary": "Makes Dark Iron Bar"
+  },
+  "Smelt Thorium": {
+    "itemId": 12359,
+    "itemName": "Thorium Bar",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [],
+    "reagents": [
+      {
+        "name": "Thorium Ore",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 50,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133221.jpg",
+    "summary": "Makes Thorium Bar"
+  },
+  "Spiced Wolf Meat": {
+    "itemId": 2680,
+    "itemName": "Spiced Wolf Meat",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "~Use: Restores 72 health over 18 sec.  Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 1 Agility for 15 min. Additionally, experience gained from kills is increased by 5%. (1 Sec Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Stringy Wolf Meat",
+        "quantity": 1
+      },
+      {
+        "name": "Mild Spices",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 10,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/134021.jpg",
+    "summary": "Restores 72 health over 18 sec. Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 1 Agility for 15 min. Additionally, experience gained from kills is increased by 5%."
+  },
+  "Grilled Squid": {
+    "itemId": 13928,
+    "itemName": "Grilled Squid",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "Requires Level 35",
+      "~Use: Restores 2,584 health over 30 sec.  Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 1% Critical Strike chance for 15 min. Additionally, experience gained from kills is increased by 5%. (1 Sec Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Raw Winter Squid",
+        "quantity": 1
+      },
+      {
+        "name": "Soothing Spices",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 45,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133899.jpg",
+    "summary": "Restores 2,584 health over 30 sec. Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 1% Critical Strike chance for 15 min. Additionally, experience gained from kills is increased by 5%."
+  },
+  "Smoked Desert Dumplings": {
+    "itemId": 20452,
+    "itemName": "Smoked Desert Dumplings",
+    "quality": "common",
+    "quantity": 1,
+    "lines": [
+      "Requires Level 45",
+      "~Use: Restores 2,584 health over 30 sec.  Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 20 Strength for 15 min. Additionally, experience gained from kills is increased by 5%. (1 Sec Cooldown)"
+    ],
+    "reagents": [
+      {
+        "name": "Sandworm Meat",
+        "quantity": 1
+      },
+      {
+        "name": "Soothing Spices",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 55,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/134020.jpg",
+    "summary": "Restores 2,584 health over 30 sec. Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 20 Strength for 15 min. Additionally, experience gained from kills is increased by 5%."
+  },
+  "Linen Bandage": {
+    "itemId": 1251,
+    "itemName": "Linen Bandage",
+    "quality": "common",
+    "quantity": 1,
+    "lines": ["Requires First Aid (1)", "~Use: Heals 84 damage over 6 sec."],
+    "reagents": [
+      {
+        "name": "Linen Cloth",
+        "quantity": 1
+      }
+    ],
+    "itemLevel": 1,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133685.jpg",
+    "summary": "Heals 84 damage over 6 sec."
+  },
+  "Heavy Runecloth Bandage": {
+    "itemId": 14530,
+    "itemName": "Heavy Runecloth Bandage",
+    "quality": "common",
+    "quantity": 1,
+    "lines": ["Requires First Aid (225)", "~Use: Heals 2,504 damage over 8 sec."],
+    "reagents": [
+      {
+        "name": "Runecloth",
+        "quantity": 2
+      }
+    ],
+    "itemLevel": 58,
+    "iconUrl": "https://render.worldofwarcraft.com/forever-us/icons/56/133682.jpg",
+    "summary": "Heals 2,504 damage over 8 sec."
+  }
+}

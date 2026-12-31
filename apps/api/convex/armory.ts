@@ -152,11 +152,16 @@ export const catalogRecord = internalMutation({
   handler: (ctx, args) => runSystemCommand(ctx, 'armory-catalog-record', args),
 });
 
-/** Recipes that already have details, so the sync only asks Blizzard about new ones. */
+/**
+ * Recipes that already have details, so the sync only asks Blizzard about new ones. A row from
+ * before icons were kept doesn't count, so it is fetched again once.
+ */
 export const recipeDetailIds = internalQuery({
   args: {},
   handler: async (ctx) =>
-    (await catalogStore(ctx).listRecipeItems(GUILD_ID)).map((r) => r.recipeId),
+    (await catalogStore(ctx).listRecipeItems(GUILD_ID))
+      .filter((r) => r.iconUrl !== undefined)
+      .map((r) => r.recipeId),
 });
 
 /** Write a batch of recipe details through `armory-recipe-detail-record` (system only). */
@@ -167,11 +172,44 @@ export const recipeDetailRecord = internalMutation({
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** Requests in flight at once while fetching recipe details. */
+/** Recipes asked about at once while fetching details: three requests each. */
 const DETAIL_CONCURRENCY = 6;
+/** Shortest time between those waves: 72 requests a second, under Blizzard's limit of 100. */
+const DETAIL_WAVE_MIN_MS = 250;
 
 /**
- * Fetch details (the recipe, then its crafted item) for catalog recipes that have none, up to
+ * Fetch these recipes' details in paced waves, then once more for any that failed: the roster sync
+ * can use up Blizzard's rate limit at the same time. One that fails twice is left out.
+ */
+export async function fetchRecipeDetails(
+  api: ForeverApi,
+  recipeIds: readonly number[],
+  { fetchOne = fetchRecipeDetail, waveMs = DETAIL_WAVE_MIN_MS } = {},
+): Promise<RecipeDetailFetch[]> {
+  const fetched: RecipeDetailFetch[] = [];
+  let todo = recipeIds;
+  for (let attempt = 0; attempt < 2 && todo.length > 0; attempt++) {
+    const failed: number[] = [];
+    for (let i = 0; i < todo.length; i += DETAIL_CONCURRENCY) {
+      const wave = todo.slice(i, i + DETAIL_CONCURRENCY);
+      const [results] = await Promise.all([
+        Promise.allSettled(wave.map((id) => fetchOne(api, id))),
+        wait(waveMs),
+      ]);
+      for (const [n, id] of wave.entries()) {
+        const result = results[n];
+        if (result?.status === 'fulfilled') fetched.push(result.value);
+        else failed.push(id);
+      }
+    }
+    todo = failed;
+  }
+  if (todo.length) console.error(`armory catalog sync: ${todo.length} recipe(s) failed twice`);
+  return fetched;
+}
+
+/**
+ * Fetch details (the recipe, then its crafted item and icon) for catalog recipes that have none, up to
  * `RECIPE_DETAIL_SYNC_LIMIT` per run, and record them in batches. A recipe that fails is retried
  * the next day. Answers how many were recorded.
  */
@@ -184,12 +222,7 @@ async function syncRecipeDetails(
   const todo = [...new Set(recipeIds)]
     .filter((id) => !have.has(id))
     .slice(0, RECIPE_DETAIL_SYNC_LIMIT);
-  const fetched: RecipeDetailFetch[] = [];
-  for (let i = 0; i < todo.length; i += DETAIL_CONCURRENCY) {
-    const batch = todo.slice(i, i + DETAIL_CONCURRENCY);
-    const results = await Promise.allSettled(batch.map((id) => fetchRecipeDetail(api, id)));
-    for (const r of results) if (r.status === 'fulfilled') fetched.push(r.value);
-  }
+  const fetched = await fetchRecipeDetails(api, todo);
   let recorded = 0;
   for (let i = 0; i < fetched.length; i += RECIPE_DETAIL_BATCH) {
     const details = fetched.slice(i, i + RECIPE_DETAIL_BATCH);

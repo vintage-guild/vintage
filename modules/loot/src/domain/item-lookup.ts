@@ -2,7 +2,12 @@
 // Wowhead's Forever tooltip for what Blizzard leaves out (most raid drops). Pure but for the
 // injected clients. Lines are written like the table's: a tab puts the rest on the right, and a
 // leading `~` is green effect text.
-import type { ForeverApi, Item } from '@vintage/forever-api';
+import {
+  type ForeverApi,
+  type Item,
+  itemTooltipLines,
+  tidyTooltipLines,
+} from '@vintage/forever-api';
 import { LOOT_TABLE_QUALITIES, type LootTableSlot } from '@vintage/loot-table';
 import type { LootItemDetails } from '../contract';
 
@@ -70,16 +75,6 @@ const TOOLTIP_SLOTS: Readonly<Record<string, LootTableSlot>> = {
   Relic: 'relic',
 };
 
-const EFFECT = /^(Equip|Use|Chance on hit):/;
-
-const tidy = (lines: readonly (string | undefined)[]): string[] =>
-  lines
-    .flatMap((line) => line?.split('\n') ?? [])
-    .map((line) => line.trim())
-    .filter((line) => line !== '' && line !== '~')
-    .map((line) => (EFFECT.test(line) ? `~${line}` : line).slice(0, ITEM_LIMITS.line))
-    .slice(0, ITEM_LIMITS.lines);
-
 const qualityOf = (name: string | undefined): LootItemDetails['quality'] =>
   LOOT_TABLE_QUALITIES.find((quality) => quality === name?.toLowerCase()) ?? null;
 
@@ -88,37 +83,13 @@ const iconOf = (url: string | null | undefined) => (url && ITEM_ICON_URL.test(ur
 /** Blizzard's item; null when it has no name to show. */
 export function fromBlizzard(item: Item, iconUrl: string | null): ItemFacts | null {
   if (!item.name) return null;
-  const p = item.preview_item;
-  const wearable = p?.inventory_type && p.inventory_type.type !== 'NON_EQUIP';
-  const type = p?.is_subclass_hidden ? undefined : p?.item_subclass?.name;
-  const slotLine = [wearable ? p?.inventory_type?.name : undefined, type].filter(Boolean);
-  const damage = [p?.weapon?.damage?.display_string, p?.weapon?.attack_speed?.display_string];
-  const stat = (equip: boolean) =>
-    (p?.stats ?? [])
-      .filter((s) => Boolean(s.is_equip_bonus) === equip)
-      .map((s) => s.display?.display_string);
   return {
     itemId: item.id,
     name: item.name.slice(0, ITEM_LIMITS.name),
     quality: qualityOf(item.quality?.type),
     itemLevel: item.level ?? null,
-    slot: BLIZZARD_SLOTS[p?.inventory_type?.type ?? ''] ?? null,
-    lines: tidy([
-      p?.binding?.name,
-      p?.unique_equipped,
-      slotLine.join('\t'),
-      damage.filter(Boolean).join('\t'),
-      p?.weapon?.dps?.display_string,
-      p?.armor?.display?.display_string,
-      ...stat(false),
-      p?.durability?.display_string,
-      p?.requirements?.playable_classes?.display_string,
-      p?.requirements?.skill?.display_string,
-      p?.requirements?.level?.display_string,
-      ...stat(true).map((text) => text && (EFFECT.test(text) ? text : `Equip: ${text}`)),
-      ...(p?.spells ?? []).map((s) => s.description),
-      p?.description,
-    ]),
+    slot: BLIZZARD_SLOTS[item.preview_item?.inventory_type?.type ?? ''] ?? null,
+    lines: itemTooltipLines(item, ITEM_LIMITS),
     iconUrl: iconOf(iconUrl),
     droppedBy: null,
     source: 'blizzard',
@@ -182,7 +153,7 @@ export function fromWowhead(itemId: number, body: unknown): ItemFacts | null {
     quality: (typeof quality === 'number' && LOOT_TABLE_QUALITIES[quality]) || null,
     itemLevel: level ? Number(level) : null,
     slot: slot ?? null,
-    lines: tidy(lines),
+    lines: tidyTooltipLines(lines, ITEM_LIMITS),
     iconUrl:
       typeof icon === 'string'
         ? iconOf(`https://wow.zamimg.com/images/wow/icons/large/${icon.toLowerCase()}.jpg`)

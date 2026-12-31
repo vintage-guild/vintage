@@ -21,6 +21,7 @@ export default {
         'wishlist',
         'site',
         'labs',
+        'logs',
         // packages, libs, apps
         'guild-kit',
         'agent',

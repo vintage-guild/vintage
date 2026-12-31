@@ -8,6 +8,7 @@ import { createMemoryCoordinatorDeps } from '@vintage/coordinator/testing';
 import type { MemberSyncInput } from '@vintage/identity/commands';
 import { createMemoryIdentityDeps } from '@vintage/identity/testing';
 import { createMemoryInsightsDeps } from '@vintage/insights/testing';
+import { createMemoryLogsDeps } from '@vintage/logs/testing';
 import { createMemoryLootDeps } from '@vintage/loot/testing';
 import { createMemoryPollsDeps } from '@vintage/polls/testing';
 import { createMemoryProgressDeps } from '@vintage/progress/testing';
@@ -181,6 +182,7 @@ describe('runRoleSync', () => {
       ...createMemoryInsightsDeps().deps,
       ...createMemoryLootDeps(),
       ...createMemoryArmoryDeps(),
+      ...createMemoryLogsDeps(),
       ...createMemoryWishlistDeps(),
     };
     const registry = testRegistry<VintageDeps>(commands);

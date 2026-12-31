@@ -1,10 +1,13 @@
 // Raid-leader buttons posted in `#leads` (signup-improvements §1a & §4, J61, J64):
 //   button  party-approve:<eventId>                        → approve drafted parties and post
+//   button  recap-approve:<week>                           → approve that week's raid recap
 //   button  party-redraft:<eventId>                        → retired (#416): replies that party
 //   button  seat:<eventId>:<signupId>:<role>:<group>          changes are made on the website,
 //                                                            for buttons on older posts
 // Party and roster changes are made on the website's Tonight board only (#416). Pure over ports,
 // so Convex (`convex/discord.ts`) and tests run the same flow.
+
+import { RECAP_APPROVE_PREFIX } from '@vintage/coordinator/contract';
 import {
   type Interaction,
   type InteractionResponse,
@@ -35,7 +38,10 @@ export interface LeadsPorts {
   afterChange(): Promise<void>;
 }
 
-type Parsed = { kind: 'approve'; eventId: string } | { kind: 'retired'; eventId: string };
+type Parsed =
+  | { kind: 'approve'; eventId: string }
+  | { kind: 'retired'; eventId: string }
+  | { kind: 'recap'; week: string };
 
 const isToken = (s: string | undefined): s is string => !!s && /^[A-Za-z0-9_-]{1,64}$/.test(s);
 
@@ -44,6 +50,9 @@ export function parseLeadsInteraction(interaction: Interaction): Parsed | null {
   const parts = (interaction.data?.custom_id ?? '').split(':');
   const [prefix, eventId] = parts;
   if (!isToken(eventId)) return null;
+  if (prefix === RECAP_APPROVE_PREFIX && parts.length === 2) {
+    return { kind: 'recap', week: eventId };
+  }
   if (prefix === 'party-approve' && parts.length === 2) return { kind: 'approve', eventId };
   // Buttons on posts from before #416: they no longer change anything.
   if (prefix === 'party-redraft' && parts.length === 2) return { kind: 'retired', eventId };
@@ -66,6 +75,18 @@ async function handleApprove(
   return ephemeral(`Approved parties for **${event.name}**. The roster will post shortly.`);
 }
 
+/** Leaders see the draft, but only officers approve it. The command runs a tick itself. */
+async function handleRecap(
+  ports: LeadsPorts,
+  caller: Caller,
+  week: string,
+): Promise<InteractionResponse> {
+  if (!tierAllows(caller.tier, 'officer')) return ephemeral('That needs the Officer rank.');
+  const result = await ports.run(caller, 'coordinator-recap-approve', { week });
+  if (!result.success) return ephemeral(result.error?.message ?? 'Could not approve the recap.');
+  return ephemeral('Recap approved.');
+}
+
 export async function handleLeadsInteraction(
   interaction: Interaction,
   ports: LeadsPorts,
@@ -82,8 +103,6 @@ export async function handleLeadsInteraction(
   if (!member || !tierAllows(member.tier, 'leader')) {
     return ephemeral(NEEDS_LEADER);
   }
-  const event = await ports.event(parsed.eventId);
-  if (!event) return ephemeral('That raid no longer exists.');
   const caller: Caller = {
     surface: 'discord',
     guildId: ports.guildId,
@@ -91,6 +110,9 @@ export async function handleLeadsInteraction(
     memberId: member.id,
     discordId: member.discordId,
   };
+  if (parsed.kind === 'recap') return handleRecap(ports, caller, parsed.week);
+  const event = await ports.event(parsed.eventId);
+  if (!event) return ephemeral('That raid no longer exists.');
   if (parsed.kind === 'retired') return ephemeral(ON_THE_WEBSITE);
   return handleApprove(ports, caller, event);
 }

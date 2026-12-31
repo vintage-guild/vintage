@@ -5,6 +5,7 @@ import type { RoleTargets, SignupStatus } from '@vintage/comp-solver/types';
 import type { RaidId } from '@vintage/progress/contract';
 import type { RaidDifficulty, Role, WowClass } from '@vintage/wow-data';
 import { type EventKind, kindOf } from './domain/kinds';
+import type { RaidGroupPick } from './domain/raid-groups';
 import type { Weekday } from './domain/recurrence';
 
 export {
@@ -118,6 +119,16 @@ export {
   sizesText,
   targetsOf,
 } from './domain/kinds';
+export {
+  type GroupedRun,
+  groupRuns,
+  RAID_GROUP_CORE_MAX,
+  RAID_GROUP_NAME_MAX,
+  type RaidGroup,
+  type RaidGroupPick,
+  type RunGroup,
+  raidGroupKey,
+} from './domain/raid-groups';
 export {
   BUILT_IN_RAID_TYPES,
   builtInRaidTypes,
@@ -354,6 +365,11 @@ export interface RaidEvent {
   difficulty?: RaidDifficulty | null;
   /** A Mythic+ run's keystone level (+2 and up); null or absent for every other kind. */
   keystoneLevel?: number | null;
+  /**
+   * The raid group an officer picked for this raid, or for one half of it (`raid-group-pick`),
+   * when its core couldn't settle it. Null or absent: `groupRuns` works it out.
+   */
+  raidGroupPicks?: RaidGroupPick[] | null;
 }
 
 /** The longest raid or schedule notes, in characters. */
@@ -765,6 +781,10 @@ export const RAIDS_COMMANDS = [
   'absence-list',
   'raid-type-list',
   'raid-type-add',
+  'raid-group-list',
+  'raid-group-set',
+  'raid-group-delete',
+  'raid-group-pick',
 ] as const;
 export type RaidsCommandName = (typeof RAIDS_COMMANDS)[number];
 

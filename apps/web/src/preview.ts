@@ -120,6 +120,7 @@ export async function commandTiers(): Promise<Record<string, Tier>> {
     import('@vintage/loot/commands').then((m) => m.lootCommands),
     import('@vintage/armory/commands').then((m) => m.armoryCommands),
     import('@vintage/wishlist/commands').then((m) => m.wishlistCommands),
+    import('@vintage/logs/commands').then((m) => m.logsCommands),
   ]);
   return Object.fromEntries(lists.flat().map((c) => [c.name, c.tier]));
 }

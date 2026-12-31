@@ -8,6 +8,7 @@ import type { Caller } from '@vintage/guild-kit';
 import { toManifest } from '@vintage/guild-kit';
 import { createMemoryIdentityDeps } from '@vintage/identity/testing';
 import { createMemoryInsightsDeps } from '@vintage/insights/testing';
+import { createMemoryLogsDeps } from '@vintage/logs/testing';
 import { createMemoryLootDeps } from '@vintage/loot/testing';
 import { createMemoryPollsDeps } from '@vintage/polls/testing';
 import { createMemoryProgressDeps } from '@vintage/progress/testing';
@@ -134,6 +135,7 @@ async function guild() {
     ...createMemoryInsightsDeps().deps,
     ...createMemoryLootDeps(),
     ...createMemoryArmoryDeps(),
+    ...createMemoryLogsDeps(),
     ...createMemoryWishlistDeps(),
   };
   const registry = testRegistry<VintageDeps>(commands);

@@ -120,6 +120,10 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             raidTypeId: string;
             size: number;
           }> | null;
+          raidGroupPicks?: Array<{
+            groupId: string;
+            subRaid: number | null;
+          }> | null;
           raidTypeChange?: {
             at: number;
             by: string | null;
@@ -198,6 +202,10 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               raidTypeId: string;
               size: number;
             }> | null;
+            raidGroupPicks?: Array<{
+              groupId: string;
+              subRaid: number | null;
+            }> | null;
             raidTypeChange?: {
               at: number;
               by: string | null;
@@ -231,6 +239,55 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             updatedAt?: number | null;
             updatedBy?: string | null;
           };
+        },
+        any,
+        Name
+      >;
+    };
+    raidGroups: {
+      insert: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          coreMemberIds: Array<string>;
+          createdAt: number;
+          createdBy: string;
+          guildId: string;
+          name: string;
+          ono: boolean;
+          scheduleIds: Array<string>;
+          updatedAt: number;
+        },
+        any,
+        Name
+      >;
+      list: FunctionReference<
+        "query",
+        "internal",
+        { guildId: string },
+        any,
+        Name
+      >;
+      remove: FunctionReference<
+        "mutation",
+        "internal",
+        { groupId: string; guildId: string },
+        any,
+        Name
+      >;
+      update: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          coreMemberIds: Array<string>;
+          createdAt: number;
+          createdBy: string;
+          guildId: string;
+          id: string;
+          name: string;
+          ono: boolean;
+          scheduleIds: Array<string>;
+          updatedAt: number;
         },
         any,
         Name

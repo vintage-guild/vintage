@@ -1,0 +1,71 @@
+# Weekly raid recap
+
+**Status:** active (2026-12-30). Step 1 built and tested; the page is out for raiders' feedback, with no link to it, and the post is off. **Owner modules:**
+coordinator (the clock, the posts, the approval), raids (raid groups), logs (Warcraft Logs reports),
+apps/api (what the recap reads, the logs sync, the Discord button), web (the Bot tab).
+
+Every Friday at 9:00 a.m. Central the bot posts the week's raids in the announcement channel. It
+reads what's already recorded: the addon export, else the guild's Warcraft Logs report, Gargul loot,
+and the progress ledger.
+
+## Decisions (guild master, 2026-12-30)
+
+- Friday 9:00 a.m. Central, since the OnO Raiders raid on Thursday nights (changed from Thursday on
+  2026-12-31). The day, time, zone, and channel are settings.
+- OnO Raiders get their own heading and are never counted with Raiders.
+- Week-to-week comparisons (step 2 on) stay inside one raid group.
+- The main raid mixes people on split nights, but its tanks and healers stay the same, so each half
+  is matched to a group by them.
+
+## Step 1: what's recorded
+
+- **Raid groups** (`raid-group-*`): a name, its recurring raids, whether it's OnO, and its regular
+  tanks and healers. `groupRuns` decides who ran each raid or half; officers pick when it can't.
+- **The post** (`recap-post.ts`): Discord layout components. A card with each raid's art, bosses
+  killed, wipes, and time per group; first kills with the boss's portrait and the raiders tagged;
+  the takeaways; a line per BIS winner, tagged, with everything they won. OnO Raiders get a second card. When a week is
+  too big for one message (40 components, 4,000 characters), first kills lose their portraits, then
+  the last winners become "+N more". The button opens the recap page.
+- **The page** (`/recaps/<post day>`, `/recaps` for the newest): the same week in full, a chapter
+  per raid with its team, takeaways, and loot table, in that order. Anyone signed in reads a posted recap
+  (`coordinator-recap-get`); teams are for recruits and up, like `attendance-list`. Raiders
+  and up also read the next one, and past weeks that never posted, as drafts. Nothing in the navigation
+  links here yet (guild master, 2026-12-31: raiders and officers look it over first).
+- **Item icons:** Discord needs a URL per icon, which the item table doesn't have, so the hourly
+  item lookup now covers every BIS win too.
+- **The draft:** the leads channel gets it the day before, with the raids still missing an addon
+  export or Gargul loot and an **Approve** button. `recapApproval: false` posts without waiting.
+- **Split raids** (guild master, 2026-12-31): each half is its own team in the recap ("Barrow Deeps,
+  Team 1", or its raid group's name), with its own people, takeaways, and loot, and the post heads those
+  by team too. A half nobody logged or exported still shows, with who the groups had in it and the BIS
+  loot they won.
+- **Late exports:** the post is edited for 48 hours. An unapproved recap goes out on approval inside
+  those 48 hours, and not after.
+- **Warcraft Logs** (guild master, 2026-12-31): a raid nobody exported gets its bosses, wipes, time,
+  and team from the guild's log, and every raid with one links to it. `recap-logs.ts` matches a report
+  to a raid by place, time, and who was in it (against the signups, or the export's attendance), so
+  the main raid and OnO Raiders in the same place on one night don't share a log, and a raid two
+  people logged counts once. An export always wins. A raid the same people logged that night that
+  wasn't on the event (Onyxia on the way to Barrow Deeps) is added too. A first kill only the logs have is shown unless
+  the ledger already lists that boss.
+- **Takeaways** (guild master, 2026-12-31; `recap-takeaways.ts`), in two parts. **Highlights:** first
+  kills, bosses that died faster with this week's time beside last week's, bosses that went down or no
+  longer took a wipe, and personal best parses. **Lessons learned:** the three bosses that wiped the
+  raid most, against last week, with the closest try and what killed people first. Last week's night is the one in the same raid with at least half of the same people.
+  Halves of a split raid aren't compared, since they mix. Lessons name abilities, never people.
+- **Personal bests:** a parse counts when it beats that raider's best on the boss, in the same spec, in
+  every earlier log on the guild's page (the logs module's `parses` table), so missing a week doesn't matter. Kills
+  in other guilds' logs aren't seen. One line per raider with their highest, from 75 up; it opens to their others, and
+  each parse links to that kill's parses on Warcraft Logs. Percentiles are
+  Warcraft Logs' own as of the raid, so a stored one doesn't drift. A report can be ranked after its
+  upload, so the sync reads one without parses again for three days.
+- **Weapons first:** weapon wins lead, and the first gets the picture in the post.
+- **The Bot tab:** the settings, the next and last recap, what's missing, and the raid groups.
+
+A raid between the draft and the post (Thursday night, when the OnO Raiders raid) is added to the recap after it was approved.
+
+## Later
+
+2. Week-to-week comparisons for the split halves.
+3. Which early deaths were avoidable, with no names in the public post.
+4. Trends over several weeks.

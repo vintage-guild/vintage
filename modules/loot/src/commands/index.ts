@@ -26,6 +26,7 @@ export type {
   LootStore,
 } from '../store';
 export { bisWinsAt } from './bis-wins';
+export { itemFacts } from './items';
 export { lootAward, lootCandidates, lootHistory, lootMethodConfigure, lootMethodsList };
 
 export const lootList = command({

@@ -156,6 +156,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             planPostTime?: string;
             planPostTimeZone?: string | null;
             postRaidFeedbackSurvey?: boolean;
+            recapApproval?: boolean;
+            recapChannelId?: string | null;
+            recapPost?: boolean;
+            recapPostDay?:
+              "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat";
+            recapPostTime?: string;
+            recapPostTimeZone?: string | null;
             reminderRoleIds?: Array<string>;
             rosterChannelId?: string | null;
             serverEvents?: boolean;

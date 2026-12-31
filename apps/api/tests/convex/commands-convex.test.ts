@@ -16,6 +16,7 @@ import {
   identityDeps,
   identityStore,
   insightsDeps,
+  logsDeps,
   lootDeps,
   pollsDeps,
   progressDeps,
@@ -58,6 +59,7 @@ function makeExec(t: Backend, registry: ReturnType<typeof makeRegistry>) {
         ...applicationsDeps(ctx),
         ...insightsDeps(ctx),
         ...lootDeps(ctx),
+        ...logsDeps(ctx),
         ...armoryDeps(ctx, runNested),
         ...wishlistDeps(ctx),
       };

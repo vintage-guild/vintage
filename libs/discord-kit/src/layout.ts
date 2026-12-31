@@ -7,6 +7,7 @@ export const LayoutType = {
   SECTION: 9,
   TEXT_DISPLAY: 10,
   THUMBNAIL: 11,
+  MEDIA_GALLERY: 12,
   SEPARATOR: 14,
   CONTAINER: 17,
 } as const;
@@ -44,7 +45,13 @@ export interface Separator {
   spacing?: 1 | 2;
 }
 
-export type ContainerChild = TextDisplay | Section | Separator | ActionRow;
+/** Large pictures, one to ten; a single one spans the message. */
+export interface MediaGallery {
+  type: typeof LayoutType.MEDIA_GALLERY;
+  items: { media: { url: string }; description?: string }[];
+}
+
+export type ContainerChild = TextDisplay | Section | Separator | ActionRow | MediaGallery;
 
 export interface Container {
   type: typeof LayoutType.CONTAINER;
@@ -54,7 +61,7 @@ export interface Container {
 }
 
 /** Anything that can sit at the top level of a V2 message. */
-export type LayoutComponent = Container | TextDisplay | Section | Separator | ActionRow;
+export type LayoutComponent = Container | ContainerChild;
 
 export function textDisplay(content: string): TextDisplay {
   if (content.length === 0) throw new Error('a text display needs content');
@@ -67,6 +74,18 @@ export function separator(options: { divider?: boolean; spacing?: 1 | 2 } = {}):
 
 export function thumbnail(url: string, description?: string): Thumbnail {
   return { type: LayoutType.THUMBNAIL, media: { url }, ...(description ? { description } : {}) };
+}
+
+export function mediaGallery(...pictures: { url: string; alt?: string }[]): MediaGallery {
+  if (pictures.length === 0 || pictures.length > 10)
+    throw new Error('a gallery holds 1-10 pictures');
+  return {
+    type: LayoutType.MEDIA_GALLERY,
+    items: pictures.map(({ url, alt }) => ({
+      media: { url },
+      ...(alt ? { description: alt } : {}),
+    })),
+  };
 }
 
 export function section(accessory: Thumbnail | Button, ...texts: TextDisplay[]): Section {

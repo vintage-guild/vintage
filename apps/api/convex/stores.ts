@@ -31,6 +31,8 @@ import type { IdentityDeps, IdentityStore } from '@vintage/identity/commands';
 import type { Character, GuildRank, Member, RoleRankMap } from '@vintage/identity/contract';
 import { type InsightsDeps, type InsightsStore, ownersByName } from '@vintage/insights/commands';
 import type { InsightFinding, InsightRun } from '@vintage/insights/contract';
+import type { LogsDeps, LogsStore } from '@vintage/logs/commands';
+import type { LogReport } from '@vintage/logs/contract';
 import type { LootDeps, LootStore } from '@vintage/loot/commands';
 import type { LootItemDetails } from '@vintage/loot/contract';
 import type { PollsDeps, PollsEventSink, PollsStore } from '@vintage/polls/commands';
@@ -256,6 +258,14 @@ export function raidsStore(ctx: Ctx): RaidsStore {
 
     listRaidTypes: (guildId) => ctx.runQuery(raids.raidTypes.list, { guildId }),
     insertRaidType: (raidType) => writable(ctx).runMutation(raids.raidTypes.insert, raidType),
+
+    listRaidGroups: (guildId) => ctx.runQuery(raids.raidGroups.list, { guildId }),
+    insertRaidGroup: (group) => writable(ctx).runMutation(raids.raidGroups.insert, group),
+    updateRaidGroup: (guildId, group) =>
+      writable(ctx).runMutation(raids.raidGroups.update, { ...group, guildId }),
+    deleteRaidGroup: async (guildId, groupId) => {
+      await writable(ctx).runMutation(raids.raidGroups.remove, { guildId, groupId });
+    },
   };
 }
 
@@ -654,6 +664,26 @@ export function pollsDeps(ctx: Ctx): PollsDeps {
   };
 }
 
+const logs = components.logs;
+
+export function logsStore(ctx: Ctx): LogsStore {
+  return {
+    // The component keeps class names as plain text; log-report-record only writes known classes.
+    listReports: async (guildId, range) =>
+      (await ctx.runQuery(logs.reports.list, { guildId, ...range })) as LogReport[],
+    putReports: async (guildId, reports) => {
+      await writable(ctx).runMutation(logs.reports.put, { guildId, reports });
+    },
+    listFirstKills: (guildId) => ctx.runQuery(logs.reports.firstKills, { guildId }),
+    listBestParses: (guildId, names, before) =>
+      ctx.runQuery(logs.reports.bestParses, { guildId, names, before }),
+  };
+}
+
+export function logsDeps(ctx: Ctx): LogsDeps {
+  return { logs: logsStore(ctx) };
+}
+
 const progress = components.progress;
 
 export function progressStore(ctx: Ctx): ProgressStore {
@@ -759,6 +789,12 @@ export function tickSource(ctx: Ctx) {
     identity: identityStore(ctx),
     coordinator: coordinatorStore(ctx),
     loot: lootStore(ctx),
+    recap: {
+      people: createLootPeople(identityStore(ctx), armoryStore(ctx), rosterStore(ctx)),
+      progress: progressStore(ctx),
+      logs: logsStore(ctx),
+      gameFlavor: gameFlavor(),
+    },
   });
 }
 

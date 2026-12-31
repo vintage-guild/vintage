@@ -2426,7 +2426,7 @@
     },
     {
       "name": "coordinator-config-set",
-      "description": "Set where the coordinator posts (signup and officer channels, and rosterChannelId for approved raid rosters; null: the raid's signup channel), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck), and whether the signup channel keeps an \"Upcoming raids\" post (every raid whose signup card is up and that has not started, cancelled ones left out) with a My signups button (weekPost). attendance: signup (members answer each raid; the default) or opt-out (the expected ranks are in for every guild raid unless an absence or their own answer says they are out; no reminders, reminder DMs, or Not answered list). The weekly plan post (planPost, off by default): on planPostDay (default wed) at planPostTime (HH:MM, default 18:00) in planPostTimeZone (null: the guild default zone), post the officers' plan for the week (coordinator-plan-set) and who's out of each guild raid that week to planPostChannelId (null: the signup channel), kept up to date until the next week's.",
+      "description": "Set where the coordinator posts (signup and officer channels, and rosterChannelId for approved raid rosters; null: the raid's signup channel), whose answers it chases (expectedRanks), whether it DMs non-responders (dmReminders) and which ranks get the DM (dmRanks; null for every rank), whether it posts the weekly roster and recruitment check (weeklyAssessment), whether each posted raid also gets a Discord server event (serverEvents; the bot needs the Create Events permission), whether Tentative signups get a DM asking if they can make it once the leads get the party draft (tentativeCheck), and whether the signup channel keeps an \"Upcoming raids\" post (every raid whose signup card is up and that has not started, cancelled ones left out) with a My signups button (weekPost). attendance: signup (members answer each raid; the default) or opt-out (the expected ranks are in for every guild raid unless an absence or their own answer says they are out; no reminders, reminder DMs, or Not answered list). The weekly plan post (planPost, off by default): on planPostDay (default wed) at planPostTime (HH:MM, default 18:00) in planPostTimeZone (null: the guild default zone), post the officers' plan for the week (coordinator-plan-set) and who's out of each guild raid that week to planPostChannelId (null: the signup channel), kept up to date until the next week's. The weekly raid recap (recapPost, off by default): on recapPostDay (default fri) at recapPostTime (default 09:00) in recapPostTimeZone (null: the guild default zone), post the last seven days' raids, first kills, and BIS loot to recapChannelId (required). A draft goes to the leads channel a day earlier; recapApproval (default true) holds the post until an officer approves it (coordinator-recap-approve).",
       "tier": "officer",
       "mutation": true,
       "destructive": false,
@@ -2590,6 +2590,45 @@
                 "type": "null"
               }
             ]
+          },
+          "recapPost": {
+            "type": "boolean"
+          },
+          "recapPostDay": {
+            "type": "string",
+            "enum": [
+              "sun",
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat"
+            ]
+          },
+          "recapPostTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "recapPostTimeZone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recapChannelId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{17,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recapApproval": {
+            "type": "boolean"
           }
         }
       }
@@ -2707,6 +2746,60 @@
         "required": [
           "text"
         ]
+      }
+    },
+    {
+      "name": "coordinator-recap-approve",
+      "description": "Approve a week's raid recap, so it goes out at its post time, or within seconds when that has passed. It can be approved from a day before. week: next (the default: the recap due next), last (the one whose post time came last), or either one's post day (YYYY-MM-DD). Officers.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "week": {
+            "default": "next",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "coordinator-recap-get",
+      "description": "Read a posted week's raid recap: each raid with its team and results, first kills, highlights and lessons from the raid's log, and BIS loot. week: its post day (YYYY-MM-DD); without one, the newest. Raiders and up also get the next one before it posts, and past weeks that never posted. Characters only, never who plays them; the teams are for recruits up.",
+      "tier": "friend",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "week": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          }
+        }
+      }
+    },
+    {
+      "name": "coordinator-recap-preview",
+      "description": "See a week's raid recap without sending it: when it goes out and where, whether it's approved or up, the raids by raid group, first kills, BIS loot, what is missing (addon exports and Gargul loot), which raids need a raid group (raid-group-pick), and the message. week: next (the default: the recap due next), last (the one whose post time came last), or either one's post day (YYYY-MM-DD).",
+      "tier": "leader",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "week": {
+            "default": "next",
+            "type": "string",
+            "minLength": 1
+          }
+        }
       }
     },
     {
@@ -3631,6 +3724,51 @@
       }
     },
     {
+      "name": "log-report-list",
+      "description": "The guild's Warcraft Logs reports, newest first: each with its link, when it ran, how many bosses died, the wipes, how many people were in it, and whether it has parses yet. from, to: epoch ms; the last 14 days by default. The raid recap fills in raids without an addon export from these.",
+      "tier": "leader",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "to": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        }
+      }
+    },
+    {
+      "name": "log-report-record",
+      "description": "Store reports read from the guild's Warcraft Logs page, replacing any with the same code. Run by the logs sync.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "systemOnly": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "reports": {
+            "maxItems": 5,
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "reports"
+        ]
+      }
+    },
+    {
       "name": "loot-award",
       "description": "Record a loot award under the raid’s loot method, stamping methodId, methodVersion, and configVersion. Officer-only and destructive: shows a preview first; confirm to record.",
       "tier": "officer",
@@ -3890,7 +4028,7 @@
     },
     {
       "name": "loot-items-pending",
-      "description": "Items in the loot log that the item table doesn’t have and that are due to be looked up: never asked about, still missing or without an icon after 6 hours, or a month old. Up to 50, ones never asked about first. Read by the item sync.",
+      "description": "Items in the loot log that the item table doesn’t have, or that someone won as best in slot (the raid recap shows their icon), and that are due to be looked up: never asked about, still missing or without an icon after 6 hours, or a month old. Up to 50, ones never asked about first. Read by the item sync.",
       "tier": "officer",
       "mutation": false,
       "destructive": false,
@@ -5084,6 +5222,124 @@
           "shortCode": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "raid-group-delete",
+      "description": "Delete a raid group. Raids it was picked for go back to being matched by who was there. Officers.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "groupId"
+        ]
+      }
+    },
+    {
+      "name": "raid-group-list",
+      "description": "List the raid groups the weekly recap reports on: each with its name, the recurring raids it runs (scheduleIds), its core (coreMemberIds: the tanks and healers who are always in it), and ono, true for an OnO (One Night Only) group.",
+      "tier": "leader",
+      "mutation": false,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "raid-group-pick",
+      "description": "Say which raid group ran a raid, or one half of a split raid (subRaid), when the weekly recap couldn’t tell from who was there. groupId: null clears the pick. Officers.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subRaid": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "groupId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "eventId",
+          "groupId"
+        ]
+      }
+    },
+    {
+      "name": "raid-group-set",
+      "description": "Add a raid group for the weekly recap, or change one (give groupId; fields left out stay as they are). scheduleIds: the recurring raids it runs. coreMemberIds: the tanks and healers who are always in it, so each half of a split night goes to the right group; leave it empty for a group that is everyone in its raids. ono: an OnO (One Night Only) group, reported under its own heading. Officers.",
+      "tier": "officer",
+      "mutation": true,
+      "destructive": false,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "ono": {
+            "type": "boolean"
+          },
+          "scheduleIds": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "coreMemberIds": {
+            "maxItems": 15,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         }
       }

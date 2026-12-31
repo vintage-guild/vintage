@@ -4,6 +4,16 @@ import type { Doc } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import { configFields } from './schema';
 
+/** The weekly recap's settings, with defaults for rows saved before it. */
+const recapFields = (doc: Doc<'config'>) => ({
+  recapPost: doc.recapPost ?? false,
+  recapPostDay: doc.recapPostDay ?? ('fri' as const),
+  recapPostTime: doc.recapPostTime ?? '09:00',
+  recapPostTimeZone: doc.recapPostTimeZone ?? null,
+  recapChannelId: doc.recapChannelId ?? null,
+  recapApproval: doc.recapApproval ?? true,
+});
+
 const toConfig = (doc: Doc<'config'>) => {
   // reminderRoleIds is retired (reminders ping each person); old rows may still carry it.
   const { _id, _creationTime, reminderRoleIds: _retired, ...rest } = doc;
@@ -22,6 +32,7 @@ const toConfig = (doc: Doc<'config'>) => {
     planPostTime: rest.planPostTime ?? '18:00',
     planPostTimeZone: rest.planPostTimeZone ?? null,
     planPostChannelId: rest.planPostChannelId ?? null,
+    ...recapFields(doc),
     dmRanks: rest.dmRanks ?? null,
   };
 };

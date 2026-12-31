@@ -18,6 +18,7 @@
     "loot": { "paths": ["modules/loot/"], "owners": ["@Falkicon"] },
     "armory": { "paths": ["modules/armory/"], "owners": ["@Falkicon"] },
     "wishlist": { "paths": ["modules/wishlist/"], "owners": ["@Falkicon"] },
+    "logs": { "paths": ["modules/logs/"], "owners": ["@Falkicon"] },
     "ui-kit": { "paths": ["packages/ui-kit/"], "owners": ["@Falkicon"] },
     "api": { "paths": ["apps/api/"], "owners": ["@Falkicon"] },
     "gateway": { "paths": ["apps/gateway/"], "owners": ["@Falkicon"] },

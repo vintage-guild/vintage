@@ -46,6 +46,9 @@ const template = html<Page>`
         guild.</p>
       <p>We keep the loot from our raids too: who won each item, everyone's rolls on it, and any
         correction an officer made and why. That includes people who aren't in the guild.</p>
+      <p>We copy the boss fights from the guild's public Warcraft Logs reports: who was in each one,
+        their class and spec, and how their damage or healing ranked. That includes people who
+        aren't in the guild.</p>
     </section>
 
     <section aria-labelledby="browser">

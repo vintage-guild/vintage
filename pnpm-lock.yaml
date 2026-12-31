@@ -116,6 +116,9 @@ importers:
       '@vintage/insights':
         specifier: workspace:*
         version: link:../../modules/insights
+      '@vintage/logs':
+        specifier: workspace:*
+        version: link:../../modules/logs
       '@vintage/loot':
         specifier: workspace:*
         version: link:../../modules/loot
@@ -275,6 +278,9 @@ importers:
       '@vintage/insights':
         specifier: workspace:*
         version: link:../../modules/insights
+      '@vintage/logs':
+        specifier: workspace:*
+        version: link:../../modules/logs
       '@vintage/loot':
         specifier: workspace:*
         version: link:../../modules/loot
@@ -564,6 +570,9 @@ importers:
       '@vintage/identity':
         specifier: workspace:*
         version: link:../identity
+      '@vintage/logs':
+        specifier: workspace:*
+        version: link:../logs
       '@vintage/polls':
         specifier: workspace:*
         version: link:../polls
@@ -629,6 +638,34 @@ importers:
       '@vintage/guild-kit':
         specifier: workspace:*
         version: link:../../packages/guild-kit
+      convex:
+        specifier: 'catalog:'
+        version: 1.51.1(react@19.3.1)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@vintage/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@vintage/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+
+  modules/logs:
+    dependencies:
+      '@vintage/guild-kit':
+        specifier: workspace:*
+        version: link:../../packages/guild-kit
+      '@vintage/progress':
+        specifier: workspace:*
+        version: link:../progress
+      '@vintage/wow-data':
+        specifier: workspace:*
+        version: link:../../libs/wow-data
       convex:
         specifier: 'catalog:'
         version: 1.51.1(react@19.3.1)

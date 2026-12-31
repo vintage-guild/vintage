@@ -4,6 +4,7 @@ import armory from '@vintage/armory/convex.config';
 import coordinator from '@vintage/coordinator/convex.config';
 import identity from '@vintage/identity/convex.config';
 import insights from '@vintage/insights/convex.config';
+import logs from '@vintage/logs/convex.config';
 import loot from '@vintage/loot/convex.config';
 import polls from '@vintage/polls/convex.config';
 import progress from '@vintage/progress/convex.config';
@@ -27,5 +28,6 @@ app.use(insights);
 app.use(loot);
 app.use(armory);
 app.use(wishlist);
+app.use(logs);
 
 export default app;

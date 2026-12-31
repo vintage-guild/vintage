@@ -82,6 +82,13 @@ export const bisSlots = internalQuery({
   handler: async (ctx, { guildId, at }) => (await tickSource(ctx).bisSlots?.(guildId, at)) ?? null,
 });
 
+/** A week's raids, loot, and first kills, for the weekly raid recap. */
+export const recap = internalQuery({
+  args: { guildId: v.string(), from: v.number(), to: v.number(), now: v.number() },
+  handler: async (ctx, { guildId, from, to, now }) =>
+    (await tickSource(ctx).recap?.(guildId, { from, to }, now)) ?? null,
+});
+
 /** The recruiting band's needs, for the weekly assessment (#130). */
 export const recruitingNeeds = internalQuery({
   args: {},
@@ -403,6 +410,11 @@ function tickPorts(ctx: ActionCtx, token: string): TickPorts {
         ...(await ctx.runQuery(internal.coordinator.state, { guildId, now: at })),
       }),
       bisSlots: (guildId, at) => ctx.runQuery(internal.coordinator.bisSlots, { guildId, at }),
+      recap: async (guildId, range, at) => {
+        const data = await ctx.runQuery(internal.coordinator.recap, { guildId, ...range, now: at });
+        if (!data) throw new Error('the recap could not be read');
+        return data;
+      },
     },
     raids: {
       materialize: async () => {

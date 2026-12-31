@@ -15,6 +15,7 @@ import {
 } from './data';
 import type { FixtureHost } from './host';
 import { GEAR_LISTS, gargulExport } from './loot';
+import { seedRecap } from './recap';
 import { fixtureCatalog, fixtureRecipeDetails, fixtureRosterSync, fixtureSurname } from './roster';
 
 const discordIdOf = (m: FixtureMember) =>
@@ -113,6 +114,9 @@ export async function seedFixtures(host: FixtureHost): Promise<void> {
     host.run(host.system, 'coordinator-config-set', {
       signupChannelId: CHANNELS.signups,
       opsChannelId: CHANNELS.ops,
+      recapPost: true,
+      recapPostTimeZone: 'America/Chicago',
+      recapChannelId: CHANNELS.news,
     }),
   );
   await must(host.run(host.callerFor(leader), 'coordinator-run'));
@@ -165,6 +169,8 @@ export async function seedFixtures(host: FixtureHost): Promise<void> {
       timeZone: 'America/New_York',
     }),
   );
+
+  await seedRecap(host, (name) => memberNamed(name).id);
 }
 
 /**

@@ -23,6 +23,7 @@
     "@vintage/discord-kit": "workspace:*",
     "@vintage/guild-kit": "workspace:*",
     "@vintage/identity": "workspace:*",
+    "@vintage/logs": "workspace:*",
     "@vintage/polls": "workspace:*",
     "@vintage/raids": "workspace:*",
     "@vintage/site": "workspace:*",

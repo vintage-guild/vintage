@@ -1,4 +1,5 @@
 // Pure: a flavor's raids plus the guild's kills → the progress view. No store, no clock.
+import type { GameFlavor } from '@vintage/wow-data';
 import {
   type FirstKill,
   type Kill,
@@ -9,6 +10,7 @@ import {
   type Raid,
   type RaidDifficulty,
   type RaidProgress,
+  raidsFor,
 } from '../contract';
 
 /**
@@ -113,4 +115,17 @@ export function buildProgress(
     total: rows.reduce((n, r) => n + r.total, 0),
     latest,
   };
+}
+
+/** The guild's first kill of each boss with the raid and boss named, for the weekly recap. */
+export function firstKillsNamed(
+  kills: readonly Kill[],
+  flavor?: GameFlavor,
+): { raidId: string; raid: string; bossId: string; boss: string; killedAt: number }[] {
+  const raids = new Map(raidsFor(flavor).map((raid) => [raid.id as string, raid]));
+  return [...firstKills(kills).values()].flatMap(({ raidId, bossId, killedAt }) => {
+    const raid = raids.get(raidId);
+    const boss = raid?.bosses.find((b) => b.id === bossId);
+    return raid && boss ? [{ raidId, raid: raid.name, bossId, boss: boss.name, killedAt }] : [];
+  });
 }

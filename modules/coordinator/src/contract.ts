@@ -81,6 +81,22 @@ export interface CoordinatorConfig {
   planPostTimeZone: string | null;
   /** Where the plan post goes; null is the signup channel. */
   planPostChannelId: string | null;
+  /**
+   * The weekly raid recap: once a week, on `recapPostDay` at `recapPostTime`, post the last seven
+   * days' raids, first kills, and BIS loot to `recapChannelId`. A draft goes to the leads channel
+   * a day earlier. Off by default.
+   */
+  recapPost: boolean;
+  /** The weekday the recap goes out, in the recap's zone. Default `fri`. */
+  recapPostDay: Weekday;
+  /** The local time the recap goes out, `HH:MM` (24h). Default `09:00`. */
+  recapPostTime: string;
+  /** IANA zone for the recap's day and time; null is the guild's default zone. */
+  recapPostTimeZone: string | null;
+  /** The announcement channel the recap goes to; without one it isn't posted. */
+  recapChannelId: string | null;
+  /** Wait for an officer to approve each recap (`coordinator-recap-approve`). On by default. */
+  recapApproval: boolean;
   /** Paused: ticks do nothing until resumed. */
   paused: boolean;
   updatedAt: number;
@@ -124,6 +140,12 @@ export function defaultConfig(guildId: string): CoordinatorConfig {
     planPostTime: '18:00',
     planPostTimeZone: null,
     planPostChannelId: null,
+    recapPost: false,
+    recapPostDay: 'fri',
+    recapPostTime: '09:00',
+    recapPostTimeZone: null,
+    recapChannelId: null,
+    recapApproval: true,
     paused: false,
     updatedAt: 0,
   };
@@ -169,6 +191,9 @@ export const COORDINATOR_COMMANDS = [
   'coordinator-attendance-get',
   'coordinator-plan-set',
   'coordinator-plan-preview',
+  'coordinator-recap-get',
+  'coordinator-recap-preview',
+  'coordinator-recap-approve',
   'coordinator-log',
   'coordinator-repost',
   'raid-night-poll',
@@ -218,6 +243,15 @@ export const PLAN_LOOKBACK_DAYS = 8;
 /** The earliest week (`YYYY-MM-DD`) a tick source loads plans from. */
 export const planLookback = (now: number): string =>
   new Date(now - PLAN_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+/** The weekly recap belongs to no single raid; the action log files it under this event id. */
+export const RECAP_EVENT_ID = 'raid-recap';
+/** Log rules for one week's recap, named by its post day: the post, its draft, its approval. */
+export const recapPostRule = (week: string) => `recap-post-${week}`;
+export const recapDraftRule = (week: string) => `recap-draft-${week}`;
+/** An officer's approval: its detail is their member id, its target the week. */
+export const recapApprovedRule = (week: string) => `recap-approved-${week}`;
+/** The draft's Approve button: `recap-approve:<week>` (apps/api/src/discord-leads.ts). */
+export const RECAP_APPROVE_PREFIX = 'recap-approve';
 /** The longest plan text officers can save; the post's embed holds it with room for the raids. */
 export const PLAN_TEXT_MAX = 2000;
 

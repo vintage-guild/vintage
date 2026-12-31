@@ -22,6 +22,10 @@ import {
   PLAN_POST_EVENT_ID,
   planPostRule,
   type RaidNight,
+  RECAP_EVENT_ID,
+  recapApprovedRule,
+  recapDraftRule,
+  recapPostRule,
   TEST_RULE_PREFIX,
   WEEK_POST_EVENT_ID,
   WEEK_POST_MOVE_RULE,
@@ -49,13 +53,22 @@ import {
   snapshotForEvent,
 } from './domain/changes';
 import { triageNotes } from './domain/notes';
-import { optOutFor, type PlannedAction, planTick } from './domain/plan';
+import { leadsChannelFor, optOutFor, type PlannedAction, planTick } from './domain/plan';
 import { livePlanWeek, planClock, renderPlanPost } from './domain/plan-post';
 import {
   decideRaidNight,
   type RaidNightDecision,
   renderRaidNightUnresolved,
 } from './domain/raid-night';
+import {
+  RECAP_DRAFT_LEAD_MS,
+  RECAP_EDIT_MS,
+  type RecapWeek,
+  recapClock,
+  recapEmpty,
+  recapWeeks,
+} from './domain/recap';
+import { renderRecap, renderRecapDraft } from './domain/recap-post';
 import {
   asTestDm,
   digestNotes,
@@ -1063,6 +1076,7 @@ export async function runTick(ports: TickPorts, guildId: string, now: number): P
   const postedCard = outcomes.some((o) => o.rule === 'post' && o.status === 'sent');
   outcomes.push(...(await runWeekPost(ports, state, config, now, postedCard)));
   outcomes.push(...(await runPlanPost(ports, state, now)));
+  outcomes.push(...(await runRecap(ports, state, now)));
   outcomes.push(...(await runAssessment(ports, state, config, now)));
   outcomes.push(...(await runSurveys(ports, state, config, now)));
   return { outcomes };
@@ -1343,27 +1357,47 @@ async function runPlanPost(
   };
   const plan = state.plans?.find((p) => p.week === week.week) ?? null;
   const message = renderPlanPost({ week, plan, state, now, links: ports.links });
-  const renderHash = hashMessage(message);
-  const current = state.actions.find(
+  const detail = plan ? 'with the plan' : 'no plan saved yet';
+  return keepPosted(ports, state, key, message, { step: 'plan-post', detail }, now);
+}
+
+type PostKey = { guildId: string; eventId: string; rule: string; target: string };
+
+const sentAction = (state: TickState, key: Omit<PostKey, 'guildId'>) =>
+  state.actions.find(
     (a) =>
       a.eventId === key.eventId &&
       a.rule === key.rule &&
-      a.target === channel &&
-      a.status === 'sent' &&
-      a.discordMessageId,
+      a.target === key.target &&
+      a.status === 'sent',
   );
+
+/**
+ * Keep one message up in a channel: claimed and posted once per key, then edited whenever what it
+ * shows changes. One deleted in Discord is marked failed, so the next tick posts it again.
+ */
+async function keepPosted(
+  ports: TickPorts,
+  state: TickState,
+  key: PostKey,
+  message: MessageData,
+  { step, detail }: { step: string; detail: string },
+  now: number,
+): Promise<TickOutcome[]> {
+  const renderHash = hashMessage(message);
+  const sentRow = sentAction(state, key);
+  const current = sentRow?.discordMessageId ? sentRow : undefined;
   try {
     if (current?.discordMessageId) {
       if (current.renderHash === renderHash) return [];
-      await ports.discord.edit(channel, current.discordMessageId, message);
+      await ports.discord.edit(key.target, current.discordMessageId, message);
       await ports.store.setRenderHash(state.guildId, current.id, renderHash);
       return [{ ...key, status: 'edited' }];
     }
     const claimed = await ports.store.claimAction(key, now, CLAIM_STALE_MS);
     if (!claimed) return [];
     try {
-      const sent = await ports.discord.post(channel, message);
-      const detail = plan ? 'with the plan' : 'no plan saved yet';
+      const sent = await ports.discord.post(key.target, message);
       await ports.store.completeAction(
         state.guildId,
         claimed.action.id,
@@ -1390,15 +1424,100 @@ async function runPlanPost(
       );
       return [{ ...key, status: 'failed', detail: 'post deleted; it will be reposted' }];
     }
-    const detail = describe(err);
+    const problem = describe(err);
     await reportTickFailure(
-      config,
+      state.config,
       ports,
-      { key: 'coordinator:plan-post', step: 'plan-post', error: detail },
+      { key: `coordinator:${step}`, step, error: problem },
       now,
     );
-    return [{ ...key, status: 'failed', detail }];
+    return [{ ...key, status: 'failed', detail: problem }];
   }
+}
+
+/** One week's recap: the post once it's due and approved, then its draft, which says so. */
+async function runRecapWeek(
+  ports: TickPorts,
+  state: TickState,
+  week: RecapWeek,
+  channel: string,
+  now: number,
+): Promise<TickOutcome[]> {
+  const { config, guildId } = state;
+  const base = { guildId, eventId: RECAP_EVENT_ID };
+  const post = { ...base, rule: recapPostRule(week.week), target: channel };
+  const approval = sentAction(state, {
+    ...base,
+    rule: recapApprovedRule(week.week),
+    target: week.week,
+  });
+  const posted = Boolean(sentAction(state, post));
+  // Settled: up and past its edits, or old and never approved. A recap turned on days after its
+  // post time waits for the next one.
+  if (now >= week.postsAt + RECAP_EDIT_MS && (posted || !approval)) return [];
+  const data = await ports.source.recap?.(guildId, { from: week.from, to: week.postsAt }, now);
+  if (!data) return [];
+
+  const outcomes: TickOutcome[] = [];
+  const cleared = !config.recapApproval || Boolean(approval);
+  if (now >= week.postsAt && (posted || (cleared && !recapEmpty(data)))) {
+    const message = renderRecap(week, data, ports.links?.siteUrl);
+    const detail = `${data.raids.length} raid${data.raids.length === 1 ? '' : 's'}`;
+    outcomes.push(
+      ...(await keepPosted(ports, state, post, message, { step: 'raid-recap', detail }, now)),
+    );
+  }
+  const leads = leadsChannelFor(config);
+  if (!leads) return outcomes;
+  const approver = state.members.find((m) => m.memberId === approval?.detail);
+  const draft = renderRecapDraft(
+    week,
+    data,
+    {
+      channelId: channel,
+      needsApproval: config.recapApproval,
+      approvedBy: approval ? (approver?.displayName ?? 'an officer') : null,
+      posted: posted || outcomes.some((o) => o.status === 'sent'),
+    },
+    ports.links?.siteUrl,
+  );
+  const key = { ...base, rule: recapDraftRule(week.week), target: leads };
+  const options = { step: 'raid-recap-draft', detail: `${data.missing.length} missing` };
+  return [...outcomes, ...(await keepPosted(ports, state, key, draft, options, now))];
+}
+
+/**
+ * The weekly raid recap (`recapPost`): from a day before its post time a draft in the leads
+ * channel, kept up to date; at the post time, once approved, the announcement.
+ */
+async function runRecap(ports: TickPorts, state: TickState, now: number): Promise<TickOutcome[]> {
+  const { config } = state;
+  const channel = config.recapChannelId;
+  if (!config.recapPost || !channel || !ports.source.recap) return [];
+  const { last, next } = recapWeeks(now, recapClock(config, ports.timeZone));
+  const due = now >= next.postsAt - RECAP_DRAFT_LEAD_MS ? [last, next] : [last];
+  const outcomes: TickOutcome[] = [];
+  for (const week of due) {
+    try {
+      outcomes.push(...(await runRecapWeek(ports, state, week, channel, now)));
+    } catch (err) {
+      const detail = describe(err);
+      await reportTickFailure(
+        config,
+        ports,
+        { key: 'coordinator:raid-recap', step: 'raid-recap', error: detail },
+        now,
+      );
+      outcomes.push({
+        eventId: RECAP_EVENT_ID,
+        rule: recapPostRule(week.week),
+        target: channel,
+        status: 'failed',
+        detail,
+      });
+    }
+  }
+  return outcomes;
 }
 
 /** The weekly roster and recruitment check (#130), claimed once per week like any action. */

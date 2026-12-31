@@ -2,12 +2,16 @@ import type { DecisionsPort } from '@vintage/decisions';
 import type { MessageData, ScheduledEventData } from '@vintage/discord-kit';
 import { type Caller, type CommandResult, commandsFor, type Tier } from '@vintage/guild-kit';
 import type { GuildRank } from '@vintage/identity/contract';
+import type { LogParse, LogReport } from '@vintage/logs/contract';
 import type { Poll, Survey } from '@vintage/polls/contract';
 import type {
   LateMinutes,
   RaidAccess,
+  RaidAttendance,
   RaidEvent,
+  RaidGroup,
   RaidRecord,
+  RecordBosses,
   RoleTargets,
   ScheduleTimings,
   Signup,
@@ -213,6 +217,208 @@ export interface TickSource {
   ): Promise<TickState>;
   /** BIS wins in the raid tier running at `at`, for the addon import. Read only when one is made. */
   bisSlots?(guildId: string, at: number): Promise<TickBisSlots | null>;
+  /** A week's raids, loot, and first kills for the weekly recap. Read only when one is due. */
+  recap?(guildId: string, range: { from: number; to: number }, now: number): Promise<RecapData>;
+}
+
+/** Someone in the recap: their character, and who to tag. */
+export interface RecapPerson {
+  /** The character's name. */
+  name: string;
+  class: string | null;
+  memberId: string | null;
+  discordId: string | null;
+  /** The member's name in Discord. */
+  displayName: string | null;
+}
+
+/** Which raid, or half of one, something happened in. */
+export interface RecapRun {
+  eventId: string;
+  subRaid: number | null;
+  /** Tells apart two raids of one night that weren't both on the event. */
+  place: string;
+}
+
+/** A boss that wiped a raid. Names abilities, never who died. */
+export interface RecapLesson {
+  boss: string;
+  text: string;
+  raidId: string | null;
+  bossId: string | null;
+}
+
+/** A kill that beat the same group's last week. */
+export interface RecapFasterKill {
+  boss: string;
+  ms: number;
+  lastMs: number;
+}
+
+/** A parse that beat every earlier one of theirs on that boss. */
+export interface RecapBest {
+  boss: string;
+  percent: number;
+  /** Their best before this week. */
+  before: number;
+  /** Everyone's parses on that kill, on Warcraft Logs. */
+  url: string;
+}
+
+/** Someone's highest personal best of the night, and the others they set. */
+export interface RecapParse extends RecapPerson, RecapBest {
+  others: RecapBest[];
+}
+
+/** What went well in a raid, from its log. */
+export interface RecapHighlights {
+  /** How the night compares with last week's, a sentence each. */
+  lines: string[];
+  /** The most time saved first. */
+  faster: RecapFasterKill[];
+  /** One per raider, the highest first. */
+  parses: RecapParse[];
+}
+
+/** One raid in the recap, or one half of a split one. A half is there even when nobody logged it. */
+export interface RecapRaid {
+  eventId: string;
+  name: string;
+  /** Where: "Hyjal Summit". */
+  place: string;
+  /** It wasn't on the event: the logs show the same people there that night. */
+  unplanned: boolean;
+  /** "Team 1" for a half; null for a whole raid. */
+  half: string | null;
+  subRaid: number | null;
+  startsAt: number;
+  group: { id: string; name: string } | null;
+  /** Goes under the OnO Raiders heading. */
+  ono: boolean;
+  bosses: RecordBosses | null;
+  /** The raid's art on the site (`RECAP_ART`); null for a raid without any. */
+  art: string | null;
+  /** Everyone who raided, by name. */
+  team: RecapPerson[];
+  /** Nobody logged or exported this half, so its team is who the groups had in it. */
+  unlogged: boolean;
+  /** Its Warcraft Logs report; null when nobody uploaded one. */
+  logUrl: string | null;
+  /** From its log; empty without one. */
+  highlights: RecapHighlights;
+  lessons: RecapLesson[];
+}
+
+/** An ended raid still missing its addon export or its Gargul loot. */
+export interface RecapMissing {
+  eventId: string;
+  name: string;
+  startsAt: number;
+  /** The halves without an export ("Raid 2 of 2"), or an empty string for a whole raid. */
+  exports: string[];
+  loot: boolean;
+}
+
+/** One item won as best in slot. */
+export interface RecapWin {
+  winner: string;
+  class: string | null;
+  discordId: string | null;
+  displayName: string | null;
+  /** The winner raids as an OnO Raider. */
+  ono: boolean;
+  itemId: number;
+  itemName: string;
+  quality: string | null;
+  iconUrl: string | null;
+  /** Who dropped it; null when that isn't known. */
+  boss: string | null;
+  run: RecapRun | null;
+}
+
+/** A guild first, as the progress ledger has it. */
+export interface RecapFirstKill {
+  raidId: string;
+  raid: string;
+  bossId: string;
+  boss: string;
+  killedAt: number;
+}
+
+export interface RecapKill extends RecapFirstKill {
+  ono: boolean;
+  /** The raid it happened in; null when two groups were in there and no log says whose it was. */
+  run: RecapRun | null;
+}
+
+/** What an item looks like. */
+export interface RecapItem {
+  itemId: number;
+  name: string | null;
+  quality: string | null;
+  iconUrl: string | null;
+  boss: string | null;
+  /** Where it's worn ("two-hand"); null when that isn't known. */
+  slot: string | null;
+}
+
+export interface RecapData {
+  /** By start time, then half. */
+  raids: RecapRaid[];
+  /** BIS wins: weapons first, then in the order they were won. */
+  bis: RecapWin[];
+  firstKills: RecapKill[];
+  missing: RecapMissing[];
+  /** The guild has raid groups, so a raid without one needs an officer's pick. */
+  hasGroups: boolean;
+}
+
+export interface RecapLogs {
+  reports: LogReport[];
+  /** Each boss's earliest kill in any report. */
+  firstKills: RecapFirstKill[];
+  /** Every raid a boss in them can be in, with its bosses. */
+  raids: { id: string; name: string; bosses: { id: string; name: string }[] }[];
+  /** A report, or the parses on one of its fights. */
+  url(code: string, fight?: number): string;
+  /** These characters' best parse per boss and spec before a time, over every log. */
+  bestParses(names: string[], before: number): Promise<LogParse[]>;
+}
+
+/** What the recap reads from the other modules; apps/api and the site's demo adapt their stores. */
+export interface RecapReads {
+  raids: {
+    listEvents(guildId: string, range: { from?: number; to?: number }): Promise<RaidEvent[]>;
+    listRecords(guildId: string, eventId: string): Promise<RaidRecord[]>;
+    listAttendance(guildId: string, eventId: string): Promise<RaidAttendance[]>;
+    listRaidGroups(guildId: string): Promise<RaidGroup[]>;
+    listSignups(guildId: string, eventId: string): Promise<Signup[]>;
+  };
+  /** The guild's Warcraft Logs reports: highlights, lessons, and raids without an addon export. Absent: none. */
+  logs?(guildId: string, range: { from: number; to: number }): Promise<RecapLogs>;
+  members(
+    guildId: string,
+  ): Promise<{ id: string; rank: GuildRank | null; discordId: string; displayName: string }[]>;
+  /** Every guild character by the game's full name, and whose it is. */
+  characters(
+    guildId: string,
+  ): Promise<{ name: string; class: string | null; memberId: string | null }[]>;
+  awards(
+    guildId: string,
+    range: { from: number; to: number },
+  ): Promise<
+    {
+      awardedAt: number;
+      itemId: number;
+      itemName: string | null;
+      winner: string | null;
+      rollType: string | null;
+      removed: boolean;
+    }[]
+  >;
+  /** The guild's first kill of each boss, over all time. */
+  firstKills(guildId: string): Promise<RecapFirstKill[]>;
+  items(guildId: string, itemIds: readonly number[]): Promise<RecapItem[]>;
 }
 
 /** Which gear slots have been used with a BIS win in one raid tier; apps/api reads it from loot. */

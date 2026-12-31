@@ -26,6 +26,7 @@
     "@vintage/guild-kit": "workspace:*",
     "@vintage/identity": "workspace:*",
     "@vintage/insights": "workspace:*",
+    "@vintage/logs": "workspace:*",
     "@vintage/loot": "workspace:*",
     "@vintage/loot-core": "workspace:*",
     "@vintage/loot-table": "workspace:*",

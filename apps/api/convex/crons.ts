@@ -32,4 +32,7 @@ crons.interval('armory-forever-catalog-sync', { hours: 24 }, internal.armory.cat
 /** Loot log items the item table doesn't have: icon, tooltip and slot (lootItems.ts). */
 crons.interval('loot-items-sync', { hours: 1 }, internal.lootItems.sync);
 
+/** New reports on the guild's Warcraft Logs page, for the raid recap (raidLogs.ts). */
+crons.interval('raid-logs-sync', { minutes: 30 }, internal.raidLogs.sync, {});
+
 export default crons;

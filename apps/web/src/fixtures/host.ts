@@ -16,6 +16,7 @@ import {
 import {
   type CoordinatorDeps,
   coordinatorCommands,
+  loadRecap,
   runTick,
   sendReminderNow,
   sendTestDms,
@@ -25,6 +26,7 @@ import {
 import {
   PLAN_POST_EVENT_ID,
   planLookback,
+  RECAP_EVENT_ID,
   WEEK_POST_EVENT_ID,
 } from '@vintage/coordinator/contract';
 import {
@@ -37,7 +39,7 @@ import { createGuildRegistry, systemCaller, tierAllows } from '@vintage/guild-ki
 import { type IdentityDeps, identityCommands } from '@vintage/identity/commands';
 import type { Character, GuildRank, Member, RoleRankMap } from '@vintage/identity/contract';
 import { createMemoryIdentityDeps } from '@vintage/identity/testing';
-import { bisWinsAt, type LootDeps, lootCommands } from '@vintage/loot/commands';
+import { bisWinsAt, itemFacts, type LootDeps, lootCommands } from '@vintage/loot/commands';
 import { createMemoryLootStore } from '@vintage/loot/testing';
 import { type PollsDeps, pollsCommands } from '@vintage/polls/commands';
 import type { Poll } from '@vintage/polls/contract';
@@ -61,6 +63,7 @@ import { createFixtureAgent } from './agent';
 import { createFixtureArmoryClient } from './armory';
 import { createPersistedBattleNetStore } from './battlenet';
 import { FIXTURE_GUILD_ID, FIXTURE_NOW, ROLE_IDS } from './data';
+import { RECAP_AWARDS, RECAP_FIRST_KILLS, RECAP_ICONS, RECAP_LOGS } from './recap';
 
 export type FixtureDeps = IdentityDeps &
   RaidsDeps &
@@ -127,6 +130,25 @@ export function createFixtureHost(
   const loot = createMemoryLootStore();
   const tickSource: TickSource = {
     bisSlots: (g, at) => bisWinsAt({ loot }, g, at),
+    recap: (g, range, now) =>
+      loadRecap(
+        {
+          raids,
+          members: (id) => identity.listMembers(id),
+          characters: (id) => identity.listCharacters(id),
+          awards: async (id, r) => [...(await loot.listGargulAwards(id, r)), ...RECAP_AWARDS],
+          firstKills: async () => RECAP_FIRST_KILLS,
+          logs: async () => RECAP_LOGS,
+          items: async (id, itemIds) =>
+            (await itemFacts({ loot }, id, itemIds)).map((item) => ({
+              ...item,
+              iconUrl: item.iconUrl ?? RECAP_ICONS.get(item.itemId) ?? null,
+            })),
+        },
+        g,
+        range,
+        now,
+      ),
     async load(g, now) {
       const listed = await raids.listEvents(g, {
         from: now,
@@ -164,7 +186,12 @@ export function createFixtureHost(
         events: ticks,
         members,
         actions: await coordinator.listActions(g, {
-          eventIds: [...events.map((e) => e.id), WEEK_POST_EVENT_ID, PLAN_POST_EVENT_ID],
+          eventIds: [
+            ...events.map((e) => e.id),
+            WEEK_POST_EVENT_ID,
+            PLAN_POST_EVENT_ID,
+            RECAP_EVENT_ID,
+          ],
         }),
         plans: await coordinator.listWeeklyPlans(g, { from: planLookback(now) }),
       };

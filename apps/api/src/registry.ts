@@ -12,6 +12,7 @@ import {
 import type { AnyGuildCommand } from '@vintage/guild-kit';
 import { type IdentityDeps, identityCommands } from '@vintage/identity/commands';
 import { type InsightsDeps, insightsCommands } from '@vintage/insights/commands';
+import { type LogsDeps, logsCommands } from '@vintage/logs/commands';
 import { type LootDeps, lootCommands } from '@vintage/loot/commands';
 import { type PollsDeps, pollsCommands } from '@vintage/polls/commands';
 import { type ProgressDeps, progressCommands } from '@vintage/progress/commands';
@@ -32,6 +33,7 @@ export type VintageDeps = IdentityDeps &
   ApplicationsDeps &
   InsightsDeps &
   LootDeps &
+  LogsDeps &
   ArmoryDeps &
   WishlistDeps;
 
@@ -46,6 +48,7 @@ const moduleCommands: readonly AnyGuildCommand<VintageDeps>[] = [
   ...applicationsCommands,
   ...insightsCommands,
   ...lootCommands,
+  ...logsCommands,
   ...armoryCommands,
   ...wishlistCommands,
 ];

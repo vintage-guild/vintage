@@ -1,0 +1,7 @@
+{
+  "name": "logs",
+  "maturity": "labs",
+  "owners": ["@Falkicon"],
+  "dependsOn": ["progress"],
+  "description": "The guild's Warcraft Logs reports: boss fights and who was in them, read on a schedule."
+}

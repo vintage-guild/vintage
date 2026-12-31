@@ -67,6 +67,13 @@ export const configFields = {
   planPostTimeZone: v.optional(v.union(v.string(), v.null())),
   /** Optional: read as null (the signup channel). */
   planPostChannelId: v.optional(v.union(v.string(), v.null())),
+  /** The weekly recap; all optional so rows saved before it still load (toConfig's defaults). */
+  recapPost: v.optional(v.boolean()),
+  recapPostDay: v.optional(weekday),
+  recapPostTime: v.optional(v.string()),
+  recapPostTimeZone: v.optional(v.union(v.string(), v.null())),
+  recapChannelId: v.optional(v.union(v.string(), v.null())),
+  recapApproval: v.optional(v.boolean()),
   paused: v.boolean(),
   updatedAt: v.number(),
 };

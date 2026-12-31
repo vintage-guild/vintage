@@ -1,5 +1,4 @@
-// Officers' Loot tab lazy-loads `../gear/loot-desk` (so `@vintage/loot-table` stays off the
-// other officer tabs) and registers `vintage-loot-desk` when the Loot tab opens.
+// Loot has one page, `/loot`. The officers' Events section links to it beside its tabs.
 import { Updates } from '@lushly-dev/fast-element';
 import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,37 +16,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('officers Loot tab lazy registration', () => {
-  it('waits until the Loot tab opens before registering vintage-loot-desk', async () => {
+describe('Loot in the officers’ Events section', () => {
+  it.each(['leader', 'officer'] as const)('links a %s to /loot', async (tier) => {
     vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({}) }));
-
     restoreClient = setCommandClient({
       read: async () => ({ success: false, error: { code: 'STUB', message: 'stub' } }),
       run: async () => ({ success: false, error: { code: 'STUB', message: 'stub' } }),
     });
-    setSession({ memberId: 'm1', displayName: 'Officer', tier: 'officer', rank: 'officer' });
+    setSession({ memberId: 'm1', displayName: 'Officer', tier, rank: 'officer' });
     history.replaceState(null, '', '/officers/events?tab=progress');
 
-    const page = document.createElement('vintage-officers-page') as HTMLElement & {
-      select(id: string): void;
-    };
+    const page = document.createElement('vintage-officers-page');
     document.body.append(page);
     await Updates.next();
-    await vi.dynamicImportSettled();
 
-    // Mounting a non-Loot officer tab must not eagerly load or register the Loot desk.
-    expect(customElements.get('vintage-loot-desk')).toBeUndefined();
-
-    // Switching to the Loot tab triggers the dynamic import and registers the element.
-    page.select('loot');
-    await vi.dynamicImportSettled();
-    for (let i = 0; i < 40 && !customElements.get('vintage-loot-desk'); i++) {
-      await Updates.next();
-      await new Promise((r) => setTimeout(r, 10));
-    }
-
-    expect(customElements.get('vintage-loot-desk')).toBeDefined();
-    await Updates.next();
-    expect(page.shadowRoot?.querySelector('vintage-loot-desk')).toBeTruthy();
+    const tabs = [...page.shadowRoot!.querySelectorAll('.tabs .tab')];
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
+      'Tonight',
+      'Calendar',
+      'Progress',
+      'Loot',
+    ]);
+    expect(tabs.at(-1)?.getAttribute('href')).toBe('/loot');
   });
 });

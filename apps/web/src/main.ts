@@ -18,6 +18,7 @@ import { GAME_FLAVOR } from './game-flavor';
 import { loadGuildTheme } from './guild-theme';
 import { addNavAreas, hasRaiderArea, navAreas } from './nav';
 import { isOAuthPage } from './oauth';
+import { movedLootHref } from './officer-sections';
 import { VintageRoutes } from './routes';
 import { canSignIn, currentPreview, currentSession, realSession, signIn, signOut } from './session';
 import { installSectionLinks, trackScrollProgress } from './site-context';
@@ -141,6 +142,10 @@ if (updated) {
 
 trackScrollProgress();
 installSectionLinks();
+
+// Before the router reads the address.
+const movedTo = movedLootHref(location.pathname, location.search);
+if (movedTo) history.replaceState(history.state, '', movedTo);
 
 await fastRouterRegistration;
 const router = document.querySelector('fast-router') as HTMLElement & {

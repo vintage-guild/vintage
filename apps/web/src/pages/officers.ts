@@ -67,7 +67,6 @@ import type { PlanWeekChoice, WeeklyPlanPreview } from '@vintage/ui-kit/elements
 import { calendarRaid, type RaidListRow } from '../calendar';
 import { formatDateTime, formatMonthDay, formatWeekday, preferredTimeZone } from '../dates';
 import { GAME_FLAVOR } from '../game-flavor';
-import type { LootDesk } from '../gear/loot-desk';
 import { applyGuildTheme } from '../guild-theme';
 import { markCurrentLink } from '../nav';
 import {
@@ -76,7 +75,6 @@ import {
   officerEventFromUrl,
   officerEventHref,
   officerTabHref,
-  sectionForTier,
   sectionFromUrl,
   tabFromUrl as sectionTab,
 } from '../officer-sections';
@@ -115,7 +113,6 @@ const TABS = [
   { id: 'applications', label: 'Applications', ready: true, hint: '' },
   { id: 'polls', label: 'Polls', ready: true, hint: '' },
   { id: 'progress', label: 'Progress', ready: true, hint: '' },
-  { id: 'loot', label: 'Loot', ready: true, hint: '' },
 ] as const;
 
 type Tab = (typeof TABS)[number];
@@ -305,6 +302,13 @@ const template = html<Page>`
               >${(t) => t.label}${(t) => (t.ready ? '' : ' · soon')}</button>
             `,
           )}
+          ${repeat(
+            (x) => x.section.links ?? [],
+            html<{
+              label: string;
+              path: string;
+            }>`<a class="tab" href="${(l) => l.path}">${(l) => l.label}</a>`,
+          )}
         </nav>
           `,
         )}
@@ -383,8 +387,6 @@ const template = html<Page>`
             ></vintage-roster-desk>
           `,
         )}
-
-        ${when((x) => x.tab === 'loot', html`<vintage-loot-desk></vintage-loot-desk>`)}
 
         ${when(
           (x) => x.tab === 'progress',
@@ -664,6 +666,9 @@ const styles = css`
   }
 
   .tab {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
     min-block-size: var(--desk-control-height);
     font: var(--font-weight-medium) var(--desk-font-size) var(--font-family-sans);
     padding: 0 var(--desk-space-sm);
@@ -671,6 +676,7 @@ const styles = css`
     border-radius: var(--desk-control-radius);
     background: transparent;
     color: var(--color-text-secondary);
+    text-decoration: none;
   }
 
   .tab[aria-current='page'] {
@@ -784,10 +790,7 @@ export class Page extends FASTElement {
   @observable applicationQuestions: ApplyQuestion[] | null = null;
   @observable applicationQuestionsError = '';
   /** Events, Guild, or Bot, from the address (src/officer-sections.ts). */
-  readonly section: OfficerSection = sectionForTier(
-    sectionFromUrl(location.pathname, location.search),
-    currentSession()?.tier,
-  );
+  readonly section: OfficerSection = sectionFromUrl(location.pathname, location.search);
   /** The section's tabs, in its order. */
   readonly sectionTabs: readonly Tab[] = this.section.tabs.flatMap((id) =>
     TABS.filter((t) => t.id === id),
@@ -1007,7 +1010,6 @@ export class Page extends FASTElement {
   reloadTab(): void {
     void this.load();
     this.loadTab(this.tab);
-    this.shadowRoot?.querySelector<LootDesk>('vintage-loot-desk')?.load?.();
   }
 
   disconnectedCallback(): void {
@@ -1051,12 +1053,6 @@ export class Page extends FASTElement {
     if (id === 'coordinator') void this.loadCoordinator();
     if (id === 'progress') void this.loadProgress();
     if (id === 'roles') void this.loadRoster();
-    if (id === 'loot') void this.loadLootDesk();
-  }
-
-  /** The desk brings the item table with it, so it loads when the tab first opens. */
-  private async loadLootDesk(): Promise<void> {
-    await import('../gear/loot-desk');
   }
 
   /** Switch tabs and keep the choice in the address, so `/officers/guild?tab=recruiting` links work. */

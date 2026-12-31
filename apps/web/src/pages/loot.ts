@@ -5,7 +5,8 @@ import '../gear/loot-desk';
 import { canSignIn, currentSession } from '../session';
 import { pageStyles } from './page-styles';
 
-const allowed = () => tierAllows((currentSession()?.tier ?? 'public') as Tier, 'raider');
+const tierIs = (need: Tier) => tierAllows((currentSession()?.tier ?? 'public') as Tier, need);
+const allowed = () => tierIs('raider');
 
 /** The loot log, or BIS slots at `/loot?view=slots`, so a link or Back returns to it. */
 const viewFromUrl = () =>
@@ -30,7 +31,7 @@ const template = html<Page>`
     ${when(
       allowed,
       html<Page>`<vintage-loot-desk
-        readonly
+        ?readonly="${() => !tierIs('officer')}"
         :view="${() => viewFromUrl()}"
         @view-shown="${(x, c) => x.keepView((c.event as CustomEvent<string>).detail)}"
       ></vintage-loot-desk>`,
@@ -73,7 +74,10 @@ const styles = css`
   }
 `;
 
-/** `/loot`: the loot log, and the slots each raider used with a BIS win, one raid tier at a time. */
+/**
+ * `/loot`: the loot log, and the slots each raider used with a BIS win, one raid tier at a time.
+ * Officers also import, correct, and remove awards here, and start tiers.
+ */
 export class Page extends FASTElement {
   keepView(view: string): void {
     const query = view === 'slots' ? '?view=slots' : '';

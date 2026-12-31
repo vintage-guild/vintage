@@ -71,7 +71,7 @@ const tag = (person: Pick<RecapPerson, 'discordId'>) =>
   person.discordId ? `<@${person.discordId}>` : '';
 
 const baseOf = (siteUrl: string | null | undefined): string | null =>
-  siteUrl ? siteUrl.trim().replace(/\/+$/, '') : null;
+  siteUrl ? siteUrl.trim().replace(/\/$/, '') : null;
 
 /** The recap's page on the site. */
 export const recapPath = (week: string) => `/recaps/${week}`;

@@ -99,7 +99,12 @@ async function reconcileImplicit(
       await deps.raids.deleteSignup(event.guildId, signup.id);
       result.removed.push(signup.characterName);
     } else if (answer.status !== signup.status || answer.lateMinutes !== signup.lateMinutes) {
-      await deps.raids.updateSignup(event.guildId, signup.id, { ...answer, updatedAt: at });
+      await deps.raids.updateSignup(event.guildId, signup.id, {
+        ...answer,
+        updatedAt: at,
+        // The member's own answer changed, so a leader's earlier move no longer owns it.
+        updatedBy: null,
+      });
       result.updated.push(signup.characterName);
     }
   }

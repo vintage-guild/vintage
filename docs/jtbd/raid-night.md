@@ -508,7 +508,7 @@ dropout alerts without volunteering me on the public card.
 ### J64 · Approve the parties the day of the raid
 **When** the T-12h party draft posts in `#leads`, **I (leader) want** manual group moves to update
 the draft live without spamming the change feed, and **Approve and post** to publish the parties.
-- [x] Group-only moves update the `#leads` draft in place with no change-feed alert; approving
+- [x] Leader roster changes update the `#leads` draft in place with no change-feed alert; approving
   locks the raid and posts the final roster in the roster channel (the signup channel
   when none is set).
 

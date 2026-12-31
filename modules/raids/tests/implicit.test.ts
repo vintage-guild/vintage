@@ -173,6 +173,23 @@ describe('signup-implicit-sync', () => {
     });
   });
 
+  it('stops crediting a leader once the member marks a late night', async () => {
+    const { deps, run } = setup();
+    const eventId = await raid(run);
+    const cade = async () => byName(await deps.raids.listSignups('vintage', eventId)).get('Cade');
+    await run('signup-implicit-sync', { eventId, memberIds: ['m-cade'] });
+    const signupId = (await cade())?.id;
+    await run('roster-move', { signupId, group: 1 }, caller('leader', 'm-rook'));
+    expect(await cade()).toMatchObject({ updatedBy: 'm-rook', implicit: true });
+    await run(
+      'absence-weekly-set',
+      { nights: [{ day: 'thu', type: 'late', lateMinutes: 15 }] },
+      caller('raider', 'm-cade'),
+    );
+    await run('signup-implicit-sync', { eventId, memberIds: ['m-cade'] });
+    expect(await cade()).toMatchObject({ status: 'late', updatedBy: null, group: 1 });
+  });
+
   it("never touches a member's own answer, and answering makes an implicit signup theirs", async () => {
     const { deps, run } = setup();
     const eventId = await raid(run);

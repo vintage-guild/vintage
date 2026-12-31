@@ -155,7 +155,7 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     ]);
   });
 
-  it('suppresses group-only moves and batches new signups, late, tentative, switches, and leader seats', () => {
+  it('suppresses group-only moves and batches new signups, late, tentative, and switches, but not leader seats', () => {
     const event = makeEvent();
     const initialSignups: Signup[] = [
       makeSignup({
@@ -254,12 +254,11 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     expect(diff.lines).toEqual([
       '**Gorrak** is now Late, 15 minutes.',
       '**Moonglade** switched to Grovewyn (Restoration Druid, healer).',
-      '**Rook** seated Ironhide.',
       '**Kestrel** signed up (Friend): Holy Priest, on Standby.',
     ]);
   });
 
-  it('says a lead benched someone, keeps taking someone out of the groups quiet, and neither is a dropout', () => {
+  it('keeps a leader benching someone or taking them out of the groups quiet, and neither is a dropout', () => {
     const event = makeEvent({ rosterApprovedAt: RAID_START - 30 * HOUR });
     const seated = (id: string, memberId: string, characterName: string) =>
       makeSignup({ id, memberId, characterName, roster: 'rostered', group: 1 });
@@ -286,8 +285,8 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
       RAID_START - 20 * HOUR,
     );
     expect(diff.dropouts).toEqual([]);
-    // Gorrak (roster-move with no group) is still going after approval: like a group move, no line.
-    expect(diff.lines).toEqual(['**Rook** moved Aeryn to Standby.']);
+    expect(diff.lines).toEqual([]);
+    expect(diff.quietRows.map((r) => [r.characterName, r.seated])).toEqual([['Aeryn', false]]);
   });
 
   it('alerts leaders when a seated opt-out signup is replaced by an absence', async () => {
@@ -348,7 +347,7 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
     expect(rule(now + 1)).toBe(rule(now));
   });
 
-  it('does not credit a leader when a decline opens a seat for their earlier signup', () => {
+  it('records an automatic seat without a post, so a later decline is a dropout', () => {
     const event = makeEvent({ kind: 'other', size: 1, roleTargets: null });
     const seated = makeSignup({
       id: 'Aeryn',
@@ -377,7 +376,6 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
       snapshotForEvent('g1', after, MEMBERS, 6).find((row) => row.signupId === waiting.id)?.seated,
     ).toBe(true);
     const diff = diffEventChanges('g1', after, MEMBERS, previous, 6);
-    expect(diff.lines.join(' ')).not.toContain('Rook');
     const next = {
       ...after,
       signups: [
@@ -385,11 +383,92 @@ describe('#leads post-digest change feed (changes.ts + runTick)', () => {
         { ...waiting, status: 'declined' as const, updatedBy: waiting.memberId, updatedAt: 7 },
       ],
     };
-    const announced = [...previous, ...diff.changedRows];
+    const announced = [...previous, ...diff.changedRows, ...diff.quietRows];
     expect(diffEventChanges('g1', next, MEMBERS, announced, 8).dropouts).toMatchObject([
       { memberId: waiting.memberId },
     ]);
-    expect(diff.lines).toEqual(['**Thorgrim** is now seated.']);
+    expect(diff.lines).toEqual([]);
+  });
+
+  it('keeps leader edits quiet but posts the same change from the player', () => {
+    const event = makeEvent();
+    const aeryn = makeSignup({ id: 'Aeryn', memberId: 'm_aeryn' });
+    const thorgrim = makeSignup({ id: 'Thorgrim', memberId: 'm_thorgrim' });
+    const tickOf = (signups: Signup[]): TickEvent => ({
+      event,
+      timings: DEFAULT_TIMINGS,
+      signups,
+    });
+    const previous = snapshotForEvent('g1', tickOf([aeryn, thorgrim]), MEMBERS, 1);
+    const diffOf = (signups: Signup[]) =>
+      diffEventChanges('g1', tickOf(signups), MEMBERS, previous, RAID_START);
+    const edit = (updatedBy: string, change: Partial<Signup>) =>
+      diffOf([{ ...aeryn, ...change, updatedBy, updatedAt: RAID_START }, thorgrim]);
+
+    for (const change of [
+      { status: 'late', lateMinutes: 15 },
+      { status: 'bench' },
+      { status: 'declined' },
+      { spec: 'fury', role: 'melee' },
+    ] satisfies Partial<Signup>[]) {
+      const leader = edit('m_rook', change);
+      expect(leader.lines).toEqual([]);
+      expect(leader.dropouts).toEqual([]);
+      expect(leader.quietRows.map((r) => r.memberId)).toContain('m_aeryn');
+      const player = edit('m_aeryn', change);
+      expect(player.lines.length + player.dropouts.length).toBe(1);
+    }
+
+    const removed = diffOf([thorgrim]);
+    expect(removed.lines).toEqual([]);
+    expect(removed.dropouts).toEqual([]);
+    expect(removed.quietRows).toMatchObject([{ memberId: 'm_aeryn', signupId: null }]);
+  });
+
+  it('posts nothing for a leader bench across ticks, then posts the player going Late', async () => {
+    const store = createMemoryCoordinatorStore();
+    await store.setConfig('g1', { signupChannelId: 'ch_signups', leadsChannelId: 'ch_leads' }, 0);
+    const discord = createFakeDiscord();
+    const event = makeEvent();
+    const signups = [
+      makeSignup({ id: 'Aeryn', memberId: 'm_aeryn' }),
+      makeSignup({ id: 'Thorgrim', memberId: 'm_thorgrim' }),
+    ];
+    const source = createStateSource(
+      () => ({
+        guildId: 'g1',
+        events: [{ event, timings: DEFAULT_TIMINGS, signups }],
+        members: MEMBERS,
+      }),
+      store,
+    );
+    const ports = {
+      store,
+      source,
+      raids: createFakeRaids(),
+      discord,
+      polls: createFakePolls(),
+    };
+    const leadPosts = () => discord.sent.filter((m) => m.to === 'ch_leads' && m.kind === 'post');
+    await runTick(ports, 'g1', RAID_START - 48 * HOUR);
+    await runTick(ports, 'g1', RAID_START - 12 * HOUR);
+    const before = leadPosts().length;
+
+    const at = RAID_START - 11 * HOUR;
+    signups[0] = { ...signups[0]!, roster: 'benched', updatedAt: at, updatedBy: 'm_rook' };
+    const benched = await runTick(ports, 'g1', at);
+    expect(benched.outcomes.filter((o) => o.rule === 'quiet-changes')).toHaveLength(1);
+    const again = await runTick(ports, 'g1', at + 1);
+    expect(again.outcomes.filter((o) => o.rule === 'quiet-changes')).toHaveLength(0);
+    expect(leadPosts()).toHaveLength(before);
+
+    signups[1] = { ...signups[1]!, status: 'late', lateMinutes: 15, updatedAt: at + 2 };
+    await runTick(ports, 'g1', at + 2);
+    expect(
+      leadPosts()
+        .slice(before)
+        .map((m) => messageText(m.message)),
+    ).toEqual([expect.stringContaining('**Thorgrim** is now Late, 15 minutes.')]);
   });
 
   it('renders a seated dropout alert naming Standby and seated flex, seated on the website (J61, #416)', () => {

@@ -44,12 +44,14 @@ export const listRecipeItems = query({
         .query('recipeDetails')
         .withIndex('by_guild_recipe', (q) => q.eq('guildId', guildId))
         .collect()
-    ).map(({ recipeId, itemId, quality, iconUrl, summary }) => ({
+    ).map(({ recipeId, itemId, quality, iconUrl, summary, itemLevel, reagents }) => ({
       recipeId,
       itemId,
       quality,
       iconUrl,
       summary,
+      itemLevel,
+      materials: itemId === null ? reagents.map((r) => r.name) : undefined,
     })),
 });
 

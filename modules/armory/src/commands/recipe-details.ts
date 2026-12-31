@@ -2,13 +2,9 @@
 // catalog, and one roster character's crafting: what it knows and what it's missing. Public.
 import { error, success } from '@vintage/guild-kit';
 import { z } from 'zod';
-import {
-  type CharacterRecipes,
-  isSkillRank,
-  RECIPE_DETAIL_BATCH,
-  type RecipeRef,
-} from '../contract';
+import { type CharacterRecipes, isSkillRank, RECIPE_DETAIL_BATCH } from '../contract';
 import { RECIPE_LIMITS as LIMITS, RECIPE_ICON_URL } from '../domain/recipe';
+import { recipeOrder } from '../domain/recipe-order';
 import { command } from '../store';
 import { itemLookup } from './catalog';
 
@@ -72,8 +68,6 @@ export const armoryRecipeGet = command({
     success({ detail: await deps.armoryCatalog.getRecipeDetail(guildId, recipeId) }),
 });
 
-const byName = (a: RecipeRef, b: RecipeRef) => a.name.localeCompare(b.name);
-
 export const armoryCharacterRecipes = command({
   name: 'armory-character-recipes',
   description:
@@ -91,6 +85,7 @@ export const armoryCharacterRecipes = command({
       deps.armoryCatalog.listRecipeItems(guildId),
     ]);
     const itemOf = itemLookup(items);
+    const order = recipeOrder(items);
     const mine = known.find((k) => k.entryId === entry.id)?.recipes ?? [];
     const professions = entry.professions
       .map((p) => {
@@ -101,12 +96,12 @@ export const armoryCharacterRecipes = command({
           profession: p.name,
           skill: p.level,
           maxSkill: p.maxLevel,
-          known: knownHere.map((r) => ({ id: r.id, name: r.name, ...itemOf(r.id) })).sort(byName),
+          known: knownHere.map((r) => ({ id: r.id, name: r.name, ...itemOf(r.id) })).sort(order),
           missing: (row?.categories ?? [])
             .flatMap((c) => c.recipes)
             .filter((r) => !knownIds.has(r.id) && !isSkillRank(r, p.name))
             .map((r) => ({ id: r.id, name: r.name, ...itemOf(r.id) }))
-            .sort(byName),
+            .sort(order),
         };
       })
       .filter((p) => p.known.length > 0 || p.missing.length > 0);

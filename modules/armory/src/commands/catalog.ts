@@ -10,6 +10,7 @@ import type {
   RecipeItem,
   StoredRecipeItem,
 } from '../contract';
+import { recipeOrder } from '../domain/recipe-order';
 import { command } from '../store';
 import { bySkill, knownRecipes, toCrafter } from './crafters';
 
@@ -126,7 +127,8 @@ export const armoryProfessionGet = command({
   name: 'armory-profession-get',
   description:
     'One profession’s whole recipe catalog, in Blizzard’s categories, each recipe with ' +
-    'everyone on the roster who knows it (best skill first) or none. Recipes the roster knows ' +
+    'everyone on the roster who knows it (best skill first) or none, highest item level first ' +
+    '(an enchant goes by its best material), then rarity. Recipes the roster knows ' +
     'that the catalog lacks are listed under "Other". The profession may be written any case, ' +
     'with spaces or hyphens (`first-aid`). Errors: PROFESSION_NOT_FOUND.',
   tier: 'public',
@@ -140,6 +142,7 @@ export const armoryProfessionGet = command({
     ]);
     const knownById = knownRecipes(entries, known);
     const itemOf = itemLookup(items);
+    const order = recipeOrder(items);
     const row = catalog.find((c) => sameProfession(c.profession, profession));
     const knownHere = [...knownById.values()].filter((k) =>
       sameProfession(k.recipe.profession, profession),
@@ -150,15 +153,17 @@ export const armoryProfessionGet = command({
     const inCatalog = new Set<number>();
     const categories = (row?.categories ?? []).map((c) => ({
       name: c.name,
-      recipes: c.recipes.map((r): CatalogRecipe => {
-        inCatalog.add(r.id);
-        return {
-          id: r.id,
-          name: r.name,
-          ...itemOf(r.id),
-          crafters: knownById.get(r.id)?.crafters ?? [],
-        };
-      }),
+      recipes: c.recipes
+        .map((r): CatalogRecipe => {
+          inCatalog.add(r.id);
+          return {
+            id: r.id,
+            name: r.name,
+            ...itemOf(r.id),
+            crafters: knownById.get(r.id)?.crafters ?? [],
+          };
+        })
+        .sort(order),
     }));
     const other = knownHere
       .filter((k) => !inCatalog.has(k.recipe.id))
@@ -168,7 +173,7 @@ export const armoryProfessionGet = command({
         ...itemOf(k.recipe.id),
         crafters: k.crafters,
       }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort(order);
     if (other.length > 0) categories.push({ name: 'Other', recipes: other });
 
     const all = categories.flatMap((c) => c.recipes);

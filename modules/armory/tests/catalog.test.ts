@@ -238,6 +238,26 @@ describe('fetchCatalog and catalogProfessions', () => {
     ]);
   });
 
+  it('leaves out Season of Discovery, keeping a Forever recipe of the same name', async () => {
+    const categories = await fetchCatalog(
+      {
+        profession: async () => ({ id: 164, skill_tiers: [{ id: 1 }] }),
+        professionSkillTier: async () => ({
+          id: 1,
+          categories: [
+            { name: 'Two-Handed Maces', recipes: [{ id: 21161, name: 'Sulfuron Hammer' }] },
+            { name: 'SEASON OF DISCOVERY', recipes: [{ id: 50000, name: 'Sulfuron Hammer' }] },
+          ],
+        }),
+      },
+      164,
+      'Blacksmithing',
+    );
+    expect(categories).toEqual([
+      { name: 'Two-Handed Maces', recipes: [{ id: 21161, name: 'Sulfuron Hammer' }] },
+    ]);
+  });
+
   it('leaves out the skill’s own ranks', async () => {
     const categories = await fetchCatalog(
       {

@@ -217,7 +217,8 @@ so the website can show recipes nobody in the guild knows
   and name; ids match a character's known recipes). Daily, apps/api's `armory:catalogSync` reads
   the profession index, each profession's skill tiers, and each tier's categories, and records
   one profession per `armory-catalog-record` call, replacing the row. A profession that fails
-  keeps its last catalog. Only "Test Profession" is skipped: Forever gives Fishing, Herbalism,
+  keeps its last catalog. The "SEASON OF DISCOVERY"
+  category is left out: those recipes aren't in Forever. Only "Test Profession" is skipped: Forever gives Fishing, Herbalism,
   and Skinning a few crafts each (Fish Bowl, Incense Candle, Camp Chair).
 - **Skill ranks aren't recipes.** Blizzard lists a profession's skill among a character's known
   recipes, once per rank ("Fishing", "Mining"). `isSkillRank` (contract) drops any recipe named

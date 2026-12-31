@@ -23,8 +23,16 @@ export const catalogProfessions = (index: ProfessionIndex) =>
   index.professions.flatMap(({ id, name }) => (name && !/^test/i.test(name) ? [{ id, name }] : []));
 
 /**
+ * Blizzard's Forever data still lists Season of Discovery's recipes, all in a category of that name.
+ * They can't be learned in Forever, and many share a name with one that can, so go by the category.
+ */
+const isOtherGame = (category: string | undefined) =>
+  /^season of discovery$/i.test(category?.trim() ?? '');
+
+/**
  * Every category with a named recipe across the profession's current skill tiers
- * (`currentTiers`), without the skill's own ranks. Throws on failure.
+ * (`currentTiers`), without the skill's own ranks or
+ * Season of Discovery's recipes. Throws on failure.
  */
 export async function fetchCatalog(
   client: CatalogClient,
@@ -36,6 +44,7 @@ export async function fetchCatalog(
   for (const tier of currentTiers((await client.profession(id))?.skill_tiers ?? [], flavor)) {
     const detail = await client.professionSkillTier(id, tier.id);
     for (const c of detail?.categories ?? []) {
+      if (isOtherGame(c.name)) continue;
       const recipes = c.recipes.flatMap((r) =>
         r.name && !isSkillRank({ name: r.name }, profession) ? [{ id: r.id, name: r.name }] : [],
       );

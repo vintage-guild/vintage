@@ -188,7 +188,7 @@ function issueText(award: GargulAwardView): string {
 }
 
 const tagOf = (award: GargulAwardView): string => {
-  if (award.removed) return 'Removed';
+  if (award.removed) return 'Removed · Officers only';
   if (!award.exported) return 'Added';
   const { exported } = award;
   const same =
@@ -874,7 +874,8 @@ const styles = css`
     box-shadow: inset 4px 0 0 var(--color-signup-tentative);
   }
 
-  .row.gone > :not(.row-actions) {
+  /* The tag says who sees the row, so it stays at full strength. */
+  .row.gone > :not(.row-actions) > :not(.tag) {
     opacity: 0.6;
   }
 

@@ -315,10 +315,11 @@ describe('the loot desk for officers', () => {
     desk.change({ reason: 'Never dropped' });
     await desk.removeAward();
     await flush();
-    expect(clean(row('Webwoven Sash'))).toContain('Removed');
+    expect(clean(row('Webwoven Sash'))).toContain('Removed · Officers only');
     button(row('Webwoven Sash')!, 'Restore').click();
     await flush();
     expect(status()).toBe('Restored Webwoven Sash.');
+    expect(clean(row('Webwoven Sash'))).not.toContain('Officers only');
   });
 
   it('adds a missing award by item name or id', async () => {

@@ -1,19 +1,18 @@
 // The quarters' three sections: the header links and the page read the same list.
 import { describe, expect, it } from 'vitest';
 import {
+  movedLootHref,
   OFFICER_SECTIONS,
   officerEventFromUrl,
   officerEventHref,
   officerTabHref,
-  sectionForTier,
   sectionFromUrl,
-  tabFromUrl,
 } from './officer-sections';
 
 describe('the officers’ sections', () => {
   it('splits the tabs into Events, Guild, and Bot, with no Roster or Polls tab', () => {
     expect(OFFICER_SECTIONS.map((s) => [s.label, s.path, [...s.tabs]])).toEqual([
-      ['Events', '/officers/events', ['tonight', 'calendar', 'progress', 'loot']],
+      ['Events', '/officers/events', ['tonight', 'calendar', 'progress']],
       ['Guild', '/officers/guild', ['guild', 'theme', 'recruiting', 'applications', 'roles']],
       ['Bot', '/officers/bot', ['coordinator']],
     ]);
@@ -37,11 +36,13 @@ describe('the officers’ sections', () => {
     expect(officerTabHref(guild, 'roles')).toBe('/officers/guild?tab=roles');
   });
 
-  it('keeps Loot for officers', () => {
-    const events = sectionFromUrl('/officers/events', '');
-    expect(tabFromUrl('?tab=loot', sectionForTier(events, 'officer'))).toBe('loot');
-    expect(sectionForTier(events, 'leader').tabs).not.toContain('loot');
-    expect(tabFromUrl('?tab=loot', sectionForTier(events, 'leader'))).toBe('tonight');
+  it('links Loot from Events, and sends older links to the tab there', () => {
+    expect(OFFICER_SECTIONS[0]?.links).toEqual([{ label: 'Loot', path: '/loot' }]);
+    expect(movedLootHref('/officers/events', '?tab=loot')).toBe('/loot');
+    expect(movedLootHref('/officers', '?tab=loot')).toBe('/loot');
+    expect(movedLootHref('/officers/events', '?tab=progress')).toBeNull();
+    expect(movedLootHref('/officers/events/raid-123', '?tab=loot')).toBeNull();
+    expect(movedLootHref('/loot', '?tab=loot')).toBeNull();
   });
 
   it('gives each event a stable deep link', () => {

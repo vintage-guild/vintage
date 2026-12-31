@@ -1,5 +1,5 @@
 // Example loot: two raid nights as Gargul's "Detailed (JSON)" export writes them, and two raiders'
-// BIS lists. The second night has an award whose roll Gargul missed, for the officers' Loot tab.
+// BIS lists. The second night has an award whose roll Gargul missed, for officers on `/loot`.
 import type { GearSlot } from '@vintage/loot-table';
 import { MEMBERS } from './data';
 

@@ -52,7 +52,7 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 
-describe('the Loot tab', () => {
+describe('the loot desk for officers', () => {
   it('opens on the whole tier by raid, and narrows to one', async () => {
     const { desk, root } = await openDesk();
     const raid = root.querySelector<HTMLSelectElement>('select[aria-label="Raid"]')!;
@@ -495,7 +495,35 @@ describe('/loot', () => {
     expect(rows()).toEqual(byName);
   });
 
-  it.each(['raider', 'officer'] as const)(
+  it('gives officers their controls, on the same two views', async () => {
+    const root = await openPage('officer');
+    const desk = root.querySelector('vintage-loot-desk')!.shadowRoot!;
+    const labels = () => [...desk.querySelectorAll('button')].map(clean);
+    expect(labels()).toEqual(
+      expect.arrayContaining([
+        'Loot log',
+        'BIS slots',
+        'Edit tier',
+        'Start new tier',
+        'Needs a look · 1',
+        'Add award',
+        'Import from Gargul',
+        'Rolls',
+        'Edit',
+      ]),
+    );
+
+    // Correcting from BIS slots goes to the log, and so does the address.
+    desk.querySelectorAll<HTMLElement>('.views button')[1]!.click();
+    await flush();
+    expect(location.search).toBe('?view=slots');
+    gridIn(root).querySelector<HTMLElement>('[aria-label="Barrow Bastion"]')!.click();
+    await flush();
+    expect(location.search).toBe('');
+    expect(desk.querySelector('vintage-award-form')).not.toBeNull();
+  });
+
+  it.each(['raider', 'leader'] as const)(
     'opens on a loot log a %s can only read',
     async (persona) => {
       const root = await openPage(persona);

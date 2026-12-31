@@ -8,7 +8,6 @@ export type OfficerTabId =
   | 'tonight'
   | 'calendar'
   | 'progress'
-  | 'loot'
   | 'guild'
   | 'theme'
   | 'recruiting'
@@ -17,15 +16,6 @@ export type OfficerTabId =
   | 'polls'
   | 'coordinator';
 
-/** Tabs whose commands are for officers; raid leaders don't see them. */
-const OFFICERS_ONLY: ReadonlySet<OfficerTabId> = new Set(['loot']);
-
-/** The section with only the tabs this tier can use. */
-export function sectionForTier(section: OfficerSection, tier: string | undefined): OfficerSection {
-  if (tier === 'officer') return section;
-  return { ...section, tabs: section.tabs.filter((tab) => !OFFICERS_ONLY.has(tab)) };
-}
-
 export interface OfficerSection {
   id: 'events' | 'guild' | 'bot';
   /** The header link and the page heading. */
@@ -33,6 +23,8 @@ export interface OfficerSection {
   path: string;
   /** Its tabs, in order; the first opens by default. */
   tabs: readonly OfficerTabId[];
+  /** Pages outside the quarters, linked after the tabs. */
+  links?: readonly { label: string; path: string }[];
 }
 
 export const OFFICER_SECTIONS: readonly OfficerSection[] = [
@@ -40,7 +32,8 @@ export const OFFICER_SECTIONS: readonly OfficerSection[] = [
     id: 'events',
     label: 'Events',
     path: '/officers/events',
-    tabs: ['tonight', 'calendar', 'progress', 'loot'],
+    tabs: ['tonight', 'calendar', 'progress'],
+    links: [{ label: 'Loot', path: '/loot' }],
   },
   {
     id: 'guild',
@@ -77,6 +70,13 @@ export function sectionFromUrl(pathname: string, search: string): OfficerSection
   if (bySection) return bySection;
   const tab = tabParam(search);
   return OFFICER_SECTIONS.find((s) => s.tabs.includes(tab as OfficerTabId)) ?? OFFICER_SECTIONS[0]!;
+}
+
+/** Where an older link to the Events section's Loot tab goes now; null for any other address. */
+export function movedLootHref(pathname: string, search: string): string | null {
+  return /^\/officers(\/events)?\/?$/.test(pathname) && tabParam(search) === 'loot'
+    ? '/loot'
+    : null;
 }
 
 /** The tab named in `?tab=` when the section has it; the section's first tab otherwise. */

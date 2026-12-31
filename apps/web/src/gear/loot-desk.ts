@@ -519,7 +519,7 @@ const filterControls = html<LootDesk>`
 `;
 
 const addButtons = html<LootDesk>`
-  <span class="push"></span>
+  <span class="adds push">
   ${when(
     (x) => x.nights.length,
     html<LootDesk>`<button type="button" @click="${(x) => x.add()}">Add award</button>`,
@@ -532,6 +532,7 @@ const addButtons = html<LootDesk>`
   >
     Import from Gargul
   </button>
+  </span>
 `;
 
 const awardsView = html<LootDesk>`
@@ -621,7 +622,7 @@ const template = html<LootDesk>`
           aria-pressed="${(v, c) => String(c.parent.view === v)}"
           @click="${(v, c) => c.parent.show(v)}"
         >
-          ${(v, c) => (v === 'slots' ? 'BIS slots' : c.parent.readOnly ? 'Loot log' : 'Awards')}
+          ${(v) => (v === 'slots' ? 'BIS slots' : 'Loot log')}
         </button>`,
       )}
     </div>
@@ -730,7 +731,7 @@ const template = html<LootDesk>`
 `;
 
 const styles = css`
-  /* The slots table scrolls inside the tab instead of widening the page. */
+  /* The slots table scrolls inside the desk instead of widening the page. */
   :host {
     min-inline-size: 0;
   }
@@ -762,6 +763,12 @@ const styles = css`
   .views {
     display: flex;
     gap: var(--space-xs);
+  }
+
+  .adds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
   }
 
   .views button {
@@ -1029,10 +1036,9 @@ export class AwardForm extends FASTElement {
 }
 
 /**
- * The officers' Loot tab: import a Gargul export (`gargul-import`), see every roll, and correct
- * the awards (`gargul-award-*`). BIS slots shows what each raider has used, and a tier starts or
- * changes here (`loot-tier-*`). With `readonly` it is raiders' `/loot`: the same two views, nothing
- * to change.
+ * What `/loot` shows: every award with its rolls, and the BIS slots each raider has used. Officers
+ * also import a Gargul export (`gargul-import`), correct the awards (`gargul-award-*`), and start or
+ * change a tier (`loot-tier-*`). `readonly` leaves those out, for everyone else.
  */
 export class LootDesk extends FASTElement {
   @attr({ attribute: 'readonly', mode: 'boolean' }) readOnly = false;
@@ -1264,7 +1270,7 @@ export class LootDesk extends FASTElement {
     this.tiers = tiers;
     this.tierId = tier.id;
     this.nights = nights;
-    // An officer reading `/loot` is sent the removed ones too.
+    // An officer previewing the site as a raider is sent the removed ones too.
     this.awards = this.readOnly ? awards.filter((award) => !award.removed) : awards;
     this.raiders = raiders;
     this.slotRaiders = slots.data?.raiders ?? [];
@@ -1383,7 +1389,7 @@ export class LootDesk extends FASTElement {
   goTo(ref: string): void {
     const award = this.awards.find((a) => a.ref === ref);
     if (!award) return;
-    this.view = 'awards';
+    this.show('awards');
     this.night = award.night;
     this.onlyIssues = false;
     this.filters = NO_FILTERS;

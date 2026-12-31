@@ -15,9 +15,8 @@ so Vintage extends it from outside.
 
 | Where | What |
 |---|---|
-| **Loot** tab under Events (officers) | Paste Gargul's Detailed (JSON) export; every award in the tier by raid, or one raid, with its rolls; correct, add, remove, and restore awards; what needs a look; raid tiers |
-| **Loot** (`/loot`, raiders and up) | In the header's raiders area with Gear. Opens on the **Loot log**: every award and its rolls, by raid, with filters for the winner, roll type and item slot; each raid's heading counts its loot and folds it. **BIS slots** there shows which slots each raider has used, with the item and when it was won, in any tier. Only raiders and flex raiders with loot in the tier are listed, with recruits and pugs who won loot in a collapsed table below; links to your own list on Gear. Importing and correcting stay with officers |
-| **Loot log** (`/loot/<character name>`, raiders and up) | Everything one character won, by tier. Names on both Loot screens link here |
+| **Loot** (`/loot`, raiders and up) | In the header's raiders area with Gear. Opens on the **Loot log**: every award and its rolls, by raid, with filters for the winner, roll type and item slot; each raid's heading counts its loot and folds it. **BIS slots** there shows which slots each raider has used, with the item and when it was won, in any tier. Only raiders and flex raiders with loot in the tier are listed, with recruits and pugs who won loot in a collapsed table below; links to your own list on Gear. Officers also paste Gargul's Detailed (JSON) export here, correct, add, remove, and restore awards, see what needs a look, and start raid tiers. **Loot** under Events links here |
+| **Loot log** (`/loot/<character name>`, raiders and up) | Everything one character won, by tier. Names on `/loot` link here |
 | **Gear** (`/gear`, `/gear/<character id>`) | A best-in-slot list per character, picked by hand or copied from a Wowhead gear planner link; used slots are marked. Replaces `/wishlist`, which redirects |
 | The addon | Says when someone rolls BIS for a used slot, and when an award is a repeat. With **BIS checks when I run loot** on, whoever awards loot in Gargul also answers those rolls in raid chat, sees them last in Gargul's list, is asked before awarding one, and answers `bis-rolls` whispers |
 
@@ -97,8 +96,9 @@ isn't set up unless "Track all rolls" is on, so without the first row BIS rolls 
 | 2026-12-28 | A BIS list isn't required to roll BIS: raiders decide when the item drops (TJ) |
 | 2026-12-28 | Trials can't roll BIS until their trial is complete. Flex raiders need to have raided 2 of the last 4 weeks with the guild (TJ) |
 | 2026-12-23 | Item icons have a border in their rarity color (TJ) |
-| 2026-12-22 | Removed awards stay in the officers' tab, crossed out. Raiders don't see them (TJ) |
-| 2026-12-22 | The Loot tab opens on the whole tier, with each raid a choice (TJ) |
+| 2026-12-22 | Removed awards stay listed for officers, crossed out. Raiders don't see them (TJ) |
+| 2026-12-31 | Loot has one page for everyone, `/loot`. Officers get their controls there, and the Events tab links to it (TJ) |
+| 2026-12-22 | Loot opens on the whole tier, with each raid a choice (TJ) |
 | 2026-12-22 | Labels must not look like buttons. What an item was won with is an outlined pill, Disenchanted included (TJ) |
 | 2026-12-22 | Gear lists copy from a Wowhead gear planner link, one way (TJ) |
 

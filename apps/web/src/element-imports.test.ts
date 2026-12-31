@@ -32,7 +32,6 @@ const LAZY_TAGS: Readonly<Record<string, ReadonlyMap<string, string>>> = {
     ['vintage-officer-strip', '@vintage/ui-kit/elements/officer-strip'],
     ['vintage-poll-card', '@vintage/ui-kit/elements/poll-card'],
   ]),
-  'src/pages/officers.ts': new Map([['vintage-loot-desk', '../gear/loot-desk']]),
 };
 
 interface ParsedModule {

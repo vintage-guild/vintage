@@ -20,7 +20,7 @@ function logged(raid: RecapPageRaid, log: ExampleLog): RecapPageRaid {
     lessons: log.lessons,
     highlights: {
       lines: log.lines,
-      faster: log.faster,
+      times: log.times,
       parses: log.parses.flatMap(({ seat, bests }) => {
         const raider = raid.team[seat];
         const [top, ...others] = bests.map((best) => ({ ...best, url: null }));

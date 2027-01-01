@@ -248,11 +248,12 @@ export interface RecapLesson {
   bossId: string | null;
 }
 
-/** A kill that beat the same group's last week. */
-export interface RecapFasterKill {
+/** How long a boss took to kill. */
+export interface RecapKillTime {
   boss: string;
   ms: number;
-  lastMs: number;
+  /** The same group's kill a week before; null without one. */
+  lastMs: number | null;
 }
 
 /** A parse that beat every earlier one of theirs on that boss. */
@@ -274,8 +275,8 @@ export interface RecapParse extends RecapPerson, RecapBest {
 export interface RecapHighlights {
   /** How the night compares with last week's, a sentence each. */
   lines: string[];
-  /** The most time saved first. */
-  faster: RecapFasterKill[];
+  /** Every boss killed: the most time saved first, the slower ones after, then those with no last week. */
+  times: RecapKillTime[];
   /** One per raider, the highest first. */
   parses: RecapParse[];
 }

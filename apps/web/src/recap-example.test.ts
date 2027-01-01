@@ -23,7 +23,7 @@ const raid = (over: Partial<RecapPageRaid>): RecapPageRaid => ({
   art: null,
   team: [],
   logUrl: null,
-  highlights: { lines: [], faster: [], parses: [] },
+  highlights: { lines: [], times: [], parses: [] },
   lessons: [],
   ...over,
 });

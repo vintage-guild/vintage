@@ -68,10 +68,17 @@ export interface RecapPageRaid extends Run {
   logUrl: string | null;
   highlights: {
     lines: string[];
-    faster: { boss: string; ms: number; lastMs: number }[];
+    times: KillTime[];
     parses: PageParse[];
   };
   lessons: Lesson[];
+}
+
+interface KillTime {
+  boss: string;
+  ms: number;
+  /** Null when there's no kill from last week to compare. */
+  lastMs: number | null;
 }
 
 export interface RecapPageKill {
@@ -254,9 +261,23 @@ const clockText = (ms: number) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
 
-/** "-1:12", from the times as shown, so the row adds up. */
-const savedText = ({ ms, lastMs }: { ms: number; lastMs: number }) =>
-  `-${clockText((Math.round(lastMs / 1000) - Math.round(ms / 1000)) * 1000)}`;
+/** Seconds over last week's, from the times as shown, so the row adds up. */
+const slowerBy = ({ ms, lastMs }: KillTime) =>
+  lastMs === null ? 0 : Math.round(ms / 1000) - Math.round(lastMs / 1000);
+
+/** "-1:12" faster, "+0:15" slower. */
+function differenceText(kill: KillTime): string {
+  if (kill.lastMs === null) return '–';
+  const seconds = slowerBy(kill);
+  const sign = seconds < 0 ? '-' : '+';
+  return `${seconds ? sign : ''}${clockText(Math.abs(seconds) * 1000)}`;
+}
+
+function differenceClass(kill: KillTime): string {
+  const seconds = slowerBy(kill);
+  if (!seconds) return 'num was';
+  return seconds < 0 ? 'num faster' : 'num slower';
+}
 
 /** The game's quality colors, as Warcraft Logs colors a parse. */
 const parseTier = (percent: number) => {
@@ -300,7 +321,7 @@ const raiderBests = html<PageParse>`
 const highlightsOf = (c: Chapter) => c.raid?.highlights;
 const celebrates = (c: Chapter) => {
   const h = highlightsOf(c);
-  return c.kills.length > 0 || !!(h && (h.lines.length || h.faster.length || h.parses.length));
+  return c.kills.length > 0 || !!(h && (h.lines.length || h.times.length || h.parses.length));
 };
 
 const highlights = html<Chapter>`
@@ -322,21 +343,21 @@ const highlights = html<Chapter>`
         `,
       )}
       ${when(
-        (c) => highlightsOf(c)?.faster.length,
+        (c) => highlightsOf(c)?.times.length,
         html<Chapter>`
           <div class="wins">
             <table>
-              <caption>Faster kills</caption>
+              <caption>Boss times</caption>
               <thead><tr><th scope="col">Boss</th><th scope="col" class="num">Difference</th><th scope="col" class="num">This week</th><th scope="col" class="num">Last week</th></tr></thead>
               <tbody>
                 ${repeat(
-                  (c) => highlightsOf(c)?.faster ?? [],
-                  html<RecapPageRaid['highlights']['faster'][number]>`
+                  (c) => highlightsOf(c)?.times ?? [],
+                  html<KillTime>`
                     <tr>
                       <td>${(k) => k.boss}</td>
-                      <td class="num faster">${savedText}</td>
+                      <td class="${differenceClass}">${differenceText}</td>
                       <td class="num"><strong>${(k) => clockText(k.ms)}</strong></td>
-                      <td class="num was">${(k) => clockText(k.lastMs)}</td>
+                      <td class="num was">${(k) => (k.lastMs === null ? '–' : clockText(k.lastMs))}</td>
                     </tr>
                   `,
                 )}
@@ -729,6 +750,10 @@ const styles = css`
 
   .faster {
     color: color-mix(in srgb, var(--color-quality-uncommon) 72%, var(--color-text-primary));
+  }
+
+  .slower {
+    color: var(--color-feedback-danger);
   }
 
   .parse.top {

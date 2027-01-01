@@ -9,7 +9,7 @@ export interface ExampleLog {
   classes: string[];
   bosses: { killed: number; total: number; wipes: number; firstPullAt: number; lastEndAt: number };
   lines: string[];
-  faster: { boss: string; ms: number; lastMs: number }[];
+  times: { boss: string; ms: number; lastMs: number | null }[];
   lessons: { boss: string; text: string; raidId: string; bossId: string }[];
   parses: { seat: number; bests: { boss: string; percent: number; before: number }[] }[];
 }
@@ -51,7 +51,7 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
       '11 of 13 bosses died faster than last week.',
       'No wipes this time on Anara Chillwind or Elder Minderel.',
     ],
-    faster: [
+    times: [
       {
         boss: 'Old Gloomlurker',
         ms: 123886,
@@ -106,6 +106,16 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
         boss: 'Anara Chillwind',
         ms: 109220,
         lastMs: 110661,
+      },
+      {
+        boss: 'Bandalar',
+        ms: 133852,
+        lastMs: 134109,
+      },
+      {
+        boss: 'Time-Lost Battalion',
+        ms: 176902,
+        lastMs: 172908,
       },
     ],
     lessons: [
@@ -578,24 +588,65 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
       firstPullAt: 1798684497486,
       lastEndAt: 1798692942497,
     },
-    lines: [],
-    faster: [],
+    lines: ['4 of 8 bosses died faster than last week.'],
+    times: [
+      {
+        boss: 'Well of Sorrow',
+        ms: 158336,
+        lastMs: 171821,
+      },
+      {
+        boss: 'Sonya Darkhallow',
+        ms: 311295,
+        lastMs: 322663,
+      },
+      {
+        boss: "Del'lynar Songwood",
+        ms: 159390,
+        lastMs: 170338,
+      },
+      {
+        boss: 'Chillhowl',
+        ms: 102398,
+        lastMs: 105162,
+      },
+      {
+        boss: 'Amethrax',
+        ms: 151121,
+        lastMs: 147228,
+      },
+      {
+        boss: 'Elder Tangleclaw',
+        ms: 160084,
+        lastMs: 154404,
+      },
+      {
+        boss: 'Ravus and Darlissa',
+        ms: 182308,
+        lastMs: 171337,
+      },
+      {
+        boss: 'Khalith the Dreadspinner',
+        ms: 163269,
+        lastMs: 148785,
+      },
+    ],
     lessons: [
       {
         boss: 'Sonya Darkhallow',
-        text: '3 wipes. The closest had 19% left. Fan of Knives caused the most early deaths.',
+        text: '3 wipes, down from 4 last week. The closest had 19% left. Fan of Knives caused the most early deaths.',
         raidId: 'barrow-deeps',
         bossId: 'sonya-darkhallow',
       },
       {
         boss: 'Umbrinoth',
-        text: '2 wipes. The closest had 82% left. Infernal Slash caused the most early deaths. Still up.',
+        text: '2 wipes, the same as last week. The closest had 82% left. Infernal Slash caused the most early deaths. Still up.',
         raidId: 'barrow-deeps',
         bossId: 'umbrinoth',
       },
       {
         boss: 'Chillhowl',
-        text: '1 wipe. It had 92% left. Melee hits caused the most early deaths.',
+        text: '1 wipe, the same as last week. It had 92% left. Melee hits caused the most early deaths.',
         raidId: 'barrow-deeps',
         bossId: 'chillhowl',
       },
@@ -727,7 +778,13 @@ export const EXAMPLE_ONYXIA: ExampleLog = {
     lastEndAt: 1798683336269,
   },
   lines: [],
-  faster: [],
+  times: [
+    {
+      boss: 'Onyxia',
+      ms: 543928,
+      lastMs: 542840,
+    },
+  ],
   lessons: [],
   parses: [
     {

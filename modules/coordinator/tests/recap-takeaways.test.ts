@@ -68,7 +68,11 @@ const before = (names: string[]) =>
     ['nythus', 30, 100, 60, 'Malady'],
   ]);
 
-const NONE = { lines: [], faster: [], parses: [] };
+const ALONE = [
+  { boss: 'log bandalar', ms: 100_000, lastMs: null },
+  { boss: 'log kathris', ms: 150_000, lastMs: null },
+  { boss: 'Nythus', ms: 200_000, lastMs: null },
+];
 
 describe('takeaways from a log', () => {
   it('celebrates what beat the same group’s last week', () => {
@@ -79,12 +83,28 @@ describe('takeaways from a log', () => {
         'Nythus went down after holding out last week.',
         'No wipes this time on log kathris.',
       ],
-      faster: [
+      times: [
         { boss: 'log bandalar', ms: 100_000, lastMs: 172_000 },
         { boss: 'log kathris', ms: 150_000, lastMs: 160_000 },
+        { boss: 'Nythus', ms: 200_000, lastMs: null },
       ],
       parses: [],
     });
+  });
+
+  it('times every kill, the slower ones after the faster', () => {
+    const then = report('then', START - WEEK, TEAM, [
+      ['bandalar', 0, 90],
+      ['kathris', 10, 160],
+      ['nythus', 20, 185],
+    ]);
+    const { lines, times } = read([tonight, then]).highlights;
+    expect(times.map((k) => [k.boss, k.ms - k.lastMs!])).toEqual([
+      ['log kathris', -10_000],
+      ['log bandalar', 10_000],
+      ['Nythus', 15_000],
+    ]);
+    expect(lines).toEqual([]);
   });
 
   it('says what wiped it, against last week', () => {
@@ -97,7 +117,7 @@ describe('takeaways from a log', () => {
     ]);
   });
 
-  it('never compares it with another group, or a half with anything', () => {
+  it('never compares it with another group', () => {
     const alone = [
       [
         'Nythus',
@@ -106,10 +126,21 @@ describe('takeaways from a log', () => {
     ];
     const others = [tonight, before(['a', 'x', 'y', 'z'])];
     expect(lessons(others)).toEqual(alone);
-    expect(read(others).highlights).toEqual(NONE);
-    const half = { ...run, subRaid: 1 };
-    expect(lessons([tonight, before(TEAM)], half)).toEqual(alone);
-    expect(read([tonight, before(TEAM)], half).highlights).toEqual(NONE);
+    expect(read(others).highlights).toEqual({ lines: [], times: ALONE, parses: [] });
+  });
+
+  it('compares a half with the team it shares most with, on whichever night', () => {
+    const night = (code: string, days: number, names: string[], seconds: number) =>
+      report(code, START - days * 24 * 60 * MIN, names, [['bandalar', 0, seconds]]);
+    // They share two people, and are still two nights.
+    const teams = [
+      night('mon', 8, ['a', 'b', 'x', 'y'], 50),
+      night('wed', 6, ['a', 'b', 'c', 'x'], 130),
+    ];
+    for (const reports of [teams, [...teams].reverse()]) {
+      const [first] = read([tonight, ...reports], { ...run, subRaid: 1 }).highlights.times;
+      expect(first).toEqual({ boss: 'log bandalar', ms: 100_000, lastMs: 130_000 });
+    }
   });
 
   it('gives each raider their highest new personal best', () => {
@@ -153,7 +184,10 @@ describe('takeaways from a log', () => {
 
   it('has nothing to say about a clean first night', () => {
     const night = report('now', START, TEAM, [['nythus', 0, 90]]);
-    expect(read([night])).toEqual({ highlights: NONE, lessons: [] });
+    expect(read([night])).toEqual({
+      highlights: { lines: [], times: [{ boss: 'Nythus', ms: 90_000, lastMs: null }], parses: [] },
+      lessons: [],
+    });
   });
 
   it('keeps to the three bosses that took the most tries', () => {

@@ -47,7 +47,12 @@ function teamOf(report: LogReport, fights: readonly LogFight[]): Map<string, Log
   );
 }
 
-/** The nights in a run's place and time. Reports sharing half their people are one night. */
+/** Two people's reports of one night start within this of each other. */
+const SAME_NIGHT_MS = 8 * 60 * 60 * 1000;
+
+const startOf = (fights: readonly LogFight[]) => Math.min(...fights.map((f) => f.startAt));
+
+/** The nights in a run's place and time. Reports of one evening sharing half their people are one night. */
 export function nightsFor(run: LogRun, reports: readonly LogReport[]): Night[] {
   const nights: Night[] = [];
   for (const report of reports) {
@@ -58,7 +63,9 @@ export function nightsFor(run: LogRun, reports: readonly LogReport[]): Night[] {
     const team = teamOf(report, fights);
     const names = new Set(team.keys());
     const same = nights.find(
-      (n) => shared(names, new Set(n.team.keys())) * 2 >= Math.min(names.size, n.team.size),
+      (n) =>
+        n.parts.some((p) => Math.abs(startOf(p.fights) - startOf(fights)) < SAME_NIGHT_MS) &&
+        shared(names, new Set(n.team.keys())) * 2 >= Math.min(names.size, n.team.size),
     );
     if (same) {
       same.parts.push({ report, fights });

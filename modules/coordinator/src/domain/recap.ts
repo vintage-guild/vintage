@@ -179,7 +179,7 @@ function expectedIn(event: RaidEvent, signups: readonly Signup[], half: number |
   return grouped.length ? grouped : coming;
 }
 
-const NO_HIGHLIGHTS: RecapHighlights = { lines: [], faster: [], parses: [] };
+const NO_HIGHLIGHTS: RecapHighlights = { lines: [], times: [], parses: [] };
 
 /**
  * The raid, or the halves of a split one, that nobody exported or logged, once the night is known

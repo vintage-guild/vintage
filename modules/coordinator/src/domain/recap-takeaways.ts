@@ -1,11 +1,11 @@
-// What a raid's log shows. Highlights: kills faster than the same group's a week before, bosses that
+// What a raid's log shows. Highlights: each kill's time against the same group's a week before, bosses that
 // no longer took a wipe, and personal best parses. Lessons: the bosses that wiped it, how close they
 // got, and what killed people first, by ability and never by who died.
 import type { LogFight, LogParse, LogReport } from '@vintage/logs/contract';
 import type {
   RecapBest,
-  RecapFasterKill,
   RecapHighlights,
+  RecapKillTime,
   RecapLesson,
   RecapParse,
   RecapPerson,
@@ -51,11 +51,10 @@ function bossNights(tries: readonly LogFight[]): Map<string, BossNight> {
 }
 
 /**
- * The same group in the same raid a week before: at least half of tonight's people were there. A
- * half of a split raid has no such night, since the halves mix from week to week.
+ * The same group in the same raid a week before: at least half of tonight's people were there. The
+ * halves of a split raid mix from week to week, so one is held against the team it shares most with.
  */
 function lastWeek(run: LogRun, night: Night, reports: readonly LogReport[]): Night | null {
-  if (run.subRaid !== null) return null;
   const before = { ...run, from: run.from - LAST_FROM_MS, to: run.from - LAST_TO_MS };
   const names = new Set(night.team.keys());
   const [best] = nightsFor(before, reports)
@@ -100,18 +99,37 @@ function wipesLine(wipes: number, before: number | null): string {
 type Bosses = ReadonlyMap<string, BossNight>;
 type NameOf = (boss: BossNight) => string;
 
-/** The kills that beat last week's, and what else went better. */
-function progress(now: Bosses, before: Bosses, nameOf: NameOf) {
+const seconds = (ms: number) => Math.round(ms / 1000);
+
+/** Faster than last week, in the seconds people see. */
+export const isFaster = (k: RecapKillTime): k is RecapKillTime & { lastMs: number } =>
+  k.lastMs !== null && seconds(k.ms) < seconds(k.lastMs);
+
+/** Every kill's time: the most saved first, and those with nothing to compare last. */
+function killTimes(now: Bosses, before: Bosses | null, nameOf: NameOf): RecapKillTime[] {
+  const saved = ({ ms, lastMs }: RecapKillTime) => (lastMs === null ? -Infinity : lastMs - ms);
+  return [...now]
+    .flatMap(([key, boss]) =>
+      boss.killMs === null
+        ? []
+        : [{ boss: nameOf(boss), ms: boss.killMs, lastMs: before?.get(key)?.killMs ?? null }],
+    )
+    .sort((a, b) => (saved(a) === saved(b) ? 0 : saved(b) - saved(a)));
+}
+
+/** What went better than last week. */
+function progress(
+  now: Bosses,
+  before: Bosses,
+  times: readonly RecapKillTime[],
+  nameOf: NameOf,
+): string[] {
   const both = [...now].flatMap(([key, boss]) => {
     const then = before.get(key);
-    return then && boss.killMs !== null ? [{ boss, then, ms: boss.killMs }] : [];
+    return then && boss.killMs !== null ? [{ boss, then }] : [];
   });
-  const timed = both.flatMap(({ boss, then, ms }) =>
-    then.killMs === null ? [] : [{ boss: nameOf(boss), ms, lastMs: then.killMs }],
-  );
-  const faster: RecapFasterKill[] = timed
-    .filter((k) => Math.round(k.ms / 1000) < Math.round(k.lastMs / 1000))
-    .sort((a, b) => b.lastMs - b.ms - (a.lastMs - a.ms));
+  const timed = times.filter((k) => k.lastMs !== null).length;
+  const faster = times.filter(isFaster).length;
   const clean = both.filter((b) => b.then.wipes.length && !b.boss.wipes.length);
   const down = both.filter((b) => b.then.killMs === null);
   const names = (bosses: typeof both, word: 'and' | 'or') =>
@@ -119,14 +137,11 @@ function progress(now: Bosses, before: Bosses, nameOf: NameOf) {
       bosses.map((b) => nameOf(b.boss)),
       word,
     );
-  const lines = [
-    ...(faster.length > 1
-      ? [`${faster.length} of ${timed.length} bosses died faster than last week.`]
-      : []),
+  return [
+    ...(faster > 1 ? [`${faster} of ${timed} bosses died faster than last week.`] : []),
     ...(down.length ? [`${names(down, 'and')} went down after holding out last week.`] : []),
     ...(clean.length ? [`No wipes this time on ${names(clean, 'or')}.`] : []),
   ];
-  return { lines, faster };
 }
 
 /** A parse, and the kill it was on. */
@@ -204,6 +219,7 @@ export function takeawaysFrom(
   const now = bossNights(triesIn(night));
   const then = lastWeek(run, night, reports);
   const before = then && bossNights(triesIn(then));
+  const times = killTimes(now, before, nameOf);
   const lessons = [...now]
     .filter(([, boss]) => boss.wipes.length)
     // The later boss first when two took as many tries.
@@ -223,7 +239,8 @@ export function takeawaysFrom(
     }));
   return {
     highlights: {
-      ...(before ? progress(now, before, nameOf) : { lines: [], faster: [] }),
+      lines: before ? progress(now, before, times, nameOf) : [],
+      times,
       parses: personalBests(parsesOf(night), facts),
     },
     lessons,

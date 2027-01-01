@@ -672,11 +672,10 @@ const styles = css`
 
   .hero {
     gap: var(--space-md);
-    min-block-size: clamp(22rem, 56vh, 36rem);
     margin-block-start: calc(var(--space-xl) * -1);
     margin-block-end: var(--space-2xl);
     margin-inline: calc(var(--space-inset) * -1);
-    padding: var(--space-2xl) max(var(--space-inset), calc(50% - 35rem));
+    padding: var(--space-xl) max(var(--space-inset), calc(50% - 35rem));
   }
 
   .hero::before {

@@ -30,8 +30,17 @@ function logged(raid: RecapPageRaid, log: ExampleLog): RecapPageRaid {
   };
 }
 
+/** Monday's make-up in Barrow Deeps. The guild master left it and its loot out of the example. */
+const isMakeUp = (r: RecapPageRaid) => r.place === 'Barrow Deeps' && r.half === null;
+
 /** The week as the site has it, with the results of any raid whose log it hasn't read. */
-export function withExampleLogs(data: RecapPageData): RecapPageData {
+export function withExampleLogs(week: RecapPageData): RecapPageData {
+  const makeUps = new Set(week.raids.filter(isMakeUp).map((r) => r.eventId));
+  const data = {
+    ...week,
+    raids: week.raids.filter((r) => !isMakeUp(r)),
+    bis: week.bis.filter((win) => !win.run || !makeUps.has(win.run.eventId)),
+  };
   const raids = data.raids.map((raid) => {
     const log = EXAMPLE_LOGS.find((l) => l.place === raid.place && l.half === raid.half);
     return log && raid.unlogged ? logged(raid, log) : raid;

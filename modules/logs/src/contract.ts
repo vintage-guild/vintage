@@ -70,7 +70,7 @@ export const LOG_KILLERS_MAX = 3;
 /** The most reports one `log-report-record` takes. */
 export const LOG_REPORT_BATCH = 5;
 
-/** Each game has its own Warcraft Logs site, API and all. */
+/** The game's Warcraft Logs site for sign-in and report links. */
 export const logsSite = (flavor: GameFlavor = 'forever') =>
   flavor === 'retail' ? 'https://www.warcraftlogs.com' : 'https://forever.warcraftlogs.com';
 

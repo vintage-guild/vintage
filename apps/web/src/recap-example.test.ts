@@ -145,10 +145,23 @@ describe('the example recap', () => {
     });
   });
 
-  it('leaves a raid alone once the site has read its log', () => {
+  it('only adds standouts once the site has read the logs', () => {
     const read = week();
-    read.raids[0] = raid({ unlogged: false });
-    expect(withExampleLogs(read).raids[0]).toBe(read.raids[0]);
+    for (const r of read.raids) r.unlogged = false;
+    const guest = { name: 'Abel Vale', class: 'druid' };
+    const [hyjalRaid, half1, half2] = read.raids;
+    const onyxia = raid({
+      place: "Onyxia's Lair",
+      art: 'onyxias-lair',
+      unlogged: false,
+      team: [guest, ...half1!.team, ...half2!.team],
+    });
+    read.raids = [hyjalRaid!, onyxia, half1!, half2!];
+    const example = withExampleLogs(week()).raids;
+    const { raids } = withExampleLogs(read);
+    expect(raids.map(({ standouts, ...rest }) => rest)).toEqual(read.raids);
+    for (const i of [0, 2, 3]) expect(raids[i]!.standouts).toEqual(example[i]!.standouts);
+    expect(raids.map((r) => r.standouts!.length)).toEqual(example.map((r) => r.standouts!.length));
   });
 
   it('holds no names or report links', () => {

@@ -72,7 +72,7 @@ A raid between the draft and the post (Thursday night, when the OnO Raiders raid
 Small boxes above the takeaways for raiders far above the raid's average (guild master, 2027-01-01): four
 to six a raid, and only good ones. What needs work is for officers, never on the recap.
 
-- **Pool:** consumables used, consumables at once, total buff time, potions and runes, bombs, interrupts,
+- **Pool:** consumables used, consumables at once, consumable uptime, potions and runes, bombs, interrupts,
   dispels, healing potions and healthstones, no early deaths, least avoidable damage, no avoidable damage.
 - **What a box says:** the raid's average that night, never "normal", which reads as good enough.
 - **Score:** how many typical spreads (1.48 × the median distance from the median) someone is from
@@ -80,6 +80,9 @@ to six a raid, and only good ones. What needs work is for officers, never on the
   interrupts and healing items, 6 for bombs.
 - **The bar** is 1.5. Something most raiders don't manage, like no early deaths, counts when three or
   fewer did. Under four boxes, the best ones below the bar fill up. At most two boxes a raider.
+- **Consumable uptime** is the share of boss fight time with at least one consumable buff running, whichever
+  it is. Only buffs Warcraft Logs labels Consumable count, so raid and class buffs never do. When most
+  of a raid ties at 100%, the box counts them instead of naming one.
 - **Early death:** any on a kill, or one of the first three on a wipe, since everyone dies after that.
 - **Avoidable damage** is a list of abilities per boss to keep up by hand, compared within a role when
   the role has five or more people in it.

@@ -8,7 +8,7 @@ export interface ExampleLog {
   /** The team's classes in order, when these places were counted. */
   classes: string[];
   bosses: { killed: number; total: number; wipes: number; firstPullAt: number; lastEndAt: number };
-  /** Who stood out from the raid's average. The bar for each is in the recap's feature doc. */
+  /** No seats: a count of the raid. Who stood out from the raid's average. The bar for each is in the recap's feature doc. */
   standouts: { title: string; value: string; seats: number[]; detail: string }[];
   lines: string[];
   times: { boss: string; ms: number; lastMs: number | null }[];
@@ -75,10 +75,10 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
         detail: 'Average for the raid was 51k.',
       },
       {
-        title: 'Longest buff time',
-        value: '9h 9m',
-        seats: [14],
-        detail: 'Average for the raid was 4h 43m.',
+        title: 'Consumables up the whole raid',
+        value: '15 of 20',
+        seats: [],
+        detail: 'Average uptime for the raid was 96%.',
       },
       {
         title: 'Most potions and runes',
@@ -863,10 +863,10 @@ export const EXAMPLE_ONYXIA: ExampleLog = {
       detail: 'Average for the raid was 4.',
     },
     {
-      title: 'Longest buff time',
-      value: '1h 4m',
-      seats: [14],
-      detail: 'Average for the raid was 29m.',
+      title: 'Consumables up the whole raid',
+      value: '23 of 27',
+      seats: [],
+      detail: 'Average uptime for the raid was 86%.',
     },
   ],
   lines: [],

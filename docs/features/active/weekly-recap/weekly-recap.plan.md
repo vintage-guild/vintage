@@ -50,10 +50,11 @@ and the progress ledger.
   wasn't on the event (Onyxia on the way to Barrow Deeps) is added too. A first kill only the logs have is shown unless
   the ledger already lists that boss.
 - **Takeaways** (guild master, 2026-12-31; `recap-takeaways.ts`), in two parts. **Highlights:** first
-  kills, bosses that died faster with this week's time beside last week's, bosses that went down or no
+  kills, every boss's time beside last week's with slower ones in red, bosses that went down or no
   longer took a wipe, and personal best parses. **Lessons learned:** the three bosses that wiped the
   raid most, against last week, with the closest try and what killed people first. Last week's night is the one in the same raid with at least half of the same people.
-  Halves of a split raid aren't compared, since they mix. Lessons name abilities, never people.
+  A half of a split raid is compared with whichever of last week's teams it shares the most people with. The
+  post only lists the faster kills. Lessons name abilities, never people.
 - **Personal bests:** a parse counts when it beats that raider's best on the boss, in the same spec, in
   every earlier log on the guild's page (the logs module's `parses` table), so missing a week doesn't matter. Kills
   in other guilds' logs aren't seen. One line per raider with their highest, from 75 up; it opens to their others, and
@@ -67,6 +68,5 @@ A raid between the draft and the post (Thursday night, when the OnO Raiders raid
 
 ## Later
 
-2. Week-to-week comparisons for the split halves.
-3. Which early deaths were avoidable, with no names in the public post.
-4. Trends over several weeks.
+2. Which early deaths were avoidable, with no names in the public post.
+3. Trends over several weeks.

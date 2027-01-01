@@ -34,6 +34,7 @@ import type {
 import { emoji } from './card';
 import { RECAP_ART, type RecapWeek, recapDates, recapEmpty, recapUngrouped } from './recap';
 import { nameKey } from './recap-logs';
+import { isFaster } from './recap-takeaways';
 import { durationText } from './summary';
 
 /** How much of each list a card has room for. */
@@ -155,7 +156,8 @@ const isSplit = (raids: readonly RecapRaid[]) => raids.some((r) => r.half !== nu
 /** What went well, by raid: its progress, the most time saved, and personal bests, tagged. */
 function highlightBlocks(raids: readonly RecapRaid[], max: number): ContainerChild[] {
   const lines = raids.flatMap((raid) => {
-    const { lines: progress, faster, parses } = raid.highlights;
+    const { lines: progress, times, parses } = raid.highlights;
+    const faster = times.filter(isFaster);
     if (!max || !(progress.length || faster.length || parses.length)) return [];
     return [
       `### ${raidTitle(raid, raids)}`,

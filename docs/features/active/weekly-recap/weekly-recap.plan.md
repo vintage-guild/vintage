@@ -74,6 +74,13 @@ to eight a raid, and only good ones. What needs work is for officers, never on t
 
 - **Pool:** damage to bosses, damage to adds, consumables used, consumables at once, consumable uptime, potions and runes, bombs, interrupts,
   dispels, healing potions and healthstones, no early deaths, least avoidable damage, no avoidable damage.
+- **Cockroach** is on every raid: the fewest deaths, kills and wipes together, with everyone who tied. When
+  more than three tie at zero it's a count of the raid. It doesn't count toward a raider's two boxes.
+- **Button masher** is the most casts, without auto attacks or pets, and has to pass the bar like the rest.
+- **Friendly fire and Raid Piñata** are damage done to and taken from other raiders, only in fights with mind
+  control. Hurting yourself and boss effects that spread between raiders don't count. Hitting a raider who is
+  under mind control does. They show whenever there was mind control, with the next two numbers.
+- **More than eight:** No early deaths goes first, since Cockroach says much the same.
 - **What a box says:** the raid's average that night, never "normal", which reads as good enough. Dispels and
   interrupts give the next two numbers instead, without names and never a zero, since few raiders do either. Different
   numbers each get their own line beside their raider; people who tied share one number. Each box has a

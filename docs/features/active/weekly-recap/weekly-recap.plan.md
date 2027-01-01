@@ -28,7 +28,7 @@ and the progress ledger.
   too big for one message (40 components, 4,000 characters), first kills lose their portraits, then
   the last winners become "+N more". The button opens the recap page.
 - **The page** (`/recaps/<post day>`, `/recaps` for the newest): the same week in full, a chapter
-  per raid with its team, takeaways, and loot table, in that order. Anyone signed in reads a posted recap
+  per raid with its team over the banner, then takeaways and its loot table. Anyone signed in reads a posted recap
   (`coordinator-recap-get`); teams are for recruits and up, like `attendance-list`. Raiders
   and up also read the next one, and past weeks that never posted, as drafts. Nothing in the navigation
   links here yet (guild master, 2026-12-31: raiders and officers look it over first).
@@ -72,14 +72,19 @@ A raid between the draft and the post (Thursday night, when the OnO Raiders raid
 Small boxes above the takeaways for raiders far above the raid's average (guild master, 2027-01-01): four
 to six a raid, and only good ones. What needs work is for officers, never on the recap.
 
-- **Pool:** consumables used, consumables at once, total buff time, potions and runes, bombs, interrupts,
+- **Pool:** consumables used, consumables at once, consumable uptime, potions and runes, bombs, interrupts,
   dispels, healing potions and healthstones, no early deaths, least avoidable damage, no avoidable damage.
-- **What a box says:** the raid's average that night, never "normal", which reads as good enough.
+- **What a box says:** the raid's average that night, never "normal", which reads as good enough. Different
+  numbers each get their own line beside their raider; people who tied share one number. Each box has a
+  game icon for its topic.
 - **Score:** how many typical spreads (1.48 × the median distance from the median) someone is from
   everyone in that raid this week and last. Counts most raiders have none of need a minimum spread: 5 for
   interrupts and healing items, 6 for bombs.
 - **The bar** is 1.5. Something most raiders don't manage, like no early deaths, counts when three or
   fewer did. Under four boxes, the best ones below the bar fill up. At most two boxes a raider.
+- **Consumable uptime** is the share of boss fight time with at least one consumable buff running, whichever
+  it is. Only buffs Warcraft Logs labels Consumable count, so raid and class buffs never do. When most
+  of a raid ties at 100%, the box counts them instead of naming one.
 - **Early death:** any on a kill, or one of the first three on a wipe, since everyone dies after that.
 - **Avoidable damage** is a list of abilities per boss to keep up by hand, compared within a role when
   the role has five or more people in it.

@@ -96,17 +96,30 @@ describe('the example recap', () => {
     expect([raids[0], raids[3]].map((r) => r!.standouts)).toEqual([[], []]);
   });
 
-  it('has four to six standouts a raid, every one with a raider', () => {
+  it('has four to six standouts a raid, with a raider for every one that isn’t a count', () => {
     for (const { standouts, classes } of [...EXAMPLE_LOGS, EXAMPLE_ONYXIA]) {
       expect(standouts.length).toBeLessThanOrEqual(6);
       expect(standouts.length).toBeGreaterThanOrEqual(4);
-      for (const { seats } of standouts) {
-        expect(seats.length).toBeGreaterThan(0);
+      for (const { seats, value } of standouts.flatMap((s) => s.scores)) {
+        expect(seats.length > 0).toBe(!value.includes(' of '));
         expect(seats.every((seat) => seat < classes.length)).toBe(true);
       }
     }
     const [first] = withExampleLogs(week()).raids[0]!.standouts!;
-    expect(first!.who).toEqual(hyjal!.standouts[0]!.seats.map((seat) => teamFor(hyjal!)[seat]));
+    expect(first!.scores).toEqual(
+      hyjal!.standouts[0]!.scores.map(({ value, seats }) => ({
+        value,
+        who: seats.map((seat) => teamFor(hyjal!)[seat]),
+      })),
+    );
+  });
+
+  it('gives each number its own raider when a standout has more than one', () => {
+    const several = [...EXAMPLE_LOGS, EXAMPLE_ONYXIA]
+      .flatMap((log) => log.standouts)
+      .filter((s) => s.scores.length > 1);
+    expect(several.map((s) => s.title)).toEqual(['Most interrupts']);
+    expect(several[0]!.scores.map((s) => s.seats.length)).toEqual([1, 1]);
   });
 
   it('leaves out the Barrow Deeps make-up and its loot', () => {

@@ -9,7 +9,13 @@ export interface ExampleLog {
   classes: string[];
   bosses: { killed: number; total: number; wipes: number; firstPullAt: number; lastEndAt: number };
   /** Who stood out from the raid's average. The bar for each is in the recap's feature doc. */
-  standouts: { title: string; value: string; seats: number[]; detail: string }[];
+  standouts: {
+    title: string;
+    icon: string;
+    /** No seats when it's a count of the raid. */
+    scores: { value: string; seats: number[] }[];
+    detail: string;
+  }[];
   lines: string[];
   times: { boss: string; ms: number; lastMs: number | null }[];
   lessons: { boss: string; text: string; raidId: string; bossId: string }[];
@@ -52,38 +58,41 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
     standouts: [
       {
         title: 'Most interrupts',
-        value: '22 & 21',
-        seats: [16, 15],
+        icon: 'ability_kick',
+        scores: [
+          { value: '22', seats: [16] },
+          { value: '21', seats: [15] },
+        ],
         detail: 'Average for the raid was 3.',
       },
       {
         title: 'Most bombs',
-        value: '18',
-        seats: [8],
+        icon: 'inv_misc_bomb_08',
+        scores: [{ value: '18', seats: [8] }],
         detail: 'Average for the raid was 4.',
       },
       {
         title: 'No early deaths',
-        value: '0',
-        seats: [2, 9, 13],
+        icon: 'spell_holy_guardianspirit',
+        scores: [{ value: '0', seats: [2, 9, 13] }],
         detail: 'Average for the raid was 2.',
       },
       {
         title: 'Least avoidable damage',
-        value: '21k',
-        seats: [17],
+        icon: 'ability_rogue_sprint',
+        scores: [{ value: '21k', seats: [17] }],
         detail: 'Average for the raid was 51k.',
       },
       {
-        title: 'Longest buff time',
-        value: '9h 9m',
-        seats: [14],
-        detail: 'Average for the raid was 4h 43m.',
+        title: 'Consumables up the whole raid',
+        icon: 'inv_misc_pocketwatch_01',
+        scores: [{ value: '15 of 20', seats: [] }],
+        detail: 'Average uptime for the raid was 96%.',
       },
       {
         title: 'Most potions and runes',
-        value: '54',
-        seats: [7],
+        icon: 'inv_potion_76',
+        scores: [{ value: '54', seats: [7] }],
         detail: 'Average for the raid was 18.',
       },
     ],
@@ -631,26 +640,26 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
     standouts: [
       {
         title: 'Most consumables at once',
-        value: '10',
-        seats: [7],
+        icon: 'inv_potion_97',
+        scores: [{ value: '10', seats: [7] }],
         detail: 'Average for the raid was 6.',
       },
       {
         title: 'No early deaths',
-        value: '0',
-        seats: [4, 6, 9],
+        icon: 'spell_holy_guardianspirit',
+        scores: [{ value: '0', seats: [4, 6, 9] }],
         detail: 'Average for the raid was 3.',
       },
       {
         title: 'Most consumables used',
-        value: '22',
-        seats: [0],
+        icon: 'inv_potion_41',
+        scores: [{ value: '22', seats: [0] }],
         detail: 'Average for the raid was 14.',
       },
       {
         title: 'Most potions and runes',
-        value: '16',
-        seats: [1],
+        icon: 'inv_potion_76',
+        scores: [{ value: '16', seats: [1] }],
         detail: 'Average for the raid was 8.',
       },
     ],
@@ -846,27 +855,27 @@ export const EXAMPLE_ONYXIA: ExampleLog = {
   standouts: [
     {
       title: 'Most potions and runes',
-      value: '8',
-      seats: [6],
+      icon: 'inv_potion_76',
+      scores: [{ value: '8', seats: [6] }],
       detail: 'Average for the raid was 2.',
     },
     {
       title: 'No avoidable hits or deaths',
-      value: '0',
-      seats: [2, 11, 17],
+      icon: 'spell_holy_divineintervention',
+      scores: [{ value: '0', seats: [2, 11, 17] }],
       detail: 'Average for the raid was 4k damage.',
     },
     {
       title: 'Most consumables at once',
-      value: '8',
-      seats: [5, 14],
+      icon: 'inv_potion_97',
+      scores: [{ value: '8', seats: [5, 14] }],
       detail: 'Average for the raid was 4.',
     },
     {
-      title: 'Longest buff time',
-      value: '1h 4m',
-      seats: [14],
-      detail: 'Average for the raid was 29m.',
+      title: 'Consumables up the whole raid',
+      icon: 'inv_misc_pocketwatch_01',
+      scores: [{ value: '23 of 27', seats: [] }],
+      detail: 'Average uptime for the raid was 86%.',
     },
   ],
   lines: [],

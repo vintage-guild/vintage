@@ -58,6 +58,9 @@ export const RECAP_ART: ReadonlySet<string> = new Set([
   'onyxias-lair',
 ]);
 
+/** The main raid leads the recap, whatever day the others were on. */
+const LEAD_RAID = 'hyjal-summit';
+
 /** One week's recap: named by its post day, covering the seven days before its post time. */
 export interface RecapWeek {
   /** The post day, `YYYY-MM-DD`. */
@@ -168,13 +171,21 @@ const drawnFor = (event: RaidEvent, signups: readonly Signup[], half: number): S
       subRaidOfGroup(s.group, event.size ?? 0, event.subRaidCount) === half,
   );
 
+/** Who was meant to be in a raid or half: those in a group, or everyone coming before there are any. */
+function expectedIn(event: RaidEvent, signups: readonly Signup[], half: number | null): Signup[] {
+  if (half !== null) return drawnFor(event, signups, half);
+  const coming = signups.filter(isComing);
+  const grouped = coming.filter((s) => s.group !== null);
+  return grouped.length ? grouped : coming;
+}
+
 const NO_HIGHLIGHTS: RecapHighlights = { lines: [], faster: [], parses: [] };
 
 /**
- * The halves of a split raid that nobody exported or logged, once the night is known to have
- * happened: another part of it has results, or loot was handed out.
+ * The raid, or the halves of a split one, that nobody exported or logged, once the night is known
+ * to have happened: another part of it has results, or loot was handed out.
  */
-function unloggedHalves(
+function unloggedRuns(
   { event, records, signups }: RaidRows,
   results: readonly ResultRun[],
   lootTimes: readonly number[],
@@ -188,21 +199,24 @@ function unloggedHalves(
   const elsewhere = new Set(
     results.filter((r) => r.subRaid !== null).flatMap((r) => r.team.map((p) => nameKey(p.name))),
   );
-  return unrecorded(event, records)
-    .filter((half) => half !== null)
-    .filter((half) => !found.has(half))
-    .map((half) => ({
-      subRaid: half,
-      extra: null,
-      bosses: null,
-      team: drawnFor(event, signups, half)
-        .filter((s) => !elsewhere.has(nameKey(s.characterName)))
-        .map((s) => ({ name: s.characterName, class: s.class, memberId: s.memberId })),
-      logUrl: null,
-      unlogged: true,
-      highlights: NO_HIGHLIGHTS,
-      lessons: [],
-    }));
+  return (
+    unrecorded(event, records)
+      // A stop everyone makes before splitting up may have been skipped.
+      .filter((half) => half !== null || !event.subRaidCount)
+      .filter((half) => !found.has(half))
+      .map((half) => ({
+        subRaid: half,
+        extra: null,
+        bosses: null,
+        team: expectedIn(event, signups, half)
+          .filter((s) => !elsewhere.has(nameKey(s.characterName)))
+          .map((s) => ({ name: s.characterName, class: s.class, memberId: s.memberId })),
+        logUrl: null,
+        unlogged: true,
+        highlights: NO_HIGHLIGHTS,
+        lessons: [],
+      }))
+  );
 }
 
 /**
@@ -366,11 +380,15 @@ const runOf = ([raid, ...others]: readonly RecapRaid[]) =>
 /** The raid an item was won in: one its boss is in, with the winner there. */
 function wonIn(
   candidates: readonly RecapRaid[],
-  win: { winner: string; at: number; raidId: string | undefined },
+  win: { winner: string; memberId: string | null; at: number; raidId: string | undefined },
 ): RecapRun | null {
-  const { winner, at, raidId } = win;
+  const { winner, memberId, at, raidId } = win;
   const there = raidId ? candidates.filter((r) => slugsOf(r.place).includes(raidId)) : candidates;
-  const theirs = there.filter((r) => r.team.some((p) => nameKey(p.name) === nameKey(winner)));
+  const named = there.filter((r) => r.team.some((p) => nameKey(p.name) === nameKey(winner)));
+  // A signup can have a shorter name than the loot does.
+  const theirs = named.length
+    ? named
+    : there.filter((r) => memberId !== null && r.team.some((p) => p.memberId === memberId));
   if (theirs.length) return runOf(underway(theirs, at));
   // Not with the half that was logged, so it was the other one.
   const halves = there.filter((r) => r.half !== null);
@@ -502,9 +520,7 @@ export async function loadRecap(
       const records = await reads.raids.listRecords(guildId, event.id);
       const [attendance, signups] = await Promise.all([
         records.length ? reads.raids.listAttendance(guildId, event.id) : [],
-        (logs?.reports.length || event.subRaidCount) && unrecorded(event, records).length
-          ? reads.raids.listSignups(guildId, event.id)
-          : [],
+        unrecorded(event, records).length ? reads.raids.listSignups(guildId, event.id) : [],
       ]);
       return { event, records, attendance, signups };
     }),
@@ -571,11 +587,13 @@ export async function loadRecap(
   );
   const results = new Map(rows.map((row) => [row, resultsOf(row, found)]));
   const lootTimes = kept.map((a) => a.awardedAt);
-  const raids = rows.flatMap((row) => {
+  const inOrder = rows.flatMap((row) => {
     const found = results.get(row) ?? [];
-    const runs = [...found, ...unloggedHalves(row, found, lootTimes, now)];
+    const runs = [...found, ...unloggedRuns(row, found, lootTimes, now)];
     return recapRaids(row.event, runs, groups, whoIs);
   });
+  const leads = (raid: RecapRaid) => slugsOf(raid.place).includes(LEAD_RAID);
+  const raids = [...inOrder.filter(leads), ...inOrder.filter((raid) => !leads(raid))];
   const won = kept.filter((a) => a.rollType === 'bis' && a.winner);
   const items = new Map(
     (won.length ? await reads.items(guildId, [...new Set(won.map((a) => a.itemId))]) : []).map(
@@ -599,6 +617,7 @@ export async function loadRecap(
       boss: item?.boss ?? null,
       run: wonIn(raidsAt(raids, rows, award.awardedAt), {
         winner,
+        memberId,
         at: award.awardedAt,
         raidId: logs?.raids.find((raid) => raid.bosses.some((b) => b.name === item?.boss))?.id,
       }),

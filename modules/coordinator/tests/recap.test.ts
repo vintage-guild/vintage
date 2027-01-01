@@ -520,6 +520,31 @@ describe('loadRecap', () => {
     expect(await runs()).toEqual([null, null]);
   });
 
+  it('shows a raid nobody logged, and puts Hyjal first', async () => {
+    const world = week();
+    world.groups = [];
+    world.kills = [];
+    world.records = [];
+    world.attendance = [];
+    world.events = [
+      raid('monday', { instance: 'Barrow Deeps', startsAt: TUE - DAY }),
+      raid('hyjal'),
+      raid('quiet', { instance: 'Barrow Deeps', startsAt: TUE + DAY }),
+    ];
+    world.signedUp = ['a', 'b'];
+    world.awards = [
+      award('a', 'Monday Ring', { awardedAt: TUE - DAY + HOUR }),
+      award('stranger', 'Hyjal Ring'),
+    ];
+    const data = await load(world);
+    // No loot and no log: that night may not have happened.
+    expect(data.raids.map((r) => [r.place, r.unlogged, r.team.map((p) => p.name)])).toEqual([
+      ['Hyjal Summit', true, ['a', 'b']],
+      ['Barrow Deeps', true, ['a', 'b']],
+    ]);
+    expect(data.bis.map((w) => w.run?.eventId)).toEqual(['monday', 'hyjal']);
+  });
+
   it('keeps two teams in one raid apart, even when nobody logged one', async () => {
     const world = week();
     world.groups = [];
@@ -548,6 +573,27 @@ describe('loadRecap', () => {
     expect(words.replace(/<:\w+:\d+> /g, '')).toContain(
       '### Barrow Deeps · Team 1\n**a** · First Ring\n**stranger** · Stray Ring\n### Barrow Deeps · Team 2\n**b** · Second Ring\n### Other loot\n**a** · Monday Ring',
     );
+  });
+
+  it('finds the winner’s team when their signup has a shorter name', async () => {
+    const world = week();
+    world.events = world.events.filter((e) => e.id === 'split').map((e) => ({ ...e, size: 10 }));
+    world.records = [];
+    world.attendance = [];
+    world.signedUp = ['m1', 'm2'];
+    world.drawn = { m1: 1, m2: 2 };
+    world.awards = [award('Oswyn Vale', 'Ring', { awardedAt: TUE + DAY - HOUR })];
+    const reads = readsOf(() => world);
+    const { bis } = await loadRecap(
+      {
+        ...reads,
+        characters: async () => [{ name: 'Oswyn', class: null, memberId: 'm2' }],
+      },
+      G,
+      { from: FROM, to: POST },
+      POST,
+    );
+    expect(bis.map((w) => w.run?.subRaid)).toEqual([2]);
   });
 
   it('waits for the night to be over before it lists a team nobody logged', async () => {
@@ -764,10 +810,10 @@ describe('posting the recap', () => {
     const late = world.records;
     world.records = [];
     await runTick(ports, G, POST);
-    expect(wordsOf(posts(NEWS)[0])).not.toContain('**Main raid**');
+    expect(wordsOf(posts(NEWS)[0])).toContain('**Main raid** · no log');
     world.records = late;
     await runTick(ports, G, POST + HOUR);
-    expect(wordsOf(edits(NEWS)[0])).toContain('**Main raid**');
+    expect(wordsOf(edits(NEWS)[0])).toContain('**Main raid** · 11/13 bosses');
     const before = reads;
     await runTick(ports, G, POST + 3 * DAY);
     expect(reads).toBe(before);

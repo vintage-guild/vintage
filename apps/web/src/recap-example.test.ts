@@ -79,6 +79,16 @@ describe('the example recap', () => {
     expect([raids[0], raids[3]].map((r) => r!.highlights.parses)).toEqual([[], []]);
   });
 
+  it('leaves out the Barrow Deeps make-up and its loot', () => {
+    const extra = week();
+    extra.raids.push(raid({ eventId: 'm', place: 'Barrow Deeps' }));
+    extra.bis.push({
+      ...extra.bis[1]!,
+      run: { eventId: 'm', subRaid: null, place: 'Barrow Deeps' },
+    });
+    expect(withExampleLogs(extra)).toEqual(withExampleLogs(week()));
+  });
+
   it('leaves a raid alone once the site has read its log', () => {
     const read = week();
     read.raids[0] = raid({ unlogged: false });

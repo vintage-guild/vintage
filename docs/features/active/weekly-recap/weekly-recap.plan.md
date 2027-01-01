@@ -37,8 +37,9 @@ and the progress ledger.
   export or Gargul loot and an **Approve** button. `recapApproval: false` posts without waiting.
 - **Split raids** (guild master, 2026-12-31): each half is its own team in the recap ("Barrow Deeps,
   Team 1", or its raid group's name), with its own people, takeaways, and loot, and the post heads those
-  by team too. A half nobody logged or exported still shows, with who the groups had in it and the BIS
-  loot they won.
+  by team too. A raid or half nobody logged or exported still shows once loot from that night is in, with
+  who was signed up and the BIS loot they won.
+- **Order** (guild master, 2026-12-31): Hyjal Summit first, then the other raids by date.
 - **Late exports:** the post is edited for 48 hours. An unapproved recap goes out on approval inside
   those 48 hours, and not after.
 - **Warcraft Logs** (guild master, 2026-12-31): a raid nobody exported gets its bosses, wipes, time,

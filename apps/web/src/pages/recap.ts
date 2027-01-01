@@ -348,6 +348,15 @@ const highlights = html<Chapter>`
   </section>
 `;
 
+/** Whose night it was, and whether anyone logged it. */
+const underTitle = (raid: Chapter['raid']) =>
+  [
+    raid?.half ? '' : whoRan(raid),
+    raid?.unlogged ? `No log for this ${raid.half ? 'team' : 'raid'}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
 const chapter = html<Chapter>`
   <article class="chapter">
     ${when(
@@ -357,8 +366,7 @@ const chapter = html<Chapter>`
           <time datetime="${(c) => new Date(c.raid?.startsAt ?? 0).toISOString()}">${(c) => formatDateTime(c.raid?.startsAt ?? 0)}</time>
           <h3>${(c) => titleOf(c.raid)}</h3>
           <p>
-            ${(c) => (c.raid?.half ? '' : whoRan(c.raid))}
-            ${when((c) => c.raid?.unlogged, html`No log for this team`)}
+            ${(c) => underTitle(c.raid)}
             ${when((c) => c.raid && cleared(c.raid), html`<span class="stamp">Full clear</span>`)}
             ${when(
               (c) => c.raid?.logUrl,
@@ -405,7 +413,7 @@ const chapter = html<Chapter>`
     ${when(
       (c) => c.wins.length,
       html<Chapter>`
-        <h4>BIS loot</h4>
+        <h4>${(c) => (c.raid ? 'BIS loot' : 'Other BIS loot')}</h4>
         <div class="wins">
           <table>
             <thead><tr><th scope="col">Item</th><th scope="col">Winner</th><th scope="col" class="from">Dropped by</th></tr></thead>

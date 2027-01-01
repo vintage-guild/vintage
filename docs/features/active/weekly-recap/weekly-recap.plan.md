@@ -74,7 +74,8 @@ to eight a raid, and only good ones. What needs work is for officers, never on t
 
 - **Pool:** damage to bosses, damage to adds, consumables used, consumables at once, consumable uptime, potions and runes, bombs, interrupts,
   dispels, healing potions and healthstones, no early deaths, least avoidable damage, no avoidable damage.
-- **What a box says:** the raid's average that night, never "normal", which reads as good enough. Different
+- **What a box says:** the raid's average that night, never "normal", which reads as good enough. Dispels and
+  interrupts give the next two numbers instead, without names and never a zero, since few raiders do either. Different
   numbers each get their own line beside their raider; people who tied share one number. Each box has a
   game icon for its topic.
 - **Score:** how many typical spreads (1.48 × the median distance from the median) someone is from

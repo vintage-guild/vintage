@@ -72,7 +72,7 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
         title: 'Most dispels',
         icon: 'spell_holy_dispelmagic',
         scores: [{ value: '97', seats: [4] }],
-        detail: 'Average for the raid was 20.',
+        detail: 'Next were 66 and 62.',
       },
       {
         title: 'Most interrupts',
@@ -81,7 +81,7 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
           { value: '22', seats: [16] },
           { value: '21', seats: [15] },
         ],
-        detail: 'Average for the raid was 3.',
+        detail: 'Next were 3 and 3.',
       },
       {
         title: 'Most bombs',
@@ -652,7 +652,7 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
           { value: '11', seats: [8] },
           { value: '10', seats: [9] },
         ],
-        detail: 'Average for the raid was 2.',
+        detail: 'Next was 2.',
       },
       {
         title: 'Most consumables used',
@@ -749,7 +749,7 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
         title: 'Most dispels',
         icon: 'spell_holy_dispelmagic',
         scores: [{ value: '20', seats: [2] }],
-        detail: 'Average for the raid was 4.',
+        detail: 'Next were 8 and 6.',
       },
       {
         title: 'Most consumables at once',

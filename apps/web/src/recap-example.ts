@@ -11,23 +11,33 @@ import type { RecapPageData, RecapPageRaid, RosterName } from './pages/recap';
 
 export { EXAMPLE_WEEK } from './content/recap-example';
 
+type Team = RecapPageRaid['team'];
+
+/** Whether the example's places still fit: the same classes in the same order. */
+const isSame = (team: Team, log: ExampleLog) =>
+  team.map((p) => p.class).join() === log.classes.join();
+
+/** The raid's standouts, which the site can't work out from a log yet. None once the team has changed. */
+const standoutsOf = (team: Team, log: ExampleLog): RecapPageRaid['standouts'] =>
+  isSame(team, log)
+    ? log.standouts.map((standout) => ({
+        ...standout,
+        scores: standout.scores.map(({ value, seats }) => ({
+          value,
+          who: seats.flatMap((seat) => team[seat] ?? []),
+        })),
+      }))
+    : [];
+
 /** A raid with the example's log results. Parses are left out once the team has changed. */
 function logged(raid: RecapPageRaid, log: ExampleLog): RecapPageRaid {
-  const same = raid.team.map((p) => p.class).join() === log.classes.join();
+  const same = isSame(raid.team, log);
   return {
     ...raid,
     unlogged: false,
     bosses: log.bosses,
     lessons: log.lessons,
-    standouts: same
-      ? log.standouts.map((standout) => ({
-          ...standout,
-          scores: standout.scores.map(({ value, seats }) => ({
-            value,
-            who: seats.flatMap((seat) => raid.team[seat] ?? []),
-          })),
-        }))
-      : [],
+    standouts: standoutsOf(raid.team, log),
     highlights: {
       lines: log.lines,
       times: log.times,
@@ -45,7 +55,7 @@ const isMakeUp = (r: RecapPageRaid) => r.place === 'Barrow Deeps' && r.half === 
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
-/** The week as the site has it, with the results of any raid whose log it hasn't read. */
+/** The week as the site has it, with standouts, and the results of any raid whose log it hasn't read. */
 export function withExampleLogs(
   week: RecapPageData,
   roster: readonly RosterName[] = [],
@@ -57,12 +67,17 @@ export function withExampleLogs(
     bis: week.bis.filter((win) => !win.run || !makeUps.has(win.run.eventId)),
     disenchanted: week.disenchanted?.filter((d) => !d.eventId || !makeUps.has(d.eventId)),
   };
+  const halves = data.raids.filter((r) => r.half !== null);
+  const both = halves.flatMap((r) => r.team).sort(byName);
   const raids = data.raids.map((raid) => {
+    // The example's places in Onyxia are counted in the two halves, without the OnO Raiders.
+    if (raid.art === 'onyxias-lair')
+      return { ...raid, standouts: standoutsOf(both, EXAMPLE_ONYXIA) };
     const log = EXAMPLE_LOGS.find((l) => l.place === raid.place && l.half === raid.half);
-    return log && raid.unlogged ? logged(raid, log) : raid;
+    if (!log) return raid;
+    return raid.unlogged ? logged(raid, log) : { ...raid, standouts: standoutsOf(raid.team, log) };
   });
   const first = raids.findIndex((r) => r.half !== null);
-  const halves = data.raids.filter((r) => r.half !== null);
   if (!halves[0] || raids.some((r) => r.art === 'onyxias-lair')) return { ...data, raids };
   const halvesThere = logged(
     {
@@ -72,7 +87,7 @@ export function withExampleLogs(
       half: null,
       subRaid: null,
       art: 'onyxias-lair',
-      team: halves.flatMap((r) => r.team).sort(byName),
+      team: both,
     },
     EXAMPLE_ONYXIA,
   );

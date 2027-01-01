@@ -3,7 +3,7 @@ import { EXAMPLE_LOGS, EXAMPLE_ONYXIA, EXAMPLE_ONYXIA_GUESTS } from './content/r
 import type { RecapPageData, RecapPageRaid } from './pages/recap';
 import { withExampleLogs } from './recap-example';
 
-const [hyjal, team2] = EXAMPLE_LOGS;
+const [hyjal, team1, team2] = EXAMPLE_LOGS;
 
 /** A team with the classes the example counted. */
 const teamFor = (log: { classes: string[] }) =>
@@ -35,7 +35,13 @@ const week = (): RecapPageData => ({
   posted: false,
   raids: [
     raid({ team: teamFor(hyjal!) }),
-    raid({ eventId: 's', place: 'Barrow Deeps', half: 'Team 1', subRaid: 1, team: [] }),
+    raid({
+      eventId: 's',
+      place: 'Barrow Deeps',
+      half: 'Team 1',
+      subRaid: 1,
+      team: teamFor(team1!),
+    }),
     raid({
       eventId: 's',
       place: 'Barrow Deeps',
@@ -64,7 +70,7 @@ describe('the example recap', () => {
     expect(raids.map((r) => [r.place, r.half, r.unlogged])).toEqual([
       ['Hyjal Summit', null, false],
       ['Onyxia’s Lair', null, false],
-      ['Barrow Deeps', 'Team 1', true],
+      ['Barrow Deeps', 'Team 1', false],
       ['Barrow Deeps', 'Team 2', false],
     ]);
     expect(raids[0]!.highlights.parses).toHaveLength(hyjal!.parses.length);
@@ -83,7 +89,7 @@ describe('the example recap', () => {
     }));
     const { raids, bis } = withExampleLogs(won, roster);
     expect(raids[1]!.team[0]).toEqual({ name: 'Abel Vale', class: 'druid' });
-    expect(raids[1]!.team).toHaveLength(team2!.classes.length + 1);
+    expect(raids[1]!.team).toHaveLength(team1!.classes.length + team2!.classes.length + 1);
     expect(bis[0]).toMatchObject({ ono: false, run: { place: 'Onyxia’s Lair' } });
   });
 
@@ -118,8 +124,8 @@ describe('the example recap', () => {
     const several = [...EXAMPLE_LOGS, EXAMPLE_ONYXIA]
       .flatMap((log) => log.standouts)
       .filter((s) => s.scores.length > 1);
-    expect(several.map((s) => s.title)).toEqual(['Most interrupts']);
-    expect(several[0]!.scores.map((s) => s.seats.length)).toEqual([1, 1]);
+    expect(several.map((s) => s.title)).toEqual(['Most interrupts', 'Most dispels']);
+    for (const { scores } of several) expect(scores.map((s) => s.seats.length)).toEqual([1, 1]);
   });
 
   it('leaves out the Barrow Deeps make-up and its loot', () => {

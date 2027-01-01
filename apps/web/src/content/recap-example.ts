@@ -627,6 +627,101 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
       },
     ],
   },
+  // At most four of its ten raided with either of last week's teams, too few to compare times with.
+  {
+    place: 'Barrow Deeps',
+    half: 'Team 1',
+    classes: [
+      'warrior',
+      'druid',
+      'warlock',
+      'shaman',
+      'mage',
+      'shaman',
+      'hunter',
+      'rogue',
+      'paladin',
+      'priest',
+    ],
+    bosses: { killed: 7, total: 9, wipes: 4, firstPullAt: 1798686197805, lastEndAt: 1798692431515 },
+    standouts: [
+      {
+        title: 'Most dispels',
+        icon: 'spell_holy_dispelmagic',
+        scores: [
+          { value: '11', seats: [8] },
+          { value: '10', seats: [9] },
+        ],
+        detail: 'Average for the raid was 2.',
+      },
+      {
+        title: 'Most consumables used',
+        icon: 'inv_potion_41',
+        scores: [{ value: '33', seats: [5] }],
+        detail: 'Average for the raid was 14.',
+      },
+      {
+        title: 'Most potions and runes',
+        icon: 'inv_potion_76',
+        scores: [{ value: '18', seats: [5] }],
+        detail: 'Average for the raid was 7.',
+      },
+      {
+        title: 'No early deaths',
+        icon: 'spell_holy_guardianspirit',
+        scores: [{ value: '0', seats: [0, 6, 9] }],
+        detail: 'Average for the raid was 2.',
+      },
+    ],
+    lines: [],
+    times: [
+      { boss: "Del'lynar Songwood", ms: 177242, lastMs: null },
+      { boss: 'Ravus and Darlissa', ms: 172799, lastMs: null },
+      { boss: 'Sonya Darkhallow', ms: 319983, lastMs: null },
+      { boss: 'Well of Sorrow', ms: 142469, lastMs: null },
+      { boss: 'Khalith the Dreadspinner', ms: 163354, lastMs: null },
+      { boss: 'Amethrax', ms: 157813, lastMs: null },
+      { boss: 'Elder Tangleclaw', ms: 155967, lastMs: null },
+    ],
+    lessons: [
+      {
+        boss: 'Amethrax',
+        text: '2 wipes. The closest had 9% left. Frost Aura and Geode Pulse caused the most early deaths.',
+        raidId: 'barrow-deeps',
+        bossId: 'amethrax',
+      },
+      {
+        boss: "Del'lynar Songwood",
+        text: '1 wipe. It had 84% left. Arcane Orb caused the most early deaths.',
+        raidId: 'barrow-deeps',
+        bossId: 'dellynar',
+      },
+      {
+        boss: 'Sonya Darkhallow',
+        text: '1 wipe. It had 71% left. Shadow Barrage caused the most early deaths.',
+        raidId: 'barrow-deeps',
+        bossId: 'sonya-darkhallow',
+      },
+    ],
+    parses: [
+      {
+        seat: 3,
+        bests: [
+          { boss: 'Well of Sorrow', percent: 90, before: 88 },
+          { boss: "Del'lynar Songwood", percent: 85, before: 82 },
+        ],
+      },
+      {
+        seat: 7,
+        bests: [
+          { boss: 'Elder Tangleclaw', percent: 83, before: 58 },
+          { boss: 'Ravus and Darlissa', percent: 83, before: 80 },
+          { boss: 'Khalith the Dreadspinner', percent: 75, before: 56 },
+        ],
+      },
+      { seat: 0, bests: [{ boss: 'Ravus and Darlissa', percent: 80, before: 75 }] },
+    ],
+  },
   {
     place: 'Barrow Deeps',
     half: 'Team 2',

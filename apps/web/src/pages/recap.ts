@@ -44,7 +44,8 @@ interface PageBest {
   boss: string;
   percent: number;
   before: number;
-  url: string;
+  /** That kill's parses on Warcraft Logs. */
+  url: string | null;
 }
 
 interface PageParse extends PageBest {
@@ -264,7 +265,7 @@ const parseTier = (percent: number) => {
 };
 
 /** A parse links to that kill's parses on Warcraft Logs. */
-const parseLink = html<PageBest>`<a class="${(b) => `parse ${parseTier(b.percent)}`}" href="${(b) => b.url}" target="_blank" rel="noopener" aria-label="${(b) => `${b.percent} on ${b.boss}, on Warcraft Logs`}">${(b) => b.percent}</a>`;
+const parseLink = html<PageBest>`${when((b) => b.url, html<PageBest>`<a class="${(b) => `parse ${parseTier(b.percent)}`}" href="${(b) => b.url}" target="_blank" rel="noopener" aria-label="${(b) => `${b.percent} on ${b.boss}, on Warcraft Logs`}">${(b) => b.percent}</a>`)}${when((b) => !b.url, html<PageBest>`<span class="${(b) => `parse ${parseTier(b.percent)}`}">${(b) => b.percent}</span>`)}`;
 
 /** Shows or hides the rest of a raider's personal bests. */
 function toggleBests(event: Event): void {
@@ -449,10 +450,7 @@ const template = html<Page>`
     ${when(
       (x) => x.data,
       html<Page>`
-        ${when(
-          (x) => !x.data?.posted,
-          html<Page>`<p class="draft">Draft. Only raiders and officers can see it.</p>`,
-        )}
+        ${when((x) => !x.data?.posted, html<Page>`<p class="draft">${(x) => (x.example ? 'Example for feedback. Tell us what you’d add, change, or cut.' : 'Draft. Only raiders and officers can see it.')}</p>`)}
         ${repeat((x) => x.main?.chapters ?? [], chapter)}
         ${when(
           (x) => x.ono?.chapters.length,
@@ -966,6 +964,7 @@ const styles = css`
 `;
 
 const weekFromPath = (path: string) => /^\/?recaps\/([\d-]+)\/?$/.exec(path)?.[1] ?? '';
+const isExample = (path: string) => /^\/?recap\/example\/?$/.test(path);
 
 /** `/recaps/<post day>`: one week's raid recap in full; `/recaps` is the newest. */
 export class Page extends FASTElement {
@@ -973,6 +972,8 @@ export class Page extends FASTElement {
   @observable week = weekFromPath(location.pathname);
   @observable data: RecapPageData | null = null;
   @observable error = '';
+  /** `/recap/example`, a week with its log results for raiders' feedback. */
+  @observable example = false;
   private removeTips?: () => void;
   private reads = 0;
 
@@ -1003,6 +1004,7 @@ export class Page extends FASTElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    this.example = isExample(location.pathname);
     if (this.shadowRoot) this.removeTips = installItemTips(this.shadowRoot);
     if (!this.allowed) return;
     void loadItemBook();
@@ -1021,12 +1023,15 @@ export class Page extends FASTElement {
 
   async load(): Promise<void> {
     const read = ++this.reads;
+    const example = this.example ? await import('../recap-example') : null;
+    const week = example?.EXAMPLE_WEEK ?? this.week;
     const result = await getCommandClient().read<RecapPageData>(
       'coordinator-recap-get',
-      this.week ? { week: this.week } : {},
+      week ? { week } : {},
     );
     if (read !== this.reads) return;
-    this.data = result.success ? (result.data ?? null) : null;
+    const data = result.success ? (result.data ?? null) : null;
+    this.data = data && example ? example.withExampleLogs(data) : data;
     this.error = result.success ? '' : (result.error?.message ?? 'Couldn’t load the recap.');
   }
 }

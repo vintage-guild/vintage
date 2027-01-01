@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { EXAMPLE_LOGS, EXAMPLE_ONYXIA } from './content/recap-example';
+import type { RecapPageData, RecapPageRaid } from './pages/recap';
+import { withExampleLogs } from './recap-example';
+
+const [hyjal, team2] = EXAMPLE_LOGS;
+
+/** A team with the classes the example counted. */
+const teamFor = (log: { classes: string[] }) =>
+  log.classes.map((cls, i) => ({ name: `Raider ${String(i).padStart(2, '0')}`, class: cls }));
+
+const raid = (over: Partial<RecapPageRaid>): RecapPageRaid => ({
+  eventId: 'e',
+  subRaid: null,
+  place: 'Hyjal Summit',
+  name: 'Raid night',
+  half: null,
+  unlogged: true,
+  startsAt: 0,
+  group: null,
+  ono: false,
+  bosses: null,
+  art: null,
+  team: [],
+  logUrl: null,
+  highlights: { lines: [], faster: [], parses: [] },
+  lessons: [],
+  ...over,
+});
+
+const week = (): RecapPageData => ({
+  week: '2027-01-01',
+  dates: 'Dec 25 to Jan 1',
+  postsAt: 0,
+  posted: false,
+  raids: [
+    raid({ team: teamFor(hyjal!) }),
+    raid({ eventId: 's', place: 'Barrow Deeps', half: 'Team 1', subRaid: 1, team: [] }),
+    raid({
+      eventId: 's',
+      place: 'Barrow Deeps',
+      half: 'Team 2',
+      subRaid: 2,
+      team: teamFor(team2!),
+    }),
+  ],
+  firstKills: [],
+  bis: [279033, 1].map((itemId) => ({
+    winner: 'Raider 01',
+    class: null,
+    ono: false,
+    itemId,
+    itemName: 'Helm',
+    quality: null,
+    iconUrl: null,
+    run: null,
+  })),
+  others: [],
+});
+
+describe('the example recap', () => {
+  it('adds the log results to the week’s raids, and Onyxia with her loot', () => {
+    const { raids, bis } = withExampleLogs(week());
+    expect(raids.map((r) => [r.place, r.half, r.unlogged])).toEqual([
+      ['Hyjal Summit', null, false],
+      ['Onyxia’s Lair', null, false],
+      ['Barrow Deeps', 'Team 1', true],
+      ['Barrow Deeps', 'Team 2', false],
+    ]);
+    expect(raids[0]!.highlights.parses).toHaveLength(hyjal!.parses.length);
+    expect(bis.map((w) => w.run?.place ?? null)).toEqual(['Onyxia’s Lair', null]);
+  });
+
+  it('never gives a parse to someone else when the team has changed', () => {
+    const moved = week();
+    moved.raids[0]!.team.push({ name: 'Zed', class: null });
+    moved.raids[2]!.team.reverse();
+    const { raids } = withExampleLogs(moved);
+    expect([raids[0], raids[3]].map((r) => r!.highlights.parses)).toEqual([[], []]);
+  });
+
+  it('leaves a raid alone once the site has read its log', () => {
+    const read = week();
+    read.raids[0] = raid({ unlogged: false });
+    expect(withExampleLogs(read).raids[0]).toBe(read.raids[0]);
+  });
+
+  it('holds no names or report links', () => {
+    for (const log of [...EXAMPLE_LOGS, EXAMPLE_ONYXIA]) {
+      for (const p of log.parses) expect(Object.keys(p)).toEqual(['seat', 'bests']);
+      expect(JSON.stringify(log)).not.toContain('http');
+    }
+  });
+});

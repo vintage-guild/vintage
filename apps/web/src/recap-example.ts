@@ -20,9 +20,12 @@ function logged(raid: RecapPageRaid, log: ExampleLog): RecapPageRaid {
     bosses: log.bosses,
     lessons: log.lessons,
     standouts: same
-      ? log.standouts.map(({ seats, ...standout }) => ({
+      ? log.standouts.map((standout) => ({
           ...standout,
-          who: seats.flatMap((seat) => raid.team[seat] ?? []),
+          scores: standout.scores.map(({ value, seats }) => ({
+            value,
+            who: seats.flatMap((seat) => raid.team[seat] ?? []),
+          })),
         }))
       : [],
     highlights: {

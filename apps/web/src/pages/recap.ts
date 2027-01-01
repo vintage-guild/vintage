@@ -11,7 +11,7 @@ import { type Tier, tierAllows } from '@vintage/guild-kit/tiers';
 import type { RecordBosses } from '@vintage/raids/contract';
 import '@vintage/ui-kit/elements/sign-in-card';
 import { getCommandClient } from '@vintage/ui-kit/client';
-import { classIcon } from '../class-icons';
+import { classIcon, gameIcon } from '../class-icons';
 import { ART, bossPortrait } from '../content/art';
 import { formatDateTime } from '../dates';
 import {
@@ -95,8 +95,15 @@ export interface RecapPageRaid extends Run {
 /** Someone far above the raid's average that night. */
 interface Standout {
   title: string;
-  value: string;
+  /** A game icon's name, for the picture on the card. */
+  icon: string;
   detail: string;
+  scores: Score[];
+}
+
+/** A number and everyone who got it. Nobody, when it's a count of the raid. */
+interface Score {
+  value: string;
   who: { name: string; class: string | null }[];
 }
 
@@ -431,19 +438,24 @@ const underTitle = (raid: Chapter['raid']) =>
     .filter(Boolean)
     .join(' · ');
 
+const score = html<Score>`
+  <strong>${(s) => s.value}</strong>
+  <div class="who">${repeat(
+    (s) => s.who,
+    html<Score['who'][number]>`
+      <span class="winner">
+        ${when((p) => p.class, html<Score['who'][number]>`<img src="${(p) => classIcon(p.class ?? '')}" alt="" loading="lazy" />`)}
+        <span style="${(p) => classColor(p.class)}">${(p) => p.name}</span>
+      </span>
+    `,
+  )}</div>
+`;
+
 const standout = html<Standout>`
   <li>
-    <h5>${(s) => s.title}</h5>
-    <strong>${(s) => s.value}</strong>
-    <div class="who">${repeat(
-      (s) => s.who,
-      html<Standout['who'][number]>`
-        <span class="winner">
-          ${when((p) => p.class, html<Standout['who'][number]>`<img src="${(p) => classIcon(p.class ?? '')}" alt="" loading="lazy" />`)}
-          <span style="${(p) => classColor(p.class)}">${(p) => p.name}</span>
-        </span>
-      `,
-    )}</div>
+    <img class="glow" src="${(s) => gameIcon(s.icon)}" alt="" loading="lazy" />
+    <header><img src="${(s) => gameIcon(s.icon)}" alt="" loading="lazy" /><h5>${(s) => s.title}</h5></header>
+    <div class="${(s) => (s.scores.length > 1 ? 'scores several' : 'scores')}">${repeat((s) => s.scores, score)}</div>
     <p>${(s) => s.detail}</p>
   </li>
 `;
@@ -456,6 +468,24 @@ const raider = html<Raider>`
   <span style="${(p) => classColor(p.class)}">${(p) => p.name}</span>
 `;
 
+/** Who raided, over the banner's art. Only sign-ups are labeled, since they may not have come. */
+const team = html<Chapter>`
+  <div class="roster">
+    ${when((c) => c.raid?.unlogged, html`<p>Signed up</p>`)}
+    <ul class="team" aria-label="${(c) => (c.raid?.unlogged ? 'Signed up' : 'The team')}">
+      ${repeat(
+        (c) => c.raid?.team ?? [],
+        html<Raider>`
+          <li>
+            ${when((p) => p.armory, html<Raider>`<a href="${(p) => p.armory}" target="_blank" rel="noopener noreferrer">${raider}<span class="visually-hidden"> (armory, opens in a new tab)</span></a>`)}
+            ${when((p) => !p.armory, html<Raider>`<span class="unlinked">${raider}</span>`)}
+          </li>
+        `,
+      )}
+    </ul>
+  </div>
+`;
+
 /** The loot log is for raiders. */
 const seesLoot = () => tierAllows((currentSession()?.tier ?? 'public') as Tier, 'raider');
 
@@ -465,6 +495,7 @@ const chapter = html<Chapter>`
       (c) => c.raid,
       html<Chapter>`
         <header class="${(c) => (c.raid && cleared(c.raid) ? 'scene cleared' : 'scene')}" style="${(c) => artStyle(c.raid?.art ?? null)}">
+          <div class="about">
           <time datetime="${(c) => new Date(c.raid?.startsAt ?? 0).toISOString()}">${(c) => formatDateTime(c.raid?.startsAt ?? 0)}</time>
           <h3>${(c) => titleOf(c.raid)}</h3>
           <p>
@@ -476,24 +507,9 @@ const chapter = html<Chapter>`
             )}
           </p>
           <dl>${repeat((c) => (c.raid ? raidFigures(c.raid) : []), figures)}</dl>
+          </div>
+          ${when((c) => c.raid?.team.length, team)}
         </header>
-      `,
-    )}
-    ${when(
-      (c) => c.raid?.team.length,
-      html<Chapter>`
-        <h4>${(c) => (c.raid?.unlogged ? 'Signed up' : 'The team')}</h4>
-        <ul class="team">
-          ${repeat(
-            (c) => c.raid?.team ?? [],
-            html<Raider>`
-              <li>
-                ${when((p) => p.armory, html<Raider>`<a href="${(p) => p.armory}" target="_blank" rel="noopener noreferrer">${raider}<span class="visually-hidden"> (armory, opens in a new tab)</span></a>`)}
-                ${when((p) => !p.armory, html<Raider>`<span class="unlinked">${raider}</span>`)}
-              </li>
-            `,
-          )}
-        </ul>
       `,
     )}
     ${when(
@@ -702,10 +718,21 @@ const styles = css`
   }
 
   .scene {
-    gap: var(--space-xs);
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    gap: var(--space-lg);
     min-block-size: 19rem;
     padding: var(--space-lg) var(--space-xl);
     border-radius: 0.75rem;
+  }
+
+  .scene:has(.roster) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .about {
+    display: grid;
+    gap: var(--space-xs);
   }
 
   .scene.cleared {
@@ -785,28 +812,64 @@ const styles = css`
     list-style: none;
   }
 
+  /* Dark in both themes, like the banners, so every class color reads. */
   .standouts li {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
     align-content: start;
-    align-items: center;
-    gap: 0.15rem 0.75rem;
-    padding: 0.5rem 0.75rem;
+    gap: 0.35rem;
+    padding: 0.6rem 0.75rem;
     border: 1px solid var(--color-border-subtle);
-    --standout: color-mix(in srgb, var(--color-quality-uncommon) 72%, var(--color-text-primary));
+    --standout: color-mix(in srgb, var(--color-quality-uncommon) 72%, #fff);
     border-block-start: 3px solid var(--standout);
     border-radius: var(--radius-md);
-    background: var(--color-surface-raised);
+    background: #1e1d28;
+    color: #fff;
   }
 
-  .standouts h5,
-  .standouts p {
-    grid-column: 1 / -1;
+  /* The card's own icon, spread out behind it for color. */
+  .standouts .glow {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    opacity: 0.2;
+    filter: blur(1.1rem) saturate(1.6);
+    transform: scale(1.3);
+  }
+
+  .standouts header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .standouts header img {
+    flex: none;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border: 2px solid var(--color-accent-secondary);
+    border-radius: 0.35rem;
+  }
+
+  .scores {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.15rem 0.75rem;
+  }
+
+  .standouts .several strong {
+    font-size: 1.75rem;
   }
 
   .standouts h5 {
     font-size: 1.05rem;
-    color: color-mix(in srgb, var(--color-accent-secondary) 80%, var(--color-text-primary));
+    color: #e0ab58;
   }
 
   .standouts strong {
@@ -828,6 +891,7 @@ const styles = css`
   }
 
   .standouts .winner {
+    color: inherit;
     font-size: var(--font-size-sm);
     line-height: 1.3;
   }
@@ -841,7 +905,7 @@ const styles = css`
   .standouts p {
     margin: 0;
     font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
+    color: rgb(255 255 255 / 0.78);
   }
 
   .records {
@@ -1073,19 +1137,32 @@ const styles = css`
     border-radius: 0.25rem;
   }
 
-  .team {
-    display: flex;
-    flex-wrap: wrap;
+  .roster {
+    display: grid;
     gap: var(--space-xs);
+  }
+
+  .scene .roster p {
+    font-size: var(--font-size-sm);
+  }
+
+  .team {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr));
+    gap: 0.25rem;
+    margin: 0;
   }
 
   .team a,
   .unlinked {
-    padding: 0.25rem 0.7rem 0.25rem 0.3rem;
-    border-radius: 0.4rem;
-    background: var(--color-surface-raised);
+    padding: 0.15rem 0.5rem 0.15rem 0.2rem;
+    border-radius: 0.3rem;
+    background: rgb(8 8 14 / 0.72);
+    color: #fff;
     font-size: var(--font-size-sm);
+    line-height: 1.3;
     text-decoration: none;
+    text-shadow: none;
   }
 
   .team .visually-hidden {
@@ -1146,7 +1223,17 @@ const styles = css`
     }
   }
 
+  @media (max-width: 56rem) {
+    .scene:has(.roster) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
   @media (max-width: 40rem) {
+    .team {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .wins .from {
       display: none;
     }

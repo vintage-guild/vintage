@@ -337,6 +337,13 @@ export interface RecapWin {
   run: RecapRun | null;
 }
 
+/** An item that was disenchanted. */
+export interface RecapDisenchant {
+  /** Null when two raids were on at once. */
+  eventId: string | null;
+  ono: boolean;
+}
+
 /** A guild first, as the progress ledger has it. */
 export interface RecapFirstKill {
   raidId: string;
@@ -368,6 +375,8 @@ export interface RecapData {
   raids: RecapRaid[];
   /** BIS wins: weapons first, then in the order they were won. */
   bis: RecapWin[];
+  /** Items nobody wanted, each with the raid night it dropped on. */
+  disenchanted: RecapDisenchant[];
   firstKills: RecapKill[];
   missing: RecapMissing[];
   /** The guild has raid groups, so a raid without one needs an officer's pick. */

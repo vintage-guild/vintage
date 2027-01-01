@@ -3,7 +3,7 @@ import { type CommandClient, setCommandClient } from '@vintage/ui-kit/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFixtureHost, createHostClient } from '../fixtures/host';
 import { seedFixtures } from '../fixtures/seed';
-import { type RecapPageData, sideOf } from './recap';
+import { armoryOf, type RecapPageData, sideOf } from './recap';
 
 let restore: CommandClient | undefined;
 afterEach(() => {
@@ -28,6 +28,7 @@ describe('the raid recap page', () => {
       { value: '28', label: 'bosses down' },
       { value: '2', label: 'first kills' },
       { value: '4', label: 'BIS wins' },
+      { value: '6', label: 'personal best parses' },
     ]);
     expect(main.chapters.map((c) => [c.raid?.place, c.kills.length, c.wins.length])).toEqual([
       ['Hyjal Summit', 2, 4],
@@ -44,6 +45,43 @@ describe('the raid recap page', () => {
     const ono = sideOf(data, true);
     expect(ono.chapters).toHaveLength(1);
     expect(ono.chapters[0]?.wins.map((w) => w.winner)).toEqual(['Maelis', 'Ulfric']);
+  });
+
+  it('counts each side’s disenchanted items', () => {
+    const data = {
+      week: '',
+      dates: '',
+      postsAt: 0,
+      posted: true,
+      raids: [],
+      firstKills: [],
+      bis: [],
+      disenchanted: [false, false, true].map((ono) => ({ eventId: null, ono })),
+      others: [],
+    };
+    expect(sideOf(data, false).figures).toEqual([{ value: '2', label: 'items disenchanted' }]);
+    expect(sideOf(data, true).figures).toEqual([{ value: '1', label: 'item disenchanted' }]);
+  });
+
+  it('links a raider to their armory page only when it’s surely theirs', () => {
+    const character = (name: string, surname: string, className: string) => ({
+      id: `${name}-${surname}`,
+      name,
+      surname,
+      className,
+      profileUrl: `/${name}-${surname}`,
+    });
+    const roster = [
+      character('Oswyn', 'Vale', 'Shaman'),
+      character('Oswyn', 'Reed', 'Mage'),
+      character('Tam', 'Ash', 'Druid'),
+      character('Tam', 'Birch', 'Druid'),
+    ];
+    const link = (name: string, cls: string) => armoryOf({ name, class: cls }, roster);
+    expect(link('Oswyn Reed', 'mage')).toBe('/Oswyn-Reed');
+    expect(link('Oswyn', 'shaman')).toBe('/Oswyn-Vale');
+    expect(link('Tam', 'druid')).toBeNull();
+    expect(link('Nobody', 'druid')).toBeNull();
   });
 
   it('keeps what no single raid can claim', () => {

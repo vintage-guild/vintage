@@ -540,13 +540,13 @@ const chapter = html<Chapter>`
       (c) => c.wins.length,
       html<Chapter>`
         <h4>${(c) => (c.raid ? 'BIS loot' : 'Other BIS loot')}</h4>
-        ${when(seesLoot, html`<p class="under"><a href="/loot">See all loot in the loot log</a></p>`)}
         <div class="wins">
           <table>
             <thead><tr><th scope="col">Item</th><th scope="col">Winner</th><th scope="col" class="from">Dropped by</th></tr></thead>
             <tbody>${repeat((c) => c.wins, win)}</tbody>
           </table>
         </div>
+        ${when(seesLoot, html`<p class="under"><a href="/loot">See all loot in the loot log</a></p>`)}
       `,
     )}
   </article>

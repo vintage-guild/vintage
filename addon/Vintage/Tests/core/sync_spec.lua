@@ -138,6 +138,18 @@ describe("Sync.Wire", function()
 		)
 	end)
 
+	it("reads a full share with the longest legal header", function()
+		local longest = { eventId = string.rep("a", 64), generatedAt = Sync.MAX_GENERATED_AT, hash = version.hash }
+		local prefix = "!VIN:1!"
+		local data = prefix .. string.rep("x", Sync.MAX_SHARE_LENGTH - #prefix)
+		local text = Wire.Share(longest, data)
+		local message = assert(Wire.Decode(text))
+		assert.are.same(longest, message.version)
+		assert.are.equal(data, message.data)
+		assert.is_nil((Wire.Decode(text .. "x")))
+		assert.is_nil((Wire.Decode(Wire.Share(version, data .. "x"))))
+	end)
+
 	it("refuses anything malformed before reading it", function()
 		local bad = {
 			"2|HAVE|",
@@ -387,6 +399,72 @@ describe("Core.Sync", function()
 		guild:Advance(Sync.BUDGET_WINDOW)
 		sync:OnMessage("Spammy Loud", "GUILD", Wire.Have({}))
 		assert.are.equal(Sync.SENDER_BUDGET + 1, seen)
+	end)
+
+	it("keeps the answer to a request queued through a long encounter", function()
+		local member = members[1]
+		members[2].online = false
+		members[3].online = false
+		member.sync:SetPaused(true)
+		officer.sync:Publish(shareAt())
+		guild:Run()
+		guild:Advance(4 * Sync.WANT_TIMEOUT + 1)
+		assert.are.equal(0, #guild.queue)
+		member.sync:SetPaused(false)
+		assert.are.equal(1, #guild.queue)
+		assert.matches("^1|WANT|", guild.queue[1].text)
+		guild:Run()
+		assert.is_not_nil(held(member))
+		assert.are.equal(held(officer).data, held(member).data)
+	end)
+
+	it("keeps a queued retry until it can ask the second source", function()
+		local member, relay = members[1], members[2]
+		officer.sync:Publish(shareAt())
+		guild.queue = {}
+		local have = Wire.Have(officer.sync:Holdings())
+		member.sync:OnMessage(officer.name, "GUILD", have)
+		member.sync:OnMessage(relay.name, "GUILD", have)
+		assert.are.equal(officer.name, table.remove(guild.queue, 1).target)
+		member.sync:SetPaused(true)
+		guild:Advance(Sync.WANT_TIMEOUT)
+		guild:Advance(4 * Sync.WANT_TIMEOUT + 1)
+		member.sync:OnMessage(officer.name, "GUILD", have)
+		member.sync:SetPaused(false)
+		assert.are.equal(1, #guild.queue)
+		assert.are.equal(relay.name, guild.queue[1].target)
+		member.sync:OnMessage(relay.name, "WHISPER", Wire.Share(officer.sync:Holdings()[1], held(officer).data))
+		assert.are.equal(held(officer).data, held(member).data)
+	end)
+
+	it("can ask again when a full outbox refused the first request", function()
+		local sync = members[1].sync
+		sync:SetPaused(true)
+		for index = 1, Sync.MAX_OUTBOX do
+			sync:Want({ eventId = "evt" .. index, generatedAt = 1, hash = string.rep("a", 64) }, officer.name)
+		end
+		officer.sync:Publish(shareAt())
+		local have = table.remove(guild.queue, 1).text
+		sync:OnMessage(officer.name, "GUILD", have)
+		sync:SetPaused(false)
+		assert.are.equal(Sync.MAX_OUTBOX, #guild.queue)
+		guild.queue = {}
+		sync:OnMessage(officer.name, "GUILD", have)
+		assert.are.equal(1, #guild.queue)
+		assert.are.equal(Wire.Want(officer.sync:Holdings()[1]), guild.queue[1].text)
+	end)
+
+	it("delays a second publish until the interval ends and announces the newest version", function()
+		officer.sync:Publish(shareAt(1793000000))
+		assert.are.equal(1, #guild.queue)
+		assert.matches("^1|HAVE|evt_mc_0001:1793000000:", guild.queue[1].text)
+		guild:Advance(1)
+		officer.sync:Publish(shareAt(1793000100))
+		guild:Advance(Sync.ANNOUNCE_INTERVAL - 2)
+		assert.are.equal(1, #guild.queue)
+		guild:Advance(1)
+		assert.are.equal(2, #guild.queue)
+		assert.matches("^1|HAVE|evt_mc_0001:1793000100:", guild.queue[2].text)
 	end)
 
 	it("holds sends during an encounter and sends them in order after", function()

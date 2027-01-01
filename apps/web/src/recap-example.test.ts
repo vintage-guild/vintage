@@ -96,9 +96,9 @@ describe('the example recap', () => {
     expect([raids[0], raids[3]].map((r) => r!.standouts)).toEqual([[], []]);
   });
 
-  it('has four to six standouts a raid, with a raider for every one that isn’t a count', () => {
+  it('has four to eight standouts a raid, with a raider for every one that isn’t a count', () => {
     for (const { standouts, classes } of [...EXAMPLE_LOGS, EXAMPLE_ONYXIA]) {
-      expect(standouts.length).toBeLessThanOrEqual(6);
+      expect(standouts.length).toBeLessThanOrEqual(8);
       expect(standouts.length).toBeGreaterThanOrEqual(4);
       for (const { seats, value } of standouts.flatMap((s) => s.scores)) {
         expect(seats.length > 0).toBe(!value.includes(' of '));

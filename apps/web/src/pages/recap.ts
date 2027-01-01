@@ -822,8 +822,8 @@ const styles = css`
     gap: 0.35rem;
     padding: 0.6rem 0.75rem;
     border: 1px solid var(--color-border-subtle);
-    --standout: color-mix(in srgb, var(--color-quality-uncommon) 72%, #fff);
-    border-block-start: 3px solid var(--standout);
+    --gold: #e0ab58;
+    border-block-start: 3px solid var(--gold);
     border-radius: var(--radius-md);
     background: #1e1d28;
     color: #fff;
@@ -852,7 +852,7 @@ const styles = css`
     flex: none;
     inline-size: 2.25rem;
     block-size: 2.25rem;
-    border: 2px solid var(--color-accent-secondary);
+    border: 2px solid var(--gold);
     border-radius: 0.35rem;
   }
 
@@ -869,7 +869,7 @@ const styles = css`
 
   .standouts h5 {
     font-size: 1.05rem;
-    color: #e0ab58;
+    color: var(--gold);
   }
 
   .standouts strong {
@@ -877,7 +877,6 @@ const styles = css`
     font-size: 2.25rem;
     line-height: 1;
     white-space: nowrap;
-    color: var(--standout);
   }
 
   .who {

@@ -57,6 +57,24 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
     },
     standouts: [
       {
+        title: 'Most damage to bosses',
+        icon: 'inv_misc_head_dragon_01',
+        scores: [{ value: '3.2m', seats: [15] }],
+        detail: 'Average for the raid was 1.8m.',
+      },
+      {
+        title: 'Most damage to adds',
+        icon: 'ability_warrior_cleave',
+        scores: [{ value: '955k', seats: [13] }],
+        detail: 'Average for the raid was 373k.',
+      },
+      {
+        title: 'Most dispels',
+        icon: 'spell_holy_dispelmagic',
+        scores: [{ value: '97', seats: [4] }],
+        detail: 'Average for the raid was 20.',
+      },
+      {
         title: 'Most interrupts',
         icon: 'ability_kick',
         scores: [
@@ -82,12 +100,6 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
         icon: 'ability_rogue_sprint',
         scores: [{ value: '21k', seats: [17] }],
         detail: 'Average for the raid was 51k.',
-      },
-      {
-        title: 'Consumables up the whole raid',
-        icon: 'inv_misc_pocketwatch_01',
-        scores: [{ value: '15 of 20', seats: [] }],
-        detail: 'Average uptime for the raid was 96%.',
       },
       {
         title: 'Most potions and runes',
@@ -639,6 +651,12 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
     },
     standouts: [
       {
+        title: 'Most dispels',
+        icon: 'spell_holy_dispelmagic',
+        scores: [{ value: '20', seats: [2] }],
+        detail: 'Average for the raid was 4.',
+      },
+      {
         title: 'Most consumables at once',
         icon: 'inv_potion_97',
         scores: [{ value: '10', seats: [7] }],
@@ -853,6 +871,12 @@ export const EXAMPLE_ONYXIA: ExampleLog = {
     lastEndAt: 1798683336269,
   },
   standouts: [
+    {
+      title: 'Most damage to bosses',
+      icon: 'inv_misc_head_dragon_01',
+      scores: [{ value: '396k', seats: [2] }],
+      detail: 'Average for the raid was 148k.',
+    },
     {
       title: 'Most potions and runes',
       icon: 'inv_potion_76',

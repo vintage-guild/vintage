@@ -21,7 +21,8 @@ here; the coordinator's weekly recap uses them for its takeaways and for raids n
 
 - Reads only public reports, with the guild's own API client. Errors carry the status, never the
   client secret or what the sign-in answered.
-- Each game has its own site and API (`logsSite`); a retail client doesn't ask the Forever one.
+- `logsSite` gives the sign-in and report link host. [Forever](https://forever.warcraftlogs.com/api/docs)
+  serves GraphQL on `classic.warcraftlogs.com`. Retail uses `www.warcraftlogs.com` for all three.
 - Add new Forever bosses to `encounters.ts` by id: the site names some bosses its own way. Don't put
   its ids in progress' `encounterId`, which is matched against the game's.
 - An officer's addon export always wins over a log. The logs never write to raids or progress.

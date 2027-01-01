@@ -194,10 +194,12 @@ export function createLogsApi(options: {
   const send = options.fetch ?? ((url, init) => fetch(url, init));
   const now = options.now ?? Date.now;
   const site = logsSite(flavor);
+  // Forever signs in on its own site but serves GraphQL on Classic (forever.warcraftlogs.com/api/docs).
+  const graphqlSite = flavor === 'retail' ? site : 'https://classic.warcraftlogs.com';
   let token: { value: string; until: number } | null = null;
 
-  async function post(path: string, headers: Record<string, string>, body: string) {
-    const response = await send(`${site}${path}`, {
+  async function post(origin: string, path: string, headers: Record<string, string>, body: string) {
+    const response = await send(`${origin}${path}`, {
       method: 'POST',
       headers: { accept: 'application/json', 'user-agent': 'vintage-guild', ...headers },
       body,
@@ -216,6 +218,7 @@ export function createLogsApi(options: {
     if (token && now() < token.until) return token.value;
     const answer = z.object({ access_token: z.string().min(1), expires_in: z.number() }).parse(
       await post(
+        site,
         '/oauth/token',
         {
           authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
@@ -233,6 +236,7 @@ export function createLogsApi(options: {
 
   async function ask<T>(schema: z.ZodType<T>, query: string, variables: object): Promise<T> {
     const answer = (await post(
+      graphqlSite,
       '/api/v2/client',
       { authorization: `Bearer ${await bearer()}`, 'content-type': 'application/json' },
       JSON.stringify({ query, variables }),

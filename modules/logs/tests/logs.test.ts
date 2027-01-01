@@ -102,12 +102,13 @@ const RAW = {
   },
 };
 
-function fakeSite(answers: Record<string, () => Response>) {
+function fakeSite(answers: Record<string, () => Response>, flavor?: 'forever' | 'retail') {
   const asked: { url: string; init: RequestInit }[] = [];
   const api = createLogsApi({
     clientId: 'id',
     clientSecret: 'shh',
     guildId: 1234,
+    flavor,
     fetch: async (url, init) => {
       asked.push({ url, init });
       return answers[new URL(url).pathname]!();
@@ -127,8 +128,8 @@ describe('the Warcraft Logs client', () => {
     await api.report(RAW.code);
     expect(asked.map((a) => a.url)).toEqual([
       'https://forever.warcraftlogs.com/oauth/token',
-      'https://forever.warcraftlogs.com/api/v2/client',
-      'https://forever.warcraftlogs.com/api/v2/client',
+      'https://classic.warcraftlogs.com/api/v2/client',
+      'https://classic.warcraftlogs.com/api/v2/client',
     ]);
     expect(report?.players).toEqual([
       { name: 'Oswyn Vale', class: 'warrior' },
@@ -151,6 +152,21 @@ describe('the Warcraft Logs client', () => {
         parses: [{ player: 1, spec: 'Restoration', percent: 98 }],
         players: [1, 0],
       },
+    ]);
+  });
+
+  it('keeps retail sign-in and report queries on the retail site', async () => {
+    const { api, asked } = fakeSite(
+      {
+        '/oauth/token': token,
+        '/api/v2/client': () => Response.json({ data: { reportData: { reports: { data: [] } } } }),
+      },
+      'retail',
+    );
+    await api.list({ from: 1, to: 2 });
+    expect(asked.map((a) => a.url)).toEqual([
+      'https://www.warcraftlogs.com/oauth/token',
+      'https://www.warcraftlogs.com/api/v2/client',
     ]);
   });
 

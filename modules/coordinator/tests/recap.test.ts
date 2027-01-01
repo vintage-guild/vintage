@@ -291,6 +291,35 @@ describe('loadRecap', () => {
       now,
     );
 
+  it('lists an OnO Raider’s loot with the main raid when they won it there', async () => {
+    const world = week();
+    world.attendance.push(came('main', 'm-ono'));
+    world.awards = [
+      award('Tamsin Reed', 'Ring'),
+      award('Tamsin Reed', 'Staff', { awardedAt: SAT + HOUR }),
+    ];
+    expect((await load(world)).bis.map((w) => [w.run?.eventId, w.ono])).toEqual([
+      ['ono', true],
+      ['main', false],
+    ]);
+    // Nobody to list it under in a week OnO didn't raid.
+    world.events = world.events.filter((e) => e.id !== 'ono');
+    expect((await load(world)).bis.map((w) => w.ono)).toEqual([false, false]);
+  });
+
+  it('counts disenchanted items by the night they dropped', async () => {
+    const world = week();
+    world.awards = [
+      award(null, 'Dust'),
+      award(null, 'Shard', { awardedAt: SAT + HOUR }),
+      award(null, 'Mistake', { removed: true }),
+    ];
+    expect((await load(world)).disenchanted).toEqual([
+      { eventId: 'ono', ono: true },
+      { eventId: 'main', ono: false },
+    ]);
+  });
+
   it('gives the main raid and the OnO Raiders a card each', async () => {
     const message = renderRecap({ week: '2027-01-01' }, await load(week()), 'https://v.test/');
     const [main, ono, link] = layoutOf(message);

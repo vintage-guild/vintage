@@ -8,6 +8,8 @@ export interface ExampleLog {
   /** The team's classes in order, when these places were counted. */
   classes: string[];
   bosses: { killed: number; total: number; wipes: number; firstPullAt: number; lastEndAt: number };
+  /** Who stood out from the raid's average. The bar for each is in the recap's feature doc. */
+  standouts: { title: string; value: string; seats: number[]; detail: string }[];
   lines: string[];
   times: { boss: string; ms: number; lastMs: number | null }[];
   lessons: { boss: string; text: string; raidId: string; bossId: string }[];
@@ -47,6 +49,44 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
       firstPullAt: 1798596242969,
       lastEndAt: 1798606081679,
     },
+    standouts: [
+      {
+        title: 'Most interrupts',
+        value: '22 & 21',
+        seats: [16, 15],
+        detail: 'Average for the raid was 3.',
+      },
+      {
+        title: 'Most bombs',
+        value: '18',
+        seats: [8],
+        detail: 'Average for the raid was 4.',
+      },
+      {
+        title: 'No early deaths',
+        value: '0',
+        seats: [2, 9, 13],
+        detail: 'Average for the raid was 2.',
+      },
+      {
+        title: 'Least avoidable damage',
+        value: '21k',
+        seats: [17],
+        detail: 'Average for the raid was 51k.',
+      },
+      {
+        title: 'Longest buff time',
+        value: '9h 9m',
+        seats: [14],
+        detail: 'Average for the raid was 4h 43m.',
+      },
+      {
+        title: 'Most potions and runes',
+        value: '54',
+        seats: [7],
+        detail: 'Average for the raid was 18.',
+      },
+    ],
     lines: [
       '11 of 13 bosses died faster than last week.',
       'No wipes this time on Anara Chillwind or Elder Minderel.',
@@ -588,6 +628,32 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
       firstPullAt: 1798684497486,
       lastEndAt: 1798692942497,
     },
+    standouts: [
+      {
+        title: 'Most consumables at once',
+        value: '10',
+        seats: [7],
+        detail: 'Average for the raid was 6.',
+      },
+      {
+        title: 'No early deaths',
+        value: '0',
+        seats: [4, 6, 9],
+        detail: 'Average for the raid was 3.',
+      },
+      {
+        title: 'Most consumables used',
+        value: '22',
+        seats: [0],
+        detail: 'Average for the raid was 14.',
+      },
+      {
+        title: 'Most potions and runes',
+        value: '16',
+        seats: [1],
+        detail: 'Average for the raid was 8.',
+      },
+    ],
     lines: ['4 of 8 bosses died faster than last week.'],
     times: [
       {
@@ -777,6 +843,32 @@ export const EXAMPLE_ONYXIA: ExampleLog = {
     firstPullAt: 1798682792341,
     lastEndAt: 1798683336269,
   },
+  standouts: [
+    {
+      title: 'Most potions and runes',
+      value: '8',
+      seats: [6],
+      detail: 'Average for the raid was 2.',
+    },
+    {
+      title: 'No avoidable hits or deaths',
+      value: '0',
+      seats: [2, 11, 17],
+      detail: 'Average for the raid was 4k damage.',
+    },
+    {
+      title: 'Most consumables at once',
+      value: '8',
+      seats: [5, 14],
+      detail: 'Average for the raid was 4.',
+    },
+    {
+      title: 'Longest buff time',
+      value: '1h 4m',
+      seats: [14],
+      detail: 'Average for the raid was 29m.',
+    },
+  ],
   lines: [],
   times: [
     {
@@ -799,5 +891,15 @@ export const EXAMPLE_ONYXIA: ExampleLog = {
     },
   ],
 };
+/** The OnO Raiders who came too: their ids on the guild roster, where the site has their names. */
+export const EXAMPLE_ONYXIA_GUESTS = [
+  'j97bc4nqvp0s0ere28smtte19d8jj5x3',
+  'j978bkrkc5chz8zf6gvwjv1wh98jk4kc',
+  'j9730kje005eh53zdah7vb5c298jj7ng',
+  'j97226ahmbbq6qn9a0jg9h9khd8jkn7f',
+  'j972cgpkfvxxb59m4kxdtp2w918mkgt0',
+  'j972wcgsph7nvh3yqmajg5fnn18mjg8p',
+  'j97ap3mf7kr0zgshswzf987gh58jktsp',
+];
 /** What she dropped that week. */
 export const EXAMPLE_ONYXIA_ITEMS = [279031, 279033];

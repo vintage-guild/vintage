@@ -377,6 +377,9 @@ const runOf = ([raid, ...others]: readonly RecapRaid[]) =>
     ? { eventId: raid.eventId, subRaid: raid.subRaid, place: raid.place }
     : null;
 
+const isRun = (raid: RecapRaid, run: RecapRun) =>
+  raid.eventId === run.eventId && raid.subRaid === run.subRaid && raid.place === run.place;
+
 /** The raid an item was won in: one its boss is in, with the winner there. */
 function wonIn(
   candidates: readonly RecapRaid[],
@@ -606,26 +609,43 @@ export async function loadRecap(
   const bis = ordered.map((award): RecapWin => {
     const { name: winner, memberId, ...who } = whoIs(award.winner!);
     const item = items.get(award.itemId);
+    const run = wonIn(raidsAt(raids, rows, award.awardedAt), {
+      winner,
+      memberId,
+      at: award.awardedAt,
+      raidId: logs?.raids.find((raid) => raid.bosses.some((b) => b.name === item?.boss))?.id,
+    });
+    const raid = raids.find((r) => run && isRun(r, run));
     return {
       ...who,
       winner,
-      ono: rankOf.get(memberId ?? '') === 'ono-raider',
+      // An OnO Raider's loot is the main raid's when they won it there. Their rank only decides
+      // between the two in a week that OnO raided.
+      ono: raid
+        ? raid.ono
+        : raids.some((r) => r.ono) && rankOf.get(memberId ?? '') === 'ono-raider',
       itemId: award.itemId,
       itemName: item?.name ?? award.itemName ?? `Item ${award.itemId}`,
       quality: item?.quality ?? null,
       iconUrl: item?.iconUrl ?? null,
       boss: item?.boss ?? null,
-      run: wonIn(raidsAt(raids, rows, award.awardedAt), {
-        winner,
-        memberId,
-        at: award.awardedAt,
-        raidId: logs?.raids.find((raid) => raid.bosses.some((b) => b.name === item?.boss))?.id,
-      }),
+      run,
     };
   });
+  const disenchanted = kept
+    .filter((a) => !a.winner)
+    .map((award) => {
+      const here = raidsAt(raids, rows, award.awardedAt);
+      const [eventId, ...others] = new Set(here.map((r) => r.eventId));
+      return {
+        eventId: others.length ? null : (eventId ?? null),
+        ono: here.length > 0 && here.every((r) => r.ono),
+      };
+    });
   return {
     raids,
     bis,
+    disenchanted,
     firstKills: [...ledger, ...unledgered(ledger, logs?.firstKills ?? [], [...logged.values()])]
       .filter((k) => k.killedAt >= from && k.killedAt < to)
       .sort((a, b) => a.killedAt - b.killedAt)

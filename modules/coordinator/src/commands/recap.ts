@@ -101,7 +101,7 @@ export const coordinatorRecapGet = command({
   name: 'coordinator-recap-get',
   description:
     "Read a posted week's raid recap: each raid with its team and results, first kills, " +
-    "highlights and lessons from the raid's log, and BIS loot. week: its post day (YYYY-MM-DD); without one, the newest. " +
+    "highlights and lessons from the raid's log, BIS loot, and items disenchanted. week: its post day (YYYY-MM-DD); without one, the newest. " +
     'Raiders and up also get the next one before it posts, and past weeks that never posted. Characters only, never who plays them; the teams are for recruits up.',
   tier: 'friend',
   input: z.object({ week: z.iso.date().optional() }),
@@ -143,6 +143,7 @@ export const coordinatorRecapGet = command({
         })),
         firstKills: data.firstKills,
         bis: data.bis.map(({ discordId: _id, displayName: _name, ...win }) => win),
+        disenchanted: data.disenchanted,
         others: posted
           .filter((w) => w !== name)
           .slice(0, OTHERS_MAX)

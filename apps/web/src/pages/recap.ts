@@ -54,6 +54,22 @@ interface PageParse extends PageBest {
   others: PageBest[];
 }
 
+interface Raider {
+  name: string;
+  class: string | null;
+  /** Their armory page, from the guild roster. */
+  armory?: string | null;
+}
+
+/** What the page needs of `armory-guild-roster`. */
+export interface RosterName {
+  id: string;
+  name: string;
+  surname: string;
+  className: string | null;
+  profileUrl: string | null;
+}
+
 export interface RecapPageRaid extends Run {
   name: string;
   half: string | null;
@@ -64,7 +80,7 @@ export interface RecapPageRaid extends Run {
   ono: boolean;
   bosses: RecordBosses | null;
   art: string | null;
-  team: { name: string; class: string | null }[];
+  team: Raider[];
   logUrl: string | null;
   highlights: {
     lines: string[];
@@ -72,6 +88,16 @@ export interface RecapPageRaid extends Run {
     parses: PageParse[];
   };
   lessons: Lesson[];
+  /** Only the example has these so far. */
+  standouts?: Standout[];
+}
+
+/** Someone far above the raid's average that night. */
+interface Standout {
+  title: string;
+  value: string;
+  detail: string;
+  who: { name: string; class: string | null }[];
 }
 
 interface KillTime {
@@ -110,6 +136,8 @@ export interface RecapPageData {
   raids: RecapPageRaid[];
   firstKills: RecapPageKill[];
   bis: RecapPageWin[];
+  /** Absent until the server answers with it. */
+  disenchanted?: { eventId: string | null; ono: boolean }[];
   others: { week: string; dates: string }[];
 }
 
@@ -155,6 +183,23 @@ function duration(ms: number): string {
   return m ? `${h}h ${m}m` : `${h}h`;
 }
 
+/**
+ * A raider's armory page. The site may know "Oswyn Vale" as just "Oswyn", which counts when only one
+ * character of that class has the name.
+ */
+export function armoryOf(
+  { name, class: cls }: Pick<Raider, 'name' | 'class'>,
+  roster: readonly RosterName[],
+): string | null {
+  const key = name.toLowerCase();
+  const full = roster.find((r) => `${r.name} ${r.surname}`.trim().toLowerCase() === key);
+  if (full) return full.profileUrl;
+  const [first, ...others] = roster.filter(
+    (r) => r.name.toLowerCase() === key && r.className?.toLowerCase() === cls,
+  );
+  return first && !others.length ? first.profileUrl : null;
+}
+
 /** A team's raids in order, then anything that couldn't be placed in one. */
 export function sideOf(data: RecapPageData, ono: boolean): Side {
   const raids = data.raids.filter((r) => r.ono === ono);
@@ -172,6 +217,11 @@ export function sideOf(data: RecapPageData, ono: boolean): Side {
     wins: wins.filter((w) => !placed(w.run)),
   };
   if (rest.kills.length || rest.wins.length) chapters.push(rest);
+  const bests = raids.reduce(
+    (n, r) => r.highlights.parses.reduce((m, p) => m + 1 + p.others.length, n),
+    0,
+  );
+  const dusted = data.disenchanted?.filter((d) => d.ono === ono).length ?? 0;
   const down = raids.reduce((n, r) => n + (r.bosses?.killed ?? 0), 0);
   return {
     ono,
@@ -180,6 +230,8 @@ export function sideOf(data: RecapPageData, ono: boolean): Side {
       ...figure(down, 'boss down', 'bosses down'),
       ...figure(kills.length, 'first kill', 'first kills'),
       ...figure(wins.length, 'BIS win', 'BIS wins'),
+      ...figure(bests, 'personal best parse', 'personal best parses'),
+      ...figure(dusted, 'item disenchanted', 'items disenchanted'),
     ],
   };
 }
@@ -379,6 +431,34 @@ const underTitle = (raid: Chapter['raid']) =>
     .filter(Boolean)
     .join(' · ');
 
+const standout = html<Standout>`
+  <li>
+    <h5>${(s) => s.title}</h5>
+    <strong>${(s) => s.value}</strong>
+    <div class="who">${repeat(
+      (s) => s.who,
+      html<Standout['who'][number]>`
+        <span class="winner">
+          ${when((p) => p.class, html<Standout['who'][number]>`<img src="${(p) => classIcon(p.class ?? '')}" alt="" loading="lazy" />`)}
+          <span style="${(p) => classColor(p.class)}">${(p) => p.name}</span>
+        </span>
+      `,
+    )}</div>
+    <p>${(s) => s.detail}</p>
+  </li>
+`;
+
+const hasEarlyDeaths = (c: Chapter) =>
+  c.raid?.standouts?.some((s) => s.title.toLowerCase().includes('early deaths'));
+
+const raider = html<Raider>`
+  ${when((p) => p.class, html<Raider>`<img src="${(p) => classIcon(p.class ?? '')}" alt="" loading="lazy" />`)}
+  <span style="${(p) => classColor(p.class)}">${(p) => p.name}</span>
+`;
+
+/** The loot log is for raiders. */
+const seesLoot = () => tierAllows((currentSession()?.tier ?? 'public') as Tier, 'raider');
+
 const chapter = html<Chapter>`
   <article class="chapter">
     ${when(
@@ -406,14 +486,22 @@ const chapter = html<Chapter>`
         <ul class="team">
           ${repeat(
             (c) => c.raid?.team ?? [],
-            html<RecapPageRaid['team'][number]>`
+            html<Raider>`
               <li>
-                ${when((p) => p.class, html<RecapPageRaid['team'][number]>`<img src="${(p) => classIcon(p.class ?? '')}" alt="" loading="lazy" />`)}
-                <span style="${(p) => classColor(p.class)}">${(p) => p.name}</span>
+                ${when((p) => p.armory, html<Raider>`<a href="${(p) => p.armory}" target="_blank" rel="noopener noreferrer">${raider}<span class="visually-hidden"> (armory, opens in a new tab)</span></a>`)}
+                ${when((p) => !p.armory, html<Raider>`<span class="unlinked">${raider}</span>`)}
               </li>
             `,
           )}
         </ul>
+      `,
+    )}
+    ${when(
+      (c) => c.raid?.standouts?.length,
+      html<Chapter>`
+        <h4>Standouts</h4>
+        ${when(hasEarlyDeaths, html`<p class="under">An early death is one on a kill, or one of the first three on a wipe.</p>`)}
+        <ul class="standouts">${repeat((c) => c.raid?.standouts ?? [], standout)}</ul>
       `,
     )}
     ${when(
@@ -436,6 +524,7 @@ const chapter = html<Chapter>`
       (c) => c.wins.length,
       html<Chapter>`
         <h4>${(c) => (c.raid ? 'BIS loot' : 'Other BIS loot')}</h4>
+        ${when(seesLoot, html`<p class="under"><a href="/loot">See all loot in the loot log</a></p>`)}
         <div class="wins">
           <table>
             <thead><tr><th scope="col">Item</th><th scope="col">Winner</th><th scope="col" class="from">Dropped by</th></tr></thead>
@@ -687,6 +776,74 @@ const styles = css`
     line-height: 1.2;
   }
 
+  .standouts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-sm);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .standouts li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: start;
+    align-items: center;
+    gap: 0.15rem 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-border-subtle);
+    --standout: color-mix(in srgb, var(--color-quality-uncommon) 72%, var(--color-text-primary));
+    border-block-start: 3px solid var(--standout);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
+  }
+
+  .standouts h5,
+  .standouts p {
+    grid-column: 1 / -1;
+  }
+
+  .standouts h5 {
+    font-size: 1.05rem;
+    color: color-mix(in srgb, var(--color-accent-secondary) 80%, var(--color-text-primary));
+  }
+
+  .standouts strong {
+    font-family: var(--font-family-display);
+    font-size: 2.25rem;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--standout);
+  }
+
+  .who {
+    display: grid;
+    gap: 0.15rem;
+  }
+
+  .standouts .winner img {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+
+  .standouts .winner {
+    font-size: var(--font-size-sm);
+    line-height: 1.3;
+  }
+
+  .under {
+    margin: calc(var(--space-sm) * -1) 0 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .standouts p {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+  }
+
   .records {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
@@ -900,7 +1057,8 @@ const styles = css`
   }
 
   .winner,
-  .team li {
+  .team a,
+  .unlinked {
     display: flex;
     align-items: center;
     gap: var(--space-xs);
@@ -921,11 +1079,31 @@ const styles = css`
     gap: var(--space-xs);
   }
 
-  .team li {
+  .team a,
+  .unlinked {
     padding: 0.25rem 0.7rem 0.25rem 0.3rem;
     border-radius: 0.4rem;
     background: var(--color-surface-raised);
     font-size: var(--font-size-sm);
+    text-decoration: none;
+  }
+
+  .team .visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .team a:hover {
+    text-decoration: underline;
+  }
+
+  .team a:focus-visible {
+    outline: 2px solid var(--color-accent-secondary);
+    outline-offset: 2px;
   }
 
   .ono {
@@ -960,6 +1138,12 @@ const styles = css`
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-sm) var(--space-lg);
+  }
+
+  @media (max-width: 64rem) {
+    .standouts {
+      grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+    }
   }
 
   @media (max-width: 40rem) {
@@ -1050,13 +1234,22 @@ export class Page extends FASTElement {
     const read = ++this.reads;
     const example = this.example ? await import('../recap-example') : null;
     const week = example?.EXAMPLE_WEEK ?? this.week;
-    const result = await getCommandClient().read<RecapPageData>(
-      'coordinator-recap-get',
-      week ? { week } : {},
-    );
+    const [result, roster] = await Promise.all([
+      getCommandClient().read<RecapPageData>('coordinator-recap-get', week ? { week } : {}),
+      getCommandClient().read<RosterName[]>('armory-guild-roster', {}),
+    ]);
     if (read !== this.reads) return;
     const data = result.success ? (result.data ?? null) : null;
-    this.data = data && example ? example.withExampleLogs(data) : data;
+    // Without the roster, the names just aren't links.
+    const names = (roster.success && roster.data) || [];
+    const shown = data && example ? example.withExampleLogs(data, names) : data;
+    this.data = shown && {
+      ...shown,
+      raids: shown.raids.map((raid) => ({
+        ...raid,
+        team: raid.team.map((who) => ({ ...who, armory: armoryOf(who, names) })),
+      })),
+    };
     this.error = result.success ? '' : (result.error?.message ?? 'Couldn’t load the recap.');
   }
 }

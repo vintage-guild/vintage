@@ -3,10 +3,11 @@
 import {
   EXAMPLE_LOGS,
   EXAMPLE_ONYXIA,
+  EXAMPLE_ONYXIA_GUESTS,
   EXAMPLE_ONYXIA_ITEMS,
   type ExampleLog,
 } from './content/recap-example';
-import type { RecapPageData, RecapPageRaid } from './pages/recap';
+import type { RecapPageData, RecapPageRaid, RosterName } from './pages/recap';
 
 export { EXAMPLE_WEEK } from './content/recap-example';
 
@@ -18,6 +19,12 @@ function logged(raid: RecapPageRaid, log: ExampleLog): RecapPageRaid {
     unlogged: false,
     bosses: log.bosses,
     lessons: log.lessons,
+    standouts: same
+      ? log.standouts.map(({ seats, ...standout }) => ({
+          ...standout,
+          who: seats.flatMap((seat) => raid.team[seat] ?? []),
+        }))
+      : [],
     highlights: {
       lines: log.lines,
       times: log.times,
@@ -33,13 +40,19 @@ function logged(raid: RecapPageRaid, log: ExampleLog): RecapPageRaid {
 /** Monday's make-up in Barrow Deeps. The guild master left it and its loot out of the example. */
 const isMakeUp = (r: RecapPageRaid) => r.place === 'Barrow Deeps' && r.half === null;
 
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+
 /** The week as the site has it, with the results of any raid whose log it hasn't read. */
-export function withExampleLogs(week: RecapPageData): RecapPageData {
+export function withExampleLogs(
+  week: RecapPageData,
+  roster: readonly RosterName[] = [],
+): RecapPageData {
   const makeUps = new Set(week.raids.filter(isMakeUp).map((r) => r.eventId));
   const data = {
     ...week,
     raids: week.raids.filter((r) => !isMakeUp(r)),
     bis: week.bis.filter((win) => !win.run || !makeUps.has(win.run.eventId)),
+    disenchanted: week.disenchanted?.filter((d) => !d.eventId || !makeUps.has(d.eventId)),
   };
   const raids = data.raids.map((raid) => {
     const log = EXAMPLE_LOGS.find((l) => l.place === raid.place && l.half === raid.half);
@@ -48,7 +61,7 @@ export function withExampleLogs(week: RecapPageData): RecapPageData {
   const first = raids.findIndex((r) => r.half !== null);
   const halves = data.raids.filter((r) => r.half !== null);
   if (!halves[0] || raids.some((r) => r.art === 'onyxias-lair')) return { ...data, raids };
-  const onyxia = logged(
+  const halvesThere = logged(
     {
       ...halves[0],
       name: 'Onyxia’s Lair',
@@ -56,15 +69,27 @@ export function withExampleLogs(week: RecapPageData): RecapPageData {
       half: null,
       subRaid: null,
       art: 'onyxias-lair',
-      team: halves.flatMap((r) => r.team).sort((a, b) => a.name.localeCompare(b.name)),
+      team: halves.flatMap((r) => r.team).sort(byName),
     },
     EXAMPLE_ONYXIA,
   );
+  const guests = roster
+    .filter((r) => EXAMPLE_ONYXIA_GUESTS.includes(r.id))
+    .map((r) => ({
+      name: `${r.name} ${r.surname}`.trim(),
+      class: r.className?.toLowerCase() ?? null,
+    }));
+  // Added last, since the example's places are counted in the two halves.
+  const onyxia = { ...halvesThere, team: [...halvesThere.team, ...guests].sort(byName) };
   raids.splice(first, 0, onyxia);
   const bis = data.bis.map((win) =>
-    win.run || win.ono || !EXAMPLE_ONYXIA_ITEMS.includes(win.itemId)
+    win.run || !EXAMPLE_ONYXIA_ITEMS.includes(win.itemId)
       ? win
-      : { ...win, run: { eventId: onyxia.eventId, subRaid: null, place: onyxia.place } },
+      : {
+          ...win,
+          ono: false,
+          run: { eventId: onyxia.eventId, subRaid: null, place: onyxia.place },
+        },
   );
   return { ...data, raids, bis };
 }

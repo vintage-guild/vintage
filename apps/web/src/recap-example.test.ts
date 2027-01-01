@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXAMPLE_LOGS, EXAMPLE_ONYXIA } from './content/recap-example';
+import { EXAMPLE_LOGS, EXAMPLE_ONYXIA, EXAMPLE_ONYXIA_GUESTS } from './content/recap-example';
 import type { RecapPageData, RecapPageRaid } from './pages/recap';
 import { withExampleLogs } from './recap-example';
 
@@ -71,12 +71,42 @@ describe('the example recap', () => {
     expect(bis.map((w) => w.run?.place ?? null)).toEqual(['Onyxia’s Lair', null]);
   });
 
+  it('has the OnO Raiders who came to Onyxia, and their loot, with everyone else', () => {
+    const won = week();
+    won.bis[0]!.ono = true;
+    const roster = [EXAMPLE_ONYXIA_GUESTS[0]!, 'other'].map((id) => ({
+      id,
+      name: id === 'other' ? 'Nobody' : 'Abel',
+      surname: 'Vale',
+      className: 'Druid',
+      profileUrl: null,
+    }));
+    const { raids, bis } = withExampleLogs(won, roster);
+    expect(raids[1]!.team[0]).toEqual({ name: 'Abel Vale', class: 'druid' });
+    expect(raids[1]!.team).toHaveLength(team2!.classes.length + 1);
+    expect(bis[0]).toMatchObject({ ono: false, run: { place: 'Onyxia’s Lair' } });
+  });
+
   it('never gives a parse to someone else when the team has changed', () => {
     const moved = week();
     moved.raids[0]!.team.push({ name: 'Zed', class: null });
     moved.raids[2]!.team.reverse();
     const { raids } = withExampleLogs(moved);
     expect([raids[0], raids[3]].map((r) => r!.highlights.parses)).toEqual([[], []]);
+    expect([raids[0], raids[3]].map((r) => r!.standouts)).toEqual([[], []]);
+  });
+
+  it('has four to six standouts a raid, every one with a raider', () => {
+    for (const { standouts, classes } of [...EXAMPLE_LOGS, EXAMPLE_ONYXIA]) {
+      expect(standouts.length).toBeLessThanOrEqual(6);
+      expect(standouts.length).toBeGreaterThanOrEqual(4);
+      for (const { seats } of standouts) {
+        expect(seats.length).toBeGreaterThan(0);
+        expect(seats.every((seat) => seat < classes.length)).toBe(true);
+      }
+    }
+    const [first] = withExampleLogs(week()).raids[0]!.standouts!;
+    expect(first!.who).toEqual(hyjal!.standouts[0]!.seats.map((seat) => teamFor(hyjal!)[seat]));
   });
 
   it('leaves out the Barrow Deeps make-up and its loot', () => {
@@ -86,7 +116,14 @@ describe('the example recap', () => {
       ...extra.bis[1]!,
       run: { eventId: 'm', subRaid: null, place: 'Barrow Deeps' },
     });
-    expect(withExampleLogs(extra)).toEqual(withExampleLogs(week()));
+    extra.disenchanted = [
+      { eventId: 'm', ono: false },
+      { eventId: 's', ono: false },
+    ];
+    expect(withExampleLogs(extra)).toEqual({
+      ...withExampleLogs(week()),
+      disenchanted: [{ eventId: 's', ono: false }],
+    });
   });
 
   it('leaves a raid alone once the site has read its log', () => {

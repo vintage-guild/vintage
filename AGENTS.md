@@ -103,3 +103,4 @@ than no check.
 | 2026-12-09 | Guild identity is env, not code: name, bot, slash command, zone, app emoji (`VINTAGE_*`, `VITE_*`; Vintage's when unset). Handlers read `ctx.brand`; manifest descriptions say "the guild" ([SETUP.md](SETUP.md#guild-identity)). |
 | 2026-12-09 | Class ids have no hyphens (`deathknight`, `demonhunter`); `classSchema` is the union of both flavors; the deployment's flavor comes from `VINTAGE_GAME_FLAVOR`. |
 | 2026-12-14 | Module events aren't stored until the bus has a subscriber (#261): `apps/api`'s sink drops them, while the sink ports and publishers stay. The `events` table and its rows stay until #261 decides their fate. |
+| 2026-12-23 | Production Convex is backed up nightly to a private Vercel Blob store, encrypted so only the maintainer's offline key opens it, instead of paying for Convex Pro's 7-day backups ([Backups](docs/operations/production.md#backups)). |

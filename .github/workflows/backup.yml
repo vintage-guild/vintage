@@ -1,0 +1,85 @@
+name: Backup
+
+# Nightly copy of production Convex to a private Vercel Blob store, encrypted before it leaves the
+# runner. Setup and restore steps: docs/operations/production.md, "Backups".
+#
+# This repo is public, so never upload the export as an artifact or print its contents. The job
+# holds only the public certificate: it can write backups but not open them.
+on:
+  schedule:
+    - cron: '23 10 * * *' # after US raid nights; off the hour, when GitHub delays fewer runs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-convex-production
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.repository == 'vintage-guild/vintage'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Export production Convex
+        working-directory: apps/api
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_BACKUP_KEY }}
+        run: |
+          if [ -z "$CONVEX_DEPLOY_KEY" ]; then
+            echo "::error::CONVEX_BACKUP_KEY is not set in the production environment."
+            exit 1
+          fi
+          pnpm exec convex export --include-file-storage --path "$RUNNER_TEMP/export.zip"
+      - name: Check the export holds our data
+        run: node scripts/backup-verify.mjs "$RUNNER_TEMP/export.zip"
+      - name: Encrypt
+        run: |
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -in "$RUNNER_TEMP/export.zip" -out "$RUNNER_TEMP/export.zip.cms" \
+            .github/backup/public-cert.pem
+          rm "$RUNNER_TEMP/export.zip"
+      - name: Upload to Vercel Blob
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BACKUP_BLOB_TOKEN }}
+        run: |
+          if [ -z "$BLOB_READ_WRITE_TOKEN" ]; then
+            echo "::error::BACKUP_BLOB_TOKEN is not set in the production environment."
+            exit 1
+          fi
+          node scripts/backup-upload.mjs "$RUNNER_TEMP/export.zip.cms"
+
+  report-failure:
+    needs: backup
+    # A job that hits its timeout is `cancelled`, which failure() does not match.
+    if: always() && (needs.backup.result == 'failure' || needs.backup.result == 'cancelled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue, or comment on the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Nightly backup failed
+          BODY: 'The backup did not finish: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
+        run: |
+          number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY" --label type:bug --label area:api
+          fi

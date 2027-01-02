@@ -60,14 +60,46 @@ minutes the website can be newer than the backend or the other way around:
 
 ## Backups
 
-Convex keeps the data; Vintage keeps no copy of its own yet, and the Convex plan (which decides
-scheduled backups) is still open (PLAN.md §8, Phase 0).
+[`backup.yml`](../../.github/workflows/backup.yml) exports production every night, checks that the
+member, raid, and loot tables have rows (`scripts/backup-verify.mjs`), encrypts the file, and
+uploads it to the private Vercel Blob store `vintage-backups`. That store is outside Convex on
+purpose. Nightly copies last 90 days and the 1st of each month lasts 2 years; Blob deletes them
+itself. Exports cover every table, components included, and stored files, but not code, env
+variables, or pending scheduled functions.
 
-- **Before a risky deploy** (a migration, a component change, a schema tightening), export:
-  `npx convex export --prod --path backups/<date>.zip` in `apps/api`. Keep the file off the repo
-  (it holds member data) and somewhere only officers can read.
-- **Restore** a table or the whole deployment from an export with `npx convex import --prod`
-  (see `npx convex import --help`; `--replace` overwrites). Restoring is a maintainer decision.
+A failed run opens (or comments on) the issue "Nightly backup failed". GitHub turns off scheduled
+workflows after 60 days without repo activity, and a run that never starts reports nothing: check
+the Backup workflow's last run now and then.
+
+**Set up once (maintainer).** Add two secrets to the GitHub `production` environment, never as
+repository secrets:
+
+| Secret | Where it comes from |
+|---|---|
+| `CONVEX_BACKUP_KEY` | A production deploy key for `dusty-sardine-902`, separate from `CONVEX_DEPLOY_KEY`, allowed to create and download backups |
+| `BACKUP_BLOB_TOKEN` | The `vintage-backups` store's read-write token (Vercel → Storage) |
+
+Then run the workflow once by hand (Actions → Backup → Run workflow).
+
+**The private key.** Backups hold member data and sign-in sessions, so they are encrypted to
+`.github/backup/public-cert.pem`. The matching private key is in the maintainer's password manager
+and nowhere in GitHub, Vercel, or Convex. **Without it no backup can be opened.** To replace it,
+make a new pair and commit the new certificate; keep the old key until its last backup expires.
+
+**Before a risky deploy** (a migration, a component change, a schema tightening), run the workflow
+by hand and wait for it to pass.
+
+**Restore.** Restoring is a maintainer decision: it replaces live data, and anything written since
+the backup is lost. Keep the decrypted file off the repo.
+
+1. Download a copy from Vercel → Storage → `vintage-backups`.
+2. Decrypt it: `openssl cms -decrypt -binary -inform DER -in <file>.zip.cms -inkey <private-key>.pem -out restore.zip`.
+3. Try it on a local backend first: keep `pnpm --filter @vintage/api dev:local:watch` running, then
+   `npx convex import --replace-all restore.zip` in `apps/api`.
+4. Run the Backup workflow, so the current state is saved too.
+5. Import with `--prod` added. Sign-in sessions come back as they were, so if any were revoked since
+   the backup, clear the `session` table in the `betterAuth` component.
+6. Delete the decrypted file and the trial's data (`apps/api/.convex/local`).
 
 ## Watching it
 

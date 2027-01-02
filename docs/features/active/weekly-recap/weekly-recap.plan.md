@@ -77,18 +77,21 @@ A raid between the draft and the post (Thursday night, when the OnO Raiders raid
 Small boxes above the takeaways for raiders far above the raid's average (guild master, 2027-01-01): four
 to eight a raid, and only good ones. What needs work is for officers, never on the recap.
 
-- **Pool:** damage to bosses, damage to adds, healing, damage tanked, casts, consumables used,
+- **Pool:** damage to bosses, damage to adds, healing, casts, consumables used,
   consumables at once, potions and runes, bombs, interrupts,
   dispels, healing potions and healthstones, no early deaths, least avoidable damage, no avoidable damage.
 - **Cockroach** is on every raid: the fewest deaths, kills and wipes together, with everyone who tied. When
   more than five tie, the least damage taken breaks it. Only raiders in at least 80% of the fights count. It doesn't count toward a raider's two boxes.
-- **Most healing and Most damage tanked** give the next two numbers, like dispels, since only healers and tanks compete.
+- **Most healing** gives the next two numbers, like dispels, since only healers compete.
+- **Damage tanked is never a box** (guild master, 2027-01-02): it is always the main tank.
 - **Button masher** is the most casts, without auto attacks or pets, and has to pass the bar like the rest.
 - **Friendly fire and Raid Piñata** are damage done to and taken from other raiders, only in fights with mind
   control. Hurting yourself and boss effects that spread between raiders don't count. Hitting a raider who is
   under mind control does. They show whenever there was mind control, with the next two numbers.
 - **Eight a raid:** the highest scores first, then the best below the bar. Each further consumables box
   counts half as much as the last, so a raid isn't all potions.
+- **Most consumables used** is never on a raid with Most potions and runes, Most healing potions and healthstones,
+  or Most bombs (guild master, 2027-01-02). It counts all three, so the same raider would win both.
 - **What a box says:** the raid's average that night, never "normal", which reads as good enough. Dispels and
   interrupts give the next two numbers instead, without names and never a zero, since few raiders do either. Different
   numbers each get their own line beside their raider; people who tied share one number. Three or more on one number

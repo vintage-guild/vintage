@@ -16,7 +16,7 @@ const TIED_MAX = 3;
 const COCKROACH_TIED_MAX = 5;
 /** The fewest of something only counts for someone there for most of the raid. */
 const MOST_FIGHTS = 0.8;
-/** Healers and tanks are only held against each other: those with this much of the most. */
+/** Healers are only held against each other: those with this much of the most. */
 const CONTENDER = 0.3;
 /** Someone this close to the most shares the card when everyone else is far behind. */
 const CLOSE_SECOND = 0.85;
@@ -58,6 +58,17 @@ interface Measure {
   consumable?: boolean;
 }
 
+/** What "Most consumables used" already counts. Both cards would go to the same raider. */
+const ALL_CONSUMABLES = 'Most consumables used';
+const COUNTED_IN_ALL: readonly string[] = [
+  'Most bombs',
+  'Most potions and runes',
+  'Most healing potions and healthstones',
+];
+const countsTwice = (a: string, b: string) =>
+  (a === ALL_CONSUMABLES && COUNTED_IN_ALL.includes(b)) ||
+  (b === ALL_CONSUMABLES && COUNTED_IN_ALL.includes(a));
+
 const MEASURES: readonly Measure[] = [
   {
     title: 'Most damage to bosses',
@@ -77,15 +88,6 @@ const MEASURES: readonly Measure[] = [
     title: 'Most healing',
     icon: 'spell_holy_flashheal',
     of: (r) => r.healing,
-    format: damage,
-    min: 1,
-    next: true,
-    job: true,
-  },
-  {
-    title: 'Most damage tanked',
-    icon: 'ability_warrior_defensivestance',
-    of: (r) => r.damageTaken,
     format: damage,
     min: 1,
     next: true,
@@ -115,7 +117,7 @@ const MEASURES: readonly Measure[] = [
     about: 'Most casts.',
   },
   {
-    title: 'Most consumables used',
+    title: ALL_CONSUMABLES,
     icon: 'inv_potion_41',
     of: (r) => r.consumables,
     consumable: true,
@@ -147,11 +149,11 @@ const MEASURES: readonly Measure[] = [
 
 /** The order cards are shown in. */
 const ORDER: readonly string[] = [
-  ...MEASURES.slice(0, 8).map((m) => m.title),
+  ...MEASURES.slice(0, 7).map((m) => m.title),
   'Cockroach',
   'Friendly fire',
   'Raid Piñata',
-  ...MEASURES.slice(8).map((m) => m.title),
+  ...MEASURES.slice(7).map((m) => m.title),
   'Least avoidable damage',
   'No avoidable hits or deaths',
   'No early deaths',
@@ -382,6 +384,7 @@ export function pickStandouts(
   const chosen = [...always];
   for (const card of ranked) {
     if (chosen.length >= CARDS_MAX) break;
+    if (chosen.some((c) => countsTwice(c.title, card.title))) continue;
     if (namesOn(card).some((name) => (counts.get(name) ?? 0) >= EACH_MAX)) continue;
     take(card);
     chosen.push(card);

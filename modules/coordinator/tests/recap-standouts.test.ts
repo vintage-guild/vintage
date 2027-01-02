@@ -59,6 +59,36 @@ describe('standouts', () => {
     expect(pick([])).toEqual([]);
   });
 
+  it('has no card for the main tank taking the most damage', () => {
+    const same = raid({ 4: { damageTaken: 5_000_000 } });
+    expect(pick(same)).toEqual(pick(raid()));
+  });
+
+  it('never counts the same potions or bombs on two cards', () => {
+    const counted = [
+      'Most bombs',
+      'Most potions and runes',
+      'Most healing potions and healthstones',
+    ];
+    const titles = (different: Partial<StandoutRaider>) =>
+      pick(raid({ 1: different })).map((c) => c.title);
+    for (const different of [
+      { consumables: 60, potions: 20 },
+      { consumables: 30, potions: 30 },
+      { consumables: 60, healingItems: 20 },
+      { consumables: 60, bombs: 20 },
+    ]) {
+      const shown = titles(different);
+      expect(shown.some((t) => t.startsWith('Most') && /consumables|potions|bombs/.test(t))).toBe(
+        true,
+      );
+      if (shown.includes('Most consumables used')) {
+        expect(shown.filter((t) => counted.includes(t))).toEqual([]);
+      }
+    }
+    expect(titles({ consumables: 60 })).toContain('Most consumables used');
+  });
+
   it('breaks a big Cockroach tie by damage taken, and skips who left early', () => {
     const tied = raid({ 4: { damageTaken: 10 }, 5: { damageTaken: 1, fights: 3 } }, { deaths: 0 });
     expect(titled('Cockroach', tied)).toEqual({

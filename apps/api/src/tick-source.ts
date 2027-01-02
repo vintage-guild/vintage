@@ -180,6 +180,7 @@ export function createTickSource(stores: {
     progress: Pick<ProgressStore, 'listKills'>;
     logs?: RecapLogsStore;
     gameFlavor?: GameFlavor;
+    leftOut?: RecapReads['leftOut'];
   };
 }) {
   const { raids, identity, coordinator, loot } = stores;
@@ -190,6 +191,7 @@ export function createTickSource(stores: {
         ...(logs
           ? { logs: (guildId, range) => recapLogs(logs, guildId, range, extra.gameFlavor) }
           : {}),
+        leftOut: extra.leftOut,
         raids,
         members: (guildId) => identity.listMembers(guildId),
         characters: (guildId) => extra.people.listCharacters(guildId),

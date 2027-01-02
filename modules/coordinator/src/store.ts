@@ -417,6 +417,8 @@ export interface RecapReads {
     listRaidGroups(guildId: string): Promise<RaidGroup[]>;
     listSignups(guildId: string, eventId: string): Promise<Signup[]>;
   };
+  /** Raid nights the guild master wants off the recap, with their loot, by event id. */
+  leftOut?: ReadonlySet<string>;
   /** The guild's Warcraft Logs reports: highlights, lessons, and raids without an addon export. Absent: none. */
   logs?(guildId: string, range: { from: number; to: number }): Promise<RecapLogs>;
   members(

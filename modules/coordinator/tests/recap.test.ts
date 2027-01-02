@@ -307,6 +307,23 @@ describe('loadRecap', () => {
     expect((await load(world)).bis.map((w) => w.ono)).toEqual([false, false]);
   });
 
+  it('leaves out a night with its loot', async () => {
+    const world = week();
+    world.awards.push(award(null, 'Shard', { awardedAt: SAT + HOUR }));
+    const all = await load(world);
+    const data = await loadRecap(
+      { ...readsOf(() => world), leftOut: new Set(['ono']) },
+      G,
+      { from: FROM, to: POST },
+      POST,
+    );
+    expect(data.raids).toEqual(all.raids.filter((r) => r.eventId !== 'ono'));
+    expect(all.bis.map((w) => w.run?.eventId)).toContain('ono');
+    expect(data.bis).toEqual(all.bis.filter((w) => w.run?.eventId !== 'ono'));
+    expect(data.disenchanted).toEqual(all.disenchanted.filter((d) => d.eventId !== 'ono'));
+    expect(data.disenchanted.length).toBeLessThan(all.disenchanted.length);
+  });
+
   it('counts disenchanted items by the night they dropped', async () => {
     const world = week();
     world.awards = [

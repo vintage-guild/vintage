@@ -1017,12 +1017,6 @@ export const EXAMPLE_ONYXIA: ExampleLog = {
       detail: 'Next were 179k and 153k.',
     },
     {
-      title: 'Most damage tanked',
-      icon: 'ability_warrior_defensivestance',
-      scores: [{ value: '237k', seats: [16] }],
-      detail: 'Next were 121k and 59k.',
-    },
-    {
       title: 'Button masher',
       icon: 'inv_misc_punchcards_red',
       scores: [{ value: '413', seats: [16] }],

@@ -12,10 +12,12 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = join(root, '.vercel', 'output');
 const interactionsFn = join(out, 'functions', 'api', 'discord', 'interactions.func');
 const mcpFn = join(out, 'functions', 'api', 'mcp.func');
+const recapFn = join(out, 'functions', 'api', 'recap.func');
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(interactionsFn, { recursive: true });
 mkdirSync(mcpFn, { recursive: true });
+mkdirSync(recapFn, { recursive: true });
 
 const vcConfig = `${JSON.stringify({ runtime: 'nodejs24.x', handler: 'index.mjs', launcherType: 'Nodejs' }, null, 2)}\n`;
 
@@ -38,9 +40,20 @@ await Promise.all([
     target: 'node24',
     logLevel: 'warning',
   }),
+  build({
+    entryPoints: [join(root, 'src', 'vercel-recap.ts')],
+    outfile: join(recapFn, 'index.mjs'),
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+    loader: { '.woff': 'binary', '.wasm': 'binary', '.png': 'binary', '.jpg': 'binary' },
+    logLevel: 'warning',
+  }),
 ]);
 writeFileSync(join(interactionsFn, '.vc-config.json'), vcConfig);
 writeFileSync(join(mcpFn, '.vc-config.json'), vcConfig);
+writeFileSync(join(recapFn, '.vc-config.json'), vcConfig);
 writeFileSync(
   join(out, 'config.json'),
   `${JSON.stringify(
@@ -54,6 +67,8 @@ writeFileSync(
           dest: '/api/mcp',
         },
         { src: '^/mcp/?$', dest: '/api/mcp' },
+        // Raid recap link cards, sent here by the website (apps/web/vercel.json).
+        { src: '^/recaps(/.*)?$', dest: '/api/recap' },
       ],
     },
     null,
@@ -62,5 +77,5 @@ writeFileSync(
 );
 cpSync(join(root, 'public'), join(out, 'static'), { recursive: true });
 console.log(
-  'Built .vercel/output (functions: /api/discord/interactions, /api/mcp; routes: /discord/interactions, /mcp, /.well-known/oauth-protected-resource)',
+  'Built .vercel/output (functions: /api/discord/interactions, /api/mcp, /api/recap; routes: /discord/interactions, /mcp, /recaps/*, /.well-known/oauth-protected-resource)',
 );

@@ -1,7 +1,5 @@
 import {
-  countComponents,
   DiscordRestError,
-  LAYOUT_LIMITS,
   type LayoutComponent,
   LayoutType,
   layoutText,
@@ -19,7 +17,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { coordinatorCommands } from '../src/commands';
 import { recapApprovedRule, recapDraftRule, recapPostRule } from '../src/contract';
 import type { PlanClock } from '../src/domain/plan-post';
-import { loadRecap, recapDates, recapWeeks } from '../src/domain/recap';
+import { loadRecap, openRecapWeek, recapDates, recapWeeks } from '../src/domain/recap';
+import { recapCard, recapCardVersion } from '../src/domain/recap-card';
 import { renderRecap, renderRecapDraft } from '../src/domain/recap-post';
 import type {
   CoordinatorDeps,
@@ -52,6 +51,7 @@ const FROM = POST - 7 * DAY;
 /** Tue 29 Dec 2026, 19:00 Central. */
 const TUE = Date.UTC(2026, 11, 30, 1);
 const SAT = TUE - 3 * DAY;
+const WEEK = { week: '2027-01-01' };
 
 const raid = (id: string, over: Partial<RaidEvent> = {}): RaidEvent => ({
   id,
@@ -320,55 +320,77 @@ describe('loadRecap', () => {
     ]);
   });
 
-  it('gives the main raid and the OnO Raiders a card each', async () => {
-    const message = renderRecap({ week: '2027-01-01' }, await load(week()), 'https://v.test/');
-    const [main, ono, link] = layoutOf(message);
-    expect(layoutText([main!]).split('\n')).toEqual([
-      '# Weekly Raid Recap',
-      'Dec 25 to Jan 1',
-      '**33** bosses down  ·  **1** first kill  ·  **2** BIS wins',
-      '## Hyjal Summit',
-      '**Main raid** · 11/13 bosses · 9 wipes · 3h 5m',
-      '## Barrow Deeps',
-      '**Group 2** · 11/13 bosses · 9 wipes · 3h 5m',
-      '**Group 1** · 11/13 bosses · 9 wipes · 3h 5m',
-      '## First kills',
-      '### Nythus',
-      'Hyjal Summit',
-      '<@33>',
-      '## BIS loot',
-      '### Hyjal Summit',
-      expect.stringMatching(
-        /^<:class_shaman:\d+> \*\*Oswyn-Vale\*\* <@11> · Emberforged Greathelm, Band of Dusk$/,
-      ),
-    ]);
-    const words = layoutText([ono!]);
-    expect(words).toContain(
-      '# OnO Raiders\n**11** bosses down  ·  **1** first kill  ·  **1** BIS win',
-    );
-    expect(words).toContain('### Anara');
-    expect(words).toContain('**Tamsin Reed** <@22>');
-    expect(link).toMatchObject({
-      components: [{ label: 'Read the full recap', url: 'https://v.test/recaps/2027-01-01' }],
+  it('posts a linked title over a picture of the week’s totals', async () => {
+    const data = await load(week());
+    const card = recapCard(WEEK, data);
+    expect(card).toMatchObject({
+      dates: 'Dec 25 to Jan 1',
+      stats: [
+        { value: 44, label: 'bosses down' },
+        { value: 2, label: 'first kills' },
+        { value: 3, label: 'BIS wins' },
+      ],
     });
+    expect(card.raids.map((r) => [r.place, r.half, r.killed, r.total])).toEqual(
+      data.raids.map((r) => [r.place, r.group?.name, 11, 13]),
+    );
+    // Anyone can open the picture.
+    expect(JSON.stringify(card)).not.toMatch(/Oswyn|Tamsin|t1/);
+
+    const message = renderRecap(WEEK, data, 'https://v.test/');
+    expect(wordsOf(message)).toBe(
+      '## [Weekly Raid Recap, Dec 25 to Jan 1](https://v.test/recaps/2027-01-01)',
+    );
     expect(pictures(message)).toEqual([
-      'https://v.test/art/hyjal-summit.webp',
-      'https://v.test/art/barrow-deeps.webp',
-      'https://v.test/art/bosses/nythus.webp',
-      'https://wow.zamimg.com/images/wow/icons/large/i1.jpg',
-      'https://v.test/art/hyjal-summit.webp',
-      'https://v.test/art/bosses/anara-chillwind.webp',
-      'https://wow.zamimg.com/images/wow/icons/large/i1.jpg',
+      `https://v.test/recaps/2027-01-01/card.png?v=${recapCardVersion(card)}`,
     ]);
-    expect(message.allowed_mentions).toEqual({ parse: [], users: ['33', '11', '22'] });
+    expect(message.allowed_mentions).toEqual({ parse: [] });
+    expect(wordsOf(renderRecap(WEEK, data))).toBe(
+      '## Weekly Raid Recap, Dec 25 to Jan 1\n44 bosses down, 2 first kills, 3 BIS wins',
+    );
   });
 
-  it('calls out a full clear', async () => {
-    const world = week();
-    world.records = [record('main', { bosses: { ...record('main').bosses!, killed: 13 } })];
-    expect(wordsOf(renderRecap({ week: '2027-01-01' }, await load(world)))).toContain(
-      '**Main raid** · **13/13, full clear** · 9 wipes · 3h 5m',
-    );
+  it('keeps four totals, and counts every personal best and faster kill', async () => {
+    const data = await load(week());
+    const [raid] = data.raids;
+    const best = { boss: 'Nythus', percent: 90, before: 80, url: 'https://logs.test/a' };
+    const who = { memberId: null, name: 'A', class: null, discordId: null, displayName: null };
+    const busy = {
+      ...raid!,
+      highlights: {
+        lines: [],
+        times: [
+          { boss: 'Nythus', ms: 60_000, lastMs: 90_000 },
+          { boss: 'Anara', ms: 90_000, lastMs: 60_000 },
+        ],
+        parses: [{ ...who, ...best, others: [best, best] }],
+      },
+    };
+    const totals = (firstKills: typeof data.firstKills) =>
+      recapCard(WEEK, { ...data, raids: [busy], firstKills }).stats.map(
+        (s) => `${s.value} ${s.label}`,
+      );
+    expect(totals([])).toEqual([
+      '11 bosses down',
+      '1 faster kill',
+      '3 personal bests',
+      '3 BIS wins',
+    ]);
+    expect(totals(data.firstKills)).toEqual([
+      '11 bosses down',
+      '2 first kills',
+      '3 personal bests',
+      '3 BIS wins',
+    ]);
+    expect(recapCard(WEEK, { ...data, raids: [busy] }).raids[0]?.half).toBeNull();
+  });
+
+  it('draws a week from a day before it posts, and only on a real post day', () => {
+    const open = (week: string, now: number) => openRecapWeek(week, now, CLOCK)?.week ?? null;
+    expect(open('2027-01-01', POST - DAY - HOUR)).toBeNull();
+    expect(open('2027-01-01', POST - DAY)).toBe('2027-01-01');
+    expect(open('2027-01-01', POST + 30 * DAY)).toBe('2027-01-01');
+    for (const week of ['2026-12-31', '2027-03-05', 'nope']) expect(open(week, POST)).toBeNull();
   });
 
   it('fills in a raid nobody exported from its log', async () => {
@@ -458,12 +480,16 @@ describe('loadRecap', () => {
     ]);
     expect(data.firstKills.map((k) => k.boss)).toEqual(['Nythus']);
     expect(data.missing.map((m) => m.eventId)).not.toContain('main');
-    expect(wordsOf(renderRecap({ week: '2027-01-01' }, data))).toContain(
-      '**Main raid** · 2/13 bosses · 1 wipe · 30m · [Logs](https://logs.test/abc)',
-    );
-    expect(wordsOf(renderRecap({ week: '2027-01-01' }, data))).toContain(
-      '**Oswyn Vale** <@11> · **98** parse on nythus, up from 95\n## Lessons learned\n### Hyjal Summit\n**nythus** · 1 wipe. It had 12% left. Moonfire caused the most early deaths.\n## BIS loot',
-    );
+    const main = data.raids.find((r) => r.eventId === 'main');
+    expect(main?.highlights.parses).toMatchObject([
+      { name: 'Oswyn Vale', boss: 'nythus', percent: 98, before: 95 },
+    ]);
+    expect(main?.lessons).toMatchObject([
+      {
+        boss: 'nythus',
+        text: '1 wipe. It had 12% left. Moonfire caused the most early deaths.',
+      },
+    ]);
   });
 
   it('keeps an officer’s export over the log', async () => {
@@ -597,11 +623,18 @@ describe('loadRecap', () => {
       ['Team 2', false, ['b', 'swapped']],
     ]);
     expect(data.missing.find((m) => m.eventId === 'split')?.exports).toEqual(['Raid 1 of 2']);
-    const words = wordsOf(renderRecap({ week: '2027-01-01' }, data));
-    expect(words).toContain('## Barrow Deeps\n**Team 1** · no log\n**Team 2** · 11/13 bosses');
-    expect(words.replace(/<:\w+:\d+> /g, '')).toContain(
-      '### Barrow Deeps · Team 1\n**a** · First Ring\n**stranger** · Stray Ring\n### Barrow Deeps · Team 2\n**b** · Second Ring\n### Other loot\n**a** · Monday Ring',
+    expect(data.bis.map((w) => [w.itemName, w.run?.subRaid ?? null])).toEqual(
+      expect.arrayContaining([
+        ['First Ring', 1],
+        ['Stray Ring', 1],
+        ['Second Ring', 2],
+        ['Monday Ring', null],
+      ]),
     );
+    expect(recapCard(WEEK, data).raids.filter((r) => r.place === 'Barrow Deeps')).toMatchObject([
+      { half: 'Team 1', killed: null },
+      { half: 'Team 2', killed: 11, total: 13 },
+    ]);
   });
 
   it('finds the winner’s team when their signup has a shorter name', async () => {
@@ -648,9 +681,10 @@ describe('loadRecap', () => {
     const { next } = recapWeeks(POST - HOUR, CLOCK);
     const status = { channelId: NEWS, needsApproval: true, approvedBy: null, posted: false };
     const draft = renderRecapDraft(next, await load(week()), status, 'https://v.test');
-    expect(wordsOf(draft)).toContain('<@11>');
+    expect(wordsOf(draft)).toContain('Weekly Raid Recap, Dec 25 to Jan 1');
+    expect(pictures(draft)).toHaveLength(1);
     expect(draft.allowed_mentions).toEqual({ parse: [] });
-    expect(buttons(draft)).toEqual(['Read the full recap', 'Approve', 'Open on the website']);
+    expect(buttons(draft)).toEqual(['Approve', 'Open on the website']);
   });
 
   it('ties loot and first kills to the half its people were in', async () => {
@@ -668,7 +702,12 @@ describe('loadRecap', () => {
   it('names a half by number until it has a group', async () => {
     const data = await load({ ...week(), groups: [] });
     expect(data.raids.map((r) => r.half)).toEqual([null, null, 'Team 1', 'Team 2']);
-    expect(wordsOf(renderRecap({ week: '2027-01-01' }, data))).toContain('**Team 1**');
+    expect(recapCard(WEEK, data).raids.map((r) => r.half)).toEqual([
+      null,
+      null,
+      'Team 1',
+      'Team 2',
+    ]);
   });
 
   it('leaves out cancelled raids, dungeons, and anything outside the week', async () => {
@@ -700,39 +739,6 @@ describe('loadRecap', () => {
     world.records = world.records.map((r) => (r.eventId === 'ono' ? { ...r, bosses } : r));
     world.awards = [];
     expect((await load(world)).missing.map((m) => m.eventId)).toEqual(['main', 'split']);
-  });
-
-  it('fits a big week in one message, and still tags every winner', async () => {
-    const world = week();
-    world.awards = [
-      ...Array.from({ length: 12 }, (_, i) => award('Oswyn Vale', `A long item name number ${i}`)),
-      ...Array.from({ length: 4 }, (_, i) =>
-        award('Tamsin Reed', `Another item ${i}`, { awardedAt: SAT + HOUR }),
-      ),
-    ];
-    world.attendance = [
-      ...world.attendance,
-      ...Array.from({ length: 39 }, (_, i) => came('main', `raider${i}`)),
-    ];
-    const message = renderRecap({ week: '2027-01-01' }, await load(world), 'https://v.test');
-    expect(countComponents(layoutOf(message))).toBeLessThanOrEqual(LAYOUT_LIMITS.components);
-    expect(wordsOf(message).length).toBeLessThanOrEqual(LAYOUT_LIMITS.text);
-    // A winner is one line, however much they won.
-    expect(wordsOf(message).match(/<@11>/g)).toHaveLength(1);
-    expect(wordsOf(message).match(/<@22>/g)).toHaveLength(1);
-    expect(wordsOf(message)).toContain('A long item name number 11');
-    expect(wordsOf(message)).not.toMatch(/\+\d+ more/);
-  });
-
-  it('cuts an enormous week down to what Discord takes', async () => {
-    const world = week();
-    world.awards = Array.from({ length: 80 }, (_, i) =>
-      award(`Winner${i}`, `A fairly long item name number ${i}`),
-    );
-    const message = renderRecap({ week: '2027-01-01' }, await load(world), 'https://v.test');
-    expect(countComponents(layoutOf(message))).toBeLessThanOrEqual(LAYOUT_LIMITS.components);
-    expect(wordsOf(message).length).toBeLessThanOrEqual(LAYOUT_LIMITS.text);
-    expect(wordsOf(message)).toMatch(/\+\d+ more/);
   });
 });
 
@@ -839,10 +845,12 @@ describe('posting the recap', () => {
     const late = world.records;
     world.records = [];
     await runTick(ports, G, POST);
-    expect(wordsOf(posts(NEWS)[0])).toContain('**Main raid** · no log');
+    expect(wordsOf(posts(NEWS)[0])).toBe(
+      '## Weekly Raid Recap, Dec 25 to Jan 1\n2 first kills, 3 BIS wins',
+    );
     world.records = late;
     await runTick(ports, G, POST + HOUR);
-    expect(wordsOf(edits(NEWS)[0])).toContain('**Main raid** · 11/13 bosses');
+    expect(wordsOf(edits(NEWS)[0])).toContain('44 bosses down');
     const before = reads;
     await runTick(ports, G, POST + 3 * DAY);
     expect(reads).toBe(before);

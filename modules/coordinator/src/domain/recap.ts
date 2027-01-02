@@ -96,6 +96,20 @@ export function recapWeeks(now: number, clock: PlanClock): { last: RecapWeek; ne
   };
 }
 
+const WEEK_MS = 7 * 24 * HOUR;
+/** The post day of the next recap, or of any before it. */
+export const isWeekBy = (week: string, next: string) => {
+  const apart = Date.parse(next) - Date.parse(week);
+  return apart >= 0 && apart % WEEK_MS === 0;
+};
+
+/** The recap posted on `week`, once its draft is out; null for any other day. */
+export function openRecapWeek(week: string, now: number, clock: PlanClock): RecapWeek | null {
+  if (!isWeekBy(week, recapWeeks(now, clock).next.week)) return null;
+  const open = recapWeekOn(week, clock);
+  return now >= open.postsAt - RECAP_DRAFT_LEAD_MS ? open : null;
+}
+
 /** The recap posted on `week` (`YYYY-MM-DD`). */
 export const recapWeekOn = (week: string, clock: PlanClock): RecapWeek =>
   recapWeek(planWeek(week, clock), clock);

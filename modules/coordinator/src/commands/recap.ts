@@ -11,6 +11,7 @@ import {
   recapPostRule,
 } from '../contract';
 import {
+  isWeekBy,
   RECAP_DRAFT_LEAD_MS,
   RECAP_EDIT_MS,
   type RecapWeek,
@@ -49,13 +50,6 @@ const recapNotFound = () =>
     suggestion: 'Leave week out for the newest one',
     retryable: false,
   });
-
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-/** The post day of the next recap, or of any before it. */
-const isWeekBy = (week: string, next: string) => {
-  const apart = Date.parse(next) - Date.parse(week);
-  return apart >= 0 && apart % WEEK_MS === 0;
-};
 
 /** Earlier recaps a page links to. */
 const OTHERS_MAX = 12;

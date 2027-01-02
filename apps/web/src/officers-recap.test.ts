@@ -45,12 +45,9 @@ describe('the Bot tab’s raid recap', () => {
     expect(names).not.toContain('Kaelthir');
 
     const words = () => JSON.stringify(p.recapPreview?.message?.components);
-    expect(words()).toContain('**Main raid** · 12/13 bosses');
-    expect(words()).toContain('**Group 1** · **8/8, full clear**');
-    // Everyone who won something is tagged, whoever has room for a picture.
-    for (const name of ['Morwenna', 'Caddoc', 'Kaelthir', 'Stridulent', 'Ulfric', 'Maelis']) {
-      expect(words()).toMatch(new RegExp(`\\*\\*${name}\\*\\* <@\\d+>`));
-    }
+    expect(words()).toMatch(/\[Weekly Raid Recap, .+?\]\(\/recaps\/\d{4}-\d{2}-\d{2}\)/);
+    // The same picture Discord gets, from this site.
+    expect(words()).toMatch(/"\/recaps\/\d{4}-\d{2}-\d{2}\/card\.png\?v=\w+"/);
     expect(p.recapPreview?.ungrouped).toHaveLength(1);
 
     const section = document.createElement('vintage-raid-recap') as VintageRaidRecap;
@@ -61,7 +58,7 @@ describe('the Bot tab’s raid recap', () => {
     expect(await section.choose(row!.raid, group2!.id)).toMatchObject({ success: true });
     await p.loadRecap();
     expect(p.recapPreview?.ungrouped).toEqual([]);
-    expect(words()).toContain('**Group 2** · **8/8, full clear**');
+    expect(p.recapPreview?.raids.map((r) => r.half)).toContain('Team 2');
   });
 
   it('reads each list once when the groups change', async () => {

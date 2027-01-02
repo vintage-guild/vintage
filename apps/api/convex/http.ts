@@ -8,6 +8,7 @@ import { brand } from '../src/brand';
 import {
   isAutocomplete,
   json,
+  refuseUnlessGateway,
   slashCommandMismatchResponse,
   verifyGatewayInteraction,
 } from '../src/gateway-auth';
@@ -94,6 +95,21 @@ http.route({
   path: '/gateway/mcp/call',
   method: 'POST',
   handler: httpAction(async (ctx, request) => mcpRoutes(ctx).call(request)),
+});
+
+/** GET /gateway/recap-card?week=YYYY-MM-DD: a raid recap's totals, for the picture the gateway draws. */
+http.route({
+  path: '/gateway/recap-card',
+  method: 'GET',
+  handler: httpAction(async (ctx, request) => {
+    const refused = refuseUnlessGateway(request, process.env.VINTAGE_GATEWAY_SECRET);
+    if (refused) return refused;
+    const week = new URL(request.url).searchParams.get('week') ?? '';
+    const card = /^\d{4}-\d{2}-\d{2}$/.test(week)
+      ? await ctx.runQuery(internal.coordinator.recapCardFor, { week, now: Date.now() })
+      : null;
+    return card ? json(card) : json({ error: 'no recap for that week' }, 404);
+  }),
 });
 
 /**

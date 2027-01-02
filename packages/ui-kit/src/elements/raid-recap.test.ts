@@ -175,5 +175,8 @@ describe('vintage-raid-recap', () => {
       { kind: 'text', text: ' ' },
       { kind: 'link', text: 'b', url: 'https://c.d' },
     ]);
+    expect(discordPieces('[Recap](/recaps/2027-01-01)', {})).toEqual([
+      { kind: 'link', text: 'Recap', url: '/recaps/2027-01-01' },
+    ]);
   });
 });

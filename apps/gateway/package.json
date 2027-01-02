@@ -17,6 +17,7 @@
   "dependencies": {
     "@lushly-dev/afd-core": "catalog:",
     "@lushly-dev/afd-server": "catalog:",
+    "@resvg/resvg-wasm": "2.6.2",
     "@vintage/discord-kit": "workspace:*",
     "@vintage/features": "workspace:*",
     "@vintage/guild-kit": "workspace:*",
@@ -24,6 +25,8 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@fontsource/bitter": "5.3.0",
+    "@fontsource/ibm-plex-sans": "5.3.0",
     "@types/node": "^24.10.0",
     "@vintage/config": "workspace:*",
     "esbuild": "^0.28.2",

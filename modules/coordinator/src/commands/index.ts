@@ -47,7 +47,8 @@ export {
   renderPlanPost,
   resolvePlanWeek,
 } from '../domain/plan-post';
-export { loadRecap } from '../domain/recap';
+export { loadRecap, openRecapWeek, recapClock, recapEmpty } from '../domain/recap';
+export { type RecapCard, recapCard } from '../domain/recap-card';
 export { renderRecap, renderRecapDraft } from '../domain/recap-post';
 export { renderStepFailure } from '../domain/render';
 export {

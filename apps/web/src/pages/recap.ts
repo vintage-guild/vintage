@@ -438,17 +438,29 @@ const underTitle = (raid: Chapter['raid']) =>
     .filter(Boolean)
     .join(' · ');
 
+/** Three or more on one number go by first name, so the card stays as short as the others. */
+const isCrowded = (s: Score) => s.who.length > 2;
+
 const score = html<Score>`
   <strong>${(s) => s.value}</strong>
-  <div class="who">${repeat(
-    (s) => s.who,
-    html<Score['who'][number]>`
-      <span class="winner">
-        ${when((p) => p.class, html<Score['who'][number]>`<img src="${(p) => classIcon(p.class ?? '')}" alt="" loading="lazy" />`)}
-        <span style="${(p) => classColor(p.class)}">${(p) => p.name}</span>
-      </span>
-    `,
-  )}</div>
+  ${when(
+    isCrowded,
+    html<Score>`<div class="tied">${repeat(
+      (s) => s.who,
+      html<
+        Score['who'][number]
+      >`<span title="${(p) => p.name}" style="${(p) => classColor(p.class)}">${(p) => p.name.split(' ')[0]}</span>`,
+    )}</div>`,
+    html<Score>`<div class="who">${repeat(
+      (s) => s.who,
+      html<Score['who'][number]>`
+        <span class="winner">
+          ${when((p) => p.class, html<Score['who'][number]>`<img src="${(p) => classIcon(p.class ?? '')}" alt="" loading="lazy" />`)}
+          <span style="${(p) => classColor(p.class)}">${(p) => p.name}</span>
+        </span>
+      `,
+    )}</div>`,
+  )}
 `;
 
 const standout = html<Standout>`
@@ -881,6 +893,20 @@ const styles = css`
   .who {
     display: grid;
     gap: 0.15rem;
+  }
+
+  .tied {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.4rem;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .tied span:not(:last-child)::after {
+    content: ',';
+    color: #fff;
   }
 
   .standouts .winner img {

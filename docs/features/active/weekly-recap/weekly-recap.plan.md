@@ -83,8 +83,8 @@ to eight a raid, and only good ones. What needs work is for officers, never on t
 - **More than eight:** No early deaths goes first, since Cockroach says much the same.
 - **What a box says:** the raid's average that night, never "normal", which reads as good enough. Dispels and
   interrupts give the next two numbers instead, without names and never a zero, since few raiders do either. Different
-  numbers each get their own line beside their raider; people who tied share one number. Each box has a
-  game icon for its topic.
+  numbers each get their own line beside their raider; people who tied share one number. Three or more on one number
+  go by first name on shared lines, so the box stays as short as the others. Each box has a game icon for its topic.
 - **Score:** how many typical spreads (1.48 × the median distance from the median) someone is from
   everyone in that raid this week and last. Counts most raiders have none of need a minimum spread: 5 for
   interrupts and healing items, 6 for bombs.

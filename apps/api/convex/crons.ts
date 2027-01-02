@@ -38,10 +38,5 @@ crons.interval('loot-items-sync', { hours: 1 }, internal.lootItems.sync);
  * post, summer or winter.
  */
 crons.cron('raid-logs-sync', '30 1,7,13,19 * * *', internal.raidLogs.sync, {});
-/**
- * The same check as soon as this is deployed, then once a week. Rename it to read the logs right away
- * (last: the first raid totals, 2027-01-01).
- */
-crons.interval('raid-logs-now-2027-01-01', { hours: 168 }, internal.raidLogs.sync, {});
 
 export default crons;

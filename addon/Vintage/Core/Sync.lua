@@ -39,9 +39,14 @@ Sync.MAX_GENERATED_AT = 999999999999 -- 12 digits, the most the wire reads
 local Wire = {}
 Sync.Wire = Wire
 
+local EVENT_ID_LENGTH = 64
+local HASH_LENGTH = 64
+local GENERATED_AT_LENGTH = #tostring(Sync.MAX_GENERATED_AT)
+local SHARE_HEADER_LENGTH = #Sync.PROTOCOL + #"|SHARE|::|" + EVENT_ID_LENGTH + GENERATED_AT_LENGTH + HASH_LENGTH
+
 --- An event id the wire can carry: letters, digits, _ and -, up to 64 (the bridge's id limit).
 function Wire.IsEventId(value)
-	return type(value) == "string" and #value <= 64 and value:match("^[%w_%-]+$") ~= nil
+	return type(value) == "string" and #value <= EVENT_ID_LENGTH and value:match("^[%w_%-]+$") ~= nil
 end
 
 local function versionText(version)
@@ -51,7 +56,7 @@ end
 
 local function parseVersion(text)
 	local eventId, generatedAt, hash = text:match("^([^:]+):(%d+):(%x+)$")
-	if not eventId or not Wire.IsEventId(eventId) or #hash ~= 64 or #generatedAt > 12 then
+	if not eventId or not Wire.IsEventId(eventId) or #hash ~= HASH_LENGTH or #generatedAt > GENERATED_AT_LENGTH then
 		return nil
 	end
 	return { eventId = eventId, generatedAt = tonumber(generatedAt), hash = hash:lower() }
@@ -81,7 +86,7 @@ function Wire.Decode(text)
 	if type(text) ~= "string" then
 		return nil, "not text"
 	end
-	if #text > Sync.MAX_SHARE_LENGTH + 128 then
+	if #text > Sync.MAX_SHARE_LENGTH + SHARE_HEADER_LENGTH then
 		return nil, "too long"
 	end
 	local protocol, kind, rest = text:match("^(%d+)|(%u+)|(.*)$")
@@ -112,7 +117,7 @@ function Wire.Decode(text)
 	elseif kind == "SHARE" then
 		local head, data = rest:match("^([^|]+)|(.+)$")
 		local version = head and parseVersion(head)
-		if not version or data:sub(1, 5) ~= "!VIN:" then
+		if not version or #data > Sync.MAX_SHARE_LENGTH or data:sub(1, 5) ~= "!VIN:" then
 			return nil, "bad share"
 		end
 		return { kind = "SHARE", version = version, data = data }
@@ -171,12 +176,27 @@ function SyncMixin:Log(message)
 	end
 end
 
+-- Start both clocks at dispatch. A queued WANT hasn't authorized a reply yet.
+local function dispatch(self, kind, channel, target, text, pending)
+	if pending then
+		local version = pending.version
+		if self.wanted[key(version.eventId, version.generatedAt)] ~= pending then
+			return -- expired or answered while waiting
+		end
+		pending.at = self.deps.now()
+		pending.asked[target] = true
+	elseif kind == "HAVE" then
+		self.lastAnnounce = self.deps.now()
+	end
+	self.deps.send(channel, target, text)
+end
+
 --- Sends now, or holds it while paused (an encounter). A SHARE is never held: whoever asked
 --- asks again, and a flood of asks can't fill the outbox. Only the latest HAVE is held.
 ---@return boolean sent or held
-function SyncMixin:Send(kind, channel, target, text)
+function SyncMixin:Send(kind, channel, target, text, pending)
 	if not self.paused then
-		self.deps.send(channel, target, text)
+		dispatch(self, kind, channel, target, text, pending)
 		return true
 	end
 	if kind == "SHARE" then
@@ -191,7 +211,12 @@ function SyncMixin:Send(kind, channel, target, text)
 	elseif #self.outbox >= Sync.MAX_OUTBOX then
 		return false
 	end
-	self.outbox[#self.outbox + 1] = { kind = kind, channel = channel, target = target, text = text }
+	if pending then
+		pending.at = nil -- wait for dispatch before retrying or giving up
+	end
+	self.outbox[#self.outbox + 1] = {
+		kind = kind, channel = channel, target = target, text = text, pending = pending,
+	}
 	return true
 end
 
@@ -204,7 +229,7 @@ function SyncMixin:SetPaused(paused)
 	local outbox = self.outbox
 	self.outbox = {}
 	for _, message in ipairs(outbox) do
-		self.deps.send(message.channel, message.target, message.text)
+		dispatch(self, message.kind, message.channel, message.target, message.text, message.pending)
 	end
 end
 
@@ -241,14 +266,13 @@ function SyncMixin:Announce(channel)
 		self.announcePending = channel or self.announcePending or "GUILD"
 		return false
 	end
-	self.lastAnnounce = now
 	self.announcePending = nil
 	self:Send("HAVE", channel or "GUILD", nil, Wire.Have(self:Holdings()))
 	return true
 end
 
 --- Shares a raid this client cut from its own import (Core.Share.FromImport), encoded, and
---- announces it at once.
+--- announces it at the next allowed opportunity.
 ---@param share table the raid-share payload
 ---@param data string its encoded bridge string
 ---@return table ActionResult
@@ -275,7 +299,6 @@ function SyncMixin:Publish(share, data)
 	local hash = self.deps.hash(data)
 	self.store[eventId] = { generatedAt = generatedAt, hash = hash, data = data, startsAt = share.raid.startsAt }
 	self.trusted[key(eventId, generatedAt)] = hash
-	self.lastAnnounce = nil
 	self:Announce("GUILD")
 	return Core.Result.success({ eventId = eventId, hash = hash }, "Shared with the guild")
 end
@@ -377,16 +400,17 @@ function SyncMixin:Want(version, source)
 	local pending = self.wanted[k]
 	if pending then
 		pending.sources[source] = true
-		if now - pending.at < Sync.WANT_TIMEOUT or pending.asked[source] then
+		if not pending.at or now - pending.at < Sync.WANT_TIMEOUT or pending.asked[source] then
 			return
 		end
 	else
 		pending = { version = version, asked = {}, sources = { [source] = true } }
 		self.wanted[k] = pending
 	end
-	pending.at = now
-	pending.asked[source] = true
-	self:Send("WANT", "WHISPER", source, Wire.Want(version))
+	if not self:Send("WANT", "WHISPER", source, Wire.Want(version), pending) and not pending.at then
+		-- The outbox refused the first request. A later HAVE can try again.
+		self.wanted[k] = nil
+	end
 end
 
 function SyncMixin:OnWant(sender, version)
@@ -487,7 +511,7 @@ function SyncMixin:Tick()
 		self:Announce(self.announcePending)
 	end
 	for k, pending in pairs(self.wanted) do
-		if now - pending.at >= Sync.WANT_TIMEOUT then
+		if pending.at and now - pending.at >= Sync.WANT_TIMEOUT then
 			-- Another source that has it, an officer first.
 			local candidate
 			for source in pairs(pending.sources) do

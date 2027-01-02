@@ -135,7 +135,8 @@ type Unlogged = {
     | 'server-event-update'
     | 'summary-update'
     | 'party-draft-update'
-    | 'party-post-update';
+    | 'party-post-update'
+    | 'quiet-changes';
 };
 type Logged = Exclude<PlannedAction, Unlogged>;
 
@@ -1131,8 +1132,24 @@ function runPlannedAction(
         ports,
         now,
       );
+    case 'quiet-changes':
+      return recordQuietChanges(action, ports);
     default:
       return execute(action, state, ports, now);
+  }
+}
+
+/** Save leader and automatic roster changes as announced; a failed save is retried next tick. */
+async function recordQuietChanges(
+  action: Extract<PlannedAction, { kind: 'quiet-changes' }>,
+  ports: TickPorts,
+): Promise<TickOutcome> {
+  const outcome = { eventId: action.tick.event.id, rule: action.kind, target: 'announced-state' };
+  try {
+    await ports.store.upsertAnnouncedState?.(action.rows);
+    return { ...outcome, status: 'sent' };
+  } catch (err) {
+    return { ...outcome, status: 'failed', detail: describe(err) };
   }
 }
 

@@ -139,6 +139,8 @@ export type PlannedAction =
       lines: string[];
       changedRows: AnnouncedMemberState[];
     }
+  /** Leader and automatic roster changes: recorded as announced, never posted or logged. */
+  | { kind: 'quiet-changes'; tick: TickEvent; rows: AnnouncedMemberState[] }
   | { kind: 'party-draft'; tick: TickEvent; rule: 'party-draft'; target: string; locked: boolean }
   | { kind: 'party-draft-update'; tick: TickEvent; draft: CoordinatorAction; locked: boolean }
   | { kind: 'party-post'; tick: TickEvent; rule: 'party-post'; target: string; locked: boolean }
@@ -463,6 +465,9 @@ function planChanges(
   const previous = state.announced.filter((r) => r.eventId === tick.event.id);
   const diff = diffEventChanges(state.guildId, tick, state.members, previous, now);
   const out: PlannedAction[] = [];
+  if (diff.quietRows.length > 0) {
+    out.push({ kind: 'quiet-changes', tick, rows: diff.quietRows });
+  }
   const dropoutMembers = new Set<string>();
   for (const dropout of diff.dropouts) {
     dropoutMembers.add(dropout.memberId);

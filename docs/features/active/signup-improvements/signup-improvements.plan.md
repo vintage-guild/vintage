@@ -296,26 +296,26 @@ Decided: a raid is either a **guild raid** (usually recurring, the guild's own n
 ### 4. Change alerts and the leads channel
 
 Decided: a new channel for officers and raid leaders, and it gets everything a raid lead needs
-(TJ, 2026-11-20). Once the T-12h digest is out, seat and Standby changes go there straight away,
-new signups included (TJ, 2026-11-20). Raids only (TJ, 2026-11-20).
+(TJ, 2026-11-20). Once the T-12h digest is out, players' own signup changes go there straight
+away, new signups included (TJ, 2026-11-20 and 2026-12-30, row 70). Raids only (TJ, 2026-11-20).
 
 - **The channel** is a human step: create it in the Vintage server (officers and raid leaders
   only), give the bot View Channel and Send Messages, then `coordinator-config-set
   leadsChannelId`. The digest, the party draft (§1a), change alerts, seat suggestions and the
   addon import string at lock go there. `#vintage-ops` keeps errors and admin notices. Without
   a leads channel, these fall back to the ops channel.
-- **What counts as a change**, from the digest until the raid starts:
+- **What counts as a change**, made by the player, from the digest until the raid starts:
   - a new signup, whatever the answer, and whether it lands seated or on Standby
   - an answer changing (Accept, Late, Tentative, Standby, Absent), and a new How late
   - a switch of character, spec or role, and a new tentative reason
   - an absence added or removed that covers the raid (absences plan)
-  - a leader seating someone or moving them to Standby, with who did it
-- **Not a change:** moving someone between party groups (TJ, 2026-11-20). Before approval the
+- **Not a change:** what a leader does to the roster, the automatic seat changes that follow
+  (row 70), and moving someone between party groups (TJ, 2026-11-20). Before approval the
   live draft shows group moves (§1a); after it, the party post does.
 - **How it's found** (Bloodfen): a new `announcedState` table in coordinator, keyed by
   `(guildId, eventId, memberId)` and seeded when the digest runs, holds what the leads channel
   was last told about each person. Each tick compares the signups and absences with it and posts
-  the difference, which also catches removed absences and `roster-remove`. Every post is claimed
+  the player changes. Leader and automatic changes are saved without a post. Every post is claimed
   before sending, like every other rule.
 - **Who did it:** `Signup` gets `updatedBy`, and `roster-move` and `roster-bench` bump
   `updatedAt` and `updatedBy` (neither bumps `updatedAt` today) (Bloodfen).
@@ -330,7 +330,6 @@ new signups included (TJ, 2026-11-20). Raids only (TJ, 2026-11-20).
   > **Pip** is now Tentative: depends on work.
   > **Moonglade** switched to Grovewyn (Restoration Druid, healer).
   > **Cade** marked absent Dec 3 to Dec 7.
-  > **Rook** seated Ironhide.
 
 - **A seated person dropping** gets its own post with suggestions:
 
@@ -346,8 +345,7 @@ new signups included (TJ, 2026-11-20). Raids only (TJ, 2026-11-20).
   not a new one. Someone suggested through "can also play" (§5) is seated in that role: the
   click sets their signup's role and the mention says it ("You're in for Molten Core as
   **tank**"). A button runs as the leader who clicks it; anyone below raid leader gets "needs
-  the Raid Leader rank". A second click after the seat is taken says who took it, and the seat
-  shows in the feed as "**Rook** seated Ironhide".
+  the Raid Leader rank". A second click after the seat is taken says who took it.
 
 ### 5. Other roles I can play
 
@@ -412,11 +410,10 @@ absences plan's.)
   who adds a character first) all press Accept and count as going; the comp draft seats them.
   No reminder ping and no DMs go out. Standby, if any, reads Raiders, Recruits, Flex Raiders,
   Members, Friends.
-- **J69 · Leads see seat and Standby changes after T-12h.** The digest is out for Wednesday's
+- **J69 · Leads see players' signup changes after T-12h.** The digest is out for Wednesday's
   Molten Core. Within seconds of each, the leads channel shows "Kestrel signed up (Friend): Holy
-  Priest, on Standby.", "Gorrak is now Late, 15 minutes." and, when Rook seats Ironhide,
-  "Rook seated Ironhide." Rook seating ten people on the site arrives as one post. Before the
-  digest, none of these post.
+  Priest, on Standby." and "Gorrak is now Late, 15 minutes." Rook seating ten people on the site
+  posts nothing. Before the digest, none of these post.
 - **J70 · A new Friend on raid night.** Wren gets the Friend role at 7:50 PM and presses Accept
   on the 8:00 PM open raid: she's synced on the spot and signed up, not told to wait.
 
@@ -496,6 +493,7 @@ calls. Dated rows are decided; "(proposed)" rows wait on their owner.
 | 67 | Supersedes row 48's card behavior: the Discord signup post and its private **Roster** reply always show each member's answer (`Signup.status`), signup role, and signup spec. Website roster decisions, including benching an Accept signup, affect party and final-roster posts only; they never change how the member answered in the original signup listing. `visibleRoster` remains for leader roster views, while signup-card composition gaps are calculated from signup answers | The Discord signup is the source of truth for what each member registered as; a leader's website roster edit must not silently make it look as though the member chose Standby (#481) | Artraex, 2026-12-06 |
 | 68 | Refines row 64: the ▾ reads the roles on the character's roster entry now (its role and also plays), not only the copy the signup took, and `roster-spec` checks the same. Each spec plays its own role, so their own spec fixes a role it doesn't play: a Restoration Shaman signed up as DPS gets **Restoration · Healer**, and the chip notes "🔄 signed up Restoration Melee DPS". Specs that play the role their own spec already covers stay out (Holy gets no Discipline) | Officers set roles on the roster page and expect the board to follow; a hand-picked role that no longer fits the spec left them with no way to fix it on the board | TJ, 2026-12-20 |
 | 69 | A raid's approved roster posts to its own channel, `rosterChannelId` (`#raid-discussion`), set on the Bot tab; empty means the signup channel. Signup posts, reminders, raid summaries, and dungeon rosters stay in the signup channel, and an open raid with its own signup channel keeps its roster there | TJ wants the roster in `#raid-discussion`, not `#raid-signups` | TJ, 2026-12-29 |
+| 70 | Leader roster changes (seating, Standby, answers, specs, adding, removing) and the automatic seat changes that follow don't post in the leads channel, and a leader's edit is never a dropout alert. Players' own changes still post. Raid size and role target edits still post | Leaders managing the roster filled the channel with posts about their own work | TJ, 2026-12-30 |
 
 ## Open questions
 

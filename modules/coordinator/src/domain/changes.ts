@@ -3,7 +3,8 @@
 // - Group-only moves are ignored (no change alert).
 // - Seated dropouts get a dedicated post naming Standby who could fill (including Standby who
 //   match via `alsoRoles`) and already-seated flex candidates; seating is on the website (#416).
-// - All other seat/Standby/answer/switch/removal/absence changes batch into one post per tick.
+// - A player's own answer/switch/absence changes batch into one post per tick.
+// - What a leader changes, and the automatic seat changes that follow, are recorded without a post.
 // Pure: data in, diff + MessageData out.
 import { hasSplitDpsTargets, type RoleTargets, type TargetRole } from '@vintage/comp-solver';
 import { discordTimestamp, type MessageData, TimestampStyle } from '@vintage/discord-kit';
@@ -168,6 +169,8 @@ export interface EventChangeDiff {
   lines: string[];
   /** Updated rows to persist to `announcedState` once announced. */
   changedRows: AnnouncedMemberState[];
+  /** Leader and automatic seat changes: persisted without a post, so later alerts compare right. */
+  quietRows: AnnouncedMemberState[];
   /** True when an approved raid grew to open seats while Standby players are waiting. */
   openSeatsOpened?: boolean;
 }
@@ -225,29 +228,14 @@ function formatSwitchChange(prev: AnnouncedMemberState, curr: AnnouncedMemberSta
 
 function isSeatedDropout(
   prev: AnnouncedMemberState | undefined,
-  curr: AnnouncedMemberState | undefined,
+  curr: AnnouncedMemberState,
 ): boolean {
   if (!prev?.seated || !prev.role) return false;
-  if (!curr || curr.absenceSummary !== null) return true;
+  if (curr.absenceSummary !== null) return true;
   if (curr.seated) return false;
-  // Leader benching someone is a leader action, not a dropout.
-  if (curr.roster === 'benched' && isLeaderAction(curr)) return false;
+  // What a leader changes is roster work, not a dropout.
+  if (isLeaderAction(curr)) return false;
   return curr.status === 'declined' || curr.status === 'bench' || curr.status === 'tentative';
-}
-
-function formatSeatChange(
-  prev: AnnouncedMemberState,
-  curr: AnnouncedMemberState,
-  memberById: ReadonlyMap<string, TickMember>,
-): string {
-  // Announce automatic seating too so a later dropout is compared with the new seat.
-  if (curr.updatedAt <= prev.updatedAt) {
-    return `**${curr.characterName}** is now ${curr.seated ? 'seated' : 'on Standby'}.`;
-  }
-  const leader = memberDisplayName(memberById, curr.updatedBy);
-  return curr.seated
-    ? `**${leader}** seated ${curr.characterName}.`
-    : `**${leader}** moved ${curr.characterName} to Standby.`;
 }
 
 function diffMemberChange(
@@ -261,9 +249,6 @@ function diffMemberChange(
     return `**${name}** marked absent ${curr.absenceSummary}.`;
   }
   if (!prev?.signupId) return formatNewSignup(curr, memberById.get(curr.memberId));
-  if (prev.seated !== curr.seated && isLeaderAction(curr)) {
-    return formatSeatChange(prev, curr, memberById);
-  }
   const statusChanged =
     prev.status !== curr.status ||
     prev.lateMinutes !== curr.lateMinutes ||
@@ -301,20 +286,8 @@ function collectRemovedChanges(
   for (const prev of previous) {
     if (prev.memberId === RAID_STATE_MEMBER_ID || !prev.signupId || currByMember.has(prev.memberId))
       continue;
-    const cleared = clearedState(prev, now);
-    out.changedRows.push(cleared);
-    if (isSeatedDropout(prev, undefined)) {
-      out.dropouts.push({
-        memberId: prev.memberId,
-        characterName: prev.characterName ?? 'Someone',
-        role: prev.role!,
-        group: prev.group,
-        reason: null,
-        nextState: cleared,
-      });
-    } else {
-      out.lines.push(`**${prev.characterName ?? 'Someone'}** was removed from the roster.`);
-    }
+    // Players answer Absent; only a leader or the bot takes a signup off the raid.
+    out.quietRows.push(clearedState(prev, now));
   }
 }
 
@@ -429,8 +402,8 @@ function diffRaidMetaChange(
 
 /**
  * Diff a raid's current signups and raid size/comp against its last `announcedState`.
- * Returns seated dropouts (each gets its own post naming who could fill) and general change
- * lines (batched into one post).
+ * Returns seated dropouts (each gets its own post naming who could fill), general change lines
+ * (batched into one post), and leader or automatic changes to record without a post.
  */
 export function diffEventChanges(
   guildId: string,
@@ -443,7 +416,7 @@ export function diffEventChanges(
   const memberById = new Map(members.map((m) => [m.memberId, m]));
   const currentRows = snapshotForEvent(guildId, tick, members, now);
   const currByMember = new Map(currentRows.map((c) => [c.memberId, c]));
-  const out: EventChangeDiff = { dropouts: [], lines: [], changedRows: [] };
+  const out: EventChangeDiff = { dropouts: [], lines: [], changedRows: [], quietRows: [] };
 
   const currRaid = currByMember.get(RAID_STATE_MEMBER_ID);
   if (currRaid) {
@@ -473,9 +446,11 @@ export function diffEventChanges(
       continue;
     }
     const line = diffMemberChange(prev, curr, memberById);
-    if (line) {
+    if (line && !isLeaderAction(curr)) {
       out.lines.push(line);
       out.changedRows.push(curr);
+    } else if (line || prev?.seated !== curr.seated) {
+      out.quietRows.push(curr);
     }
   }
 

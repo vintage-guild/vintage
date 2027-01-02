@@ -110,7 +110,7 @@ export function renderRecapDraft(
     ...(waiting
       ? [button(`${RECAP_APPROVE_PREFIX}:${week.week}`, 'Approve', ButtonStyle.SUCCESS)]
       : []),
-    ...(base === null ? [] : [linkButton(`${base}/officers/bot`, 'Open on the website')]),
+    ...(base === null ? [] : [linkButton(`${base}${recapPath(week.week)}`, 'Open on the website')]),
   ];
   const block = (heading: string, lines: readonly string[]) =>
     lines.length ? [textDisplay([`**${heading}**`, ...capped(lines)].join('\n'))] : [];

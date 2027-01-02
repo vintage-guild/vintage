@@ -685,6 +685,7 @@ describe('loadRecap', () => {
     expect(pictures(draft)).toHaveLength(1);
     expect(draft.allowed_mentions).toEqual({ parse: [] });
     expect(buttons(draft)).toEqual(['Approve', 'Open on the website']);
+    expect(JSON.stringify(draft)).toContain('"url":"https://v.test/recaps/2027-01-01"');
   });
 
   it('ties loot and first kills to the half its people were in', async () => {

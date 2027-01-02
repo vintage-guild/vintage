@@ -40,7 +40,7 @@
     "@vintage/wow-data": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^24.10.0",
+    "@types/node": "^24.19.5",
     "@vintage/config": "workspace:*",
     "happy-dom": "^21.0.4",
     "typescript": "catalog:",

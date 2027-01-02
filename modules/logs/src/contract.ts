@@ -37,6 +37,45 @@ export interface LogFight {
   players: number[];
 }
 
+/**
+ * What one raider did over a raid's boss fights. Some of it is what went wrong (deaths, avoidable
+ * damage), so it never leaves the server with a name; the recap shows only who did best.
+ */
+export interface LogRaiderTotals {
+  /** Their position in the report's `players`. */
+  player: number;
+  bossDamage: number;
+  /** To everything in the boss fights that isn't the boss. */
+  addDamage: number;
+  healing: number;
+  damageTaken: number;
+  /** Damage they could have stepped out of; null for a raid without a list of it. */
+  avoidable: number | null;
+  /** Without auto attacks or pets. */
+  casts: number;
+  /** Potions and runes, healing ones too. */
+  potions: number;
+  /** Healing potions and healthstones. */
+  healingItems: number;
+  bombs: number;
+  /** Different lasting buffs, and every potion, rune, healthstone, and bomb. */
+  consumables: number;
+  consumablesAtOnce: number;
+  deaths: number;
+  /** On a kill, or one of the first on a wipe. */
+  earlyDeaths: number;
+  dispels: number;
+  interrupts: number;
+  /** In fights with mind control; null without any. */
+  dealtToRaiders: number | null;
+  takenFromRaiders: number | null;
+}
+
+export interface LogRaidTotals {
+  raidId: string;
+  raiders: LogRaiderTotals[];
+}
+
 /** One report on the guild's Warcraft Logs page. */
 export interface LogReport {
   code: string;
@@ -46,6 +85,8 @@ export interface LogReport {
   players: LogPlayer[];
   /** In the order they happened. */
   fights: LogFight[];
+  /** By raid. Absent until they're read; only recent reports have them. */
+  totals?: LogRaidTotals[];
 }
 
 /** How someone did on a boss against everyone who plays their spec, in percent. */

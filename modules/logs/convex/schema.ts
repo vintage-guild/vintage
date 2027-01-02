@@ -3,6 +3,28 @@ import { v } from 'convex/values';
 
 const slug = v.union(v.string(), v.null());
 
+const maybe = v.union(v.number(), v.null());
+const raiderTotals = v.object({
+  player: v.number(),
+  bossDamage: v.number(),
+  addDamage: v.number(),
+  healing: v.number(),
+  damageTaken: v.number(),
+  avoidable: maybe,
+  casts: v.number(),
+  potions: v.number(),
+  healingItems: v.number(),
+  bombs: v.number(),
+  consumables: v.number(),
+  consumablesAtOnce: v.number(),
+  deaths: v.number(),
+  earlyDeaths: v.number(),
+  dispels: v.number(),
+  interrupts: v.number(),
+  dealtToRaiders: maybe,
+  takenFromRaiders: maybe,
+});
+
 /** A report from the guild's Warcraft Logs page: its boss fights and who was in them. */
 export const reportFields = {
   code: v.string(),
@@ -27,6 +49,7 @@ export const reportFields = {
       players: v.array(v.number()),
     }),
   ),
+  totals: v.optional(v.array(v.object({ raidId: v.string(), raiders: v.array(raiderTotals) }))),
 };
 
 /** A boss's earliest kill in any report, so finding a first kill never reads every report. */

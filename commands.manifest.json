@@ -2768,7 +2768,7 @@
     },
     {
       "name": "coordinator-recap-get",
-      "description": "Read a posted week's raid recap: each raid with its team and results, first kills, highlights and lessons from the raid's log, BIS loot, and items disenchanted. week: its post day (YYYY-MM-DD); without one, the newest. Raiders and up also get the next one before it posts, and past weeks that never posted. Characters only, never who plays them; the teams are for recruits up.",
+      "description": "Read a posted week's raid recap: each raid with its team and results, first kills, standouts, highlights, and lessons from the raid's log, BIS loot, and items disenchanted. week: its post day (YYYY-MM-DD); without one, the newest. Raiders and up also get the next one before it posts, and past weeks that never posted. Characters only, never who plays them; the teams are for recruits up.",
       "tier": "friend",
       "mutation": false,
       "destructive": false,
@@ -3725,7 +3725,7 @@
     },
     {
       "name": "log-report-list",
-      "description": "The guild's Warcraft Logs reports, newest first: each with its link, when it ran, how many bosses died, the wipes, how many people were in it, and whether it has parses yet. from, to: epoch ms; the last 14 days by default. The raid recap fills in raids without an addon export from these.",
+      "description": "The guild's Warcraft Logs reports, newest first: each with its link, when it ran, how many bosses died, the wipes, how many people were in it, and whether it has parses and each raider’s totals yet. from, to: epoch ms; the last 14 days by default. The raid recap fills in raids without an addon export from these.",
       "tier": "leader",
       "mutation": false,
       "destructive": false,

@@ -32,7 +32,7 @@ export interface DiscordPiece {
   url?: string;
 }
 
-const INLINE = /\*\*(.+?)\*\*|<@(\d+)>|<:(\w+):(\d+)>|\[([^[\]]+)\]\((https?:[^()\s]+)\)/g;
+const INLINE = /\*\*(.+?)\*\*|<@(\d+)>|<:(\w+):(\d+)>|\[([^[\]]+)\]\(((?:https?:|\/)[^()\s]+)\)/g;
 
 /** One line's bold, tags, emoji, and links. */
 export function discordPieces(

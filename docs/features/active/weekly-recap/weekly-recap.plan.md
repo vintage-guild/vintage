@@ -22,11 +22,16 @@ and the progress ledger.
 
 - **Raid groups** (`raid-group-*`): a name, its recurring raids, whether it's OnO, and its regular
   tanks and healers. `groupRuns` decides who ran each raid or half; officers pick when it can't.
-- **The post** (`recap-post.ts`): Discord layout components. A card with each raid's art, bosses
-  killed, wipes, and time per group; first kills with the boss's portrait and the raiders tagged;
-  the takeaways; a line per BIS winner, tagged, with everything they won. OnO Raiders get a second card. When a week is
-  too big for one message (40 components, 4,000 characters), first kills lose their portraits, then
-  the last winners become "+N more". The button opens the recap page.
+- **The post** (`recap-post.ts`; guild master, 2027-01-01): a title linked to the recap page over a picture of
+  the week's totals. No names and no pings, since the page has the rest.
+- **The picture** (`recap-card.ts`, apps/gateway `recap-picture.ts`): up to four totals (bosses down, first
+  kills, faster kills, personal bests, BIS wins) and a tile per raid with its art and bosses killed. The
+  gateway draws it at `/recaps/<post day>/card.png` from `GET /gateway/recap-card`. Anyone with the address
+  can open it, signed in or not, from a day before the post, so it never has names. Its address in the post
+  changes with the totals, so a late export gets a new picture.
+- **The link card:** a pasted `/recaps/<post day>` link shows the same title and picture. Link-preview
+  crawlers don't run the site, so `apps/web/vercel.json` sends them to the gateway (`recap-link.ts`). Every
+  other page keeps the site's own card.
 - **The page** (`/recaps/<post day>`, `/recaps` for the newest): the same week in full, a chapter
   per raid with its team over the banner, then takeaways and its loot table. Anyone signed in reads a posted recap
   (`coordinator-recap-get`); teams are for recruits and up, like `attendance-list`. Raiders
@@ -54,34 +59,36 @@ and the progress ledger.
   kills, every boss's time beside last week's with slower ones in red, bosses that went down or no
   longer took a wipe, and personal best parses. **Lessons learned:** the three bosses that wiped the
   raid most, against last week, with the closest try and what killed people first. Last week's night is the one in the same raid with at least half of the same people.
-  A half of a split raid is compared with whichever of last week's teams it shares the most people with. The
-  post only lists the faster kills. Lessons name abilities, never people.
+  A half of a split raid is compared with whichever of last week's teams it shares the most people with.
+  Lessons name abilities, never people.
 - **Personal bests:** a parse counts when it beats that raider's best on the boss, in the same spec, in
   every earlier log on the guild's page (the logs module's `parses` table), so missing a week doesn't matter. Kills
   in other guilds' logs aren't seen. One line per raider with their highest, from 75 up; it opens to their others, and
   each parse links to that kill's parses on Warcraft Logs. Percentiles are
   Warcraft Logs' own as of the raid, so a stored one doesn't drift. A report can be ranked after its
   upload, so the sync reads one without parses again for three days.
-- **Weapons first:** weapon wins lead, and the first gets the picture in the post.
+- **Weapons first:** weapon wins lead.
 - **The Bot tab:** the settings, the next and last recap, what's missing, and the raid groups.
 
 A raid between the draft and the post (Thursday night, when the OnO Raiders raid) is added to the recap after it was approved.
 
-## Standouts (proposed, on the example page only)
+## Standouts
 
 Small boxes above the takeaways for raiders far above the raid's average (guild master, 2027-01-01): four
 to eight a raid, and only good ones. What needs work is for officers, never on the recap.
 
-- **Pool:** damage to bosses, damage to adds, consumables used, consumables at once, consumable uptime, potions and runes, bombs, interrupts,
+- **Pool:** damage to bosses, damage to adds, healing, damage tanked, casts, consumables used,
+  consumables at once, potions and runes, bombs, interrupts,
   dispels, healing potions and healthstones, no early deaths, least avoidable damage, no avoidable damage.
 - **Cockroach** is on every raid: the fewest deaths, kills and wipes together, with everyone who tied. When
-  more than three tie at zero it's a count of the raid. It doesn't count toward a raider's two boxes.
+  more than five tie, the least damage taken breaks it. Only raiders in at least 80% of the fights count. It doesn't count toward a raider's two boxes.
 - **Most healing and Most damage tanked** give the next two numbers, like dispels, since only healers and tanks compete.
 - **Button masher** is the most casts, without auto attacks or pets, and has to pass the bar like the rest.
 - **Friendly fire and Raid Piñata** are damage done to and taken from other raiders, only in fights with mind
   control. Hurting yourself and boss effects that spread between raiders don't count. Hitting a raider who is
   under mind control does. They show whenever there was mind control, with the next two numbers.
-- **More than eight:** No early deaths goes first, since Cockroach says much the same.
+- **Eight a raid:** the highest scores first, then the best below the bar. Each further consumables box
+  counts half as much as the last, so a raid isn't all potions.
 - **What a box says:** the raid's average that night, never "normal", which reads as good enough. Dispels and
   interrupts give the next two numbers instead, without names and never a zero, since few raiders do either. Different
   numbers each get their own line beside their raider; people who tied share one number. Three or more on one number
@@ -90,17 +97,17 @@ to eight a raid, and only good ones. What needs work is for officers, never on t
   everyone in that raid this week and last. Counts most raiders have none of need a minimum spread: 5 for
   interrupts and healing items, 6 for bombs.
 - **The bar** is 1.5. Something most raiders don't manage, like no early deaths, counts when three or
-  fewer did. Under four boxes, the best ones below the bar fill up. At most two boxes a raider.
+  fewer did. At most two boxes a raider.
 - **Damage** is from boss fights only, pets and totems included. Adds are everything in those fights that
   isn't the boss.
-- **Consumable uptime** is the share of boss fight time with at least one consumable buff running, whichever
-  it is. Only buffs Warcraft Logs labels Consumable count, so raid and class buffs never do. When most
-  of a raid ties at 100%, there's no box, since nobody stood out.
+- **Consumables** are only buffs Warcraft Logs labels Consumable, so raid and class buffs never count. A
+  number more than three raiders tie on gets no box, since nobody stood out.
 - **Early death:** any on a kill, or one of the first three on a wipe, since everyone dies after that.
-- **Avoidable damage** is a list of abilities per boss to keep up by hand, compared within a role when
-  the role has five or more people in it.
-- **What it needs:** each raider's buffs, casts, and damage taken for every report, which the logs module
-  doesn't ask for yet.
+- **Avoidable damage** is a list of abilities per boss to keep up by hand, in
+  `modules/logs/src/domain/totals.ts` with the others.
+- **Where it comes from:** the logs module reads each raider's totals with a new report, four times a day.
+  `recap-standouts.ts` in the coordinator picks the boxes when the recap is opened. The totals stay on the
+  server; only finished boxes leave it.
 
 ## Later
 

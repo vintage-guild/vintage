@@ -1,5 +1,6 @@
 import type { LogKill, LogReport } from './contract';
 import { firstKillsIn } from './domain/first-kills';
+import { keepTotals } from './domain/keep-totals';
 import { type ParseMark, parseKey, parsesIn } from './domain/parses';
 import type { LogsDeps, LogsStore } from './store';
 
@@ -14,7 +15,10 @@ export function createMemoryLogsStore(): LogsStore {
         .map(([, r]) => structuredClone(r))
         .sort((a, b) => a.endAt - b.endAt),
     putReports: async (guildId, added) => {
-      for (const report of added) reports.set(`${guildId}/${report.code}`, structuredClone(report));
+      for (const report of added) {
+        const key = `${guildId}/${report.code}`;
+        reports.set(key, structuredClone(keepTotals(report, reports.get(key))));
+      }
       for (const kill of firstKillsIn(added)) {
         const key = `${guildId}/${kill.raidId}/${kill.bossId}`;
         const before = kills.get(key);

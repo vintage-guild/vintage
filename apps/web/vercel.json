@@ -5,7 +5,24 @@
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm run build",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+  "rewrites": [
+    {
+      "source": "/recaps/:week/card.png",
+      "destination": "https://vintage-gateway.vercel.app/recaps/:week/card.png"
+    },
+    {
+      "source": "/recaps/:week",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Discordbot|Twitterbot|facebookexternalhit|Slackbot|TelegramBot|WhatsApp).*"
+        }
+      ],
+      "destination": "https://vintage-gateway.vercel.app/recaps/:week"
+    },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

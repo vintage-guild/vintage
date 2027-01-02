@@ -2,7 +2,12 @@
 // group's regulars were in, and an OnO night. Written straight to the store, since raids can't be
 // made in the past, and kept off the loot and progress pages.
 import type { RecapReads } from '@vintage/coordinator/commands';
-import { type LogFight, type LogReport, logReportUrl } from '@vintage/logs/contract';
+import {
+  type LogFight,
+  type LogRaiderTotals,
+  type LogReport,
+  logReportUrl,
+} from '@vintage/logs/contract';
 import type { RaidEvent, RaidGroup } from '@vintage/raids/contract';
 import type { FixtureHost } from './host';
 
@@ -152,6 +157,38 @@ const RECAP_PARSES = [
   ['Caddoc', 'Fury', 82],
 ] as const;
 
+/** What a few raiders did far more of than the rest, by their place in the team. */
+const BEST: Readonly<Record<number, Partial<LogRaiderTotals>>> = {
+  0: { bossDamage: 2_910_000, casts: 2860 },
+  1: { dispels: 64, healing: 1_840_000 },
+  2: { addDamage: 880_000, bombs: 16 },
+  3: { interrupts: 21, deaths: 1, earlyDeaths: 0 },
+  4: { potions: 41, consumables: 52, dispels: 31 },
+  5: { damageTaken: 2_200_000, dispels: 22 },
+  6: { consumablesAtOnce: 11 },
+};
+const totalsOf = (_: string, player: number): LogRaiderTotals => ({
+  player,
+  bossDamage: 1_200_000 + (player % 5) * 90_000,
+  addDamage: 240_000 + (player % 4) * 30_000,
+  healing: 20_000,
+  damageTaken: 310_000 + (player % 6) * 12_000,
+  avoidable: 21_000 + (player % 7) * 2500,
+  casts: 1500 + (player % 5) * 80,
+  potions: 6 + (player % 4),
+  healingItems: 2,
+  bombs: player % 3,
+  consumables: 14 + (player % 5),
+  consumablesAtOnce: 5 + (player % 2),
+  deaths: 4 + (player % 3),
+  earlyDeaths: 1 + (player % 2),
+  dispels: 0,
+  interrupts: 0,
+  dealtToRaiders: null,
+  takenFromRaiders: null,
+  ...BEST[player],
+});
+
 /** A main raid night's log: each try's boss, minutes long, percent left, and first deaths. */
 type Try = [bossId: string, name: string, minutes: number, left?: number, ...killers: string[]];
 const log = (code: string, startAt: number, tries: readonly Try[]): LogReport => ({
@@ -183,6 +220,7 @@ const log = (code: string, startAt: number, tries: readonly Try[]): LogReport =>
       players: MAIN_TEAM.map((_, p) => p),
     }),
   ),
+  totals: [{ raidId: 'hyjal-summit', raiders: MAIN_TEAM.map(totalsOf) }],
 });
 
 /** This week's main raid and last week's, to compare. */

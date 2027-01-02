@@ -4,6 +4,10 @@
 //   npx convex run coordinator:tick
 import {
   type CoordinatorDiscord,
+  openRecapWeek,
+  recapCard,
+  recapClock,
+  recapEmpty,
   renderStepFailure,
   runTick,
   sendReminderNow,
@@ -87,6 +91,22 @@ export const recap = internalQuery({
   args: { guildId: v.string(), from: v.number(), to: v.number(), now: v.number() },
   handler: async (ctx, { guildId, from, to, now }) =>
     (await tickSource(ctx).recap?.(guildId, { from, to }, now)) ?? null,
+});
+
+/**
+ * A week's totals for the picture on its link card (`GET /gateway/recap-card`). Anyone can open the
+ * picture, so this has no names in it; null before the week's draft is out, or with nothing recorded.
+ */
+export const recapCardFor = internalQuery({
+  args: { week: v.string(), now: v.number() },
+  handler: async (ctx, { week, now }) => {
+    const settings = await coordinatorStore(ctx).getConfig(GUILD_ID);
+    const open = openRecapWeek(week, now, recapClock(settings, brand().defaultTimeZone));
+    if (!open) return null;
+    const range = { from: open.from, to: open.postsAt };
+    const data = await tickSource(ctx).recap?.(GUILD_ID, range, now);
+    return data && !recapEmpty(data) ? recapCard(open, data) : null;
+  },
 });
 
 /** The recruiting band's needs, for the weekly assessment (#130). */

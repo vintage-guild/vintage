@@ -32,7 +32,11 @@ crons.interval('armory-forever-catalog-sync', { hours: 24 }, internal.armory.cat
 /** Loot log items the item table doesn't have: icon, tooltip and slot (lootItems.ts). */
 crons.interval('loot-items-sync', { hours: 1 }, internal.lootItems.sync);
 
-/** New reports on the guild's Warcraft Logs page, for the raid recap (raidLogs.ts). */
-crons.interval('raid-logs-sync', { minutes: 30 }, internal.raidLogs.sync, {});
+/**
+ * New reports on the guild's Warcraft Logs page, for the raid recap (raidLogs.ts). Four times a day,
+ * since a recap goes out once a week. 13:30 UTC is an hour or two before its 9 a.m. Central draft and
+ * post, summer or winter.
+ */
+crons.cron('raid-logs-sync', '30 1,7,13,19 * * *', internal.raidLogs.sync, {});
 
 export default crons;

@@ -2,7 +2,8 @@
 
 Vercel functions for the public HTTP surfaces in front of Convex (PLAN §3.1):
 `POST /api/discord/interactions` (also reachable as `/discord/interactions`) and
-`/api/mcp` (reachable as `/mcp` and `/.well-known/oauth-protected-resource(/mcp)?`).
+`/api/mcp` (reachable as `/mcp` and `/.well-known/oauth-protected-resource(/mcp)?`), and
+`/api/recap` (reachable as `/recaps/*`).
 
 ## Environment
 
@@ -22,6 +23,7 @@ settings come from the Discord Developer Portal → your application.
 | `VINTAGE_SLASH_COMMAND` | Optional: the slash command, if not `vintage`; the same value in the Convex env | The command `scripts/register-commands.ts` registers and the endpoint answers |
 | `VINTAGE_BOT_NAME` | Optional: the bot's name, if not `Random` | The endpoint's own replies and the registered descriptions |
 | `VINTAGE_GUILD_NAME` | Optional: the guild's name, if not `Vintage` | The registered descriptions, `/mcp`'s metadata and instructions |
+| `VINTAGE_SITE_URL` | Optional: the website, if not `https://vintageguild.gg` | Raid recap link cards |
 | `VINTAGE_GAME_FLAVOR` | Optional: `forever` (default) or `retail`, the same as the Convex env | `scripts/register-commands.ts`: the classes `character add` and `apply` offer (`commandsFor`) |
 
 ## MCP endpoint and sign-in metadata
@@ -42,6 +44,15 @@ server (`src/mcp-metadata.ts`). It needs no Discord settings or bearer token.
 - Destructive commands advertise an optional `confirmToken` input: the first call returns a
   preview plus `confirmToken`, and the second call passes `confirmToken` to execute.
 - Convex 5xx bodies are never forwarded to MCP clients.
+
+## Raid recap link cards
+
+The website sends link-preview crawlers asking for `/recaps/<post day>`, and anyone asking for
+`/recaps/<post day>/card.png`, here (`apps/web/vercel.json`). `src/recap-link.ts` answers the page's
+preview tags and the picture, from the week's totals at Convex `GET /gateway/recap-card`.
+`src/recap-picture.ts` draws it as an SVG, and resvg turns that into a PNG. resvg can't read WebP, so
+`assets/recap` has JPEG copies of the site's raid art. A new raid needs one there and in
+`src/vercel-recap.ts`.
 
 ## Signup buttons
 

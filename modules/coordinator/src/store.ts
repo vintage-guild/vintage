@@ -271,6 +271,17 @@ export interface RecapParse extends RecapPerson, RecapBest {
   others: RecapBest[];
 }
 
+/** One thing somebody did far more of, or better, than the rest of the raid. */
+export interface RecapStandout {
+  title: string;
+  /** A game icon's name. */
+  icon: string;
+  /** Each number shown, with everyone who got it. */
+  scores: { value: string; who: RecapPerson[] }[];
+  /** What to hold it against: "Average for the raid was 1.8m." */
+  detail: string;
+}
+
 /** What went well in a raid, from its log. */
 export interface RecapHighlights {
   /** How the night compares with last week's, a sentence each. */
@@ -308,6 +319,8 @@ export interface RecapRaid {
   /** From its log; empty without one. */
   highlights: RecapHighlights;
   lessons: RecapLesson[];
+  /** Empty until the log's totals are read. */
+  standouts: RecapStandout[];
 }
 
 /** An ended raid still missing its addon export or its Gargul loot. */

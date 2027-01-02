@@ -29,6 +29,7 @@ describe('convex/http', () => {
   it('routes the gateway on a hosted deployment with no sign-in env', () => {
     expect(http.lookup('/gateway/interaction', 'POST')).not.toBeNull();
     expect(http.lookup('/api/auth/get-session', 'GET')).not.toBeNull();
+    expect(http.lookup('/gateway/recap-card', 'GET')).not.toBeNull();
   });
 
   it('routes the Battle.net sign-in callback', () => {

@@ -3,8 +3,9 @@
 import type { GameFlavor } from '@vintage/wow-data';
 import { classSchema } from '@vintage/wow-data/schemas';
 import { z } from 'zod';
-import { LOG_KILLERS_MAX, type LogReport, logsSite } from '../contract';
+import { LOG_KILLERS_MAX, type LogRaidTotals, type LogReport, logsSite } from '../contract';
 import { bossOf } from './encounters';
+import { reportTotals } from './totals';
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -30,6 +31,13 @@ const REPORT_QUERY = `query ($code: String!, $all: Float!) {
     rankings(compare: Rankings, timeframe: Historical)
   } }
 }`;
+
+const POINTS_QUERY = 'query { rateLimitData { limitPerHour pointsSpentThisHour } }';
+const pointsSchema = z.object({
+  rateLimitData: z.object({ limitPerHour: z.number(), pointsSpentThisHour: z.number() }),
+});
+/** How much of an hour's points can be gone before totals wait for the next hour. */
+const TOTALS_SHARE = 0.5;
 
 /** The deaths table is untyped JSON on their side, so an odd one only costs the killing blows. */
 const deathsSchema = z
@@ -179,6 +187,11 @@ export interface LogsApi {
   list(range: { from: number; to: number }): Promise<{ code: string; endAt: number }[]>;
   /** One report's boss fights; null when it's gone or no longer public. */
   report(code: string): Promise<LogReport | null>;
+  /**
+   * What each raider did in a report; null while this hour's points run low, so reading reports
+   * always has some left.
+   */
+  totals(report: LogReport): Promise<LogRaidTotals[] | null>;
 }
 
 export function createLogsApi(options: {
@@ -263,6 +276,12 @@ export function createLogsApi(options: {
         all: WHOLE_REPORT_MS,
       });
       return reportData.report && toReport(reportData.report, flavor);
+    },
+    async totals(report) {
+      const { rateLimitData } = await ask(pointsSchema, POINTS_QUERY, {});
+      const { limitPerHour, pointsSpentThisHour } = rateLimitData;
+      if (pointsSpentThisHour > limitPerHour * TOTALS_SHARE) return null;
+      return reportTotals((query, variables) => ask(z.unknown(), query, variables), report);
     },
   };
 }

@@ -477,6 +477,7 @@ const template = html<Page>`
               (x) => x.canEditRecruiting,
               html<Page>`
                 <vintage-application-questions
+                  :revision="${(x) => x.applicationRevision}"
                   :questions="${(x) => x.applicationQuestions}"
                   :error="${(x) => x.applicationQuestionsError}"
                   @questions-changed="${(x) => x.loadApplicationQuestions()}"
@@ -832,6 +833,7 @@ export class Page extends FASTElement {
   @observable loaded = false;
   @observable applications: ApplicationsDeskRow[] = [];
   @observable applicationsError = '';
+  @observable applicationRevision: string | undefined;
   @observable applicationQuestions: ApplyQuestion[] | null = null;
   @observable applicationQuestionsError = '';
   /** Events, Guild, or Bot, from the address (src/officer-sections.ts). */
@@ -1395,13 +1397,16 @@ export class Page extends FASTElement {
 
   /** The application's questions, for the editor. */
   async loadApplicationQuestions(): Promise<void> {
-    const result = await getCommandClient().read<{ questions: ApplyQuestion[] }>(
+    const result = await getCommandClient().read<{ questions: ApplyQuestion[]; revision: string }>(
       'application-form-get',
     );
     this.applicationQuestionsError = result.success
       ? ''
       : (result.error?.message ?? 'Could not read the questions');
-    if (result.success && result.data) this.applicationQuestions = result.data.questions;
+    if (result.success && result.data) {
+      this.applicationRevision = result.data.revision;
+      this.applicationQuestions = result.data.questions;
+    }
   }
 
   async loadRecruiting(): Promise<void> {

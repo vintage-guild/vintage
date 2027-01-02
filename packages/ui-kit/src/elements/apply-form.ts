@@ -57,6 +57,12 @@ const EMPTY: Fields = {
 
 const isChoice = (q: ApplyQuestion) => q.kind === 'single' || q.kind === 'multi';
 
+function retainedValues(q: ApplyQuestion, given: string[]) {
+  if (!isChoice(q)) return given;
+  const valid = given.filter((v) => q.options.includes(v));
+  return q.kind === 'single' && valid.length > 1 ? [] : valid;
+}
+
 const optionTemplate = html<string, ApplyQuestion>`
   <label class="option">
     <input
@@ -81,7 +87,7 @@ const questionTemplate = html<ApplyQuestion, VintageApplyForm>`
     (q) => isChoice(q),
     html<ApplyQuestion, VintageApplyForm>`
       <fieldset data-question="${(q) => q.id}">
-        <legend>${(q) => promptText(q)}</legend>
+        <legend>${(q, c) => c.parent.questionLabel(q)}</legend>
         ${when((q) => q.hint, html<ApplyQuestion>`<small>${(q) => q.hint}</small>`)}
         ${repeat((q) => q.options, optionTemplate, { recycle: false })}
       </fieldset>
@@ -91,7 +97,7 @@ const questionTemplate = html<ApplyQuestion, VintageApplyForm>`
     (q) => q.kind === 'long',
     html<ApplyQuestion, VintageApplyForm>`
       <div class="field" data-question="${(q) => q.id}">
-        <label for="${(q) => `q-${q.id}`}">${(q) => promptText(q)}</label>
+        <label for="${(q) => `q-${q.id}`}">${(q, c) => c.parent.questionLabel(q)}</label>
         ${when((q) => q.hint, html<ApplyQuestion>`<small>${(q) => q.hint}</small>`)}
         <textarea id="${(q) => `q-${q.id}`}" rows="4" maxlength="1000" ?required="${(q) => q.required}" :value="${(q, c) => c.parent.text(q.id)}" @input="${(q, c) => c.parent.answer(q.id, [(c.event.target as HTMLTextAreaElement).value])}"></textarea>
       </div>
@@ -101,7 +107,7 @@ const questionTemplate = html<ApplyQuestion, VintageApplyForm>`
     (q) => q.kind === 'short',
     html<ApplyQuestion, VintageApplyForm>`
       <div class="field" data-question="${(q) => q.id}">
-        <label for="${(q) => `q-${q.id}`}">${(q) => promptText(q)}</label>
+        <label for="${(q) => `q-${q.id}`}">${(q, c) => c.parent.questionLabel(q)}</label>
         ${when((q) => q.hint, html<ApplyQuestion>`<small>${(q) => q.hint}</small>`)}
         <input id="${(q) => `q-${q.id}`}" maxlength="400" ?required="${(q) => q.required}" :value="${(q, c) => c.parent.text(q.id)}" @input="${(q, c) => c.parent.answer(q.id, [(c.event.target as HTMLInputElement).value])}" />
       </div>
@@ -208,6 +214,8 @@ export class VintageApplyForm extends FASTElement {
   /** How officers see the applicant; the signed-in member's name. */
   @attr({ attribute: 'applicant-name' }) applicantName = '';
   @observable fields: Fields = { ...EMPTY };
+  /** Revision returned with the displayed questions. */
+  @observable revision: string | undefined;
   /** What to ask after the character, class, spec, and role, from `application-form-get`. */
   @observable questions: ApplyQuestion[] = [];
   /** What is filled in so far, by question id. */
@@ -215,6 +223,30 @@ export class VintageApplyForm extends FASTElement {
   @observable busy = false;
   @observable statusText = '';
   @observable statusKind: 'idle' | 'error' | 'success' = 'idle';
+
+  private reworded = new Set<string>();
+
+  questionsChanged(previous: ApplyQuestion[] | undefined, next: ApplyQuestion[]): void {
+    if (!previous?.length) return;
+    const answers: Record<string, string[]> = {};
+    const reworded = new Set<string>();
+    for (const q of next) {
+      const old = previous.find((item) => item.id === q.id);
+      if (!old) continue;
+      if (old.prompt !== q.prompt || old.hint !== q.hint || this.reworded.has(q.id))
+        reworded.add(q.id);
+      const given = this.answers[q.id];
+      if (!given || isChoice(old) !== isChoice(q)) continue;
+      const values = retainedValues(q, given);
+      if (values.length) answers[q.id] = values;
+    }
+    this.reworded = reworded;
+    this.answers = answers;
+  }
+
+  questionLabel(q: ApplyQuestion): string {
+    return promptText(q) + (this.reworded.has(q.id) ? ' (check your answer)' : '');
+  }
 
   set(field: keyof Fields, value: string): void {
     this.fields = { ...this.fields, [field]: value } as Fields;
@@ -267,6 +299,7 @@ export class VintageApplyForm extends FASTElement {
           wowClass: f.wowClass,
           spec: f.spec.trim(),
           role: f.role,
+          revision: this.revision,
           answers: this.sentAnswers(),
           ...(this.applicantName ? { applicantName: this.applicantName } : {}),
         }),
@@ -285,6 +318,7 @@ export class VintageApplyForm extends FASTElement {
       }
       this.application = result.data as OwnApplication;
       this.fields = { ...EMPTY };
+      this.reworded.clear();
       this.answers = {};
       this.say('success', 'Sent. The officers answer in Discord.');
       this.$emit('application-changed');

@@ -15,7 +15,7 @@ Applications tab (`vintage-applications-desk`). Maturity: **official**.
 | `src/domain/eligibility.ts` | `checkApply`: who may apply now, in order, and `BLOCKS` (each refusal's code and words); `guildLimit` |
 | `src/domain/answers.ts` | `readAnswers`: what was sent, checked against the form as it is now |
 | `src/domain/labels.ts` | The Decisions request (role it reads as, complete, fit to the open needs) and `LABEL_THRESHOLDS` |
-| `src/render/discord.ts` | The apply modals (the slash command's, and the full one behind the recruiting post's Apply buttons, `app:start:<role>` → `app:open:<role>`), the review post with Accept / Ask more / Decline, the decline preview, the officer's accept reply, DMs, the `/vintage recruiting` post; custom ids `app:<action>:<id>` |
+| `src/render/discord.ts` | The apply modals (the slash command's, and the full one behind the recruiting post's Apply buttons, `app:start:<role>` → `app:open:<role>:<revision>`), the review post with Accept / Ask more / Decline, the decline preview, the officer's accept reply, DMs, the `/vintage recruiting` post; custom ids `app:<action>:<id>` |
 | `src/testing.ts` | Memory store and deps (recording effects) |
 | `convex/` | The `applications` component: `applications` and `config` |
 
@@ -45,7 +45,9 @@ Applications tab (`vintage-applications-desk`). Maturity: **official**.
   `application-form-get`. An application stores each answer with its question's wording, so editing
   the form never changes one already sent. Rows from before this hold `about`, `experience`, and
   `availability`; the component reads them as answers. `application-submit` still takes those three
-  by name. Answers to a question or option that is gone get `APPLICATION_FORM_CHANGED`.
+  by name. The site and both Discord modals return the revision derived from the ordered
+  questions. A mismatch refuses submission or an officer save with `APPLICATION_FORM_CHANGED`
+  (#702). Callers may omit the revision for compatibility. Answers to a question or option that is gone get `APPLICATION_FORM_CHANGED`.
 - **Discord asks everything or nothing.** A modal holds five fields and two are taken, so past
   three questions (`fitsDiscord`) Apply and `/vintage apply` answer with the site's `/apply` link.
   Prompt, hint, and option lengths are Discord's label limits.

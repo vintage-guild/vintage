@@ -144,6 +144,33 @@ describe('vintage-apply-form', () => {
     expect(el.text('about')).toBe('Healer');
   });
 
+  it('keeps unchanged answers, flags reworded answers and drops removed choices on reload', async () => {
+    const calls = useClient(() => ({
+      success: false,
+      error: { code: 'APPLICATION_FORM_CHANGED', message: 'changed', retryable: false },
+    }));
+    const el = await form();
+    el.questions = QUESTIONS;
+    el.revision = 'old';
+    el.answer('about', ['Healer']);
+    el.answer('nights', ['Wed', 'Thu']);
+    el.answer('loot', ['Yes']);
+    await el.send();
+    expect(calls[0]?.input).toMatchObject({ revision: 'old' });
+    el.questions = [
+      QUESTIONS[0]!,
+      { ...QUESTIONS[1]!, hint: 'Local time', options: ['Wed', 'Fri'] },
+      { ...QUESTIONS[2]!, prompt: 'Sunday?' },
+    ];
+    await settle();
+    expect(el.answers).toEqual({ about: ['Healer'], nights: ['Wed'], loot: ['Yes'] });
+    expect(shadowText(el)).toContain('Which nights (optional) (check your answer)');
+    expect(shadowText(el)).toContain('Sunday? (check your answer)');
+    expect(shadowText(el)).toContain(
+      'The questions changed while you were writing. Check your answers and send again.',
+    );
+  });
+
   it('says why a submit was refused', async () => {
     useClient(() => ({
       success: false,

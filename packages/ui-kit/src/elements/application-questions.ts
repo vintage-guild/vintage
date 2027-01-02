@@ -201,6 +201,8 @@ const styles = css`
  * @csspart status - What just happened.
  */
 export class VintageApplicationQuestions extends FASTElement {
+  /** Revision returned with the displayed questions. */
+  @observable revision: string | undefined;
   /** The saved questions; null until read. */
   @observable questions: ApplyQuestion[] | null = null;
   /** Why `application-form-get` failed, if it did. */
@@ -273,6 +275,7 @@ export class VintageApplicationQuestions extends FASTElement {
     try {
       const result = toElementResult(
         await getCommandClient().run('application-form-set', {
+          revision: this.revision,
           questions: this.rows.map((r) => ({
             ...(r.id ? { id: r.id } : {}),
             prompt: r.prompt.trim(),
@@ -284,7 +287,12 @@ export class VintageApplicationQuestions extends FASTElement {
         }),
       );
       if (!result.success) {
-        this.say('error', describeError(result));
+        this.say(
+          'error',
+          result.error?.code === 'APPLICATION_FORM_CHANGED'
+            ? 'Someone else changed the questions. Your edits are still here. Copy them before reloading the page.'
+            : describeError(result),
+        );
         return result;
       }
       this.dirty = false;

@@ -94,6 +94,11 @@ Live checklist:
 - [ ] In the Applications tab, Ana rewords a question, adds a "Pick one" question in place of
       another, and saves; `/apply` and the Discord form both ask the new ones. An application sent
       before the change still shows the old wording.
+- [ ] Open the form on the site and from both Discord entry points. Have Ana reword a question.
+      Sending the old forms saves nothing. Discord asks me to reopen the form. The site keeps
+      unchanged answers, marks the new wording and removes unavailable choices. I can send again.
+- [ ] Two officers edit the same questions. The second save leaves the first change in place
+      and keeps the second officer's draft on screen.
 - [ ] With four questions saved, Discord's Apply buttons and `/vintage apply` answer with a link
       to `/apply` instead of a form.
 

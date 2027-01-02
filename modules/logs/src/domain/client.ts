@@ -37,7 +37,7 @@ const pointsSchema = z.object({
   rateLimitData: z.object({ limitPerHour: z.number(), pointsSpentThisHour: z.number() }),
 });
 /** How much of an hour's points can be gone before totals wait for the next hour. */
-const TOTALS_SHARE = 0.5;
+const TOTALS_SHARE = 0.8;
 
 /** The deaths table is untyped JSON on their side, so an odd one only costs the killing blows. */
 const deathsSchema = z

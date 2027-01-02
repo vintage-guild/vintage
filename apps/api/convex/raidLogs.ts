@@ -61,6 +61,7 @@ async function withTotals(api: LogsApi, report: LogReport, now: number): Promise
   if (report.endAt < now - TOTALS_WINDOW_MS) return report;
   try {
     const totals = await api.totals(report);
+    if (!totals) console.warn(`raid logs: too few points left for ${report.code}'s totals`);
     return totals ? { ...report, totals } : report;
   } catch (reason) {
     console.error(`raid logs: no totals for ${report.code}: ${String(reason).slice(0, 500)}`);
@@ -124,11 +125,11 @@ export const sync = internalAction({
       from: now - (days ?? SYNC_DAYS) * DAY,
       to: now,
     });
-    // A report still being uploaded ends later every time. Oldest first, so an interrupted first
-    // sync still has the earliest kills.
+    // A report still being uploaded ends later every time. Newest first, so when the hour's points run
+    // low it's old raids that wait for their totals, not this week's.
     const due = listed
       .filter((r) => have.get(r.code) !== r.endAt)
-      .sort((a, b) => a.endAt - b.endAt)
+      .sort((a, b) => b.endAt - a.endAt)
       .slice(0, MAX_REPORTS)
       .map((r) => ({ ...r, totaled: totaled.has(`${r.code} ${r.endAt}`) }));
     for (let i = 0; i < due.length; i += LOG_REPORT_BATCH) {

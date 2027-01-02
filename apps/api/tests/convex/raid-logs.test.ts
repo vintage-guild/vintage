@@ -221,6 +221,30 @@ describe('raid logs', () => {
     expect(asked.filter((a) => a === 'report')).toHaveLength(3);
   });
 
+  it('reads the newest reports first', async () => {
+    configure();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const read: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.endsWith('/oauth/token')) return Response.json({ access_token: 't', expires_in: 60 });
+      const { query, variables } = JSON.parse(String(init.body));
+      if (query.includes('reports(')) {
+        const data = [0, 1, 2].map((n) => ({
+          code: `report0${n}`,
+          startTime: START + n * HOUR,
+          endTime: START + (n + 1) * HOUR,
+        }));
+        return Response.json({ data: { reportData: { reports: { data } } } });
+      }
+      read.push(variables.code);
+      return Response.json({ data: { reportData: { report: null } } });
+    });
+    const t = await createConvexBackend();
+    await t.action(internal.raidLogs.sync, {});
+    expect(read).toEqual(['report02', 'report01', 'report00']);
+  });
+
   it('reads a new report once, and again when it grew', async () => {
     const { page, asked } = fakeSite();
     configure();

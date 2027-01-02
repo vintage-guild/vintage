@@ -29,5 +29,5 @@ here; the coordinator's weekly recap uses them for its takeaways and for raids n
 - An officer's addon export always wins over a log. The logs never write to raids or progress.
 - The API gives 1,000 points an hour per account, so the sync reads a report's fights only when it's
   new or has grown, and at most 20 a run. Totals are read for reports from the last three weeks, and
-  wait for a later run once half the hour's points are gone. Failing to read them never costs the report.
+  wait for a later run once 80% of the hour's points are gone. Failing to read them never costs the report.
 - Totals say who died and who stood in things, so they never leave the server with a name on them.

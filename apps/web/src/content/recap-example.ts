@@ -90,16 +90,16 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
         detail: 'Average for the raid was 4.',
       },
       {
-        title: 'No early deaths',
-        icon: 'spell_holy_guardianspirit',
-        scores: [{ value: '0', seats: [2, 9, 13] }],
-        detail: 'Average for the raid was 2.',
+        title: 'Button masher',
+        icon: 'inv_misc_punchcards_red',
+        scores: [{ value: '3,188', seats: [16] }],
+        detail: 'Most casts. Average for the raid was 2,025.',
       },
       {
-        title: 'Least avoidable damage',
-        icon: 'ability_rogue_sprint',
-        scores: [{ value: '21k', seats: [17] }],
-        detail: 'Average for the raid was 51k.',
+        title: 'Cockroach',
+        icon: 'spell_shadow_carrionswarm',
+        scores: [{ value: '5', seats: [2, 5, 9, 13, 17] }],
+        detail: 'Fewest deaths. Average for the raid was 7.',
       },
       {
         title: 'Most potions and runes',
@@ -661,6 +661,25 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
         detail: 'Average for the raid was 14.',
       },
       {
+        title: 'Cockroach',
+        icon: 'spell_shadow_carrionswarm',
+        scores: [{ value: '1', seats: [9] }],
+        detail: 'Fewest deaths. Average for the raid was 4.',
+      },
+      {
+        title: 'Friendly fire',
+        icon: 'spell_shadow_shadowworddominate',
+        scores: [{ value: '18.1k', seats: [3] }],
+        detail: 'Most damage to other raiders during mind control. Next were 16.0k and 14.5k.',
+      },
+      {
+        title: 'Raid Piñata',
+        icon: 'inv_misc_toy_10',
+        scores: [{ value: '19.3k', seats: [6] }],
+        detail:
+          'Most damage taken from other raiders during mind control. Next were 18.8k and 14.1k.',
+      },
+      {
         title: 'Most potions and runes',
         icon: 'inv_potion_76',
         scores: [{ value: '18', seats: [5] }],
@@ -752,16 +771,35 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
         detail: 'Next were 8 and 6.',
       },
       {
+        title: 'Button masher',
+        icon: 'inv_misc_punchcards_red',
+        scores: [{ value: '1,848', seats: [8] }],
+        detail: 'Most casts. Average for the raid was 1,105.',
+      },
+      {
+        title: 'Friendly fire',
+        icon: 'spell_shadow_shadowworddominate',
+        scores: [{ value: '18.5k', seats: [7] }],
+        detail: 'Most damage to other raiders during mind control. Next were 15.0k and 13.6k.',
+      },
+      {
+        title: 'Raid Piñata',
+        icon: 'inv_misc_toy_10',
+        scores: [{ value: '32.8k', seats: [4] }],
+        detail:
+          'Most damage taken from other raiders during mind control. Next were 19.4k and 5.7k.',
+      },
+      {
+        title: 'Cockroach',
+        icon: 'spell_shadow_carrionswarm',
+        scores: [{ value: '3', seats: [6] }],
+        detail: 'Fewest deaths. Average for the raid was 6.',
+      },
+      {
         title: 'Most consumables at once',
         icon: 'inv_potion_97',
         scores: [{ value: '10', seats: [7] }],
         detail: 'Average for the raid was 6.',
-      },
-      {
-        title: 'No early deaths',
-        icon: 'spell_holy_guardianspirit',
-        scores: [{ value: '0', seats: [4, 6, 9] }],
-        detail: 'Average for the raid was 3.',
       },
       {
         title: 'Most consumables used',
@@ -973,6 +1011,30 @@ export const EXAMPLE_ONYXIA: ExampleLog = {
       detail: 'Average for the raid was 148k.',
     },
     {
+      title: 'Most healing',
+      icon: 'spell_holy_flashheal',
+      scores: [{ value: '195k', seats: [17] }],
+      detail: 'Next were 179k and 153k.',
+    },
+    {
+      title: 'Most damage tanked',
+      icon: 'ability_warrior_defensivestance',
+      scores: [{ value: '237k', seats: [16] }],
+      detail: 'Next were 121k and 59k.',
+    },
+    {
+      title: 'Button masher',
+      icon: 'inv_misc_punchcards_red',
+      scores: [{ value: '413', seats: [16] }],
+      detail: 'Most casts. Average for the raid was 201.',
+    },
+    {
+      title: 'Cockroach',
+      icon: 'spell_shadow_carrionswarm',
+      scores: [{ value: '20 of 27', seats: [] }],
+      detail: 'Raiders who never died.',
+    },
+    {
       title: 'Most potions and runes',
       icon: 'inv_potion_76',
       scores: [{ value: '8', seats: [6] }],
@@ -989,12 +1051,6 @@ export const EXAMPLE_ONYXIA: ExampleLog = {
       icon: 'inv_potion_97',
       scores: [{ value: '8', seats: [5, 14] }],
       detail: 'Average for the raid was 4.',
-    },
-    {
-      title: 'Consumables up the whole raid',
-      icon: 'inv_misc_pocketwatch_01',
-      scores: [{ value: '23 of 27', seats: [] }],
-      detail: 'Average uptime for the raid was 86%.',
     },
   ],
   lines: [],

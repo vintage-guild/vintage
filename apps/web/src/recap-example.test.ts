@@ -106,6 +106,7 @@ describe('the example recap', () => {
     for (const { standouts, classes } of [...EXAMPLE_LOGS, EXAMPLE_ONYXIA]) {
       expect(standouts.length).toBeLessThanOrEqual(8);
       expect(standouts.length).toBeGreaterThanOrEqual(4);
+      expect(standouts.filter((s) => s.title === 'Cockroach')).toHaveLength(1);
       for (const { seats, value } of standouts.flatMap((s) => s.scores)) {
         expect(seats.length > 0).toBe(!value.includes(' of '));
         expect(seats.every((seat) => seat < classes.length)).toBe(true);

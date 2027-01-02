@@ -97,7 +97,7 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
       },
       {
         title: 'Cockroach',
-        icon: 'spell_nature_insectswarm',
+        icon: 'spell_shadow_carrionswarm',
         scores: [{ value: '5', seats: [2, 5, 9, 13, 17] }],
         detail: 'Fewest deaths. Average for the raid was 7.',
       },
@@ -662,7 +662,7 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
       },
       {
         title: 'Cockroach',
-        icon: 'spell_nature_insectswarm',
+        icon: 'spell_shadow_carrionswarm',
         scores: [{ value: '1', seats: [9] }],
         detail: 'Fewest deaths. Average for the raid was 4.',
       },
@@ -791,7 +791,7 @@ export const EXAMPLE_LOGS: (ExampleLog & { place: string; half: string | null })
       },
       {
         title: 'Cockroach',
-        icon: 'spell_nature_insectswarm',
+        icon: 'spell_shadow_carrionswarm',
         scores: [{ value: '3', seats: [6] }],
         detail: 'Fewest deaths. Average for the raid was 6.',
       },
@@ -1018,7 +1018,7 @@ export const EXAMPLE_ONYXIA: ExampleLog = {
     },
     {
       title: 'Cockroach',
-      icon: 'spell_nature_insectswarm',
+      icon: 'spell_shadow_carrionswarm',
       scores: [{ value: '20 of 27', seats: [] }],
       detail: 'Raiders who never died.',
     },

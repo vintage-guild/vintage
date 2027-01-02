@@ -26,6 +26,7 @@ import type {
   RecapRaid,
   RecapReads,
   RecapRun,
+  RecapStandout,
   RecapWin,
 } from '../store';
 import { runsWhole, subRaidTitle } from './kind-words';
@@ -164,6 +165,7 @@ interface ResultRun {
   unlogged: boolean;
   highlights: RecapHighlights;
   lessons: RecapLesson[];
+  standouts: RecapStandout[];
 }
 
 /** The raid, or the halves, no export covers. One export of everyone covers a split raid. */
@@ -229,6 +231,7 @@ function unloggedRuns(
         unlogged: true,
         highlights: NO_HIGHLIGHTS,
         lessons: [],
+        standouts: [],
       }))
   );
 }
@@ -284,6 +287,7 @@ interface FoundLog {
   url: string;
   highlights: RecapHighlights;
   lessons: RecapLesson[];
+  standouts: RecapStandout[];
 }
 
 /** An export wins over a log; a log fills in a raid without one, or an export without bosses. */
@@ -294,7 +298,7 @@ function resultsOf(
   const mine = logs.filter((l) => l.run.eventId === event.id);
   const logged = (subRaid: number | null) =>
     mine.find((l) => l.run.extra === null && l.run.subRaid === subRaid);
-  const fromLog = ({ run, found, url, highlights, lessons }: FoundLog): ResultRun => ({
+  const fromLog = ({ run, found, url, highlights, lessons, standouts }: FoundLog): ResultRun => ({
     subRaid: run.subRaid,
     extra: run.extra,
     bosses: found.bosses,
@@ -303,6 +307,7 @@ function resultsOf(
     unlogged: false,
     highlights,
     lessons,
+    standouts,
   });
   const exported = records.map((record): ResultRun => {
     const subRaid = record.subRaid ?? null;
@@ -316,6 +321,7 @@ function resultsOf(
       unlogged: false,
       highlights: log?.highlights ?? NO_HIGHLIGHTS,
       lessons: log?.lessons ?? [],
+      standouts: log?.standouts ?? [],
     };
   });
   const filled = [
@@ -368,6 +374,7 @@ function recapRaids(
       unlogged,
       highlights: log.highlights,
       lessons: log.lessons,
+      standouts: log.standouts,
     };
   });
 }

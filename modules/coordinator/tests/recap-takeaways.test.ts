@@ -187,6 +187,7 @@ describe('takeaways from a log', () => {
     expect(read([night])).toEqual({
       highlights: { lines: [], times: [{ boss: 'Nythus', ms: 90_000, lastMs: null }], parses: [] },
       lessons: [],
+      standouts: [],
     });
   });
 

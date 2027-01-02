@@ -74,7 +74,7 @@ https://forever.warcraftlogs.com/api/clients (`www.warcraftlogs.com` for retail;
 Client" off, any redirect URL will do), then set `WARCRAFTLOGS_CLIENT_ID`,
 `WARCRAFTLOGS_CLIENT_SECRET`, and `WARCRAFTLOGS_GUILD_ID` (the number in the guild page's
 `/guild/id/…` address) in the Convex environment. Without them nothing is read, and the recap relies
-on addon exports. `npx convex run raidLogs:sync` reads new reports now rather than at the next half hour.
+on addon exports. `npx convex run raidLogs:sync` reads new reports now rather than at the next of its four daily checks.
 
 One deployment plays one game. `VINTAGE_GAME_FLAVOR` in the Convex env picks it: `forever`
 (WoW: Forever, the default when unset) or `retail`. It decides which classes and specs commands

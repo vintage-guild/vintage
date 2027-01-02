@@ -2,6 +2,7 @@
 // `components.logs`.
 import { v } from 'convex/values';
 import { firstKillsIn } from '../src/domain/first-kills';
+import { keepTotals } from '../src/domain/keep-totals';
 import { grouped, type ParseMark, parseKey, parsesIn } from '../src/domain/parses';
 import { type MutationCtx, mutation, query } from './_generated/server';
 import { reportFields } from './schema';
@@ -46,7 +47,8 @@ export const put = mutation({
         .query('reports')
         .withIndex('by_guild_code', (q) => q.eq('guildId', guildId).eq('code', report.code))
         .unique();
-      if (existing) await ctx.db.replace(existing._id, { ...report, guildId });
+      if (existing)
+        await ctx.db.replace(existing._id, { ...keepTotals(report, existing), guildId });
       else await ctx.db.insert('reports', { ...report, guildId });
     }
     for (const [name, found] of grouped(parsesIn(reports), (m) => m.name)) {

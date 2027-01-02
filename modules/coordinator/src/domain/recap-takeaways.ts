@@ -9,8 +9,10 @@ import type {
   RecapLesson,
   RecapParse,
   RecapPerson,
+  RecapStandout,
 } from '../store';
 import { type LogRun, type Night, nightsFor, shared, triesIn } from './recap-logs';
+import { pickStandouts, raidersOf } from './recap-standouts';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** The group's last night in the same raid: a raid week ago, give or take a moved night. */
@@ -212,7 +214,7 @@ export function takeawaysFrom(
   run: LogRun,
   night: Night,
   facts: TakeawayFacts,
-): { highlights: RecapHighlights; lessons: RecapLesson[] } {
+): { highlights: RecapHighlights; lessons: RecapLesson[]; standouts: RecapStandout[] } {
   const { reports, bossName } = facts;
   const nameOf: NameOf = ({ raidId, bossId, name }) =>
     (raidId && bossId && bossName(raidId, bossId)) || name;
@@ -244,5 +246,10 @@ export function takeawaysFrom(
       parses: personalBests(parsesOf(night), facts),
     },
     lessons,
+    standouts: pickStandouts(
+      raidersOf(night, run.raidIds),
+      then ? raidersOf(then, run.raidIds) : [],
+      facts.whoIs,
+    ),
   };
 }

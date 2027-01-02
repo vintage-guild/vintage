@@ -88,7 +88,6 @@ export interface RecapPageRaid extends Run {
     parses: PageParse[];
   };
   lessons: Lesson[];
-  /** Only the example has these so far. */
   standouts?: Standout[];
 }
 
@@ -101,7 +100,7 @@ interface Standout {
   scores: Score[];
 }
 
-/** A number and everyone who got it. Nobody, when it's a count of the raid. */
+/** A number and everyone who got it. */
 interface Score {
   value: string;
   who: { name: string; class: string | null }[];

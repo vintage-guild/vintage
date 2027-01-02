@@ -95,7 +95,7 @@ export const coordinatorRecapGet = command({
   name: 'coordinator-recap-get',
   description:
     "Read a posted week's raid recap: each raid with its team and results, first kills, " +
-    "highlights and lessons from the raid's log, BIS loot, and items disenchanted. week: its post day (YYYY-MM-DD); without one, the newest. " +
+    "standouts, highlights, and lessons from the raid's log, BIS loot, and items disenchanted. week: its post day (YYYY-MM-DD); without one, the newest. " +
     'Raiders and up also get the next one before it posts, and past weeks that never posted. Characters only, never who plays them; the teams are for recruits up.',
   tier: 'friend',
   input: z.object({ week: z.iso.date().optional() }),
@@ -124,7 +124,7 @@ export const coordinatorRecapGet = command({
         dates: recapDates(week),
         postsAt: week.postsAt,
         posted: posted.includes(name),
-        raids: data.raids.map(({ group, team, highlights, ...raid }) => ({
+        raids: data.raids.map(({ group, team, highlights, standouts, ...raid }) => ({
           ...raid,
           group: group?.name ?? null,
           highlights: {
@@ -133,6 +133,13 @@ export const coordinatorRecapGet = command({
               ({ memberId: _m, discordId: _id, displayName: _name, ...parse }) => parse,
             ),
           },
+          standouts: standouts.map(({ scores, ...standout }) => ({
+            ...standout,
+            scores: scores.map(({ value, who }) => ({
+              value,
+              who: who.map((p) => ({ name: p.name, class: p.class })),
+            })),
+          })),
           team: seesTeams ? team.map((p) => ({ name: p.name, class: p.class })) : [],
         })),
         firstKills: data.firstKills,

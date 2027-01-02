@@ -72,21 +72,23 @@ and the progress ledger.
 
 A raid between the draft and the post (Thursday night, when the OnO Raiders raid) is added to the recap after it was approved.
 
-## Standouts (proposed, on the example page only)
+## Standouts
 
 Small boxes above the takeaways for raiders far above the raid's average (guild master, 2027-01-01): four
 to eight a raid, and only good ones. What needs work is for officers, never on the recap.
 
-- **Pool:** damage to bosses, damage to adds, consumables used, consumables at once, consumable uptime, potions and runes, bombs, interrupts,
+- **Pool:** damage to bosses, damage to adds, healing, damage tanked, casts, consumables used,
+  consumables at once, potions and runes, bombs, interrupts,
   dispels, healing potions and healthstones, no early deaths, least avoidable damage, no avoidable damage.
 - **Cockroach** is on every raid: the fewest deaths, kills and wipes together, with everyone who tied. When
-  more than three tie at zero it's a count of the raid. It doesn't count toward a raider's two boxes.
+  more than five tie, the least damage taken breaks it. Only raiders in at least 80% of the fights count. It doesn't count toward a raider's two boxes.
 - **Most healing and Most damage tanked** give the next two numbers, like dispels, since only healers and tanks compete.
 - **Button masher** is the most casts, without auto attacks or pets, and has to pass the bar like the rest.
 - **Friendly fire and Raid Piñata** are damage done to and taken from other raiders, only in fights with mind
   control. Hurting yourself and boss effects that spread between raiders don't count. Hitting a raider who is
   under mind control does. They show whenever there was mind control, with the next two numbers.
-- **More than eight:** No early deaths goes first, since Cockroach says much the same.
+- **Eight a raid:** the highest scores first, then the best below the bar. Each further consumables box
+  counts half as much as the last, so a raid isn't all potions.
 - **What a box says:** the raid's average that night, never "normal", which reads as good enough. Dispels and
   interrupts give the next two numbers instead, without names and never a zero, since few raiders do either. Different
   numbers each get their own line beside their raider; people who tied share one number. Three or more on one number
@@ -95,17 +97,17 @@ to eight a raid, and only good ones. What needs work is for officers, never on t
   everyone in that raid this week and last. Counts most raiders have none of need a minimum spread: 5 for
   interrupts and healing items, 6 for bombs.
 - **The bar** is 1.5. Something most raiders don't manage, like no early deaths, counts when three or
-  fewer did. Under four boxes, the best ones below the bar fill up. At most two boxes a raider.
+  fewer did. At most two boxes a raider.
 - **Damage** is from boss fights only, pets and totems included. Adds are everything in those fights that
   isn't the boss.
-- **Consumable uptime** is the share of boss fight time with at least one consumable buff running, whichever
-  it is. Only buffs Warcraft Logs labels Consumable count, so raid and class buffs never do. When most
-  of a raid ties at 100%, there's no box, since nobody stood out.
+- **Consumables** are only buffs Warcraft Logs labels Consumable, so raid and class buffs never count. A
+  number more than three raiders tie on gets no box, since nobody stood out.
 - **Early death:** any on a kill, or one of the first three on a wipe, since everyone dies after that.
-- **Avoidable damage** is a list of abilities per boss to keep up by hand, compared within a role when
-  the role has five or more people in it.
-- **What it needs:** each raider's buffs, casts, and damage taken for every report, which the logs module
-  doesn't ask for yet.
+- **Avoidable damage** is a list of abilities per boss to keep up by hand, in
+  `modules/logs/src/domain/totals.ts` with the others.
+- **Where it comes from:** the logs module reads each raider's totals with a new report, four times a day.
+  `recap-standouts.ts` in the coordinator picks the boxes when the recap is opened. The totals stay on the
+  server; only finished boxes leave it.
 
 ## Later
 

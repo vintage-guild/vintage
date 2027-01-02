@@ -76,6 +76,7 @@ to eight a raid, and only good ones. What needs work is for officers, never on t
   dispels, healing potions and healthstones, no early deaths, least avoidable damage, no avoidable damage.
 - **Cockroach** is on every raid: the fewest deaths, kills and wipes together, with everyone who tied. When
   more than three tie at zero it's a count of the raid. It doesn't count toward a raider's two boxes.
+- **Most healing and Most damage tanked** give the next two numbers, like dispels, since only healers and tanks compete.
 - **Button masher** is the most casts, without auto attacks or pets, and has to pass the bar like the rest.
 - **Friendly fire and Raid Piñata** are damage done to and taken from other raiders, only in fights with mind
   control. Hurting yourself and boss effects that spread between raiders don't count. Hitting a raider who is
@@ -94,7 +95,7 @@ to eight a raid, and only good ones. What needs work is for officers, never on t
   isn't the boss.
 - **Consumable uptime** is the share of boss fight time with at least one consumable buff running, whichever
   it is. Only buffs Warcraft Logs labels Consumable count, so raid and class buffs never do. When most
-  of a raid ties at 100%, the box counts them instead of naming one. It's the first to go when a raid has more than eight.
+  of a raid ties at 100%, there's no box, since nobody stood out.
 - **Early death:** any on a kill, or one of the first three on a wipe, since everyone dies after that.
 - **Avoidable damage** is a list of abilities per boss to keep up by hand, compared within a role when
   the role has five or more people in it.

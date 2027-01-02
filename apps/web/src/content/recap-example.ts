@@ -1011,6 +1011,18 @@ export const EXAMPLE_ONYXIA: ExampleLog = {
       detail: 'Average for the raid was 148k.',
     },
     {
+      title: 'Most healing',
+      icon: 'spell_holy_flashheal',
+      scores: [{ value: '195k', seats: [17] }],
+      detail: 'Next were 179k and 153k.',
+    },
+    {
+      title: 'Most damage tanked',
+      icon: 'ability_warrior_defensivestance',
+      scores: [{ value: '237k', seats: [16] }],
+      detail: 'Next were 121k and 59k.',
+    },
+    {
       title: 'Button masher',
       icon: 'inv_misc_punchcards_red',
       scores: [{ value: '413', seats: [16] }],
@@ -1039,12 +1051,6 @@ export const EXAMPLE_ONYXIA: ExampleLog = {
       icon: 'inv_potion_97',
       scores: [{ value: '8', seats: [5, 14] }],
       detail: 'Average for the raid was 4.',
-    },
-    {
-      title: 'Consumables up the whole raid',
-      icon: 'inv_misc_pocketwatch_01',
-      scores: [{ value: '23 of 27', seats: [] }],
-      detail: 'Average uptime for the raid was 86%.',
     },
   ],
   lines: [],

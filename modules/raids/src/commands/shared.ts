@@ -21,6 +21,7 @@ import {
   type RaidPart,
   type RaidType,
   type RemovedMember,
+  raidTypeKey,
   type Signup,
 } from '../contract';
 import type { RaidsDeps } from '../store';
@@ -228,6 +229,15 @@ export async function resolveTyped<I, S>(
     instance: picked ? picked.instance : input.instance,
     size: picked ? picked.size : input.size,
   };
+}
+
+export function changedInstanceByHand(
+  current: string,
+  { raidType, night, instance }: Typed<string | undefined, unknown>,
+): boolean {
+  return (
+    !raidType && !night && instance !== undefined && raidTypeKey(instance) !== raidTypeKey(current)
+  );
 }
 
 /** A night of several raids splits by its raids; raid-split can't change that on its own. */

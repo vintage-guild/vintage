@@ -21,6 +21,7 @@ import { eventCapacityProblem } from '../domain/event-check';
 import { locksAt, postsAt, timingsFor } from '../domain/timings';
 import { command, type RaidsDeps } from '../store';
 import {
+  changedInstanceByHand,
   difficultySchema,
   eventError,
   eventNotFound,
@@ -420,7 +421,9 @@ export const raidUpdate = command({
       ...raidUpdatePatch({ ...input, instance, size }),
       ...reopen,
       ...partsUpdatePatch(event, night, handTyped, at, by),
-      ...raidTypeUpdatePatch(raidType, at, by),
+      ...(changedInstanceByHand(event.instance, typed)
+        ? { raidTypeId: null, raidTypeChange: null }
+        : raidTypeUpdatePatch(raidType, at, by)),
       updatedAt: at,
       updatedBy: by,
     });

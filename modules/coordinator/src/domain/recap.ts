@@ -663,7 +663,7 @@ export async function loadRecap(
         ono: here.length > 0 && here.every((r) => r.ono),
       };
     });
-  return {
+  const data: RecapData = {
     raids,
     bis,
     disenchanted,
@@ -673,6 +673,21 @@ export async function loadRecap(
       .map((k) => killIn(k, raidsAt(raids, rows, k.killedAt), found)),
     missing: rows.flatMap((r) => missingFrom(r, results.get(r) ?? [], lootTimes, now) ?? []),
     hasGroups: groups.length > 0,
+  };
+  return reads.leftOut ? withoutNights(data, reads.leftOut) : data;
+}
+
+/** The recap without some raid nights. Dropped last, so their loot isn't put down to another night. */
+function withoutNights(data: RecapData, leftOut: ReadonlySet<string>): RecapData {
+  const stays = ({ eventId }: { eventId: string | null }) => !eventId || !leftOut.has(eventId);
+  const wonElsewhere = ({ run }: { run: { eventId: string } | null }) => !run || stays(run);
+  return {
+    ...data,
+    raids: data.raids.filter(stays),
+    bis: data.bis.filter(wonElsewhere),
+    disenchanted: data.disenchanted.filter(stays),
+    firstKills: data.firstKills.filter(wonElsewhere),
+    missing: data.missing.filter(stays),
   };
 }
 

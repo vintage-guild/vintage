@@ -790,6 +790,8 @@ export function tickSource(ctx: Ctx) {
     coordinator: coordinatorStore(ctx),
     loot: lootStore(ctx),
     recap: {
+      // Monday's Barrow Deeps make-up, 2026-12-28.
+      leftOut: new Set(['j571treqtvsqktgp8kewm6256h8mk37t']),
       people: createLootPeople(identityStore(ctx), armoryStore(ctx), rosterStore(ctx)),
       progress: progressStore(ctx),
       logs: logsStore(ctx),
